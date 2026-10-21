@@ -570,6 +570,52 @@ describe("PluginPersistor", () => {
       );
     });
 
+    it("reads and writes a plugins file spelled with different case", async () => {
+      const upper = PLUGIN_DIR.join("Plugins.txt");
+      const { fs } = install((builder) => {
+        builder.file(upper, { type: "text", data: `${VORTEX_HEADER}\r\n*Upper.esp\r\n` });
+      });
+      // the in-memory filesystem ignores case, so the spelling asked for is what tells
+      const read = vi.spyOn(fs, "readFile");
+      const fresh = createPersistor();
+      await fresh.loadFiles(SKYRIM_SE);
+
+      expect(read.mock.calls.map(([file]) => file.basename)).toEqual(["Plugins.txt"]);
+      expect(fresh.entry("upper.esp").enabled).toBe(true);
+
+      fresh.setKnownPlugins({ "upper.esp": "Upper.esp", "new.esp": "New.esp" });
+      await fresh.setItem(["new.esp"], JSON.stringify({ enabled: true, loadOrder: 1 }));
+      await vi.waitFor(async () =>
+        expect(Buffer.from(await fs.readFile(upper)).toString("latin1")).toContain("*New.esp"),
+      );
+
+      const names: string[] = [];
+      for await (const file of await fs.enumerateDirectory(PLUGIN_DIR)) {
+        names.push(file.basename);
+      }
+      expect(names.sort()).toEqual(["Plugins.txt", "loadorder.txt"]);
+    });
+
+    it("notices the game rewriting a plugins file spelled with different case", async () => {
+      const upper = PLUGIN_DIR.join("Plugins.txt");
+      const { fs } = install((builder) => {
+        builder.file(upper, { type: "text", data: `${VORTEX_HEADER}\r\n*Upper.esp\r\n` });
+      });
+      const onExternalChange = vi.fn<ExternalChange>(() => new Promise<Choice>(() => undefined));
+      const fresh = createPersistor();
+      fresh.setExternalChangeCallback(onExternalChange);
+      await fresh.loadFiles(SKYRIM_SE);
+      fresh.setKnownPlugins({ "upper.esp": "Upper.esp" });
+      await fresh.loadFiles(UNSUPPORTED_GAME);
+
+      fs.changeClock({ by: { seconds: 10 } });
+      await fs.writeFile(upper, Buffer.from("*New.esp\r\n", "latin1"));
+
+      await vi.waitFor(() => expect(onExternalChange).toHaveBeenCalledTimes(1), {
+        timeout: 3000,
+      });
+    });
+
     it("stays writable after the initial load finds an empty plugins file", async () => {
       install((builder) => {
         builder.file(PLUGINS_TXT, { type: "text", data: "" });
