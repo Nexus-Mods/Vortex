@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `util.actionsToReducerSpec` and `util.actionsToPartialReducerSpec`, which build a reducer spec from your action creators with each handler's payload typed from its action, so a spec needs no `as any` keys - see the [reducer section of the migration guide](./docs/MIGRATION.md#vortex-2x-typed-registerreducer)
 - `util.setField`, which sets one field of a slice and keeps the same state when the value is unchanged
 - `IActionOptions`: `panel` property, for an action that opens a panel instead of running. It's given the ids the action is for, plus `close` and `dismiss` to put the panel (and the menu it opened from) away. Only the new Mods table's row menu and selection bar (`mods-action-icons`, `mods-multirow-actions`) support it, so set `isModernOnly` too
+- `IExtensionApi.openUrl(url)` opens a URL in the default application for its scheme, and `IExtensionApi.openFile(path)` opens a file or folder in its default application. Both log and ignore a target they can't open, such as an empty path, or a filesystem path passed to `openUrl`. They will replace `util.opn`, whose deprecation will be announced here once they've reached a stable release
 
 ### Removed
 
