@@ -43,8 +43,9 @@ import {
   type RefusedResult,
   type ResumeResult,
   type RolledBackResult,
+  type RunOptions,
 } from "./apply/apply";
-import type { JournalStorage } from "./apply/journal";
+import type { JournalPhase, JournalStorage } from "./apply/journal";
 import { deploymentFailures } from "./deploymentFailures";
 import {
   backupPathOf,
@@ -113,6 +114,27 @@ export const applyJournalFilePath = (gameMode: VortexGameId) =>
 /** Where a game's Apply runs keep the files they set aside, next to the staging folder. */
 export const keptFolderPath = (stagingPath: string, gameMode: VortexGameId) =>
   path.join(path.dirname(stagingPath), "vortex-apply-kept", gameMode);
+
+/**
+ * An Apply progress callback that moves a progress bar from `from` to `to` percent, labelled by the
+ * run's phase, reporting only when the whole percent or the phase changes.
+ */
+export function progressBarFor(
+  report: (label: string, percent: number) => void,
+  labelOfPhase: Record<JournalPhase, string>,
+  from: number,
+  to: number,
+): NonNullable<RunOptions["onProgress"]> {
+  let lastReported: { phase: JournalPhase; percent: number } | undefined;
+  return (done, total, phase) => {
+    const percent = Math.floor(from + ((to - from) * done) / total);
+    if (lastReported?.phase === phase && lastReported.percent === percent) {
+      return;
+    }
+    lastReported = { phase, percent };
+    report(labelOfPhase[phase], percent);
+  };
+}
 
 /** An error the deployment fails with, naming the cause, not a bug to report. */
 const deploymentError = (message: string) =>
@@ -199,6 +221,14 @@ function settleFailureCauseOf(
   }
 }
 
+export interface SettleLeftoverDeploymentOptions {
+  /** the game's journal file by default */
+  journalFile?: string;
+  /** the storage at `journalFile` by default */
+  journal?: JournalStorage;
+  onProgress?: RunOptions["onProgress"];
+}
+
 /**
  * Finishes the run a killed deployment of the game left in its journal, or undoes it when it can't
  * be finished; called with the activation lock held. Fails, naming the journal, while it can't.
@@ -206,8 +236,11 @@ function settleFailureCauseOf(
 export async function settleLeftoverDeployment(
   api: IExtensionApi,
   gameMode: VortexGameId,
-  journalFile = applyJournalFilePath(gameMode),
-  journal = journalStorageAt(journalFile),
+  {
+    journalFile = applyJournalFilePath(gameMode),
+    journal = journalStorageAt(journalFile),
+    onProgress,
+  }: SettleLeftoverDeploymentOptions = {},
 ): Promise<void> {
   if (gameMode !== PLANNED_GAME) {
     return;
@@ -218,6 +251,7 @@ export async function settleLeftoverDeployment(
     journal,
     recordDeployment: recordDeploymentSavingManifests(api, gameMode, fs),
     folderTag: DEPLOYMENT_FOLDER_TAG,
+    onProgress,
   });
   switch (result.status) {
     case ApplyStatus.NothingToDo:
@@ -368,7 +402,7 @@ export class DeployOrchestrator {
    */
   public async apply(
     { gameMode, plan, current, figures }: PlannedDeployment,
-    run: Pick<ApplyOptions, "fs" | "journal" | "keptPathOf">,
+    run: Pick<ApplyOptions, "fs" | "journal" | "keptPathOf" | "onProgress">,
     deploymentMethod: VortexDeploymentMethodId,
   ): Promise<{ result: ApplyResult; savedManifestFiles?: ManifestFiles }> {
     let savedManifestFiles: ManifestFiles | undefined;
@@ -422,6 +456,7 @@ export class DeployOrchestrator {
     /** where `journal` keeps the journal, for the failure messages */
     journalFile: string,
     keptFolder: string,
+    onProgress?: RunOptions["onProgress"],
   ): Promise<ManifestFiles> {
     // the lockfile has no merged files
     const hasMergedFiles = Object.values(mergeResult).some(
@@ -443,6 +478,7 @@ export class DeployOrchestrator {
         journal,
         keptPathOf: (_destinationPath, runId, entryIndex) =>
           toPortablePath(path.join(keptFolder, runId, String(entryIndex))),
+        onProgress,
       },
       APPLY_DEPLOYMENT_METHOD,
     );
