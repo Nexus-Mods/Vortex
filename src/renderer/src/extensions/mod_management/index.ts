@@ -153,6 +153,7 @@ import {
   registerDeploymentMethod,
 } from "./util/deploymentMethods";
 import {
+  APPLY_RUN_FAILURE_KINDS,
   applyJournalFilePath,
   DeploymentPlanning,
   deploymentPlanningFor,
@@ -1012,7 +1013,6 @@ function genUpdateModDeployment(installManager: InstallManager) {
             void emitModListSnapshot(api, gameId);
           } catch (unknownErr) {
             const err = unknownToError(unknownErr);
-            const errorKind = parseError(err).data.kind;
             if (err instanceof UserCanceled) {
               // nop
             } else if (err instanceof ProcessCanceled) {
@@ -1025,10 +1025,7 @@ function genUpdateModDeployment(installManager: InstallManager) {
               api.showErrorNotification("Failed to deploy mods, please try again", err.message, {
                 allowReport: false,
               });
-            } else if (
-              errorKind === "deployment:interrupted-run-unsettled" ||
-              errorKind === "deployment:apply-failed"
-            ) {
+            } else if (APPLY_RUN_FAILURE_KINDS.has(parseError(err).data.kind)) {
               api.showErrorNotification("Failed to deploy mods", err, { allowReport: false });
             } else if (err instanceof CycleError) {
               api.sendNotification({
@@ -1605,12 +1602,15 @@ function once(api: IExtensionApi) {
 
   api.events.on("purge-mods", (allowFallback: boolean, callback: (err: Error) => void) => {
     purgeMods(api)
-      .catch((err) =>
-        // a fallback purge would remove files the unsettled run's journal still describes
-        allowFallback && parseError(err).data.kind !== "deployment:interrupted-run-unsettled"
-          ? fallbackPurge(api)
-          : Promise.reject(err),
-      )
+      .catch(async (err) => {
+        // the disk after a failed Apply run is Apply's to settle
+        if (!allowFallback || APPLY_RUN_FAILURE_KINDS.has(parseError(err).data.kind)) {
+          throw err;
+        }
+        await fallbackPurge(api);
+        // the fallback emits no purge events
+        deployOrchestrator.forget(VortexGameId(activeGameId(api.getState())));
+      })
       .then(() => callback(null))
       .catch((err) => callback(unknownToError(err)));
   });
