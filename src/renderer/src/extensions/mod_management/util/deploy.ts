@@ -45,8 +45,7 @@ import { JournalPhase } from "./apply/journal";
 import BlacklistSet, { fileOverrideEntries, skipListEntries } from "./BlacklistSet";
 import { getActivator, getCurrentActivator } from "./deploymentMethods";
 import {
-  DeploymentPlanning,
-  deploymentPlanningFor,
+  isDeployingThroughApply,
   progressBarFor,
   registeredDeployOrchestrator,
   settleLeftoverDeployment,
@@ -307,8 +306,7 @@ async function purgeModsImpl(
         const orchestrator = registeredDeployOrchestrator();
         const isPurgeThroughApply =
           orchestrator !== undefined &&
-          deploymentPlanningFor(purgingVortexGameId, VortexDeploymentMethodId(activator.id)) ===
-            DeploymentPlanning.ThroughApply;
+          isDeployingThroughApply(purgingVortexGameId, VortexDeploymentMethodId(activator.id));
         if (isPurgeThroughApply) {
           await orchestrator.planAndApplyPurge(purgingVortexGameId, {
             onProgress: progressBarFor(
