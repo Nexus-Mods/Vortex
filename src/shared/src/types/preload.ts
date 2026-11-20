@@ -36,6 +36,7 @@ import type {
 } from "./ipc";
 import type { Level } from "./logging";
 import type { PersistedHive, PersistedState } from "./state";
+import type { SupportBundleSendInput, SupportBundleSendResult } from "./supportBundle";
 
 /** Globals exposed by the preload script to the renderer */
 export interface PreloadWindow {
@@ -114,6 +115,9 @@ export interface Api {
 
   /** Steam game folder check (MOD-80), run in main */
   gameFolderCheck: IGameFolderCheckApi;
+
+  /** Support bundle upload, run in main */
+  supportBundle: SupportBundleApi;
 
   /** Diagnostic APIs */
   diag: Diag;
@@ -543,6 +547,14 @@ export interface BsdiffApi {
 export interface HashApi {
   /** Compute the hex digest of a file off the renderer thread. */
   compute(algorithm: HashAlgorithm, filePath: string): Promise<{ hash: string; numBytes: number }>;
+}
+
+export interface SupportBundleApi {
+  /** Whether this build can upload support bundles. False in stable builds. */
+  isUploadAvailable(): Promise<boolean>;
+
+  /** Uploads one bundle with the user's description. Rejects if the upload was not accepted. */
+  send(input: SupportBundleSendInput): Promise<SupportBundleSendResult>;
 }
 
 export interface IGameFolderCheckApi {

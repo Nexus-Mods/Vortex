@@ -10,11 +10,19 @@
     "building": "Building support bundle...",
     "archiveReady": "Your support bundle is ready.",
     "failed": "Vortex could not build the support bundle.",
+    "whatHappened": "What happened?",
+    "whatHappenedPlaceholder": "Describe the problem and what you expected...",
+    "loginToSend": "Log in to Nexus Mods to send your bundle to the Vortex team.",
+    "sendFailed": "Vortex could not send the support bundle.",
+    "sent": "Sent. Quote this reference if you contact us:",
     "buttons": {
       "open": "Show in folder",
       "cancel": "Cancel",
       "close": "Close",
-      "tryAgain": "Try again"
+      "tryAgain": "Try again",
+      "send": "Send",
+      "copyReference": "Copy",
+      "copied": "Copied"
     }
   }
 }

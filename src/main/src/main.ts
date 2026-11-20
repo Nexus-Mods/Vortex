@@ -73,6 +73,8 @@ import { getVortexPath } from "./getVortexPath";
 import { init as initIpcHandlers } from "./ipcHandlers";
 import { log } from "./logging";
 import StylesheetCompiler from "./stylesheetCompiler";
+import { initSupportBundleUploadIpc } from "./supportBundleUpload/ipc";
+import { initSentry } from "./supportBundleUpload/sentry";
 import { beginCrashContextSession } from "./telemetry/crashContext";
 import { initTelemetryIpcHandler } from "./telemetry/ipcHandler";
 import { createMainTelemetryProvider } from "./telemetry/setup";
@@ -306,6 +308,8 @@ async function main(): Promise<void> {
   app.commandLine.appendSwitch("disable-features", "UseEcoQoSForBackgroundProcess");
 
   createMainTelemetryProvider();
+  // After our own provider, so it stays the only one. No-op outside dev and beta builds.
+  initSentry();
 
   // Now that telemetry is available, swap in the proper error handler
   // that supports crash reporting
@@ -330,6 +334,7 @@ async function main(): Promise<void> {
   initUploadIpc(uploadManager);
   initTelemetryIpcHandler();
   initGameFolderCheckIpc();
+  initSupportBundleUploadIpc();
 
   StylesheetCompiler.init();
 

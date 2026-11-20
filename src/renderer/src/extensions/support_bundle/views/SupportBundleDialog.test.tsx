@@ -28,7 +28,7 @@ let capturedSignal: AbortSignal | undefined;
 let cleanupMock: Mock<() => Promise<void>>;
 
 const fakeStore = {
-  getState: () => ({}),
+  getState: () => ({ persistent: {} }),
   subscribe: () => () => {},
   dispatch: vi.fn(),
 } as unknown as Store<IState>;
@@ -79,6 +79,12 @@ beforeEach(() => {
     showItemInFolder: vi.fn(),
     openUrl: vi.fn(),
     openFile: vi.fn(),
+  };
+
+  // Upload off, as in a stable build, so the dialog is the one these tests were written for.
+  (window as unknown as { api: Record<string, unknown> }).api.supportBundle = {
+    isUploadAvailable: vi.fn().mockResolvedValue(false),
+    send: vi.fn(),
   };
 });
 

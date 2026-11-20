@@ -1,0 +1,111 @@
+import { randomInt } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+import * as Sentry from "@sentry/electron/main";
+import { VortexError } from "@vortex/shared";
+import type { SupportBundleSendInput, SupportBundleSendResult } from "@vortex/shared/ipc";
+
+import { log } from "../logging";
+
+const SEND_TIMEOUT_MS = 120_000;
+
+/** No 0, O, 1, I or L: the code gets read out and retyped. */
+const REFERENCE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+/**
+ * Sentry only hands back a 32 character event ID, and its own short issue number is assigned
+ * after the upload returns, so the user gets a short code of ours instead.
+ */
+function createReference(): string {
+  const group = (): string =>
+    Array.from({ length: 4 }, () => REFERENCE_ALPHABET[randomInt(REFERENCE_ALPHABET.length)]).join(
+      "",
+    );
+  return `VTX-${group()}-${group()}`;
+}
+
+/**
+ * Uploads one bundle as Sentry user feedback, with the zip attached, and resolves with the
+ * report's reference once Sentry has accepted it.
+ */
+export async function sendSupportBundle(
+  input: SupportBundleSendInput,
+): Promise<SupportBundleSendResult> {
+  const client = Sentry.getClient();
+  if (client === undefined) {
+    throw new VortexError("Sentry is not initialised", { kind: "unknown" });
+  }
+
+  const data = await readFile(input.archivePath);
+
+  const reference = createReference();
+
+  // The reference goes in the text as well as a tag: feedback search matches message text, so
+  // support can paste the bare code into the search box.
+  const eventId = Sentry.captureFeedback(
+    {
+      message: `${input.message}
+
+Reference: ${reference}`,
+      name: input.nexusUsername,
+    },
+    {
+      attachments: [
+        {
+          filename: path.basename(input.archivePath),
+          data,
+          contentType: "application/zip",
+        },
+      ],
+      captureContext: {
+        user: { id: String(input.nexusUserId), username: input.nexusUsername },
+        tags: { support_ref: reference },
+      },
+    },
+  );
+
+  // The SDK does not throw a failed upload back to the caller, so wait for Sentry's answer to
+  // this one event before telling the user it was sent. The event is processed and sent
+  // asynchronously, so a listener registered here cannot miss it.
+  const accepted = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      unsubscribe();
+      reject(new VortexError("Timed out sending the support bundle", { kind: "unknown" }));
+    }, SEND_TIMEOUT_MS);
+
+    const unsubscribe = client.on("afterSendEvent", (event, response) => {
+      if (event.event_id !== eventId) return;
+      clearTimeout(timer);
+      unsubscribe();
+
+      const status = response?.statusCode;
+      if (status !== undefined && status >= 200 && status < 300) {
+        resolve();
+      } else if (status === 413) {
+        reject(new VortexError("The support bundle is too large for Sentry", { kind: "unknown" }));
+      } else {
+        reject(
+          new VortexError(`Sentry did not accept the support bundle (${status ?? "no response"})`, {
+            kind: "unknown",
+          }),
+        );
+      }
+    });
+  });
+
+  try {
+    await accepted;
+  } catch (err) {
+    log("warn", "support bundle upload failed", {
+      reference,
+      eventId,
+      bytes: data.byteLength,
+      error: err,
+    });
+    throw err;
+  }
+
+  log("info", "support bundle uploaded", { reference, eventId, bytes: data.byteLength });
+  return { reference, eventId };
+}

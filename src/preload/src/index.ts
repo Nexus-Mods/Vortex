@@ -276,6 +276,11 @@ try {
       runManual: (input) => betterIpcRenderer.invoke("game-folder-check:run-manual", input),
     },
 
+    supportBundle: {
+      isUploadAvailable: () => betterIpcRenderer.invoke("support-bundle:upload-available"),
+      send: (input) => betterIpcRenderer.invoke("support-bundle:send", input),
+    },
+
     diag: {
       // Raw ipcRenderer because betterIpcRenderer has no sendSync helper.
       fatal: (message: string) => {

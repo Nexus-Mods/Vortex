@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert } from "@/ui/components/alert/Alert";
 import { Button } from "@/ui/components/button/Button";
+import { TextAreaField } from "@/ui/components/form/text_area_field/TextAreaField";
 import { Icon } from "@/ui/components/icon/Icon";
 import { Modal } from "@/ui/components/modal/Modal";
 import { Typography } from "@/ui/components/typography/Typography";
@@ -10,6 +11,7 @@ import { TypographyLink } from "@/ui/components/typography/TypographyLink";
 import { nxmDiscord } from "@/ui/icon-paths";
 
 import { usePrepareSupportBundle } from "../hooks/usePrepareSupportBundle";
+import { useSendSupportBundle } from "../hooks/useSendSupportBundle";
 
 export interface ISupportBundleDialogProps {
   visible: boolean;
@@ -26,6 +28,34 @@ export const SUPPORT_DISCORD_URL =
 export const SupportBundleDialog = ({ visible, onHide }: ISupportBundleDialogProps) => {
   const { t } = useTranslation(["support_bundle", "common"]);
   const { state, open, retry } = usePrepareSupportBundle(visible);
+  const upload = useSendSupportBundle(visible);
+  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setMessage("");
+      setCopied(false);
+    }
+  }, [visible]);
+
+  const sendState = upload.state;
+  const isLoggedOut = upload.identity === undefined;
+  const canSend =
+    state.status === "ready" &&
+    !isLoggedOut &&
+    message.trim() !== "" &&
+    (sendState.status === "idle" || sendState.status === "failed");
+
+  const send = () => {
+    if (state.status === "ready") {
+      upload.send(state.archivePath, message.trim());
+    }
+  };
+
+  const copyReference = (reference: string) => {
+    void window.api.clipboard.writeText(reference).then(() => setCopied(true));
+  };
 
   const secondaryLabel =
     state.status === "preparing" ? t("dialog::buttons::cancel") : t("dialog::buttons::close");
@@ -67,6 +97,22 @@ export const SupportBundleDialog = ({ visible, onHide }: ISupportBundleDialogPro
             </TypographyLink>
           </div>
 
+          {upload.available && (
+            <TextAreaField
+              data-testid="support-bundle-message"
+              disabled={
+                isLoggedOut || sendState.status === "sending" || sendState.status === "sent"
+              }
+              fieldClassName="mt-4"
+              hints={isLoggedOut ? t("dialog::loginToSend") : undefined}
+              label={t("dialog::whatHappened")}
+              placeholder={t("dialog::whatHappenedPlaceholder")}
+              rows={4}
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+            />
+          )}
+
           {state.status === "preparing" ? (
             <div className="mt-4 flex items-center gap-x-2" data-testid="support-bundle-status">
               <Icon className="animate-spin" name="progress_activity" size="sm" />
@@ -81,6 +127,40 @@ export const SupportBundleDialog = ({ visible, onHide }: ISupportBundleDialogPro
             <Typography as="p" className="mt-4" typographyType="body-sm">
               {t("dialog::archiveReady")}
             </Typography>
+          )}
+
+          {upload.available && sendState.status === "failed" && (
+            <Alert className="mt-4" data-testid="support-bundle-send-error" severity="danger">
+              {`${t("dialog::sendFailed")} ${sendState.message}`}
+            </Alert>
+          )}
+
+          {upload.available && sendState.status === "sent" && (
+            <div className="mt-4" data-testid="support-bundle-sent">
+              <Typography as="p" typographyType="body-sm">
+                {t("dialog::sent")}
+              </Typography>
+
+              <div className="mt-1 flex items-center gap-x-2">
+                <Typography
+                  as="p"
+                  className="font-mono select-text"
+                  data-testid="support-bundle-reference"
+                >
+                  {sendState.reference}
+                </Typography>
+
+                <Button
+                  appearance="subdued"
+                  brand="neutral"
+                  data-testid="support-bundle-copy-reference"
+                  size="sm"
+                  onClick={() => copyReference(sendState.reference)}
+                >
+                  {copied ? t("dialog::buttons::copied") : t("dialog::buttons::copyReference")}
+                </Button>
+              </div>
+            </div>
           )}
         </>
       )}
@@ -101,11 +181,23 @@ export const SupportBundleDialog = ({ visible, onHide }: ISupportBundleDialogPro
           </Button>
         ) : (
           <Button
+            appearance={upload.available ? "subdued" : undefined}
             data-testid="support-bundle-open"
             disabled={state.status !== "ready"}
             onClick={open}
           >
             {t("dialog::buttons::open")}
+          </Button>
+        )}
+
+        {upload.available && state.status !== "failed" && (
+          <Button
+            data-testid="support-bundle-send"
+            disabled={!canSend}
+            isLoading={sendState.status === "sending"}
+            onClick={send}
+          >
+            {t("dialog::buttons::send")}
           </Button>
         )}
       </div>

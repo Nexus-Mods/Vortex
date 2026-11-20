@@ -47,6 +47,7 @@ catalog:
   "@opentelemetry/semantic-conventions": 1.40.0
   "@playwright/test": 1.61.1
   "@pmmmwh/react-refresh-webpack-plugin": 0.6.2
+  "@sentry/electron": 8.4.0
   "@tailwindcss/cli": 4.3.2
   "@tanstack/react-query": 5.104.5
   "@tanstack/react-query-devtools": 5.104.5

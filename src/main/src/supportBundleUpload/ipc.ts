@@ -1,0 +1,57 @@
+/**
+ * IPC for uploading a support bundle. The renderer builds the archive and collects the user's
+ * description; main decides whether this build may upload, and does the upload.
+ */
+import path from "node:path";
+
+import { VortexError } from "@vortex/shared";
+
+import { getVortexPath } from "../getVortexPath";
+import { betterIpcMain } from "../ipc";
+import { isSupportBundleUploadEnabled } from "./gate";
+import { sendSupportBundle } from "./send";
+
+/** Only an archive the bundle builder wrote may be uploaded, never an arbitrary file. */
+function isBundleArchive(archivePath: string): boolean {
+  const bundlesDir = path.join(getVortexPath("userData"), "temp", "support_bundles");
+  const relative = path.relative(bundlesDir, path.resolve(archivePath));
+  return (
+    relative !== "" &&
+    !relative.startsWith("..") &&
+    !path.isAbsolute(relative) &&
+    relative.toLowerCase().endsWith(".zip")
+  );
+}
+
+export function initSupportBundleUploadIpc(): void {
+  betterIpcMain.handle("support-bundle:upload-available", () =>
+    Promise.resolve(isSupportBundleUploadEnabled()),
+  );
+
+  betterIpcMain.handle("support-bundle:send", async (_event, input) => {
+    if (!isSupportBundleUploadEnabled()) {
+      throw new VortexError("Support bundle upload is not available in this build", {
+        kind: "unknown",
+      });
+    }
+    if (input.message.trim() === "") {
+      throw new VortexError("A description is needed to send a support bundle", {
+        kind: "unknown",
+      });
+    }
+    if (
+      input.nexusUsername === "" ||
+      !Number.isInteger(input.nexusUserId) ||
+      input.nexusUserId <= 0
+    ) {
+      throw new VortexError("A logged-in Nexus Mods user is needed to send a support bundle", {
+        kind: "unknown",
+      });
+    }
+    if (!isBundleArchive(input.archivePath)) {
+      throw new VortexError("Not a support bundle archive", { kind: "unknown" });
+    }
+
+    return sendSupportBundle({ ...input, archivePath: path.resolve(input.archivePath) });
+  });
+}
