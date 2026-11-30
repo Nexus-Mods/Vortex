@@ -1,5 +1,11 @@
 import { getErrorMessageOrDefault } from "@vortex/shared";
-import React, { type ReactNode, useCallback, useEffect, useMemo } from "react";
+import React, {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector, useStore } from "react-redux";
 
@@ -11,7 +17,7 @@ import type { IState } from "@/types/IState";
 import { NexusBadge } from "@/ui/components/badges/nexus_badge/NexusBadge";
 import type { IIconProp } from "@/ui/components/icon/Icon";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
-import { nxmCollection, nxmCollectionOutline } from "@/ui/icon-paths";
+import { nxmCollection, nxmCollectionOutline, nxmHighlight } from "@/ui/icon-paths";
 import { activeGameId } from "@/util/selectors";
 import { getIcon } from "@/views/components/icon_map/iconMap";
 
@@ -135,6 +141,11 @@ const ROW_MENU: Array<{ section: string; items: IRowMenuItem[] }> = [
         title: "Untrack",
         label: "modsTable::actions::untrack",
         icon: { name: "pets", filled: true },
+      },
+      {
+        title: "Highlight Mods",
+        label: "modsTable::actions::highlightMods",
+        icon: { path: nxmHighlight },
       },
     ],
   },
@@ -391,6 +402,7 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
         }
 
         const menuItem = source.menu.get(definition.title);
+        const panel = definition.options?.panel;
 
         list.push({
           // The registered title, not its translation, so a pin survives a language change.
@@ -405,7 +417,9 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
           pinned: source.defaultPins.has(definition.title),
           disabled: condition !== true,
           extension: definition.options?.namespace,
-          onClick: () => definition.action?.(instanceIds),
+          ...(panel !== undefined
+            ? { panel: (controls) => panel(instanceIds, controls) }
+            : { onClick: () => definition.action?.(instanceIds) }),
         });
 
         return list;
@@ -453,9 +467,34 @@ export const useModRowActions = (rowActions: ITableRowAction[]) => {
  * extension's in `mods-multirow-actions`, but Enable and Disable, which the bar's switch
  * does. Add to Collection, Reinstall, Uninstall, Check for updates and Remove are pinned until
  * the user unpins them.
+ *
+ * They're worked out again whenever the store changes, as their conditions read it, and kept
+ * as they were while every action comes out the same.
  */
 export const useModSelectionActions = (rowActions: ITableRowAction[], modIds: string[]) => {
-  const { build } = useModActions(rowActions, SELECTION_SOURCE);
+  const { build, store } = useModActions(rowActions, SELECTION_SOURCE);
 
-  return useMemo(() => build(modIds), [build, modIds]);
+  const actionsNow = useMemo(() => {
+    let builtFrom: IState | undefined;
+    let actions: IToolbarAction[] = [];
+    return () => {
+      const state = store.getState();
+      if (state !== builtFrom) {
+        builtFrom = state;
+        const next = build(modIds);
+        if (!sameActions(actions, next)) {
+          actions = next;
+        }
+      }
+      return actions;
+    };
+  }, [build, modIds, store]);
+
+  return useSyncExternalStore(store.subscribe, actionsNow);
 };
+
+const sameActions = (lhs: IToolbarAction[], rhs: IToolbarAction[]) =>
+  lhs.length === rhs.length &&
+  lhs.every(
+    (action, index) => action.id === rhs[index].id && action.disabled === rhs[index].disabled,
+  );
