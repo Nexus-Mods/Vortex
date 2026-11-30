@@ -115,6 +115,40 @@ export function planOverrideUpdate(
   return { changes, purgeFirst };
 }
 
+/**
+ * Whether a shared file is excluded from every enabled mod that has it, so nothing deploys it. An
+ * override update always leaves one of them deploying it, but overrides also come from elsewhere
+ * (copied onto a second copy of a mod, kept from an earlier update), and an update only runs on some
+ * changes, so a file can stay missing from the game until the next one.
+ */
+export function hasUnprovidedFiles(
+  mods: Record<VortexModId, types.IMod>,
+  enabledModIds: ReadonlySet<VortexModId>,
+  conflicts: Record<VortexModId, IConflict[]>,
+): boolean {
+  const excludes = (modId: VortexModId, file: string) =>
+    (mods[modId]?.fileOverrides ?? []).includes(file);
+  return Array.from(enabledModIds).some((modId) => {
+    const overrides = mods[modId]?.fileOverrides ?? [];
+    if (overrides.length === 0) {
+      return false;
+    }
+    const partnersByFile = new Map<string, VortexModId[]>();
+    for (const conflict of enabledConflicts(modId, enabledModIds, conflicts)) {
+      for (const file of conflict.files) {
+        partnersByFile.set(file, [
+          ...(partnersByFile.get(file) ?? []),
+          VortexModId(conflict.otherMod.id),
+        ]);
+      }
+    }
+    return overrides.some((file) => {
+      const partners = partnersByFile.get(file);
+      return partners !== undefined && partners.every((partner) => excludes(partner, file));
+    });
+  });
+}
+
 export function hasModTypeConflictOverrides(
   mods: Record<VortexModId, types.IMod>,
   enabledModIds: ReadonlySet<VortexModId>,

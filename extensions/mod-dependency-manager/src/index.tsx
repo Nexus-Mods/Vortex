@@ -48,7 +48,11 @@ import unsolvedConflictsCheck from "./unsolvedConflictsCheck";
 import determineConflicts from "./util/conflicts";
 import DependenciesFilter from "./util/DependenciesFilter";
 import { disableModTypeConflictsDialog } from "./util/disableModTypeConflicts";
-import { type FileOverridesByMod, planOverrideUpdate } from "./util/fileOverrides";
+import {
+  type FileOverridesByMod,
+  hasUnprovidedFiles,
+  planOverrideUpdate,
+} from "./util/fileOverrides";
 import { findRuleBiDir, isConflictResolved } from "./util/findRule";
 import notifyModTypeConflict from "./util/modTypeConflictNotification";
 import renderModLookup from "./util/renderModLookup";
@@ -1226,8 +1230,21 @@ function once(api: types.IExtensionApi) {
             ["settings", "workarounds", "modTypeConflictsEnabled"],
             true,
           );
-          if (!modTypeConflictsEnabled || calculateOverrides === false) {
+          // a shared file no mod deploys is missing from the game: work the overrides out again
+          // even when this update wasn't asked to (the planner always leaves one mod deploying it)
+          const state = api.getState();
+          const unprovided =
+            calculateOverrides === false &&
+            hasUnprovidedFiles(
+              state.persistent.mods[selectors.activeGameId(state)] ?? {},
+              enabledModIds(state),
+              state.session?.["dependencies"]?.conflicts ?? {},
+            );
+          if (!modTypeConflictsEnabled || (calculateOverrides === false && !unprovided)) {
             return Promise.resolve();
+          }
+          if (unprovided) {
+            log("info", "a shared file is excluded from every mod that has it; updating overrides");
           }
 
           log("info", "starting overrides update");
