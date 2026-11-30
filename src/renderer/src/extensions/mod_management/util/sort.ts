@@ -78,6 +78,10 @@ function sortMods(gameId: string, mods: IMod[], api: IExtensionApi): Promise<IMo
         }
         const rules = [].concat(getSafe(metaInfo, [0, "value", "rules"], []), mod.rules || []);
         rules.forEach((rule: IRule) => {
+          // a deactivated rule (IModRule.ignored) has no effect on the order
+          if ((rule as any).ignored === true) {
+            return;
+          }
           const ref = findModByRef(rule.reference, modsById, { gameId, modId: mod.id });
           if (ref !== undefined) {
             ++numRules;
