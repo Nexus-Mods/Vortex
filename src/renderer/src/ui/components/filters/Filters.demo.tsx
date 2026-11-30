@@ -15,6 +15,7 @@ import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 import { Typography } from "@/ui/components/typography/Typography";
 
+import { FilterChips, type IFilterChipsItem } from "./filter_chips/FilterChips";
 import { FilterMenu, type IFilterMenuItem } from "./filter_menu/FilterMenu";
 import { FilterNoMatches } from "./filter_no_matches/FilterNoMatches";
 import { FilterScrollArea } from "./filter_scroll_area/FilterScrollArea";
@@ -126,7 +127,11 @@ const tags: IDemoChoice[] = [
   { label: "Broken in Next-Gen Update", count: 201 },
   { label: "Companion/Follower Friendly", count: 208 },
   ...Array.from({ length: 2996 }, (_, index) => ({
-    label: `${TAG_WORDS[index % TAG_WORDS.length]} ${TAG_WORDS[(index * 7 + 3) % TAG_WORDS.length]} ${index + 1}`,
+    label: [
+      TAG_WORDS[index % TAG_WORDS.length],
+      TAG_WORDS[(index * 7 + 3) % TAG_WORDS.length],
+      index + 1,
+    ].join(" "),
     count: (index * 7919) % 50000,
   })),
 ];
@@ -156,15 +161,25 @@ const DemoFilterMenu = ({
   onClose,
   onSelect,
 }: {
+  /** The filter's name, which names its menu. */
   label: string;
+  /** Gives it a search above its choices. */
   isSearchable?: boolean;
+  /** Choices above the scrolling list that keep their place, such as Hide translations. */
   staticChoices?: IDemoChoice[];
+  /** Its choices. */
   choices: IDemoChoice[];
+  /** The choices ticked, or included. */
   ticked: string[];
+  /** Takes the choices ticked after one's toggled. */
   onChange: (ticked: string[]) => void;
+  /** The choices excluded, which gives its rows exclude toggles. */
   excluded?: string[];
+  /** Takes the choices excluded after one's toggled. */
   onExcludedChange?: (excluded: string[]) => void;
+  /** Goes back to the Filter menu. */
   onClose: () => void;
+  /** Dismisses the menu and the Filter menu behind it. */
   onSelect: () => void;
 }) => {
   const [activeOnOpen] = useState(() => [...ticked, ...(excluded ?? [])]);
@@ -253,11 +268,48 @@ const demoFilterItem = (
 });
 
 /**
+ * A filter's chip while any of its choices is on: the choice's name when there's one, or how many,
+ * as "3 category types", when there are several. Its × turns them all off.
+ */
+const demoFilterChip = (
+  item: Omit<IFilterMenuItem, "panel">,
+  menu: Omit<ComponentProps<typeof DemoFilterMenu>, "onClose" | "onSelect">,
+  several: string,
+): IFilterChipsItem[] => {
+  const on = [...menu.ticked, ...(menu.excluded ?? [])];
+
+  if (!on.length) {
+    return [];
+  }
+
+  return [
+    {
+      id: item.label.toLowerCase(),
+      name: item.label,
+      icon: item.icon,
+      label: on.length === 1 ? on[0] : `${on.length} ${several}`,
+      removeLabel: `Clear ${item.label.toLowerCase()}`,
+      panelSize: item.panelSize,
+      panel: demoFilterItem(item, menu).panel,
+      onRemove: () => {
+        menu.onChange([]);
+        menu.onExcludedChange?.([]);
+      },
+    },
+  ];
+};
+
+/**
  * A filter button as Browse has it, opening the Filter menu with a row for each filter, which opens
  * its choices as a submenu: ← goes back to the Filter menu, and a choice that ends things puts both
  * away.
  */
-const DemoFilterButton = ({ items }: { items: IFilterMenuItem[] }) => (
+const DemoFilterButton = ({
+  items,
+}: {
+  /** The filters, each a row in the Filter menu. */
+  items: IFilterMenuItem[];
+}) => (
   <Popover>
     <PopoverButton appearance="subdued" brand="neutral" leftIcon="filter_list" />
 
@@ -281,45 +333,65 @@ export const FiltersDemo = () => {
   const [tickedTags, setTickedTags] = useState<string[]>([]);
   const [excludedTags, setExcludedTags] = useState<string[]>([]);
 
-  const items: IFilterMenuItem[] = [
-    demoFilterItem(
-      { label: "Status", icon: "toggle_on" },
-      { choices: statuses, label: "Status", ticked: tickedStatuses, onChange: setTickedStatuses },
-    ),
-    demoFilterItem(
-      { label: "Category", icon: "list" },
-      {
-        choices: categories,
-        isSearchable: true,
-        label: "Category",
-        ticked: tickedCategories,
-        onChange: setTickedCategories,
-      },
-    ),
-    demoFilterItem(
-      { label: "Language", icon: "translate" },
-      {
-        choices: languages,
-        isSearchable: true,
-        label: "Language",
-        staticChoices: hideTranslations,
-        ticked: tickedLanguages,
-        onChange: setTickedLanguages,
-      },
-    ),
-    demoFilterItem(
-      { label: "Tags", icon: "sell", panelSize: "lg" },
-      {
-        choices: tags,
-        excluded: excludedTags,
-        isSearchable: true,
-        label: "Tags",
-        ticked: tickedTags,
-        onChange: setTickedTags,
-        onExcludedChange: setExcludedTags,
-      },
-    ),
+  const filters: {
+    /** Its row in the Filter menu, and its menu of choices. */
+    args: Parameters<typeof demoFilterItem>;
+    /** What its chip calls several of its choices, as "3 category types". */
+    several: string;
+  }[] = [
+    {
+      args: [
+        { label: "Status", icon: "install_desktop" },
+        { choices: statuses, label: "Status", ticked: tickedStatuses, onChange: setTickedStatuses },
+      ],
+      several: "status types",
+    },
+    {
+      args: [
+        { label: "Category", icon: "list" },
+        {
+          choices: categories,
+          isSearchable: true,
+          label: "Category",
+          ticked: tickedCategories,
+          onChange: setTickedCategories,
+        },
+      ],
+      several: "category types",
+    },
+    {
+      args: [
+        { label: "Language", icon: "translate" },
+        {
+          choices: languages,
+          isSearchable: true,
+          label: "Language",
+          staticChoices: hideTranslations,
+          ticked: tickedLanguages,
+          onChange: setTickedLanguages,
+        },
+      ],
+      several: "languages",
+    },
+    {
+      args: [
+        { label: "Tags", icon: "label", panelSize: "lg" },
+        {
+          choices: tags,
+          excluded: excludedTags,
+          isSearchable: true,
+          label: "Tags",
+          ticked: tickedTags,
+          onChange: setTickedTags,
+          onExcludedChange: setExcludedTags,
+        },
+      ],
+      several: "tags",
+    },
   ];
+
+  const items = filters.map(({ args }) => demoFilterItem(...args));
+  const chips = filters.flatMap(({ args, several }) => demoFilterChip(...args, several));
 
   return (
     <div className="space-y-8">
@@ -356,12 +428,27 @@ export const FiltersDemo = () => {
           <li>Language: Hide translations, a static choice, stays above the list as it scrolls.</li>
 
           <li>
+            Chips: one for each filter that&apos;s on, beside the button. Drag the box&apos;s corner
+            to narrow it, and those that don&apos;t fit collapse into &ldquo;+N more&rdquo;, which
+            opens a menu of them.
+          </li>
+
+          <li>
             Tags: 3,000 of them, in the lg dropdown. Clicking a row includes its tag; the &minus;
             beside it excludes it instead. Long names wrap onto a second line.
           </li>
         </Typography>
 
-        <DemoFilterButton items={items} />
+        <div className="flex w-160 max-w-full min-w-40 resize-x items-center gap-x-2 overflow-hidden rounded-sm border border-stroke-weak p-2">
+          <DemoFilterButton items={items} />
+
+          <FilterChips
+            chips={chips}
+            moreLabel={(count) => `+${count} more`}
+            moreMenuLabel="More filters"
+            moreRemoveLabel={(count) => `Clear ${count} more filters`}
+          />
+        </div>
       </div>
     </div>
   );

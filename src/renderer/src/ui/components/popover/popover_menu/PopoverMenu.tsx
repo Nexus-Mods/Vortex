@@ -25,18 +25,17 @@ interface IGroupWrapper {
 }
 
 interface IPopoverMenuProps {
+  /** Its rows, in groups with a rule between each. */
   actions: IMenuAction[][];
+  /** Its accessible name. */
   label: string;
+  /** Dismisses the menu once a row's action has run. */
   onSelect: () => void;
+  /** Goes back to the menu this one opened from, for a submenu, on ArrowLeft. */
   onClose?: () => void;
-  /**
-   * Wraps its groups from one on, such as to scroll a long list under a static option; the arrow
-   * keys still run through every row. The menu can then shrink, so a scroll area can give way.
-   * The wrapped groups are virtualised against whatever scrolls them, so only the rows in view
-   * are rendered, however many thousand there are.
-   */
+  /** Wraps its later groups, such as in a scroll area under a static option. */
   groupWrapper?: IGroupWrapper;
-  /** Focuses its first row as it opens; off when something above it, such as a search, takes focus. */
+  /** Focuses its first row as it opens; off when something above, such as a search, does. */
   autoFocus?: boolean;
 }
 
@@ -48,6 +47,11 @@ interface IPopoverMenuProps {
  * surface nested inside it, where a `Popover` registers a child's portal as part of
  * itself. What `Menu` would have given us for free is supplied here instead: the
  * menu roles, focus on open, and arrow-key navigation.
+ *
+ * With `groupWrapper`, the groups from its `from` on are wrapped, such as to scroll a long list
+ * under a static option, and the arrow keys still run through every row. The menu can then shrink,
+ * so a scroll area can give way, and the wrapped groups are virtualised against whatever scrolls
+ * them, so only the rows in view are rendered, however many thousand there are.
  */
 /** A row's height with the gap under it, before it's measured. */
 const ROW_SIZE = 34;
@@ -60,7 +64,9 @@ const isFocusable = (action: IMenuAction) => !(action.disabled || action.isLoadi
 
 /** A row and its place among all the menu's rows. */
 interface IIndexedAction {
+  /** The row. */
   action: IMenuAction;
+  /** Its place among all the menu's rows, for focus. */
   index: number;
 }
 

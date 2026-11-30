@@ -8,7 +8,15 @@ import type { IMenuAction } from "./PopoverMenu.types";
 import { PopoverMenuItemControl } from "./PopoverMenuItemControl";
 
 /** The start of a row: include and exclude toggles, a checkbox's box, or its icon. */
-const PopoverMenuItemLead = ({ action, hasFocus }: { action: IMenuAction; hasFocus: boolean }) => {
+const PopoverMenuItemLead = ({
+  action,
+  hasFocus,
+}: {
+  /** The row's action, which says what its start shows. */
+  action: IMenuAction;
+  /** Whether it's the row the keyboard is on, which makes its exclude toggle tabbable. */
+  hasFocus: boolean;
+}) => {
   if (action.exclude) {
     return (
       <span className="nxm-dropdown-item-toggles">
@@ -44,10 +52,9 @@ const PopoverMenuItemLead = ({ action, hasFocus }: { action: IMenuAction; hasFoc
 };
 
 /**
- * What a row shows, either kind: its icon, with a pip when asked, a checkbox's box, or include and
- * exclude toggles, and label,
- * then its count, its control and pin, its check while it's one of a choice, and its chevron, or the
- * room for one.
+ * What a row shows, either kind: its start (include and exclude toggles, a checkbox's box, or its
+ * icon, with a pip when asked), and label, then its count, its control and pin, its check while
+ * it's one of a choice, and its chevron, or the room for one.
  */
 export const PopoverMenuItemContent = ({
   action,
@@ -56,10 +63,15 @@ export const PopoverMenuItemContent = ({
   reservesChevron,
   onSelect,
 }: {
+  /** The row's action, which says what it shows. */
   action: IMenuAction;
+  /** Whether it opens a panel, which shows its chevron. */
   hasPanel?: boolean;
+  /** Whether it's the row the keyboard is on, which makes its controls tabbable. */
   hasFocus: boolean;
+  /** Keeps a chevron's room on a row without one, so its controls line up. */
   reservesChevron: boolean;
+  /** Dismisses the menu once a control's action has run. */
   onSelect: () => void;
 }) => {
   const { i18n } = useTranslation();

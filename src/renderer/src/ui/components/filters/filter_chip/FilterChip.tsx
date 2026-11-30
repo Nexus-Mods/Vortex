@@ -6,8 +6,8 @@ import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/Popover
 import { SplitButton, SplitButtonAction } from "@/ui/components/split_button/SplitButton";
 
 interface IFilterChipProps {
-  /** The filter's icon. */
-  icon: IIconProp;
+  /** The filter's icon; none for a chip that stands for several filters. */
+  icon?: IIconProp;
   /** What's on, in brief. */
   label: string;
   /** The × button's accessible name. */

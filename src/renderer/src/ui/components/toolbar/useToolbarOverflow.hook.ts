@@ -1,34 +1,24 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { fitVisibleItems, type IOverflowMetrics } from "@/ui/utils/fit_visible/fitVisible";
+
 import { useToolbarContext } from "./Toolbar.context";
 
-/** Intrinsic widths of one group's controls, in CSS pixels. */
-export interface IToolbarGroupMetrics {
-  itemWidths: number[];
-  /** Whatever else the group holds, which always shows, so it takes its room first. */
-  fixedWidths?: number[];
-  kebabWidth: number;
-  gap: number;
-  padding: number;
-}
-
 interface IToolbarMeasurement {
+  /** The controls the group rendered when measured, to tell when they've changed. */
   signature: string;
-  metrics: IToolbarGroupMetrics;
-}
-
-interface IFitParams {
-  actionCount: number;
-  alwaysReserveOverflow?: boolean;
-  availableWidth: number | null;
-  maxVisible?: number;
-  metrics: IToolbarGroupMetrics | null;
+  /** Their widths. */
+  metrics: IOverflowMetrics;
 }
 
 interface IOverflowParams {
+  /** How many actions the group has. */
   actionCount: number;
+  /** Keeps room for the kebab even when every action fits, for a group offering pinning. */
   alwaysReserveOverflow?: boolean;
+  /** The most controls to show, the kebab among them. */
   maxVisible?: number;
+  /** The controls the group renders, which re-measures them when it changes. */
   signature: string;
 }
 
@@ -56,7 +46,7 @@ const parsePx = (value: string): number => {
  * `.nxm-toolbar-group > *` being `flex-shrink: 0` so the widths hold even in the
  * frame where the row is too narrow to hold them all.
  */
-const measureGroup = (group: HTMLElement): IToolbarGroupMetrics => {
+const measureGroup = (group: HTMLElement): IOverflowMetrics => {
   const children = Array.from(group.children) as HTMLElement[];
   const style = getComputedStyle(group);
 
@@ -73,7 +63,7 @@ const measureGroup = (group: HTMLElement): IToolbarGroupMetrics => {
       )
       .map((child) => child.offsetWidth)
       .filter((width) => width > 0),
-    kebabWidth:
+    overflowWidth:
       children.find((child) => child.hasAttribute(TOOLBAR_OVERFLOW_ATTRIBUTE))?.offsetWidth ?? 0,
     gap: parsePx(style.columnGap),
     padding: parsePx(style.paddingLeft) + parsePx(style.paddingRight),
@@ -116,74 +106,12 @@ const measureAvailableWidth = (
 };
 
 /**
- * Which actions render as buttons, by index: as many from the front as fit, so the
- * tail of the row collapses first.
- *
- * `alwaysReserveOverflow` is for a group whose menu is there whatever fits — a
- * toolbar offering pinning keeps the full list behind it — so the kebab's width
- * comes off the budget even when nothing has collapsed.
- */
-export const fitVisibleActions = ({
-  actionCount,
-  alwaysReserveOverflow = false,
-  availableWidth,
-  maxVisible,
-  metrics,
-}: IFitParams): Set<number> => {
-  const slots = maxVisible ?? Number.POSITIVE_INFINITY;
-
-  const fits = (indices: number[], withKebab: boolean): boolean => {
-    // `availableWidth` is checked against null rather than falsiness: 0 is a real
-    // budget (a group with no room left), and must not be read as "not measured".
-    if (!metrics || availableWidth === null) {
-      return true;
-    }
-
-    const widths = [
-      ...indices.map((index) => metrics.itemWidths[index] ?? 0),
-      ...(metrics.fixedWidths ?? []),
-    ];
-
-    if (withKebab) {
-      widths.push(metrics.kebabWidth);
-    }
-
-    if (widths.length === 0) {
-      return true;
-    }
-
-    return (
-      widths.reduce((total, width) => total + width, 0) +
-        metrics.gap * (widths.length - 1) +
-        metrics.padding <=
-      availableWidth
-    );
-  };
-
-  // Give up actions from the end until what's left fits.
-  for (let taken = actionCount; taken >= 0; taken--) {
-    const visible = Array.from({ length: taken }, (_, index) => index);
-    const withKebab = alwaysReserveOverflow || taken < actionCount;
-
-    if (visible.length + (withKebab ? 1 : 0) > slots) {
-      continue;
-    }
-
-    if (fits(visible, withKebab)) {
-      return new Set(visible);
-    }
-  }
-
-  return new Set();
-};
-
-/**
  * Decides which of a group's actions render as buttons, collapsing the rest into
  * the overflow menu once they no longer fit the width the toolbar has.
  *
  * Control widths are measured once, in a pass where the group renders everything
  * (`isMeasuring`), and cached against `signature`; resizing then only re-runs the
- * arithmetic in {@link fitVisibleActions}. Both passes happen in layout effects,
+ * arithmetic in {@link fitVisibleItems}. Both passes happen in layout effects,
  * so the un-collapsed row is never painted.
  *
  * `signature` covers the controls the group renders, so unpinning one — which takes
@@ -223,13 +151,13 @@ export const useToolbarOverflow = ({
         groupRef.current,
         row,
         row?.clientWidth ?? null,
-        metrics.kebabWidth + metrics.padding,
+        metrics.overflowWidth + metrics.padding,
       ),
     );
   }, [isMeasuring, row, signature]);
 
   const minimumFootprint = measurement
-    ? measurement.metrics.kebabWidth + measurement.metrics.padding
+    ? measurement.metrics.overflowWidth + measurement.metrics.padding
     : 0;
 
   useLayoutEffect(() => {
@@ -238,8 +166,8 @@ export const useToolbarOverflow = ({
 
   const visible = isMeasuring
     ? new Set(Array.from({ length: actionCount }, (_, index) => index))
-    : fitVisibleActions({
-        actionCount,
+    : fitVisibleItems({
+        itemCount: actionCount,
         alwaysReserveOverflow,
         availableWidth,
         maxVisible,

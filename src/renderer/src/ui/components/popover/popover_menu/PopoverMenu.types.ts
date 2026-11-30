@@ -32,10 +32,7 @@ interface IMenuActionBase {
   panelSize?: IDropdownSize;
   /** Colours the row for a brand, such as a premium action. */
   brand?: IButtonBrand;
-  /**
-   * Shows a toggle as on: its icon in the accent colour, and on a toolbar a background its
-   * button keeps at rest. Its label should say what activating it does next.
-   */
+  /** Shows a toggle as on, in the accent colour; its label says what activating it does next. */
   active?: boolean;
   /** A pin toggle at the row's end, for pinning the action outside the menu. */
   pin?: {
@@ -59,16 +56,9 @@ interface IMenuActionBase {
   checked?: boolean;
   /** Makes the row a checkbox, ticked while true, that toggles without closing the menu. */
   selected?: boolean;
-  /**
-   * Shows its checkbox only while the row is hovered or focused, or ticked, so in a long list the
-   * ticked ones stand out. Include and exclude toggles always show.
-   */
+  /** Shows its checkbox only while hovered, focused or ticked; +/− toggles always show. */
   showsBoxOnHover?: boolean;
-  /**
-   * Makes a checkbox row an include toggle, with a toggle beside it that excludes instead, for a
-   * filter that can rule things out as well as in. `selected` says whether it's included; its label
-   * can wrap onto a second line.
-   */
+  /** Makes a checkbox row include, with an exclude toggle beside it; `selected` is "included". */
   exclude?: {
     /** Whether it's excluded. */
     excluded: boolean;
