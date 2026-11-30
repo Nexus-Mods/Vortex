@@ -60,6 +60,8 @@ describe("ModPropertyCategory", () => {
   it("opens the categories as cascading menus, the mods' own checked", async () => {
     render(<ModPropertyCategory property={category()} />);
 
+    expect(trigger()).toHaveAttribute("aria-haspopup", "menu");
+
     await openGame();
 
     expect(screen.getByRole("menuitemradio", { name: "Gameplay" })).toBeChecked();
@@ -112,5 +114,26 @@ describe("ModPropertyCategory", () => {
     await userEvent.click(action);
 
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  // As Headless UI's Listbox is: by the label, then the button's own text. jsdom doesn't follow
+  // a reference back to the button itself, so the references are checked rather than the name.
+  it("is named by its label and what it says, as the panel's other dropdowns are", () => {
+    render(<ModPropertyCategory property={category()} />);
+
+    const label = screen.getByText("Category").closest("label")!;
+    expect(trigger().getAttribute("aria-labelledby")?.split(" ")).toEqual([label.id, trigger().id]);
+  });
+
+  // The panel is against the window's right edge: submenus opening right would run out of room.
+  it("opens every submenu to the left", async () => {
+    render(<ModPropertyCategory property={category()} />);
+
+    await openGame();
+
+    expect(screen.getByRole("menu", { name: "Kenshi" }).closest("[data-anchor]")).toHaveAttribute(
+      "data-anchor",
+      "left start",
+    );
   });
 });

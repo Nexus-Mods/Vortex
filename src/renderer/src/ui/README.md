@@ -617,6 +617,8 @@ const helpAction: IMenuAction = {
 };
 ```
 
+A submenu opens to the right of its row. For a menu that sits against the window's right edge, such as one opened from a side panel, give its rows `panelSide: "left"`, and the same for the rows of every submenu under it: otherwise a deeper submenu, with no room left on the right, flips back over the menus it came from.
+
 Pass `dismiss` as the submenu's `onSelect`, not `close`: choosing a row there ends the interaction, so the menu it was opened from should go with it. Rows are focused as one flat list across group boundaries, so arrowing runs through the whole menu rather than stopping at a rule.
 
 Any row with a `panel` advertises it: a chevron on the right says the row opens a surface rather than running something, and pointing at the row opens it after a short delay — long enough that sweeping past on the way elsewhere doesn't flick panels open. Leaving the row closes it again, unless the pointer arrives in the panel; the panel is portalled, so travelling across the gap between the two fires the row's `mouseleave` and the panel has to call the close off. Clicking a row the pointer has already opened is inert rather than a toggle. `→` still opens from the keyboard, `←` and `Escape` back out.

@@ -521,6 +521,23 @@ describe("PopoverMenu", () => {
       expect(screen.getByRole("menuitem", { name: "Help centre" })).toBeInTheDocument();
     });
 
+    // The panel holding the submenu, which says where it's anchored.
+    const submenuPanel = () => screen.getByRole("menu", { name: "Help" }).closest("[data-anchor]");
+
+    it("opens the submenu to the right of its row", async () => {
+      await userEvent.click(await openParent());
+
+      expect(submenuPanel()).toHaveAttribute("data-anchor", "right start");
+    });
+
+    it("opens the submenu to the left of its row where the row asks for it", async () => {
+      await openMenu([[{ ...submenuAction(helpRows), panelSide: "left" }]]);
+
+      await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+
+      expect(submenuPanel()).toHaveAttribute("data-anchor", "left start");
+    });
+
     describe("on hover", () => {
       const submenuOpen = () => screen.queryByRole("menuitem", { name: "Help centre" });
 

@@ -27,6 +27,11 @@ interface IMenuActionBase {
   isLoading?: boolean;
   /** What the panel is, for `aria-haspopup`: a "menu" opens as a submenu, a "dialog" by default. */
   panelRole?: "dialog" | "menu";
+  /**
+   * The side of its row the panel opens on: the right unless it says the left, for a menu
+   * against the window's right edge, whose submenus would otherwise flip back over it.
+   */
+  panelSide?: "left" | "right";
   /** Colours the row for a brand, such as a premium action. */
   brand?: IButtonBrand;
   /**

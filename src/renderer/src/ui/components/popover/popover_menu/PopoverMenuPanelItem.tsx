@@ -119,7 +119,7 @@ export const PopoverMenuPanelItem = forwardRef<
           </HeadlessPopoverButton>
 
           <PopoverPanel
-            anchor={{ gap: 8, to: "right start" }}
+            anchor={{ gap: 8, to: action.panelSide === "left" ? "left start" : "right start" }}
             className={isSubmenu ? "nxm-popover-panel-dropdown" : "nxm-popover-panel-controls"}
             focus={!isSubmenu}
             onMouseEnter={cancelHover}

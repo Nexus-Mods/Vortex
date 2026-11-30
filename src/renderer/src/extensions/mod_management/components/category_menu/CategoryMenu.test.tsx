@@ -20,7 +20,7 @@ const CATEGORIES = {
   "5": { name: "Orphan", parentCategory: "gone", order: 3 },
 } as unknown as ICategoryDictionary;
 
-const renderMenu = async (value: string | undefined, onPick = vi.fn()) => {
+const renderMenu = async (value: string | undefined, onPick = vi.fn(), side?: "left" | "right") => {
   const onSelect = vi.fn();
   render(
     <Popover>
@@ -28,7 +28,13 @@ const renderMenu = async (value: string | undefined, onPick = vi.fn()) => {
 
       <PopoverPanel className="nxm-popover-panel-dropdown">
         {() => (
-          <CategoryMenu categories={CATEGORIES} value={value} onPick={onPick} onSelect={onSelect} />
+          <CategoryMenu
+            categories={CATEGORIES}
+            side={side}
+            value={value}
+            onPick={onPick}
+            onSelect={onSelect}
+          />
         )}
       </PopoverPanel>
     </Popover>,
@@ -140,5 +146,23 @@ describe("CategoryMenu", () => {
     );
 
     expect(onPick).toHaveBeenCalledWith("");
+  });
+
+  it("opens its submenus to the right of their rows", async () => {
+    await renderMenu("");
+
+    const submenu = await openSubmenu("Skyrim Special Edition");
+
+    expect(submenu.closest("[data-anchor]")).toHaveAttribute("data-anchor", "right start");
+  });
+
+  it("opens every level's submenus on the side it's given", async () => {
+    await renderMenu("", vi.fn(), "left");
+
+    const game = await openSubmenu("Skyrim Special Edition");
+    const nested = await openSubmenu("Gameplay");
+
+    expect(game.closest("[data-anchor]")).toHaveAttribute("data-anchor", "left start");
+    expect(nested.closest("[data-anchor]")).toHaveAttribute("data-anchor", "left start");
   });
 });

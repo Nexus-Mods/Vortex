@@ -16,6 +16,11 @@ interface ICategoryMenuProps {
   onSelect: () => void;
   /** Puts away this menu alone, for one opened from another's row. */
   onClose?: () => void;
+  /**
+   * The side every submenu opens on, the right unless it says the left: the left for a menu
+   * against the window's right edge, so deeper levels don't flip back over the ones before.
+   */
+  side?: "left" | "right";
 }
 
 interface ILevelProps extends Omit<ICategoryMenuProps, "categories"> {
@@ -47,6 +52,7 @@ const CategoryMenuLevel = ({
   categories,
   childIds,
   parentId,
+  side,
   value,
   onClose,
   onPick,
@@ -70,11 +76,13 @@ const CategoryMenuLevel = ({
     return {
       label: name,
       panelRole: "menu",
+      panelSide: side,
       panel: ({ close, dismiss }) => (
         <CategoryMenuLevel
           categories={categories}
           childIds={childIds}
           parentId={categoryId}
+          side={side}
           value={value}
           onClose={close}
           onPick={onPick}
