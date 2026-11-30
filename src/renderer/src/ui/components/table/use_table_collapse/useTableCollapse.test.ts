@@ -55,8 +55,9 @@ describe("useTableCollapse", () => {
   describe("kept by the page", () => {
     it("shows what it's given, handing each change back", () => {
       const onCollapsedChange = vi.fn();
-      const { result } = renderHook(() =>
-        useTableCollapse({ collapsed: ["a"], onCollapsedChange, opening: NONE }),
+      const { result, rerender } = renderHook(
+        ({ collapsed }) => useTableCollapse({ collapsed, onCollapsedChange, opening: NONE }),
+        { initialProps: { collapsed: ["a"] } },
       );
 
       expect([...result.current.collapsed]).toEqual(["a"]);
@@ -65,8 +66,11 @@ describe("useTableCollapse", () => {
       expect(onCollapsedChange).toHaveBeenLastCalledWith(["a", "b"]);
       expect([...result.current.collapsed]).toEqual(["a"]);
 
+      rerender({ collapsed: ["a", "b"] });
+      expect([...result.current.collapsed]).toEqual(["a", "b"]);
+
       act(() => result.current.toggle("a"));
-      expect(onCollapsedChange).toHaveBeenLastCalledWith([]);
+      expect(onCollapsedChange).toHaveBeenLastCalledWith(["b"]);
     });
 
     it("shows a group it's bringing into view open, and hands back that it opened", () => {
@@ -90,6 +94,21 @@ describe("useTableCollapse", () => {
 
       act(() => result.current.setAllExpanded({ expanded: true, groupIds: ["a", "b"] }));
       expect(onCollapsedChange).toHaveBeenLastCalledWith(["other:x"]);
+    });
+
+    it("builds two changes made together on each other", () => {
+      const onCollapsedChange = vi.fn();
+      const given = ["a"];
+      const { result } = renderHook(() =>
+        useTableCollapse({ collapsed: given, onCollapsedChange, opening: NONE }),
+      );
+
+      act(() => {
+        result.current.toggle("b");
+        result.current.toggle("c");
+      });
+
+      expect(onCollapsedChange).toHaveBeenLastCalledWith(["a", "b", "c"]);
     });
 
     it("keeps its own when given a list without a way to hand changes back", () => {

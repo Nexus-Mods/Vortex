@@ -131,7 +131,10 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   const { collapsed, toggle, setAllExpanded } = useTableCollapse({
     collapsed: givenCollapsed,
     onCollapsedChange,
-    opening: [hasFocusGroup ? focusGroupId : undefined, focusRowGroup?.id],
+    opening: useMemo(
+      () => [hasFocusGroup ? focusGroupId : undefined, focusRowGroup?.id],
+      [focusGroupId, focusRowGroup?.id, hasFocusGroup],
+    ),
   });
 
   const [menu, setMenu] = useState<
