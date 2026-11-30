@@ -43,14 +43,14 @@ export interface Contributes {
   gameEnhancements?: GameEnhancement[];
 }
 
-/** Reserved for the games Vortex manages without an extension. */
-const TIER_ZERO_PREFIX = "tier-0-";
+/** Reserved for every game id Vortex makes itself, whatever the support is for. */
+const RESERVED_PREFIX = "vortex-";
 
 const vortexGameIdSchema = z
   .string()
   .min(1)
-  .refine((id) => !id.startsWith(TIER_ZERO_PREFIX), {
-    message: `the "${TIER_ZERO_PREFIX}" prefix is reserved for games Vortex manages without an extension`,
+  .refine((id) => !id.startsWith(RESERVED_PREFIX), {
+    message: `the "${RESERVED_PREFIX}" prefix is reserved for game ids Vortex makes itself`,
   })
   .transform((id) => VortexGameId(id));
 

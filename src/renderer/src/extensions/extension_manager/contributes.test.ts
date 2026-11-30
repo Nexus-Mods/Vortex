@@ -29,12 +29,16 @@ describe("ContributesSchema", () => {
       expect(parse({ games: { "": {} } }).success).toBe(false);
     });
 
-    it("rejects the reserved tier-0- prefix", () => {
-      expect(parse({ games: { "tier-0-made-up": {} } }).success).toBe(false);
+    it("rejects the reserved vortex- prefix", () => {
+      expect(parse({ games: { "vortex-made-up": {} } }).success).toBe(false);
     });
 
-    it("accepts keys that merely resemble the prefix", () => {
-      expect(parse({ games: { "tier-1-made-up": {}, "my-tier-0-game": {} } }).success).toBe(true);
+    it("accepts a tier-0- key", () => {
+      expect(parse({ games: { "tier-0-made-up": {} } }).success).toBe(true);
+    });
+
+    it("accepts a key with vortex- not at the start", () => {
+      expect(parse({ games: { "myvortex-game": {} } }).success).toBe(true);
     });
   });
 

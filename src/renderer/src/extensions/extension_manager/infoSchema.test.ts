@@ -79,7 +79,7 @@ describe("info.json schema and Vortex agree on shape", () => {
 
   // The schema leaves these to the field descriptions, so it passes what Vortex rejects.
   const wrongValue: [string, unknown][] = [
-    ["a tier-0- game key", { ...base, contributes: { games: { "tier-0-made-up": {} } } }],
+    ["a vortex- game key", { ...base, contributes: { games: { "vortex-made-up": {} } } }],
     ["an empty game key", { ...base, contributes: { games: { "": {} } } }],
     ["a zero nexusGameId", game({ nexusGameId: 0 })],
     ["a negative nexusGameId", game({ nexusGameId: -1 })],
@@ -107,7 +107,11 @@ describe("info.json schema and Vortex agree on shape", () => {
     ["an empty game", game({})],
     ["a full game", game({ nexusGameId: 1704, gameUid: "abc", name: "Made-up" })],
     ["an uppercase gameUid", game({ gameUid: "D88C5DE7-353B-5D60-87BE-BEC5CAA6244A" })],
-    ["a tier-1- game key", { ...base, contributes: { games: { "tier-1-made-up": {} } } }],
+    ["a tier-0- game key", { ...base, contributes: { games: { "tier-0-made-up": {} } } }],
+    [
+      "a game key with vortex- not at the start",
+      { ...base, contributes: { games: { "myvortex-game": {} } } },
+    ],
     ["a gameUid that isn't a uuid", game({ gameUid: "not even a uuid!" })],
     ["an enhancement of one game", enhancing({ gameUid: "abc" })],
     ["an enhancement of a Nexus Mods game", enhancing({ nexusGameId: 130 })],
