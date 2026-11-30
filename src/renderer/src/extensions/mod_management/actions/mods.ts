@@ -1,3 +1,4 @@
+import type { VortexGameId } from "@vortex/shared";
 import * as reduxAct from "redux-act";
 
 import safeCreateAction from "../../../actions/safeCreateAction";
@@ -94,6 +95,11 @@ export const clearModRules = safeCreateAction(
 export const addModRule = safeCreateAction(
   "ADD_MOD_RULE",
   (gameId: string, modId: string, rule: IModRule) => ({ gameId, modId, rule }),
+);
+
+export const ignoreCollectionRuleById = safeCreateAction(
+  "IGNORE_COLLECTION_RULE_BY_ID",
+  (gameId: VortexGameId, modId: string, ruleId: string) => ({ gameId, modId, ruleId }),
 );
 
 /**

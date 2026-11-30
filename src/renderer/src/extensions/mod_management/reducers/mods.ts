@@ -5,6 +5,7 @@ import type { IRule } from "modmeta-db";
 import { actionsToReducerSpec } from "../../../reducers/builder";
 import { VerifierDropParent } from "../../../types/IExtensionContext";
 import type { IModTable } from "../../../types/IState";
+import { modRuleId } from "../../../util/collectionInstallSession";
 import { log } from "../../../util/log";
 import * as actions from "../actions/mods";
 import type { IMod, IModRule } from "../types/IMod";
@@ -209,6 +210,21 @@ export const modsReducer = actionsToReducerSpec<ModTable, typeof actions>(
       return withMod(state, gameId, modId, {
         ...mod,
         rules: idx !== -1 ? rules.with(idx, rule) : [...rules, rule],
+      });
+    },
+    ignoreCollectionRuleById: (state, { gameId, modId, ruleId }) => {
+      const mod = state[gameId]?.[modId];
+      if (!Array.isArray(mod?.rules)) {
+        return state;
+      }
+      const rules = mod.rules;
+      const index = rules.findIndex((rule) => modRuleId(rule) === ruleId);
+      if (index === -1 || rules[index].ignored === true) {
+        return state;
+      }
+      return withMod(state, gameId, modId, {
+        ...mod,
+        rules: rules.with(index, { ...rules[index], ignored: true }),
       });
     },
     removeModRule: (state, { gameId, modId, rule }) => {

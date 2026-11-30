@@ -3709,6 +3709,7 @@ class InstallManager {
           }
         : undefined;
     const stagingPath = installPathForGame(state, session.gameId);
+    const cancelInstall = this.mDependencyInstalls[sourceModId];
     const pending = selectedOptionalRules(
       collectionMod.rules ?? [],
       state.persistent.mods[session.gameId] ?? {},
@@ -3762,9 +3763,22 @@ class InstallManager {
         })
         .catch((err: unknown) => {
           this.mOptionalDownloadsInFlight.delete(key);
-          // leave a canceled/torn-down install alone; otherwise settle failed so the member becomes
-          // terminal and stops blocking completion.
-          if (!(err instanceof UserCanceled) && this.mDependencyInstalls[sourceModId]) {
+          if (
+            cancelInstall === undefined ||
+            this.mDependencyInstalls[sourceModId] !== cancelInstall
+          ) {
+            return;
+          }
+          if (err instanceof UserCanceled) {
+            // An explicit browser Skip is a member decision. A plain cancel can be teardown.
+            if (
+              err.skipped &&
+              getCollectionActiveSession(api.getState())?.sessionId === session.sessionId
+            ) {
+              markCollectionMemberSkipped(api, { ruleId: key });
+              this.maybeAdvancePhase(sourceModId, api);
+            }
+          } else {
             this.writeCollectionSession(rule.reference, { type: "status", status: "failed" }, key);
           }
         });

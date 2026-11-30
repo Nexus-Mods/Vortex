@@ -1,5 +1,7 @@
+import { VortexGameId } from "@vortex/shared";
+
 import { updateModStatus } from "../actions/collectionInstallTracking";
-import { addModRule } from "../extensions/mod_management/actions/mods";
+import { addModRule, ignoreCollectionRuleById } from "../extensions/mod_management/actions/mods";
 import type { IModReference } from "../extensions/mod_management/types/IMod";
 import { isFuzzyVersion } from "../extensions/mod_management/util/isFuzzyVersion";
 import {
@@ -27,9 +29,11 @@ export type ISkippedDownloadIdentifiers = Omit<IReferenceIdentifiers, "condition
  * loose Nexus identifiers of the file. Both resolve to the same outcome - mark the member
  * ignored - so they share one entry point.
  */
-export type ICollectionSkip =
+type ICollectionDownloadSkip =
   | { reference: IModReference }
   | { identifiers: ISkippedDownloadIdentifiers };
+
+export type ICollectionSkip = ICollectionDownloadSkip | { ruleId: string };
 
 const sanitizeFileName = (fileName: string): string =>
   fileName.toLowerCase().replace(/[^a-z]+/gi, "");
@@ -78,7 +82,7 @@ function matchesReference(reference: IModReference, ruleRef: IModReference): boo
   return false;
 }
 
-function matchesSkip(skip: ICollectionSkip, ref: IModReference): boolean {
+function matchesSkip(skip: ICollectionDownloadSkip, ref: IModReference): boolean {
   if ("reference" in skip) {
     return matchesReference(skip.reference, ref);
   }
@@ -92,7 +96,7 @@ function matchesSkip(skip: ICollectionSkip, ref: IModReference): boolean {
  * wrong member and leave the skipped one undecided.
  */
 function findSkipMatch<T>(
-  skip: ICollectionSkip,
+  skip: ICollectionDownloadSkip,
   items: T[],
   refOf: (item: T) => IModReference | undefined,
 ): T | undefined {
@@ -138,16 +142,23 @@ export function markCollectionMemberSkipped(api: IExtensionApi, skip: ICollectio
   );
   // The session is keyed by each member's rule as it was when the install started, so the entry
   // is matched on its own snapshot rather than on the live rule.
-  const [sessionRuleId] =
-    findSkipMatch(skip, Object.entries(session.mods), ([, info]) => info.rule?.reference) ?? [];
+  const matchedRuleId =
+    "ruleId" in skip
+      ? skip.ruleId
+      : findSkipMatch(skip, Object.entries(session.mods), ([, info]) => info.rule?.reference)?.[0];
+  const sessionRuleId =
+    matchedRuleId !== undefined && session.mods[matchedRuleId] !== undefined
+      ? matchedRuleId
+      : undefined;
 
   // The fallback scan relies on members having distinct identities; if two share the matched
   // identifier (e.g. the same logicalFileName, or two fuzzy rules on one modId), the wrong member
   // could be ignored.
   const rule =
-    (sessionRuleId !== undefined
-      ? rules.find((iter) => modRuleId(iter) === sessionRuleId)
-      : undefined) ?? findSkipMatch(skip, rules, (iter) => iter.reference);
+    (matchedRuleId !== undefined
+      ? rules.find((iter) => modRuleId(iter) === matchedRuleId)
+      : undefined) ??
+    ("ruleId" in skip ? undefined : findSkipMatch(skip, rules, (iter) => iter.reference));
   // Only a rule the session tracks can be settled. A live rule it never saw (the collection
   // gained it after the install started) still carries the decision durably.
   const liveRuleId = rule !== undefined ? modRuleId(rule) : undefined;
@@ -162,11 +173,17 @@ export function markCollectionMemberSkipped(api: IExtensionApi, skip: ICollectio
     log("warn", "skipped member is not tracked by the install session", { sessionId, skip });
   }
 
+  // The durable flag goes on the current rule only. An exact update keeps members that
+  // share a reference separate, even when their required/optional types differ.
+  const ignoreRule =
+    rule === undefined
+      ? []
+      : "ruleId" in skip
+        ? [ignoreCollectionRuleById(VortexGameId(gameId), collectionId, skip.ruleId)]
+        : [addModRule(gameId, collectionId, { ...rule, ignored: true })];
   batchDispatch(api.store, [
     ...(memberRuleId !== undefined ? [updateModStatus(sessionId, memberRuleId, "ignored")] : []),
-    // the durable flag goes on the collection's CURRENT rule only - re-adding a session
-    // snapshot would resurrect a rule the collection no longer carries
-    ...(rule !== undefined ? [addModRule(gameId, collectionId, { ...rule, ignored: true })] : []),
+    ...ignoreRule,
   ]);
   return memberRuleId !== undefined;
 }
