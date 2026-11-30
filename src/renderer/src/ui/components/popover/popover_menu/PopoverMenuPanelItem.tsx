@@ -1,5 +1,13 @@
 import { PopoverButton as HeadlessPopoverButton } from "@headlessui/react";
-import React, { forwardRef, type KeyboardEvent, useEffect, useRef } from "react";
+import React, {
+  createContext,
+  forwardRef,
+  type KeyboardEvent,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { dropdownItemBrandClass } from "@/ui/components/dropdown/dropdownItemBrand";
 import { Popover } from "@/ui/components/popover/Popover";
@@ -12,10 +20,50 @@ import { takeFocus } from "./takeFocus";
 
 const HOVER_CLOSE_DELAY = 150;
 
+type PanelSide = "left" | "right";
+
+/**
+ * The side of its row the panel these rows are in opened on, the right for a menu's own rows. A
+ * submenu prefers it, so menus keep cascading the way they started.
+ */
+const PanelSideContext = createContext<PanelSide>("right");
+
+/** The side a panel opened on, as Headless UI says where it anchored it, e.g. "left start". */
+const sideOf = (panel: HTMLElement, fallback: PanelSide): PanelSide => {
+  const anchor = panel.getAttribute("data-anchor")?.split(" ")[0];
+  return anchor === "left" || anchor === "right" ? anchor : fallback;
+};
+
+/**
+ * The side this panel actually opened on, followed as Floating UI flips it for want of room. It
+ * starts as the side it was asked for.
+ */
+const useOpenedSide = (panel: HTMLElement | null, preferred: PanelSide): PanelSide => {
+  const [side, setSide] = useState(preferred);
+
+  useEffect(() => {
+    if (panel === null) {
+      setSide(preferred);
+      return undefined;
+    }
+
+    setSide(sideOf(panel, preferred));
+    const observer = new MutationObserver(() => setSide(sideOf(panel, preferred)));
+    observer.observe(panel, { attributes: true, attributeFilter: ["data-anchor"] });
+    return () => observer.disconnect();
+  }, [panel, preferred]);
+
+  return side;
+};
+
 /**
  * A row whose panel opens beside it, leaving the menu itself open. The panel is
  * portalled, but Headless UI registers it as part of the enclosing popover, so
  * reaching into it doesn't read as leaving the menu.
+ *
+ * The panel opens on the side the menu it's in opened on, the right for a menu's own rows, and
+ * flips only where that has no room. So a submenu that had to open on the left has its own open
+ * on the left too, rather than back over the menus it came from, wherever the menu is.
  *
  * Pointing at the row opens it, as a menu should. Headless UI's popover is driven by
  * clicks alone, so hovering reaches for the button the same way the keyboard does,
@@ -30,6 +78,9 @@ export const PopoverMenuPanelItem = forwardRef<
   const hoverToggleRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const preferredSide = useContext(PanelSideContext);
+  const [panelElement, setPanelElement] = useState<HTMLElement | null>(null);
+  const openedSide = useOpenedSide(panelElement, preferredSide);
 
   const cancelHover = () => {
     clearTimeout(timerRef.current);
@@ -119,9 +170,10 @@ export const PopoverMenuPanelItem = forwardRef<
           </HeadlessPopoverButton>
 
           <PopoverPanel
-            anchor={{ gap: 8, to: action.panelSide === "left" ? "left start" : "right start" }}
+            anchor={{ gap: 8, to: `${preferredSide} start` }}
             className={isSubmenu ? "nxm-popover-panel-dropdown" : "nxm-popover-panel-controls"}
             focus={!isSubmenu}
+            ref={setPanelElement}
             onMouseEnter={cancelHover}
             onMouseLeave={closeAfterHover}
           >
@@ -135,7 +187,11 @@ export const PopoverMenuPanelItem = forwardRef<
                 onSelect();
               };
 
-              return <>{panel({ close, dismiss })}</>;
+              return (
+                <PanelSideContext.Provider value={openedSide}>
+                  {panel({ close, dismiss })}
+                </PanelSideContext.Provider>
+              );
             }}
           </PopoverPanel>
         </>

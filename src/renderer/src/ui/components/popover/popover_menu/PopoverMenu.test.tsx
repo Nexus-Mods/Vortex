@@ -530,12 +530,41 @@ describe("PopoverMenu", () => {
       expect(submenuPanel()).toHaveAttribute("data-anchor", "right start");
     });
 
-    it("opens the submenu to the left of its row where the row asks for it", async () => {
-      await openMenu([[{ ...submenuAction(helpRows), panelSide: "left" }]]);
+    describe("nested", () => {
+      const nestedRows: IMenuAction[][] = [
+        [
+          {
+            label: "More",
+            panelRole: "menu",
+            panel: ({ close, dismiss }) => (
+              <PopoverMenu actions={helpRows} label="More" onClose={close} onSelect={dismiss} />
+            ),
+          },
+        ],
+      ];
+      const nestedPanel = () => screen.getByRole("menu", { name: "More" }).closest("[data-anchor]");
 
-      await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+      it("opens a submenu's own to the right while it opened to the right", async () => {
+        await openMenu([[submenuAction(nestedRows)]]);
+        await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
 
-      expect(submenuPanel()).toHaveAttribute("data-anchor", "left start");
+        await userEvent.click(screen.getByRole("menuitem", { name: "More" }));
+
+        expect(nestedPanel()).toHaveAttribute("data-anchor", "right start");
+      });
+
+      // Preferring the right again, it would find room there: the space the menus it came from
+      // take up, so it would open over them.
+      it("opens a submenu's own to the left once it had to open to the left", async () => {
+        await openMenu([[submenuAction(nestedRows)]]);
+        await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+        // Floating UI flipping it for want of room on the right, which jsdom can't lay out.
+        submenuPanel()?.setAttribute("data-anchor", "left start");
+
+        await userEvent.click(screen.getByRole("menuitem", { name: "More" }));
+
+        expect(nestedPanel()).toHaveAttribute("data-anchor", "left start");
+      });
     });
 
     describe("on hover", () => {

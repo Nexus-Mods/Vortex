@@ -617,7 +617,7 @@ const helpAction: IMenuAction = {
 };
 ```
 
-A submenu opens to the right of its row. For a menu that sits against the window's right edge, such as one opened from a side panel, give its rows `panelSide: "left"`, and the same for the rows of every submenu under it: otherwise a deeper submenu, with no room left on the right, flips back over the menus it came from.
+A menu's submenus open to the right of their rows, and flip to the left only where there's no room. A deeper submenu opens on the side the one it came from opened on, so once a menu has had to cascade left, say against the window's right edge, it keeps going left rather than back over the menus before it. Nothing needs setting for this.
 
 Pass `dismiss` as the submenu's `onSelect`, not `close`: choosing a row there ends the interaction, so the menu it was opened from should go with it. Rows are focused as one flat list across group boundaries, so arrowing runs through the whole menu rather than stopping at a rule.
 

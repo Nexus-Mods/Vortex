@@ -22,9 +22,11 @@ const CATEGORIES = {
 
 const renderMenu = async (
   value: string | undefined,
-  onPick = vi.fn(),
-  side?: "left" | "right",
-  hideTopLevel?: boolean,
+  {
+    onPick = vi.fn(),
+    hideTopLevel,
+    categories = CATEGORIES,
+  }: { onPick?: () => void; hideTopLevel?: boolean; categories?: ICategoryDictionary } = {},
 ) => {
   const onSelect = vi.fn();
   render(
@@ -34,9 +36,8 @@ const renderMenu = async (
       <PopoverPanel className="nxm-popover-panel-dropdown">
         {() => (
           <CategoryMenu
-            categories={CATEGORIES}
+            categories={categories}
             hideTopLevel={hideTopLevel}
-            side={side}
             value={value}
             onPick={onPick}
             onSelect={onSelect}
@@ -165,7 +166,7 @@ describe("CategoryMenu", () => {
   });
 
   it("shows a hidden top level's categories in its place, headed by itself", async () => {
-    await renderMenu("", vi.fn(), undefined, true);
+    await renderMenu("", { hideTopLevel: true });
 
     expect(rowsOf("modsTable::actions::assignCategory")).toEqual([
       "modsTable::categoryMenu::none",
@@ -190,21 +191,40 @@ describe("CategoryMenu", () => {
     expect(onPick).toHaveBeenCalledWith("");
   });
 
-  it("opens its submenus to the right of their rows", async () => {
-    await renderMenu("");
+  it("offers a category that is its own parent at the top level", async () => {
+    await renderMenu("", {
+      categories: {
+        ...CATEGORIES,
+        "6": { name: "Itself", parentCategory: "6", order: 4 },
+      } as unknown as ICategoryDictionary,
+    });
 
-    const submenu = await openSubmenu("Skyrim Special Edition");
-
-    expect(submenu.closest("[data-anchor]")).toHaveAttribute("data-anchor", "right start");
+    expect(rowsOf("modsTable::actions::assignCategory")).toEqual([
+      "modsTable::categoryMenu::none",
+      "Skyrim Special Edition",
+      "Orphan",
+      "Itself",
+    ]);
   });
 
-  it("opens every level's submenus on the side it's given", async () => {
-    await renderMenu("", vi.fn(), "left");
+  it("offers each of a loop of parents at the top level, and what's under them in place", async () => {
+    await renderMenu("", {
+      categories: {
+        ...CATEGORIES,
+        "6": { name: "Loop A", parentCategory: "7", order: 4 },
+        "7": { name: "Loop B", parentCategory: "6", order: 5 },
+        "8": { name: "Under A", parentCategory: "6", order: 6 },
+      } as unknown as ICategoryDictionary,
+    });
 
-    const game = await openSubmenu("Skyrim Special Edition");
-    const nested = await openSubmenu("Gameplay");
-
-    expect(game.closest("[data-anchor]")).toHaveAttribute("data-anchor", "left start");
-    expect(nested.closest("[data-anchor]")).toHaveAttribute("data-anchor", "left start");
+    expect(rowsOf("modsTable::actions::assignCategory")).toEqual([
+      "modsTable::categoryMenu::none",
+      "Skyrim Special Edition",
+      "Orphan",
+      "Loop A",
+      "Loop B",
+    ]);
+    await openSubmenu("Loop A");
+    expect(rowsOf("Loop A")).toEqual(["Loop A", "Under A"]);
   });
 });

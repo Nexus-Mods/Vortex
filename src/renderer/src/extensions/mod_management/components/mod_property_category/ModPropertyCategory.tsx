@@ -67,8 +67,6 @@ export const ModPropertyCategory = ({ property }: IModPropertyCategoryProps) => 
               <CategoryMenu
                 categories={property.categories}
                 hideTopLevel={property.hideTopLevel}
-                // The panel is against the window's right edge, so the menus cascade away from it.
-                side="left"
                 value={property.isVarious ? undefined : property.value}
                 onPick={property.onChange}
                 onSelect={close}

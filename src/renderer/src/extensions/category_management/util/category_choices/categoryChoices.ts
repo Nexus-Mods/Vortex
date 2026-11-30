@@ -1,6 +1,7 @@
 import { createSelector } from "reselect";
 
 import { allCategories, hideTopLevelCategory } from "../../selectors";
+import { byCategoryOrder } from "../by_category_order/byCategoryOrder";
 import { categoryPathIn } from "../retrieveCategoryPath";
 
 /** A category to pick: its id, and its path as the user reads it. */
@@ -19,6 +20,6 @@ export const categoryChoices = createSelector(
   [allCategories, hideTopLevelCategory],
   (categories, hideTopLevel): ICategoryChoice[] =>
     Object.keys(categories)
-      .sort((lhs, rhs) => categories[lhs].order - categories[rhs].order)
+      .sort(byCategoryOrder(categories))
       .map((id) => ({ value: id, label: categoryPathIn(categories, id, hideTopLevel) })),
 );

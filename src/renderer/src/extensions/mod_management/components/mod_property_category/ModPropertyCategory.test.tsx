@@ -134,16 +134,4 @@ describe("ModPropertyCategory", () => {
     const label = screen.getByText("Category").closest("label")!;
     expect(trigger().getAttribute("aria-labelledby")?.split(" ")).toEqual([label.id, trigger().id]);
   });
-
-  // The panel is against the window's right edge: submenus opening right would run out of room.
-  it("opens every submenu to the left", async () => {
-    render(<ModPropertyCategory property={category()} />);
-
-    await openGame();
-
-    expect(screen.getByRole("menu", { name: "Kenshi" }).closest("[data-anchor]")).toHaveAttribute(
-      "data-anchor",
-      "left start",
-    );
-  });
 });

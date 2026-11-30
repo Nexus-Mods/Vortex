@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
+import { byCategoryOrder } from "@/extensions/category_management/util/by_category_order/byCategoryOrder";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 
@@ -24,11 +25,6 @@ interface ICategoryMenuProps {
   onSelect: () => void;
   /** Puts away this menu alone, for one opened from another's row. */
   onClose?: () => void;
-  /**
-   * The side every submenu opens on, the right unless it says the left: the left for a menu
-   * against the window's right edge, so deeper levels don't flip back over the ones before.
-   */
-  side?: "left" | "right";
 }
 
 interface ILevelProps extends ICategoryMenuProps {
@@ -39,16 +35,37 @@ interface ILevelProps extends ICategoryMenuProps {
 }
 
 /**
+ * Whether following a category's parents leads back to it: it's its own parent, or one of a loop
+ * (A → B → A), as an extension's `setCategory` or older saved categories can leave it.
+ */
+const isInParentLoop = (categories: ICategoryDictionary, id: string): boolean => {
+  const visited = new Set<string>();
+  let parent = categories[id].parentCategory;
+  while (parent !== undefined && categories[parent] !== undefined && !visited.has(parent)) {
+    if (parent === id) {
+      return true;
+    }
+    visited.add(parent);
+    parent = categories[parent].parentCategory;
+  }
+  return false;
+};
+
+/**
  * The categories under each category, in the order the user arranged them, "" holding the top
- * level's. One whose parent has gone is at the top level, so it can still be picked.
+ * level's. One whose parent has gone, or one of a loop of parents, is at the top level, as
+ * nothing would reach it from there otherwise, so it can still be picked.
  */
 const childrenOf = (categories: ICategoryDictionary): Map<string, string[]> => {
   const children = new Map<string, string[]>();
   Object.keys(categories)
-    .sort((lhs, rhs) => categories[lhs].order - categories[rhs].order)
+    .sort(byCategoryOrder(categories))
     .forEach((id) => {
       const parent = categories[id].parentCategory;
-      const key = parent !== undefined && categories[parent] !== undefined ? parent : "";
+      const key =
+        parent !== undefined && categories[parent] !== undefined && !isInParentLoop(categories, id)
+          ? parent
+          : "";
       children.set(key, [...(children.get(key) ?? []), id]);
     });
   return children;
@@ -60,7 +77,6 @@ const CategoryMenuLevel = ({
   childIds,
   hideTopLevel,
   parentId,
-  side,
   value,
   onClose,
   onPick,
@@ -88,13 +104,11 @@ const CategoryMenuLevel = ({
     return {
       label: name,
       panelRole: "menu",
-      panelSide: side,
       panel: ({ close, dismiss }) => (
         <CategoryMenuLevel
           categories={categories}
           childIds={childIds}
           parentId={categoryId}
-          side={side}
           value={value}
           onClose={close}
           onPick={onPick}
