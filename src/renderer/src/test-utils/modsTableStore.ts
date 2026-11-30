@@ -3,12 +3,14 @@ import { type AnyAction, createStore } from "redux";
 
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
+import { modsReducer } from "@/extensions/mod_management/reducers/mods";
 import type { IModsTableViewsState } from "@/extensions/mod_management/reducers/modsTableViews";
 import { modsTableViewsReducer } from "@/extensions/mod_management/reducers/modsTableViews";
 import { sessionReducer } from "@/extensions/mod_management/reducers/session";
 import { settingsReducer as modsSettingsReducer } from "@/extensions/mod_management/reducers/settings";
 import { tableReducer } from "@/reducers/tables";
 import { toolbarReducer } from "@/reducers/toolbars";
+import type { IModTable } from "@/types/IState";
 
 /** Each table's column choices and filters, as `settings.tables` keeps them. */
 export interface IModsTableTestTables {
@@ -23,8 +25,8 @@ export const MODS_TABLE_TEST_GAME = VortexGameId("game");
 /**
  * A store with what the new Mods table reads: its views in `settings.modsTableViews`, the
  * rows' pins in `settings.toolbars` and the legacy table's columns in `settings.tables`, which
- * it changes, and a request to show a group in `session.mods`, and a game's mods, downloads and
- * categories, which it only reads. The beta view is on unless `betaTable` says not, and the
+ * it changes, a request to show a group in `session.mods`, a game's mods in `persistent.mods`,
+ * which can be installed and uninstalled, and its downloads and categories, which it only reads. The beta view is on unless `betaTable` says not, and the
  * Properties panel, kept in `settings.mods`, is closed unless `propertiesOpen` says not.
  */
 export const makeModsTableStore = ({
@@ -85,7 +87,7 @@ export const makeModsTableStore = ({
       downloads: { files: downloads },
       gameMode: { tier0: {} },
       categories: { [gameId]: categories },
-      mods: { [gameId]: mods },
+      mods: { [gameId]: mods } as IModTable,
     },
   };
 
@@ -98,6 +100,16 @@ export const makeModsTableStore = ({
   } as const;
 
   return createStore((state: typeof initial = initial, action: AnyAction) => {
+    const reduceMods = modsReducer.reducers[action.type];
+    if (reduceMods) {
+      return {
+        ...state,
+        persistent: {
+          ...state.persistent,
+          mods: reduceMods(state.persistent.mods, action.payload),
+        },
+      };
+    }
     const reduceSession = sessionReducer.reducers[action.type];
     if (reduceSession) {
       return {

@@ -29,12 +29,10 @@ TS 7:
 - The first step of the `vortex-api` declaration build, `tsc -p tsconfig.api.json`
   in `src/renderer`'s `api:dts` script.
 - Our own code. Nothing in the workspace imports the `typescript` JS API at
-  runtime; the custom ESLint rule only uses its types in JSDoc.
+  runtime.
 
 TS 6, through the hook:
 
-- typescript-eslint's type-aware rules. These go away with the move from ESLint
-  to oxlint.
 - Declaration (`.d.ts`) bundling: tsdown's `dts` option in each package's
   `tsdown.config.ts`, and `rolldown-plugin-dts` in `src/renderer/api-build.mjs`.
 
@@ -63,7 +61,6 @@ TS 6 and the hook can go once every tool above works on TS 7. As of November 202
 
 | Tool                        | TS 7 status                                                                                                                                                                                                                      |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| typescript-eslint           | No release supports TS 7. Its TS 7 backend is experimental. Tracked in [typescript-eslint#10940](https://github.com/typescript-eslint/typescript-eslint/issues/10940). This is the blocker.                                      |
 | rolldown-plugin-dts, tsdown | Support TS 7.1 through the `tsgo` generator from rolldown-plugin-dts 0.29 ([release notes](https://github.com/sxzz/rolldown-plugin-dts/releases/tag/v0.29.0)). The repo is on 0.28, and the upgrade has breaking option changes. |
 
 ## Editor setup
