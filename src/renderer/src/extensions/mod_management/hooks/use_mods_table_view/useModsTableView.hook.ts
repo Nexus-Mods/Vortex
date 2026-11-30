@@ -11,13 +11,17 @@ import {
   resetModsTableView,
   selectModsTableView,
   setModsTableViewColumn,
+  setModsTableViewCollapsed,
   setModsTableViewColumnWidths,
   setModsTableViewGrouping,
   resetModsTableViewFilters,
   setModsTableViewFilters,
   setModsTableViewSort,
 } from "../../actions/modsTableViews";
-import type { IModsTableCustomView, IModsTableViewChanges } from "../../reducers/modsTableViews";
+import type {
+  IModsTableCustomView,
+  IModsTableViewChanges,
+} from "../../reducers/mods_table_views/modsTableViews";
 import type { IModWithState } from "../../types/IModProps";
 import {
   changedFilterKeys,
@@ -38,6 +42,7 @@ import {
 const NO_CUSTOM: IModsTableCustomView[] = [];
 const NO_CHANGES: IModsTableViewChanges = {};
 const NO_WIDTHS: { [columnId: string]: number } = {};
+const NO_COLLAPSED: string[] = [];
 
 const viewsState = (state: IState) => state.settings.modsTableViews;
 
@@ -52,12 +57,14 @@ interface IUseModsTableViewOptions {
 
 /**
  * The new Mods table's views, and the open one as the user left it: its filters, sort, grouping,
- * columns and their widths, which changing saves to it. A new view starts as the open one is
- * showing, and a built-in view it's made from goes back to its default filters, as on Browse.
+ * collapsed groups, columns and their widths, which changing saves to it. A new view starts as
+ * the open one is showing, and a built-in view it's made from goes back to its default filters,
+ * as on Browse.
  *
  * A built-in view is edited while its filters differ from its defaults, which the bar's reset puts
  * back. View options' reset puts back its grouping and its choice of the table's columns, keeping
- * its sort, widths and filters. The user's own views have no defaults to go back to.
+ * its sort, collapsed groups, widths and filters. The user's own views have no defaults to go
+ * back to.
  *
  * Filters can be suspended for a visit, as when the table is asked to show a mod they hide: the
  * view shows every mod, unedited, saving nothing, until they change or the open view does. A
@@ -103,6 +110,7 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
 
   const columnWidths = changes.widths ?? NO_WIDTHS;
   const sort = changes.sort ?? view.defaults.sort;
+  const collapsed = changes.collapsed ?? NO_COLLAPSED;
   const [suspendedViewId, setSuspendedViewId] = useState<string>();
 
   if (suspendedViewId && suspendedViewId !== view.id) {
@@ -187,6 +195,11 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
     [analytics, dispatch, sort, view.id],
   );
 
+  const setCollapsed = useCallback(
+    (next: string[]) => dispatch(setModsTableViewCollapsed({ viewId: view.id, collapsed: next })),
+    [dispatch, view.id],
+  );
+
   const setColumnWidths = useCallback(
     (widths: { [columnId: string]: number | undefined }) =>
       dispatch(setModsTableViewColumnWidths(view.id, widths)),
@@ -211,7 +224,14 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
       analytics.onViewChanged("created", source);
       analytics.onViewSelected({ id, label: name, defaults: NEW_VIEW_DEFAULTS, isCustom: true });
       dispatch(
-        addModsTableView(id, name, { sort, grouping, columns, widths: columnWidths, filters }),
+        addModsTableView(id, name, {
+          sort,
+          grouping,
+          columns,
+          widths: columnWidths,
+          filters,
+          collapsed,
+        }),
       );
       if (isEdited) {
         dispatch(resetModsTableViewFilters(view.id, undefined));
@@ -220,6 +240,7 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
     [
       analytics,
       changes,
+      collapsed,
       columnIds,
       columnWidths,
       dispatch,
@@ -259,6 +280,7 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
     isColumnShown,
     columnWidths,
     sort,
+    collapsed,
     filters,
     changedFilters,
     isEdited,
@@ -266,6 +288,7 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
     select,
     setGrouping,
     setSort,
+    setCollapsed,
     setFilters,
     resetFilters,
     suspendFilters,
