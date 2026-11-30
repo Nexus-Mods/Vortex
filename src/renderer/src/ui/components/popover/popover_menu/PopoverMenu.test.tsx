@@ -530,6 +530,25 @@ describe("PopoverMenu", () => {
       expect(submenuPanel()).toHaveAttribute("data-anchor", "right start");
     });
 
+    // As a menu in a side panel by the window's right edge is, where opening right would zig-zag
+    // back left a submenu later.
+    it("opens the submenu to the left of a row with more room on its left", async () => {
+      const row = await openParent();
+      vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
+      vi.spyOn(row, "getBoundingClientRect").mockReturnValue(
+        DOMRect.fromRect({ x: 700, y: 0, width: 250, height: 32 }),
+      );
+
+      try {
+        await userEvent.click(row);
+
+        expect(submenuPanel()).toHaveAttribute("data-anchor", "left start");
+      } finally {
+        // Floating UI lays out against the window's width too, so the next test needs it back.
+        vi.restoreAllMocks();
+      }
+    });
+
     describe("nested", () => {
       const nestedRows: IMenuAction[][] = [
         [
