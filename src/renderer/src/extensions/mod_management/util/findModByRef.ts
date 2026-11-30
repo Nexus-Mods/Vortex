@@ -1,7 +1,7 @@
 import { log } from "../../../logging";
 import type { IMod, IModInstallSpec, IModReference } from "../types/IMod";
 import { isFuzzyVersion } from "./isFuzzyVersion";
-import testModReference, { modMatchesInstallSpec } from "./testModReference";
+import testModReference, { modMatchesInstallSpec, modReferenceTags } from "./testModReference";
 
 export function findModByRef(
   reference: IModReference,
@@ -32,6 +32,17 @@ export function findModByRef(
   if (reference["idHint"] !== undefined && matches(mods[reference["idHint"]])) {
     // fast-path if we have an id from a previous match
     return mods[reference["idHint"]];
+  }
+
+  // identical copies of a mod can be installed side by side (keep both); a reference's own copy is
+  // the one installed for it, carrying its tag, so that's preferred over the first file match
+  if (reference.tag !== undefined) {
+    const tagged = Object.values(mods).find(
+      (mod) => mod != null && modReferenceTags(mod).includes(reference.tag) && matches(mod),
+    );
+    if (tagged !== undefined) {
+      return tagged;
+    }
   }
 
   if (

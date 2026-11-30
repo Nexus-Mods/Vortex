@@ -111,4 +111,44 @@ describe("findModByRef", () => {
   it("returns undefined for a nullish reference", () => {
     expect(findModByRef(undefined as unknown as IModReference, mods)).toBeUndefined();
   });
+
+  // two collections can each keep their own copy of the same file ("keep both"). A collection's
+  // rule must find its own copy, by the tag that copy was installed for, or removing the collection
+  // removes the other collection's copy and leaves its own behind.
+  describe("identical copies kept for two collections", () => {
+    const copy = (id: string, referenceTag: string): IMod =>
+      createMod(id, {
+        fileMD5: "same-file",
+        fileName: "Regional Locks.7z",
+        logicalFileName: "Security Overhaul SKSE - Regional Locks",
+        version: "1.0.1",
+        source: "nexus",
+        modId: 62781,
+        fileId: 260861,
+        game: ["skyrimse"],
+        referenceTag,
+      });
+    // the first copy is listed first, so a first-match lookup always lands on it
+    const copies = {
+      "copy-gts": copy("copy-gts", "tag-gts"),
+      "copy-ia": copy("copy-ia", "tag-ia"),
+    };
+    const ruleOf = (tag: string, versionMatch: string): IModReference => ({
+      fileMD5: "same-file",
+      logicalFileName: "Security Overhaul SKSE - Regional Locks",
+      versionMatch,
+      repo: { repository: "nexus", modId: "62781", fileId: "260861" },
+      tag,
+    });
+
+    it("finds the collection's own copy for an exact version", () => {
+      expect(findModByRef(ruleOf("tag-ia", "1.0.1"), copies)?.id).toBe("copy-ia");
+      expect(findModByRef(ruleOf("tag-gts", "1.0.1"), copies)?.id).toBe("copy-gts");
+    });
+
+    it("finds the collection's own copy for a fuzzy version", () => {
+      expect(findModByRef(ruleOf("tag-ia", ">=1.0.1"), copies)?.id).toBe("copy-ia");
+      expect(findModByRef(ruleOf("tag-gts", ">=1.0.1"), copies)?.id).toBe("copy-gts");
+    });
+  });
 });
