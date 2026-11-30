@@ -20,14 +20,7 @@ import type { IExtensionApi } from "../../../types/IExtensionContext";
 import { getGame } from "../../gamemode_management/util/getGame";
 import LinkingActivator, { BACKUP_TAG, FOLDER_TAG_CONTENTS } from "../LinkingDeployment";
 import type { DeployedOperation } from "./appliedManifests";
-import {
-  apply,
-  type ApplyOptions,
-  type ApplyResult,
-  type FolderTag,
-  type RunOptions,
-  type StagedFiles,
-} from "./apply/apply";
+import { type FolderTag, type StagedFiles } from "./apply/apply";
 import { scanDeploymentTargets } from "./diskScan";
 import { countByOperation } from "./planTree";
 import { gatherDeployedInput, gatherResolverInput } from "./resolverInput";
@@ -46,9 +39,6 @@ export interface DeploymentPlan {
   destinations: PlannedDestination[];
   stagedFiles: StagedFiles;
 }
-
-/** The disk and journal an Apply run uses, and where it sets files aside. */
-export type ApplyRun = RunOptions & Pick<ApplyOptions, "keptPathOf">;
 
 type HashFile = (filePath: string) => Promise<string>;
 
@@ -249,13 +239,3 @@ export const DEPLOYMENT_FOLDER_TAG: FolderTag = {
   name: LinkingActivator.NEW_TAG_NAME,
   contents: FOLDER_TAG_CONTENTS,
 };
-
-/** Runs a plan's operations through Apply, with the backup paths they were planned with. */
-export function applyPlan(plan: DeploymentPlan, run: ApplyRun): Promise<ApplyResult> {
-  return apply(operationsInApplyOrder(plan.destinations), {
-    ...run,
-    stagedFiles: plan.stagedFiles,
-    backupPathOf,
-    folderTag: DEPLOYMENT_FOLDER_TAG,
-  });
-}

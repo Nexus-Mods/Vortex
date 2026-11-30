@@ -47,7 +47,11 @@ import type { IMod } from "../types/IMod";
 import { ApplyStatus } from "./apply/apply";
 import type { JournalStorage } from "./apply/journal";
 import { clearedDestinationsOf, type DeploymentPlan } from "./deploymentPlan";
-import { DeployOrchestrator, registerDeployOrchestrator } from "./DeployOrchestrator";
+import {
+  DeployOrchestrator,
+  registerDeployOrchestrator,
+  type PlannedDeployment,
+} from "./DeployOrchestrator";
 import { lastPlanOf } from "./lastPlans";
 import {
   LockfileContributions,
@@ -164,19 +168,25 @@ async function makeGameWithStagedMod(enabled: boolean, otherMods: IMod[] = []) {
     disk.fs.writeFile(QualifiedPath.fromNative(deployedPath), new TextEncoder().encode(text));
   /** Plans a profile's deployment, the game's active one by default. */
   const plan = (profileId = activeProfileId) => orchestrator.plan(profileId);
-  /** Deploys a profile as a deployment does: plans, then finishes. */
+  /** Finishes a planned deployment as today's deploy does. */
+  const finish = async (planned: PlannedDeployment | undefined) => {
+    if (planned !== undefined) {
+      await orchestrator.deployed(planned);
+    }
+  };
+  /** Deploys a profile as a deployment does: plans, then finishes, giving the plan. */
   const deploy = async (profileId = activeProfileId) => {
     const planned = await plan(profileId);
-    await game.emitAndAwait("did-deploy", profileId, {});
-    return planned;
+    await finish(planned);
+    return planned?.plan;
   };
-  /** Deploys the active profile through Apply on the game's disk: plans, applies, then finishes. */
+  /** Deploys the active profile through Apply on the game's disk: plans, then applies. */
   const applyDeploy = async (journal: JournalStorage) => {
     const planned = await plan();
     if (planned === undefined) {
       throw new Error("the deployment has no plan");
     }
-    const result = await orchestrator.apply(
+    const { result } = await orchestrator.apply(
       planned,
       {
         fs: disk.fs,
@@ -186,7 +196,6 @@ async function makeGameWithStagedMod(enabled: boolean, otherMods: IMod[] = []) {
       },
       "hardlink_activator",
     );
-    await game.emitAndAwait("did-deploy", activeProfileId, {});
     return result;
   };
   return {
@@ -198,6 +207,7 @@ async function makeGameWithStagedMod(enabled: boolean, otherMods: IMod[] = []) {
     writeDeployed,
     hashStagedFile,
     plan,
+    finish,
     deploy,
     applyDeploy,
   };
@@ -330,9 +340,9 @@ test("a deployment after one that stopped partway plans from the manifests it le
 });
 
 test("a deployment after one that couldn't place a file plans that file again", async () => {
-  const { game, deployedPath, mod, plan, deploy } = await makeGameWithStagedMod(true);
+  const { game, deployedPath, mod, plan, finish, deploy } = await makeGameWithStagedMod(true);
 
-  await plan();
+  const planned = await plan();
   game.api.store.dispatch(
     addDeploymentFailures(game.gameId, [
       makeDeploymentFailure({
@@ -342,7 +352,7 @@ test("a deployment after one that couldn't place a file plans that file again", 
       }),
     ]),
   );
-  await game.emitAndAwait("did-deploy", game.profileId, {});
+  await finish(planned);
 
   expect(operationsOf(await deploy())).toEqual([
     { kind: OperationKind.Backup, path: toPortablePath(deployedPath) },
@@ -384,17 +394,17 @@ test("a deployment after a purge plans from the manifests the purge left", async
 });
 
 test("a deployment after a plan that failed plans from the manifests that deployment left", async () => {
-  const { game, mod, writeDeployed, hashStagedFile, plan, deploy } =
+  const { game, mod, writeDeployed, hashStagedFile, plan, finish, deploy } =
     await makeGameWithStagedMod(false);
   await deploy();
 
   setModEnabled(game, MOD_ID, true);
   hashStagedFile.mockRejectedValueOnce(new Error("the staged file is locked"));
-  await plan();
+  const planned = await plan();
   // the deployment goes ahead without its plan
   await writeDeployed("mod");
   await saveModManifest(game, mod);
-  await game.emitAndAwait("did-deploy", game.profileId, {});
+  await finish(planned);
 
   expect(operationsOf(await deploy())).toEqual([]);
 });
@@ -456,7 +466,11 @@ test("a plan run logs its mismatches with a deployment as counts, without paths"
   }
 });
 
-test("a plan run is kept as its game's last plan, with the destinations that need nothing", async () => {
+test("a dev build's plan run is kept as its game's last plan, with the destinations that need nothing", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
   const { game, deployedPath, deploy } = await makeGameWithStagedMod(true);
   await deploy();
 
@@ -494,7 +508,7 @@ test("a deployment after one Apply ran plans nothing", async () => {
 
   const result = await applyDeploy(await newJournal());
 
-  expect(result?.status).toBe(ApplyStatus.Applied);
+  expect(result.status).toBe(ApplyStatus.Applied);
   expect(operationsOf(await deploy())).toEqual([]);
 });
 
@@ -512,9 +526,9 @@ test("a later session plans nothing after a deployment Apply ran", async () => {
 
   // a new orchestrator knows no deployed lockfile, as after a restart
   const laterSession = new DeployOrchestrator(game.api, hashFile, new LockfileContributions());
-  const plan = await laterSession.plan(VortexProfileId(game.profileId));
+  const planned = await laterSession.plan(VortexProfileId(game.profileId));
 
-  expect(operationsOf(plan)).toEqual([]);
+  expect(operationsOf(planned?.plan)).toEqual([]);
 });
 
 test("a deployment after one Apply refused plans from the lockfile deployed before it", async () => {
@@ -525,7 +539,7 @@ test("a deployment after one Apply refused plans from the lockfile deployed befo
   vi.mocked(window.api).log.mockClear();
   await deploy();
 
-  expect(result?.status).toBe(ApplyStatus.Refused);
+  expect(result.status).toBe(ApplyStatus.Refused);
   expect(loggedCalls("seeded previous lockfile from manifest")).toHaveLength(0);
 });
 
@@ -536,7 +550,7 @@ test("a deployment after one Apply left unfinished plans nothing", async () => {
 
   const result = await applyDeploy(await newJournal());
 
-  expect(result?.status).toBe(ApplyStatus.Unfinished);
+  expect(result.status).toBe(ApplyStatus.Unfinished);
   expect(operationsOf(await deploy())).toEqual([]);
 });
 
