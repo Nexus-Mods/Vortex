@@ -33,17 +33,22 @@ vi.mock("./Icon", async (importOriginal) => ({
 }));
 
 const observedRoots = new Map<Element, Element | null>();
+const observedCallbacks = new Map<Element, IntersectionObserverCallback>();
 
 class FakeIntersectionObserver {
   private mRoot: Element | null;
-  constructor(_callback: unknown, options: IntersectionObserverInit) {
+  private mCallback: IntersectionObserverCallback;
+  constructor(callback: IntersectionObserverCallback, options: IntersectionObserverInit) {
     this.mRoot = (options.root as Element) ?? null;
+    this.mCallback = callback;
   }
   public observe(target: Element) {
     observedRoots.set(target, this.mRoot);
+    observedCallbacks.set(target, this.mCallback);
   }
   public unobserve(target: Element) {
     observedRoots.delete(target);
+    observedCallbacks.delete(target);
   }
   public disconnect() {
     // nop
@@ -451,6 +456,65 @@ describe("SuperTable selected rows' bar", () => {
     // The bar of actions, not the selection count's own Deselect All beside it.
     const bar = footer.querySelector(".btn-group") as HTMLElement;
     const buttons = within(bar).getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+
+    fireEvent.click(buttons[0]);
+    expect(classic).toHaveBeenCalled();
+    expect(modern).not.toHaveBeenCalled();
+  });
+});
+
+describe("SuperTable row actions", () => {
+  it("leaves out an action meant for the new UI only", async () => {
+    const classic = vi.fn();
+    const modern = vi.fn();
+    const action = { singleRowAction: true, multiRowAction: false, icon: "add" };
+    const { container } = render(
+      <AppContext>
+        <Table
+          t={(key: string) => key}
+          tableId="test"
+          data={data}
+          objects={attributes}
+          actions={[
+            {
+              ...action,
+              position: 10,
+              title: "Modern action",
+              action: modern,
+              options: { isModernOnly: true },
+            },
+            { ...action, position: 20, title: "Classic action", action: classic },
+          ]}
+          attributeState={{}}
+          language="en"
+          collapsedGroups={[]}
+          hasActions={true}
+          onChangeSelection={vi.fn()}
+          showDetails={false}
+          onSetAttributeVisible={vi.fn()}
+          onSetAttributeSort={vi.fn()}
+          onSetAttributeFilter={vi.fn()}
+          onSetGroupingAttribute={vi.fn()}
+          onCollapseGroup={vi.fn()}
+          onSetCollapsedGroups={vi.fn()}
+        />
+      </AppContext>,
+    );
+    const [row] = await rowsOf(container);
+    act(() =>
+      observedCallbacks.get(row)?.(
+        [{ target: row, isIntersecting: true } as unknown as IntersectionObserverEntry],
+        undefined as unknown as IntersectionObserver,
+      ),
+    );
+
+    const cell = await waitFor(() => {
+      const element = row.querySelector(".cell-actions");
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    const buttons = within(cell).getAllByRole("button");
     expect(buttons).toHaveLength(1);
 
     fireEvent.click(buttons[0]);

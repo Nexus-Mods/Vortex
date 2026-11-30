@@ -18,9 +18,10 @@ export interface IActionOptions {
    */
   pinned?: boolean;
   /**
-   * What the action opens in place of running, given the ids it's for, where its toolbar can
-   * open a panel: `close` puts the panel away, `dismiss` the menu it was opened from as well.
-   * Ignored by one that can't, so pair it with `isModernOnly`.
+   * What the action opens in place of running, given the ids it's for: `close` puts the panel
+   * away, `dismiss` the menu it was opened from as well. Only the new Mods table's row menu and
+   * selection bar (`mods-action-icons`, `mods-multirow-actions`) open it, so pair it with
+   * `isModernOnly`.
    */
   panel?: (
     instanceIds: string[],

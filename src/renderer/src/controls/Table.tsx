@@ -840,6 +840,7 @@ class SuperTable extends ComponentEx<IProps, IComponentState> {
             <IconBar
               className="table-actions"
               collapse="force"
+              filter={notModernOnly}
               group={`${tableId}-action-icons-multi`}
               icon="settings"
               id={`${tableId}-tableactions`}
