@@ -93,10 +93,10 @@ const propertiesOpenedEvent = (via: PropertiesOpenedVia): MixpanelEvent => ({
 });
 
 /**
- * Where a category was assigned from: a row's menu, the selected mods' menu or their bar (one
- * action serves both), or the Properties panel.
+ * Where a category was assigned from: a row (its menus or its pinned button), the selected mods
+ * (their menu or their bar), or the Properties panel.
  */
-export type CategoryAssignedVia = "row_menu" | "selection" | "properties";
+export type CategoryAssignedVia = "row" | "selection" | "properties";
 
 const categoryAssignedEvent = (via: CategoryAssignedVia, modCount: number): MixpanelEvent => ({
   eventName: "app_mods_table_category_assigned",

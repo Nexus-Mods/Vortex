@@ -307,7 +307,7 @@ export const ModsTableSwitch = ({
       if (cached?.mod === mod) {
         return cached.actions;
       }
-      const actions = withDetails(own, [assignCategory([mod], "row_menu")]);
+      const actions = withDetails(own, [assignCategory([mod], "row")]);
       kept.set(own, { mod, actions });
       return actions;
     };
@@ -678,7 +678,7 @@ export const ModsTableSwitch = ({
       ) : (
         <ToolbarMenu
           actions={withDetails(actionsFor(mod.id), [
-            assignCategory([mod], "row_menu"),
+            assignCategory([mod], "row"),
             rowPropertiesAction,
           ])}
           label={t("modsTable::rowActions::menu", { name })}

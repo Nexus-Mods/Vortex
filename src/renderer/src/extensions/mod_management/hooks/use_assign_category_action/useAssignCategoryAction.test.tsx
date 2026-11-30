@@ -71,7 +71,7 @@ describe("useAssignCategoryAction", () => {
   it("offers nothing while the game has no categories", () => {
     const { assignCategory } = renderAction({});
 
-    expect(assignCategory([MODS.a], "row_menu")).toBeUndefined();
+    expect(assignCategory([MODS.a], "row")).toBeUndefined();
     expect(assignCategory([MODS.a, MODS.b], "selection")).toBeUndefined();
   });
 
@@ -82,13 +82,13 @@ describe("useAssignCategoryAction", () => {
       id: ASSIGN_CATEGORY,
       disabled: true,
     });
-    expect(assignCategory([MODS.a], "row_menu")).toBeUndefined();
+    expect(assignCategory([MODS.a], "row")).toBeUndefined();
   });
 
   it("stays on the rows, greyed out, where the user pinned it and the game has no categories", () => {
     const { assignCategory } = renderAction({}, "rows");
 
-    expect(assignCategory([MODS.a], "row_menu")).toMatchObject({
+    expect(assignCategory([MODS.a], "row")).toMatchObject({
       id: ASSIGN_CATEGORY,
       disabled: true,
     });
@@ -98,7 +98,7 @@ describe("useAssignCategoryAction", () => {
   it("opens the categories as a submenu, in the details section", () => {
     const { assignCategory } = renderAction();
 
-    expect(assignCategory([MODS.a], "row_menu")).toMatchObject({
+    expect(assignCategory([MODS.a], "row")).toMatchObject({
       label: "modsTable::actions::assignCategory",
       icon: "sell",
       section: DETAILS_SECTION,
@@ -114,7 +114,7 @@ describe("useAssignCategoryAction", () => {
       id: ASSIGN_CATEGORY,
       pinned: false,
     });
-    expect(assignCategory([MODS.a], "row_menu")).toMatchObject({
+    expect(assignCategory([MODS.a], "row")).toMatchObject({
       id: ASSIGN_CATEGORY,
       pinned: false,
     });
@@ -164,7 +164,7 @@ describe("useAssignCategoryAction", () => {
   it("saves and reports nothing on picking the category the mods already have", async () => {
     const { assignCategory, dispatch } = renderAction();
 
-    openPanel(assignCategory([MODS.a], "row_menu"));
+    openPanel(assignCategory([MODS.a], "row"));
     await userEvent.click(screen.getByRole("menuitemradio", { name: "Gameplay" }));
 
     expect(dispatch).not.toHaveBeenCalled();

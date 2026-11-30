@@ -25,7 +25,7 @@ import {
 /** What Assign category's pin is stored against, on the rows and on the selected mods' bar. */
 export const ASSIGN_CATEGORY = "Assign Category";
 
-/** Where Assign category is offered: a row's menu, or the selected mods' menu and bar. */
+/** Where Assign category is offered: a row's menus and pin, or the selected mods' menu and bar. */
 type AssignCategoryVia = Exclude<CategoryAssignedVia, "properties">;
 
 /** Whether the user pinned Assign category where these pins are kept. */

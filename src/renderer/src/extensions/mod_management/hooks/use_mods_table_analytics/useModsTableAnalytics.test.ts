@@ -91,11 +91,11 @@ describe("useModsTableAnalytics", () => {
   });
 
   it("reports a category assigned, from where and to how many mods, never which", () => {
-    analytics().onCategoryAssigned("row_menu", 1);
+    analytics().onCategoryAssigned("row", 1);
 
     expect(sent()).toEqual({
       eventName: "app_mods_table_category_assigned",
-      properties: { via: "row_menu", mod_count: 1 },
+      properties: { via: "row", mod_count: 1 },
     });
   });
 
