@@ -50,7 +50,7 @@ and `[tsc]` lines report type errors. Note that hot-swapped code can make
 _line-based_ breakpoints go stale until the next full reload — reload the
 window (Ctrl+R) if breakpoints stop hitting.
 
-The renderer is an ES module (`renderer.mjs`, loaded by a small `renderer.js`)
+The renderer is an ES module (`renderer.mjs`, a module script in `index.html`)
 in dev and production alike, because rolldown's dev engine only produces ESM
 and the two should behave the same. Updates travel as files under
 `src/main/build/hmr/`; see `src/renderer/hmr-client.js` for how they're

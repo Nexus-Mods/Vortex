@@ -3,7 +3,7 @@
 //
 // - The renderer builds with rolldown's dev engine (rolldown/experimental) into
 //   renderer.mjs, from the same config as production (build.mjs). Both are ES
-//   modules loaded by the same renderer.js, so they differ only in the HMR
+//   modules that index.html loads the same way, so they differ only in the HMR
 //   runtime, minification and the React refresh transform.
 // - Each change produces a patch. It's written to src/main/build/hmr/ and the
 //   HMR client (hmr-client.js, built into renderer.mjs) imports and applies it.
@@ -24,7 +24,7 @@ import { watch } from "rolldown";
 import { dev } from "rolldown/experimental";
 
 import { mainOutputDirectory } from "../../rolldown.base.mjs";
-import { rendererConfig, writeRendererLoader } from "./build.mjs";
+import { rendererConfig } from "./build.mjs";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..", "..");
 const SRC_DIR = path.resolve(import.meta.dirname, "src");
@@ -118,7 +118,6 @@ splashWatcher.on("event", (event) => {
 
 fs.rmSync(HMR_DIR, { recursive: true, force: true });
 fs.mkdirSync(HMR_DIR, { recursive: true });
-writeRendererLoader();
 
 const { output, ...input } = rendererConfig("renderer", "renderer.tsx", {
   format: "esm",

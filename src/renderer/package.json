@@ -17,7 +17,6 @@
     "targets": {
       "build": {
         "outputs": [
-          "{workspaceRoot}/src/main/build/renderer.js",
           "{workspaceRoot}/src/main/build/renderer.mjs",
           "{workspaceRoot}/src/main/build/renderer.mjs.map",
           "{workspaceRoot}/src/main/build/splash.js",

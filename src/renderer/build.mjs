@@ -1,4 +1,3 @@
-import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { rolldown } from "rolldown";
@@ -114,35 +113,17 @@ export function rendererConfig(name, entry, { format = "cjs", plugins = [] } = {
   };
 }
 
-/**
- * The renderer is an ES module in dev and production alike. Rolldown's dev
- * engine (dev.mjs) only outputs ESM, and building production the same way keeps
- * the two environments the same: strict mode, how require() and the bundle
- * load, and the paths in stack traces. index.html requires renderer.js, so
- * renderer.js is a loader that adds renderer.mjs as a module script.
- */
-export function writeRendererLoader() {
-  fs.writeFileSync(
-    path.join(mainOutputDirectory, "renderer.js"),
-    [
-      "// The renderer is an ES module (see src/renderer/build.mjs).",
-      'const script = document.createElement("script");',
-      'script.type = "module";',
-      'script.src = "./renderer.mjs";',
-      "document.body.appendChild(script);",
-      "",
-    ].join("\n"),
-  );
-}
-
 export const configs = [
+  // The renderer is an ES module in dev and production alike, which index.html
+  // loads as a module script. Rolldown's dev engine (dev.mjs) only outputs ESM,
+  // and building production the same way keeps the two environments the same:
+  // strict mode, how require() and the bundle load, and the paths in stack traces.
   rendererConfig("renderer", "renderer.tsx", { format: "esm" }),
   // The splash screen has no dev engine: plain rolldown builds it the same way in dev.
   rendererConfig("splash", "splash.ts"),
 ];
 
 if (import.meta.main) {
-  writeRendererLoader();
   await Promise.all(
     configs.map(async (config) => {
       const bundle = await rolldown(config);
