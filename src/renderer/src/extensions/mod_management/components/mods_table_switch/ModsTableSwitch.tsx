@@ -32,6 +32,10 @@ import { Typography } from "@/ui/components/typography/Typography";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import { setModsTablePropertiesOpen } from "../../actions/settings";
+import {
+  DETAILS_SECTION,
+  useAssignCategoryAction,
+} from "../../hooks/use_assign_category_action/useAssignCategoryAction.hook";
 import { useCollectionGroupActions } from "../../hooks/use_collection_group_actions/useCollectionGroupActions.hook";
 import { useGroupEnabled } from "../../hooks/use_group_enabled/useGroupEnabled.hook";
 import { useInstallMods } from "../../hooks/use_install_mods/useInstallMods.hook";
@@ -112,14 +116,18 @@ const propertiesOpen = (state: IState) => state.settings.mods?.propertiesOpen ==
 /** The Properties panel's width, its rule down its left included; the toolbar reaches over it. */
 const PROPERTIES_WIDTH = "26.5rem" as const;
 
+/** The menus' sections that come after their details section: maintenance, then the rest. */
+const AFTER_DETAILS = new Set(["maintenance", "other"]);
+
 /**
- * A menu's actions with Properties after its "open" section's, where it reads as one more thing
- * to open; at the end if there's none.
+ * A menu's actions with those about managing what's known about the mods (Assign category,
+ * Properties) in a section of their own, ahead of its maintenance; at the end if there's none.
  */
-const withProperties = (actions: IToolbarAction[], properties: IToolbarAction) => {
-  const lastOpen = actions.findLastIndex(({ section }) => section === "open");
-  const at = lastOpen === -1 ? actions.length : lastOpen + 1;
-  return [...actions.slice(0, at), properties, ...actions.slice(at)];
+const withDetails = (actions: IToolbarAction[], details: Array<IToolbarAction | undefined>) => {
+  const after = actions.findIndex(({ section }) => AFTER_DETAILS.has(section ?? ""));
+  const at = after === -1 ? actions.length : after;
+  const shown = details.filter((action): action is IToolbarAction => action !== undefined);
+  return [...actions.slice(0, at), ...shown, ...actions.slice(at)];
 };
 
 /**
@@ -260,14 +268,14 @@ export const ModsTableSwitch = ({
     () => (showProperties ? setPropertiesOpen(false) : openProperties("toolbar")),
     [openProperties, setPropertiesOpen, showProperties],
   );
-  // In the "open" section, as one more way to look at what's selected; not pinnable, as it's no
+  // With Assign category, as both manage what's known about the mods; not pinnable, as it's no
   // row action, so it has no id to pin it by. Without an id the menu doesn't count it, so it's
   // counted with the panel's other opens instead.
   const propertiesActionFor = useCallback(
     (via: PropertiesOpenedVia): IToolbarAction => ({
       label: t("modsTable::properties::open"),
       icon: { name: "dock_to_left", filled: false },
-      section: "open",
+      section: DETAILS_SECTION,
       onClick: () => openProperties(via),
     }),
     [openProperties, t],
@@ -276,6 +284,16 @@ export const ModsTableSwitch = ({
   const selectionPropertiesAction = useMemo(
     () => propertiesActionFor("selection_menu"),
     [propertiesActionFor],
+  );
+  const assignCategory = useAssignCategoryAction();
+  // Pinnable on the selected mods' bar alone: a row's pins are its own actions'.
+  const selectionCategoryAction = useMemo(
+    () => assignCategory(selectedMods, { pinnable: true }),
+    [assignCategory, selectedMods],
+  );
+  const barActions = useMemo(
+    () => withDetails(selectionActions, [selectionCategoryAction]),
+    [selectionActions, selectionCategoryAction],
   );
   const selectedEnabled = selectedIds.filter((id) => isEnabled(mods[id])).length;
 
@@ -551,7 +569,7 @@ export const ModsTableSwitch = ({
       >
         {/* Always on the bar, ahead of the menu: the one action that can't be unpinned. */}
         <ToolbarGroup
-          actions={selectionActions}
+          actions={barActions}
           beforeOverflow={
             <Switch
               aria-label={t("modsTable::selection::enabled")}
@@ -631,7 +649,10 @@ export const ModsTableSwitch = ({
           <DropdownDivider />
 
           <ToolbarMenu
-            actions={withProperties(selectionActions, selectionPropertiesAction)}
+            actions={withDetails(selectionActions, [
+              selectionCategoryAction,
+              selectionPropertiesAction,
+            ])}
             label={t("modsTable::selection::actions")}
             tracking={selectionTracking}
             onSelect={close}
@@ -639,7 +660,10 @@ export const ModsTableSwitch = ({
         </>
       ) : (
         <ToolbarMenu
-          actions={withProperties(actionsFor(mod.id), rowPropertiesAction)}
+          actions={withDetails(actionsFor(mod.id), [
+            assignCategory([mod], { pinnable: false }),
+            rowPropertiesAction,
+          ])}
           label={t("modsTable::rowActions::menu", { name })}
           pinningId={MOD_ROW_PINNING_ID}
           pinTarget="row"

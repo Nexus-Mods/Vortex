@@ -182,6 +182,7 @@
       "track": "Track",
       "untrack": "Untrack",
       "highlightMods": "Highlight mods",
+      "assignCategory": "Assign category",
       "refreshContent": "Refresh content",
       "fixMissingIds": "Fix missing IDs",
       "generateModReport": "Generate mod report"
@@ -209,6 +210,9 @@
       "createIntro": "Give your view a name. It keeps the filters, sort, grouping and columns showing now, and saves any you change after.",
       "renameIntro": "Give your view a new name. Your columns, grouping and filters won't change.",
       "placeholder": "e.g. Author view"
+    },
+    "categoryMenu": {
+      "none": "No category"
     },
     "properties": {
       "label": "Properties",

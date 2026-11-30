@@ -43,6 +43,7 @@ vi.mock("../../hooks/use_mod_properties/useModProperties.hook", async (importOri
 });
 
 import type { ITableRowAction } from "@/controls/Table";
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import { focusModsTableGroup } from "../../actions/session";
@@ -1694,6 +1695,71 @@ describe("ModsTableSwitch", () => {
 
       expect(openUrl).toHaveBeenCalledTimes(1);
       expect(openUrl).toHaveBeenCalledWith(MODS_TABLE_FEEDBACK_URL);
+    });
+  });
+
+  describe("Assign category", () => {
+    const CATEGORIES = {
+      "1": { name: "Gameplay", parentCategory: undefined, order: 0 },
+    } as unknown as ICategoryDictionary;
+    const MODS = { a: mod("a", "Alpha", true), b: mod("b", "Beta", true) };
+    const ROW_ACTIONS = [
+      { title: "Open in File Manager", action: vi.fn() },
+      { title: "Refresh Content", action: vi.fn() },
+    ];
+    const items = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
+    const rowNamed = (name: string) => screen.getByText(name).closest('[role="row"]')!;
+
+    it("sits with Properties in a row's menu, between its Open items and Refresh content", () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      expect(items()).toEqual([
+        "modsTable::actions::openInFileManager",
+        "modsTable::actions::assignCategory",
+        "modsTable::properties::open",
+        "modsTable::actions::refreshContent",
+      ]);
+    });
+
+    it("isn't offered while the game has no categories", () => {
+      renderSwitch(MODS, ROW_ACTIONS);
+
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      expect(items()).not.toContain("modsTable::actions::assignCategory");
+    });
+
+    it("opens the game's categories from a row's menu", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "modsTable::actions::assignCategory" }),
+      );
+
+      expect(await screen.findByRole("menuitemradio", { name: "Gameplay" })).toBeInTheDocument();
+    });
+
+    it("is in the selection bar's menu, off the bar until the user pins it", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      const user = userEvent.setup();
+      await user.click(rowNamed("Alpha"));
+      await user.keyboard("{Control>}");
+      await user.click(rowNamed("Beta"));
+      await user.keyboard("{/Control}");
+      const toolbar = within(screen.getByRole("region", { name: "{{count}} selected" })).getByRole(
+        "toolbar",
+      );
+
+      expect(
+        within(toolbar).queryByRole("button", { name: "modsTable::actions::assignCategory" }),
+      ).toBeNull();
+      await userEvent.click(within(toolbar).getByRole("button", { name: "More actions" }));
+      expect(
+        screen.getByRole("menuitem", { name: /^modsTable::actions::assignCategory\b/ }),
+      ).toBeInTheDocument();
     });
   });
 

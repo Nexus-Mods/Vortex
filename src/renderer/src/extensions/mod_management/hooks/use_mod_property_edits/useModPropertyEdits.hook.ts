@@ -14,6 +14,7 @@ import {
   modAttributeActions,
   type ModEditableAttribute,
 } from "../../util/mod_attribute_actions/modAttributeActions";
+import { modCategory } from "../../util/mod_category/modCategory";
 import { modsSharedValue } from "../../util/mods_shared_value/modsSharedValue";
 import type { ModProperty } from "../use_mod_properties/useModProperties.hook";
 
@@ -24,14 +25,6 @@ export interface IModPropertyEdits {
   /** On Advanced: the source, and a website mod's address. */
   source: ModProperty[];
 }
-
-/** A mod's first category, as a string: kept as a number, or as ids in a string. */
-const categoryOf = (mod: IModWithState) => {
-  const category: unknown = mod.attributes?.category;
-  return typeof category === "string" || typeof category === "number"
-    ? String(category).split(",")[0]
-    : "";
-};
 
 /** A text attribute as a field shows it: "" where it's not text, or not kept. */
 const textOrEmpty = (value: unknown) => attributeText(value) ?? "";
@@ -74,7 +67,7 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
           id: "category",
           label: t("modsTable::properties::category"),
           hint: t("modsTable::properties::categoryHint", { count }),
-          ...modsSharedValue(mods, categoryOf),
+          ...modsSharedValue(mods, modCategory),
           choices: categories,
           onChange: (value) => save("category", value),
           action: {
