@@ -1,48 +1,165 @@
+import * as path from "node:path";
+
 import { FileSourceKind, resolve, type Lockfile } from "@nexusmods/mod-pipeline";
 import {
   getErrorMessageOrDefault,
   parseError,
+  VortexDeploymentMethodId,
   VortexGameId,
   VortexProfileId,
+  type VortexModTypeId,
 } from "@vortex/shared";
 
+import { FlagService } from "../../../FlagService";
 import { log } from "../../../logging";
 import type { IExtensionApi } from "../../../types/IExtensionContext";
 import type { IState } from "../../../types/IState";
 import { fileMD5 } from "../../../util/checksum";
+import getVortexPath from "../../../util/getVortexPath";
 import {
   emitPlannerPlanEvent,
   type PlannerPlanFigures,
 } from "../../analytics/utils/plannerPlanEvent";
 import { gameIdOfProfile, lastActiveProfileForGame } from "../../profile_management/selectors";
+import type { IMergeResultByType } from "../modMerging";
 import { manifestFilesAfter, readManifestFiles, saveAppliedManifests } from "./appliedManifests";
-import { ApplyStatus, type ApplyResult } from "./apply/apply";
+import {
+  apply,
+  ApplyStatus,
+  destinationOf,
+  RefusalReason,
+  type AppliedResult,
+  type ApplyOptions,
+  type ApplyResult,
+  type FailedStep,
+  type RefusedResult,
+} from "./apply/apply";
+import type { JournalStorage } from "./apply/journal";
 import { deploymentFailures } from "./deploymentFailures";
 import {
-  applyPlan,
+  backupPathOf,
   clearedDestinationsOf,
+  DEPLOYMENT_FOLDER_TAG,
   deployedOperationsOf,
   deploymentPlanOf,
   hashingOnce,
+  operationsInApplyOrder,
   planAndLogOperations,
   resolveAndScan,
   seededLockfile,
-  type ApplyRun,
   type DeploymentPlan,
   type StagedLockfile,
 } from "./deploymentPlan";
 import { addGeneratedFiles } from "./generatedFiles";
 import { keepLastPlan } from "./lastPlans";
 import { type LockfileContributions } from "./lockfileContributions";
-import { gatherResolverInput, type ManifestFiles } from "./resolverInput";
+import { gatherResolverInput, toPortablePath, type ManifestFiles } from "./resolverInput";
 import { compareWithManifests } from "./shadowComparison";
 
-/** The games whose deployments are planned. */
-const RESOLVED_GAMES: ReadonlySet<VortexGameId> = new Set([VortexGameId("skyrimse")]);
+/** The game whose deployments are planned. */
+const PLANNED_GAME = VortexGameId("skyrimse");
 
-/** Whether a game's deployments are planned. */
-export const isGameWithPlannedDeployments = (gameMode: VortexGameId): boolean =>
-  RESOLVED_GAMES.has(gameMode);
+/** The deployment method Apply deploys with. */
+const APPLY_DEPLOYMENT_METHOD = VortexDeploymentMethodId("hardlink_activator");
+
+/** How a deployment is planned. */
+export const DeploymentPlanning = {
+  /** planned, and the plan runs through Apply */
+  ThroughApply: "through-apply",
+  /** planned beside today's deployment, which changes the disk */
+  BesideTodaysDeployment: "beside-todays-deployment",
+  /** not planned; today's deployment changes the disk */
+  Unplanned: "unplanned",
+} as const;
+export type DeploymentPlanning = (typeof DeploymentPlanning)[keyof typeof DeploymentPlanning];
+
+/**
+ * How a deployment of the game by this deployment method is planned. With the mod pipeline flag
+ * on, a planned game deploys through Apply by hardlink. Planning hashes every staged file, so
+ * other deployments of a planned game are planned only in dev builds or with the flag.
+ */
+export function deploymentPlanningFor(
+  gameMode: VortexGameId,
+  deploymentMethodId: VortexDeploymentMethodId,
+): DeploymentPlanning {
+  if (gameMode !== PLANNED_GAME) {
+    return DeploymentPlanning.Unplanned;
+  }
+  // each flag read reports an evaluation
+  const isModPipelineFlagOn = FlagService.instance?.getFlag("vortex-mod-pipeline") !== undefined;
+  if (isModPipelineFlagOn && deploymentMethodId === APPLY_DEPLOYMENT_METHOD) {
+    return DeploymentPlanning.ThroughApply;
+  }
+  return isModPipelineFlagOn || process.env.NODE_ENV === "development"
+    ? DeploymentPlanning.BesideTodaysDeployment
+    : DeploymentPlanning.Unplanned;
+}
+
+/** Where the journal of a game's Apply runs is kept, one per game. */
+export const applyJournalFilePath = (gameMode: VortexGameId) =>
+  path.join(getVortexPath("userData"), gameMode, "apply", "journal.ndjson");
+
+/** Where a game's Apply runs keep the files they set aside, next to the staging folder. */
+export const keptFolderPath = (stagingPath: string, gameMode: VortexGameId) =>
+  path.join(path.dirname(stagingPath), "vortex-apply-kept", gameMode);
+
+/** An error the deployment fails with, naming the cause, not a bug to report. */
+const deploymentError = (message: string) =>
+  Object.assign(new Error(message), { allowReport: false });
+
+function failedStepDescriptionOf({ index, operation, cause }: FailedStep): string {
+  const parts: string[] = [];
+  if (index !== undefined) {
+    parts.push(`step ${index + 1}`);
+  }
+  if (operation !== undefined) {
+    parts.push(`${operation.kind} ${destinationOf(operation)}`);
+  }
+  parts.push(getErrorMessageOrDefault(cause));
+  return parts.join(", ");
+}
+
+function refusalMessageOf(
+  { reason, path: refusedPath, cause }: RefusedResult,
+  journalFile: string,
+) {
+  switch (reason) {
+    case RefusalReason.JournalExists:
+      return `Vortex didn't deploy, because an earlier deployment left its journal at ${journalFile}`;
+    case RefusalReason.JournalUnavailable:
+      return `Vortex didn't deploy, because it couldn't use the journal at ${journalFile}${cause === undefined ? "" : `: ${getErrorMessageOrDefault(cause)}`}`;
+    case RefusalReason.GeneratedFile:
+      return `Vortex didn't deploy, because the plan changes ${refusedPath}, a file Vortex generates`;
+    case RefusalReason.NoStagedFile:
+      return `Vortex didn't deploy, because the staged file for ${refusedPath} is missing`;
+    case RefusalReason.InvalidPath:
+      return `Vortex didn't deploy, because the plan holds a path it can't use: ${refusedPath}`;
+    default: {
+      const exhausted: never = reason;
+      return exhausted;
+    }
+  }
+}
+
+/** Why a run that didn't apply failed, for the deployment's error. */
+function failureMessageOf(result: Exclude<ApplyResult, AppliedResult>, journalFile: string) {
+  switch (result.status) {
+    case ApplyStatus.Refused:
+      return refusalMessageOf(result, journalFile);
+    case ApplyStatus.RolledBack:
+      return result.failedAt === undefined
+        ? "The deployment was undone"
+        : `The deployment failed at ${failedStepDescriptionOf(result.failedAt)}, and was undone`;
+    case ApplyStatus.RollbackFailed:
+      return `The deployment failed, and undoing it stopped at ${failedStepDescriptionOf(result.rollbackFailedAt)}; the journal at ${journalFile} records what changed`;
+    case ApplyStatus.Unfinished:
+      return `The deployment changed every file but couldn't finish: ${getErrorMessageOrDefault(result.cause)}; the journal at ${journalFile} records what changed`;
+    default: {
+      const exhausted: never = result;
+      return exhausted;
+    }
+  }
+}
 
 /** Adds the files contributions declare for the state the lockfile was resolved from. */
 async function withGeneratedFiles(
@@ -56,13 +173,12 @@ async function withGeneratedFiles(
   return addGeneratedFiles(lockfile, generatedFiles);
 }
 
-/** A planned deployment that hasn't finished. */
-interface PendingDeployment {
+/** A deployment's plan, with what its run and its report need. */
+export interface PlannedDeployment {
   gameMode: VortexGameId;
+  plan: DeploymentPlan;
   /** the lockfile it deploys */
   current: StagedLockfile;
-  /** its plan's */
-  destinations: DeploymentPlan["destinations"];
   // TODO(MOD-134): remove with deployed()
   /** the game's manifests as they were when it was planned */
   manifestFilesBefore: ManifestFiles;
@@ -79,7 +195,6 @@ export class DeployOrchestrator {
   readonly #contributions: LockfileContributions;
   /** By game, the lockfile its last deployment deployed; seeded from the manifests while unknown */
   readonly #previousLockfiles = new Map<VortexGameId, StagedLockfile>();
-  #pending: PendingDeployment | undefined;
 
   public constructor(
     api: IExtensionApi,
@@ -103,10 +218,9 @@ export class DeployOrchestrator {
    * Plans the deployment of a resolved game's profile against the game's last deployed lockfile,
    * before the disk changes. Undefined for other games and on a failure, which is logged and reported.
    */
-  public async plan(profileId: VortexProfileId): Promise<DeploymentPlan | undefined> {
-    this.#pending = undefined;
+  public async plan(profileId: VortexProfileId): Promise<PlannedDeployment | undefined> {
     const gameMode = gameIdOfProfile(this.#api.getState(), profileId);
-    if (gameMode === undefined || !isGameWithPlannedDeployments(gameMode)) {
+    if (gameMode !== PLANNED_GAME) {
       return undefined;
     }
     const figures: PlannerPlanFigures = {};
@@ -147,8 +261,13 @@ export class DeployOrchestrator {
       if (process.env.NODE_ENV === "development") {
         keepLastPlan(gameMode, { plannedAt: Temporal.Now.instant(), destinations });
       }
-      this.#pending = { gameMode, current, destinations, manifestFilesBefore, figures };
-      return deploymentPlanOf(current, previous, destinations);
+      return {
+        gameMode,
+        plan: deploymentPlanOf(current, previous, destinations),
+        current,
+        manifestFilesBefore,
+        figures,
+      };
     } catch (err) {
       log("warn", "failed to plan deployment", { gameMode, error: getErrorMessageOrDefault(err) });
       void emitPlannerPlanEvent(this.#api, gameMode, () => ({
@@ -160,27 +279,23 @@ export class DeployOrchestrator {
   }
 
   /**
-   * Runs the pending deployment's plan through Apply and reports its plan run. The run saves the
-   * game's manifests from its operations, for `activatorId`, before it ends; those entries come
-   * back with the result. A run whose operations all ran leaves its lockfile as the game's last
-   * deployed one; a refused or rolled back run keeps the previous one. Undefined when `plan` isn't
-   * pending.
+   * Runs a planned deployment through Apply and reports its plan run. The run saves the game's
+   * manifests from its operations, for `activatorId`, before it ends; those entries come back with
+   * the result. A run whose operations all ran leaves its lockfile as the game's last deployed one;
+   * a refused or rolled back run keeps the previous one.
    */
   public async apply(
-    plan: DeploymentPlan,
-    run: ApplyRun,
+    { gameMode, plan, current, figures }: PlannedDeployment,
+    run: Pick<ApplyOptions, "fs" | "journal" | "keptPathOf">,
     activatorId: string,
-  ): Promise<{ result: ApplyResult; savedManifestFiles?: ManifestFiles } | undefined> {
-    const pending = this.#pending;
-    if (pending?.destinations !== plan.destinations) {
-      return undefined;
-    }
-    this.#pending = undefined;
-    const { gameMode, current, figures } = pending;
+  ): Promise<{ result: ApplyResult; savedManifestFiles?: ManifestFiles }> {
     const cleared = clearedDestinationsOf(plan.destinations);
     let savedManifestFiles: ManifestFiles | undefined;
-    const result = await applyPlan(plan, {
+    const result = await apply(operationsInApplyOrder(plan.destinations), {
       ...run,
+      stagedFiles: plan.stagedFiles,
+      backupPathOf,
+      folderTag: DEPLOYMENT_FOLDER_TAG,
       recordDeployment: async (entries) => {
         savedManifestFiles = await saveAppliedManifests(
           this.#api,
@@ -217,20 +332,68 @@ export class DeployOrchestrator {
     return { result, savedManifestFiles };
   }
 
+  /**
+   * Plans a profile's deployment and runs the plan through Apply, giving the manifest entries it
+   * saved. Fails, naming the cause, when the deployment holds merged files, can't be planned, or
+   * doesn't apply.
+   */
+  public async planAndApplyDeployment(
+    profileId: VortexProfileId,
+    mergeResult: Record<VortexModTypeId, IMergeResultByType>,
+    journal: JournalStorage,
+    /** where `journal` keeps the journal, for the failure messages */
+    journalFile: string,
+    keptFolder: string,
+  ): Promise<ManifestFiles> {
+    // the lockfile has no merged files
+    const hasMergedFiles = Object.values(mergeResult).some(
+      ({ usedInMerge, mergeInfluences }) =>
+        usedInMerge.length > 0 || Object.keys(mergeInfluences).length > 0,
+    );
+    if (hasMergedFiles) {
+      // TODO: remove this once we figure out how to deal with merged files.
+      throw deploymentError("A deployment through Apply can't deploy merged files");
+    }
+    const planned = await this.plan(profileId);
+    if (planned === undefined) {
+      throw deploymentError("The deployment couldn't be planned; see the log");
+    }
+    const { result, savedManifestFiles } = await this.apply(
+      planned,
+      {
+        fs: window.api.fs,
+        journal,
+        keptPathOf: (_destinationPath, runId, entryIndex) =>
+          toPortablePath(path.join(keptFolder, runId, String(entryIndex))),
+      },
+      APPLY_DEPLOYMENT_METHOD,
+    );
+    if (result.status !== ApplyStatus.Applied) {
+      throw deploymentError(failureMessageOf(result, journalFile));
+    }
+    if (result.kept.length > 0) {
+      this.#api.sendNotification?.({
+        type: "warning",
+        title: "Files set aside",
+        message: `${result.kept.length} files Vortex didn't deploy were moved to ${keptFolder}`,
+      });
+    }
+    return savedManifestFiles ?? new Map();
+  }
+
   // TODO(MOD-134): remove once Apply replaces today's deploy
   /**
-   * Keeps the lockfile of a pending deployment today's deploy finished as the game's last deployed
+   * Keeps the lockfile of a planned deployment today's deploy finished as the game's last deployed
    * one, and reports its plan run with how the lockfile, and the manifests its plan's operations
    * would leave, compare to the manifests the deploy saved.
    */
-  public async deployed(profileId: VortexProfileId): Promise<void> {
-    const gameMode = gameIdOfProfile(this.#api.getState(), profileId);
-    const pending = this.#pending;
-    if (pending === undefined || pending.gameMode !== gameMode) {
-      return;
-    }
-    const { current, destinations, manifestFilesBefore, figures } = pending;
-    this.#pending = undefined;
+  public async deployed({
+    gameMode,
+    plan: { destinations },
+    current,
+    manifestFilesBefore,
+    figures,
+  }: PlannedDeployment): Promise<void> {
     // the lockfile is only what's deployed when every file was placed
     if (deploymentFailures(this.#api, gameMode).length === 0) {
       this.#previousLockfiles.set(gameMode, current);
@@ -256,15 +419,9 @@ export class DeployOrchestrator {
     }));
   }
 
-  /**
-   * The game's disk changed outside a deployment: the next plan reseeds from the manifests, and a
-   * pending deployment doesn't keep its lockfile.
-   */
+  /** The game's disk changed outside a deployment: the next plan reseeds from the manifests. */
   public forget(gameMode: VortexGameId): void {
     this.#previousLockfiles.delete(gameMode);
-    if (this.#pending?.gameMode === gameMode) {
-      this.#pending = undefined;
-    }
   }
 }
 
@@ -288,9 +445,6 @@ export function registerDeployOrchestrator(
     }
     return Promise.resolve();
   };
-  api.onAsync<"did-deploy">("did-deploy", (profileId) =>
-    orchestrator.deployed(VortexProfileId(profileId)),
-  );
   // TODO(MOD-150): remove these two listeners once deploy-single-mod and mod removal run a full
   // Apply deploy
   api.onAsync<"will-remove-mods">("will-remove-mods", forgetGame);

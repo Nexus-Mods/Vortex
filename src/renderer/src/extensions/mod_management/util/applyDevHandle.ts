@@ -132,8 +132,8 @@ function devOutcomeOf(operations: DevOperation[], result: ApplyResult): DevApply
 export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrchestrator): void {
   window.__vortexApplyDevHandle = {
     plan: async (profileId) => {
-      const plan = await orchestrator.plan(VortexProfileId(profileId));
-      return plan === undefined ? undefined : devOperationsOf(plan);
+      const planned = await orchestrator.plan(VortexProfileId(profileId));
+      return planned === undefined ? undefined : devOperationsOf(planned.plan);
     },
     apply: async ({ profileId: rawProfileId, journalFile, keptFolder, journalCopyFile, fault }) => {
       const profileId = VortexProfileId(rawProfileId);
@@ -144,12 +144,12 @@ export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrc
       if (activatorId === undefined) {
         throw new Error(`profile ${profileId}'s game has no deployment method`);
       }
-      const plan = await orchestrator.plan(profileId);
-      if (plan === undefined) {
+      const planned = await orchestrator.plan(profileId);
+      if (planned === undefined) {
         return undefined;
       }
-      const applied = await orchestrator.apply(
-        plan,
+      const { result } = await orchestrator.apply(
+        planned,
         {
           fs: diskWith(fault),
           journal:
@@ -161,9 +161,7 @@ export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrc
         },
         activatorId,
       );
-      return applied === undefined
-        ? undefined
-        : devOutcomeOf(devOperationsOf(plan), applied.result);
+      return devOutcomeOf(devOperationsOf(planned.plan), result);
     },
   };
 }

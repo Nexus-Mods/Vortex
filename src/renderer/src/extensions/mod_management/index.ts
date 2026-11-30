@@ -134,13 +134,6 @@ import {
   withActivationLock,
 } from "./util/activationStore";
 import allTypesSupported from "./util/allTypesSupported";
-import {
-  applyJournalFileFor,
-  DeploymentPlanning,
-  deploymentPlanningFor,
-  keptFolderFor,
-  planAndApplyDeployment,
-} from "./util/applyDeploy";
 import { exposeApplyDevHandle } from "./util/applyDevHandle";
 import * as basicInstaller from "./util/basicInstaller";
 import BlacklistSet from "./util/BlacklistSet";
@@ -163,7 +156,15 @@ import {
   getSupportedActivators,
   registerDeploymentMethod,
 } from "./util/deploymentMethods";
-import { registerDeployOrchestrator, type DeployOrchestrator } from "./util/DeployOrchestrator";
+import {
+  applyJournalFilePath,
+  DeploymentPlanning,
+  deploymentPlanningFor,
+  keptFolderPath,
+  registerDeployOrchestrator,
+  type DeployOrchestrator,
+  type PlannedDeployment,
+} from "./util/DeployOrchestrator";
 import { NoDeployment } from "./util/exceptions";
 import extendApi from "./util/extendAPI";
 import { dealWithExternalChanges } from "./util/externalChanges";
@@ -778,6 +779,7 @@ function genUpdateModDeployment(installManager: InstallManager) {
     }
 
     const newDeployment: { [typeId: string]: IDeployedFile[] } = {};
+    let plannedBesideTodaysDeployment: PlannedDeployment | undefined;
 
     // will contain all mods fully overwritten (this also includes mods that didn't
     // files to begin with)
@@ -908,7 +910,7 @@ function genUpdateModDeployment(installManager: InstallManager) {
               );
               if (planning === DeploymentPlanning.BesideTodaysDeployment) {
                 // plans the disk as external changes left it
-                await deployOrchestrator.plan(deployingProfileId);
+                plannedBesideTodaysDeployment = await deployOrchestrator.plan(deployingProfileId);
               } else if (planning === DeploymentPlanning.Unplanned) {
                 // the game's last lockfile doesn't see the files today's deployment changes
                 deployOrchestrator.forget(deployingVortexGameId);
@@ -925,14 +927,14 @@ function genUpdateModDeployment(installManager: InstallManager) {
               await validateDeploymentTarget(api, undiscovered);
               if (planning === DeploymentPlanning.ThroughApply) {
                 progress(t("Deploying mods"), 50);
-                const journalFile = applyJournalFileFor(deployingVortexGameId);
-                const savedManifestFiles = await planAndApplyDeployment(api, deployOrchestrator, {
-                  profileId: deployingProfileId,
+                const journalFile = applyJournalFilePath(deployingVortexGameId);
+                const savedManifestFiles = await deployOrchestrator.planAndApplyDeployment(
+                  deployingProfileId,
                   mergeResult,
-                  journal: journalStorageAt(journalFile),
+                  journalStorageAt(journalFile),
                   journalFile,
-                  keptFolder: keptFolderFor(stagingPath, deployingVortexGameId),
-                });
+                  keptFolderPath(stagingPath, deployingVortexGameId),
+                );
                 for (const typeId of deployableModTypes(modPaths)) {
                   newDeployment[typeId] = savedManifestFiles.get(VortexModTypeId(typeId)) ?? [];
                 }
@@ -956,6 +958,9 @@ function genUpdateModDeployment(installManager: InstallManager) {
             // at this point the deployment lock gets released so another deployment
             // can be started during post-deployment
             progress(t("Running post-deployment events"), 99);
+            if (plannedBesideTodaysDeployment !== undefined) {
+              await deployOrchestrator.deployed(plannedBesideTodaysDeployment);
+            }
             await api.emitAndAwait(
               "did-deploy",
               profile.id,

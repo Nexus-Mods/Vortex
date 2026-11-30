@@ -42,8 +42,11 @@ import { writeInto } from "../../../test-utils/tempDir";
 import type { IMergeResultByType } from "../modMerging";
 import { saveActivation } from "./activationStore";
 import type { JournalStorage } from "./apply/journal";
-import { DeploymentPlanning, deploymentPlanningFor, planAndApplyDeployment } from "./applyDeploy";
-import { DeployOrchestrator } from "./DeployOrchestrator";
+import {
+  DeploymentPlanning,
+  deploymentPlanningFor,
+  DeployOrchestrator,
+} from "./DeployOrchestrator";
 import { LockfileContributions } from "./lockfileContributions";
 
 const MOD_ID = VortexModId("mod");
@@ -76,13 +79,13 @@ async function makeGameWithUndeployedMod() {
     mergeResult: Record<VortexModTypeId, IMergeResultByType> = {},
     profileId = VortexProfileId(game.profileId),
   ) =>
-    planAndApplyDeployment(game.api, orchestrator, {
+    orchestrator.planAndApplyDeployment(
       profileId,
       mergeResult,
       journal,
-      journalFile: JOURNAL_FILE,
-      keptFolder: path.join(game.stagingPath, "..", "kept"),
-    });
+      JOURNAL_FILE,
+      path.join(game.stagingPath, "..", "kept"),
+    );
   const isModFileDeployed = async () =>
     (await disk.fs.stat(QualifiedPath.fromNative(deployedPath))).exists;
   return { game, disk, planAndApplyWith, isModFileDeployed };
