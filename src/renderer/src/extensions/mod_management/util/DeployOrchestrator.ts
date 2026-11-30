@@ -8,6 +8,7 @@ import {
   VortexError,
   VortexGameId,
   VortexProfileId,
+  type VortexErrorKind,
   type VortexModTypeId,
 } from "@vortex/shared";
 
@@ -43,8 +44,9 @@ import {
   type RefusedResult,
   type ResumeResult,
   type RolledBackResult,
+  type RunOptions,
 } from "./apply/apply";
-import type { JournalStorage } from "./apply/journal";
+import type { JournalPhase, JournalStorage } from "./apply/journal";
 import { deploymentFailures } from "./deploymentFailures";
 import {
   backupPathOf,
@@ -56,6 +58,7 @@ import {
   operationsInApplyOrder,
   planAndLogOperations,
   resolveAndScan,
+  scanDeployedDestinations,
   seededLockfile,
   type DeploymentPlan,
   type StagedLockfile,
@@ -106,6 +109,12 @@ export function deploymentPlanningFor(
     : DeploymentPlanning.Unplanned;
 }
 
+/** Whether the game's deployments by this deployment method run through Apply. */
+export const isDeployingThroughApply = (
+  gameMode: VortexGameId,
+  deploymentMethodId: VortexDeploymentMethodId,
+) => deploymentPlanningFor(gameMode, deploymentMethodId) === DeploymentPlanning.ThroughApply;
+
 /** Where the journal of a game's Apply runs is kept, one per game. */
 export const applyJournalFilePath = (gameMode: VortexGameId) =>
   path.join(getVortexPath("userData"), gameMode, "apply", "journal.ndjson");
@@ -114,9 +123,54 @@ export const applyJournalFilePath = (gameMode: VortexGameId) =>
 export const keptFolderPath = (stagingPath: string, gameMode: VortexGameId) =>
   path.join(path.dirname(stagingPath), "vortex-apply-kept", gameMode);
 
-/** An error the deployment fails with, naming the cause, not a bug to report. */
-const deploymentError = (message: string) =>
-  Object.assign(new Error(message), { allowReport: false });
+/**
+ * An Apply progress callback that moves a progress bar from `from` to `to` percent, labelled by the
+ * run's phase, reporting only when the whole percent or the phase changes.
+ */
+export function progressBarFor(
+  report: (label: string, percent: number) => void,
+  labelOfPhase: Record<JournalPhase, string>,
+  from: number,
+  to: number,
+): NonNullable<RunOptions["onProgress"]> {
+  let lastReported: { phase: JournalPhase; percent: number } | undefined;
+  return (done, total, phase) => {
+    const percent = Math.floor(from + ((to - from) * done) / total);
+    if (lastReported?.phase === phase && lastReported.percent === percent) {
+      return;
+    }
+    lastReported = { phase, percent };
+    report(labelOfPhase[phase], percent);
+  };
+}
+
+/** What an Apply run does. */
+export const ApplyRunKind = { Deployment: "deployment", Purge: "purge" } as const;
+export type ApplyRunKind = (typeof ApplyRunKind)[keyof typeof ApplyRunKind];
+
+/** How the failure messages name each kind of run. */
+const wordingOfRunKind: Record<ApplyRunKind, { noun: string; verb: string }> = {
+  [ApplyRunKind.Deployment]: { noun: "deployment", verb: "deploy" },
+  [ApplyRunKind.Purge]: { noun: "purge", verb: "purge" },
+};
+
+/** The error kinds of a failed Apply run; not bugs to report. */
+export const APPLY_RUN_FAILURE_KINDS: ReadonlySet<VortexErrorKind> = new Set<VortexErrorKind>([
+  "deployment:interrupted-run-unsettled",
+  "deployment:apply-failed",
+]);
+
+/** The error a run through Apply fails with; not a bug to report. */
+const applyFailedError = (
+  runKind: ApplyRunKind,
+  message: string,
+  applyStatus?: Exclude<ApplyResult, AppliedResult>["status"],
+) =>
+  new VortexError(message, {
+    kind: "deployment:apply-failed",
+    runKind,
+    ...(applyStatus === undefined ? {} : { applyStatus }),
+  });
 
 function failedStepDescriptionOf({ index, operation, cause }: FailedStep): string {
   const parts: string[] = [];
@@ -150,19 +204,24 @@ function refusalCauseOf({ reason, path: refusedPath, cause }: RefusedResult, jou
   }
 }
 
-/** Why a run that didn't apply failed, for the deployment's error. */
-function failureMessageOf(result: Exclude<ApplyResult, AppliedResult>, journalFile: string) {
+/** Why a run that didn't apply failed, for the run's error. */
+function failureMessageOf(
+  result: Exclude<ApplyResult, AppliedResult>,
+  journalFile: string,
+  runKind: ApplyRunKind,
+) {
+  const { noun, verb } = wordingOfRunKind[runKind];
   switch (result.status) {
     case ApplyStatus.Refused:
-      return `Vortex didn't deploy, because ${refusalCauseOf(result, journalFile)}`;
+      return `Vortex didn't ${verb}, because ${refusalCauseOf(result, journalFile)}`;
     case ApplyStatus.RolledBack:
       return result.failedAt === undefined
-        ? "The deployment was undone"
-        : `The deployment failed at ${failedStepDescriptionOf(result.failedAt)}, and was undone`;
+        ? `The ${noun} was undone`
+        : `The ${noun} failed at ${failedStepDescriptionOf(result.failedAt)}, and was undone`;
     case ApplyStatus.RollbackFailed:
-      return `The deployment failed, and undoing it stopped at ${failedStepDescriptionOf(result.rollbackFailedAt)}; the journal at ${journalFile} records what changed`;
+      return `The ${noun} failed, and undoing it stopped at ${failedStepDescriptionOf(result.rollbackFailedAt)}; the journal at ${journalFile} records what changed`;
     case ApplyStatus.Unfinished:
-      return `The deployment changed every file but couldn't finish: ${getErrorMessageOrDefault(result.cause)}; the journal at ${journalFile} records what changed`;
+      return `The ${noun} changed every file but couldn't finish: ${getErrorMessageOrDefault(result.cause)}; the journal at ${journalFile} records what changed`;
     default: {
       const exhausted: never = result;
       return exhausted;
@@ -199,6 +258,14 @@ function settleFailureCauseOf(
   }
 }
 
+export interface SettleLeftoverDeploymentOptions {
+  /** the game's journal file by default */
+  journalFile?: string;
+  /** the storage at `journalFile` by default */
+  journal?: JournalStorage;
+  onProgress?: RunOptions["onProgress"];
+}
+
 /**
  * Finishes the run a killed deployment of the game left in its journal, or undoes it when it can't
  * be finished; called with the activation lock held. Fails, naming the journal, while it can't.
@@ -206,8 +273,11 @@ function settleFailureCauseOf(
 export async function settleLeftoverDeployment(
   api: IExtensionApi,
   gameMode: VortexGameId,
-  journalFile = applyJournalFilePath(gameMode),
-  journal = journalStorageAt(journalFile),
+  {
+    journalFile = applyJournalFilePath(gameMode),
+    journal = journalStorageAt(journalFile),
+    onProgress,
+  }: SettleLeftoverDeploymentOptions = {},
 ): Promise<void> {
   if (gameMode !== PLANNED_GAME) {
     return;
@@ -218,6 +288,7 @@ export async function settleLeftoverDeployment(
     journal,
     recordDeployment: recordDeploymentSavingManifests(api, gameMode, fs),
     folderTag: DEPLOYMENT_FOLDER_TAG,
+    onProgress,
   });
   switch (result.status) {
     case ApplyStatus.NothingToDo:
@@ -254,6 +325,15 @@ async function withGeneratedFiles(
   return addGeneratedFiles(lockfile, generatedFiles);
 }
 
+/** The overrides of a purge's run; each defaults to the game's own. */
+export interface PlanAndApplyPurgeOptions {
+  journalFile?: string;
+  /** the storage at `journalFile` by default */
+  journal?: JournalStorage;
+  keptFolder?: string;
+  onProgress?: RunOptions["onProgress"];
+}
+
 /** A deployment's plan, with what its run and its report need. */
 export interface PlannedDeployment {
   gameMode: VortexGameId;
@@ -263,7 +343,8 @@ export interface PlannedDeployment {
   // TODO(MOD-134): remove with deployed()
   /** the game's manifests as they were when it was planned */
   manifestFilesBefore: ManifestFiles;
-  figures: PlannerPlanFigures;
+  /** what its plan run measured; none for a purge */
+  figures?: PlannerPlanFigures;
 }
 
 /**
@@ -360,15 +441,53 @@ export class DeployOrchestrator {
   }
 
   /**
-   * Runs a planned deployment through Apply and reports its plan run. The run saves the game's
-   * manifests from its operations, for `deploymentMethod`, before it ends; those entries come back
-   * with the result. An applied run leaves its lockfile as the game's last deployed one; a refused
-   * or rolled back run keeps the previous one; a run that leaves its journal keeps none, so the
-   * next plan seeds from the manifests.
+   * Plans a purge of a planned game, from the lockfile its manifests seed to one with no files.
+   * Undefined for other games and on a failure, which is logged.
+   */
+  public async planPurge(gameMode: VortexGameId): Promise<PlannedDeployment | undefined> {
+    this.#previousLockfiles.delete(gameMode);
+    if (gameMode !== PLANNED_GAME) {
+      return undefined;
+    }
+    try {
+      const previous = await seededLockfile(this.#api, gameMode, this.#hashFile);
+      const current: StagedLockfile = {
+        lockfile: { ...previous.lockfile, files: [] },
+        stagedFiles: { pathOf: () => undefined },
+      };
+      const [{ diskScan, scanMs }, manifestFilesBefore] = await Promise.all([
+        scanDeployedDestinations(this.#api, gameMode, previous.lockfile),
+        readManifestFiles(this.#api, gameMode),
+      ]);
+      const { destinations } = planAndLogOperations(
+        gameMode,
+        current.lockfile,
+        previous.lockfile,
+        diskScan,
+        scanMs,
+      );
+      return {
+        gameMode,
+        plan: deploymentPlanOf(current, previous, destinations),
+        current,
+        manifestFilesBefore,
+      };
+    } catch (err) {
+      log("warn", "failed to plan purge", { gameMode, error: getErrorMessageOrDefault(err) });
+      return undefined;
+    }
+  }
+
+  /**
+   * Runs a planned deployment or purge through Apply, reporting a deployment's plan run. The run
+   * saves the game's manifests from its operations, for `deploymentMethod`, before it ends; those
+   * entries come back with the result. An applied run leaves its lockfile as the game's last
+   * deployed one; a refused or rolled back run keeps the previous one; a run that leaves its
+   * journal keeps none, so the next plan seeds from the manifests.
    */
   public async apply(
     { gameMode, plan, current, figures }: PlannedDeployment,
-    run: Pick<ApplyOptions, "fs" | "journal" | "keptPathOf">,
+    run: Pick<ApplyOptions, "fs" | "journal" | "keptPathOf" | "onProgress">,
     deploymentMethod: VortexDeploymentMethodId,
   ): Promise<{ result: ApplyResult; savedManifestFiles?: ManifestFiles }> {
     let savedManifestFiles: ManifestFiles | undefined;
@@ -402,11 +521,13 @@ export class DeployOrchestrator {
         return exhausted;
       }
     }
-    void emitPlannerPlanEvent(this.#api, gameMode, () => ({
-      ...figures,
-      manifest_diff: null,
-      manifest_entry_diff: null,
-    }));
+    if (figures !== undefined) {
+      void emitPlannerPlanEvent(this.#api, gameMode, () => ({
+        ...figures,
+        manifest_diff: null,
+        manifest_entry_diff: null,
+      }));
+    }
     return { result, savedManifestFiles };
   }
 
@@ -422,6 +543,7 @@ export class DeployOrchestrator {
     /** where `journal` keeps the journal, for the failure messages */
     journalFile: string,
     keptFolder: string,
+    onProgress?: RunOptions["onProgress"],
   ): Promise<ManifestFiles> {
     // the lockfile has no merged files
     const hasMergedFiles = Object.values(mergeResult).some(
@@ -430,12 +552,65 @@ export class DeployOrchestrator {
     );
     if (hasMergedFiles) {
       // TODO: remove this once we figure out how to deal with merged files.
-      throw deploymentError("A deployment through Apply can't deploy merged files");
+      throw applyFailedError(
+        ApplyRunKind.Deployment,
+        "A deployment through Apply can't deploy merged files",
+      );
     }
     const planned = await this.plan(profileId);
     if (planned === undefined) {
-      throw deploymentError("The deployment couldn't be planned; see the log");
+      throw applyFailedError(
+        ApplyRunKind.Deployment,
+        "The deployment couldn't be planned; see the log",
+      );
     }
+    return this.#applyPlanned(
+      planned,
+      ApplyRunKind.Deployment,
+      journal,
+      journalFile,
+      keptFolder,
+      onProgress,
+    );
+  }
+
+  /**
+   * Plans a purge of the game's deployment and runs it through Apply. Fails, naming the cause, when it
+   * can't be planned or doesn't apply.
+   */
+  public async planAndApplyPurge(
+    gameMode: VortexGameId,
+    {
+      journalFile = applyJournalFilePath(gameMode),
+      journal = journalStorageAt(journalFile),
+      keptFolder = keptFolderPath(installPathForGame(this.#api.getState(), gameMode), gameMode),
+      onProgress,
+    }: PlanAndApplyPurgeOptions = {},
+  ): Promise<void> {
+    const planned = await this.planPurge(gameMode);
+    if (planned === undefined) {
+      throw applyFailedError(ApplyRunKind.Purge, "The purge couldn't be planned; see the log");
+    }
+    await this.#applyPlanned(
+      planned,
+      ApplyRunKind.Purge,
+      journal,
+      journalFile,
+      keptFolder,
+      onProgress,
+    );
+  }
+
+  /** Runs a planned deployment or purge through Apply, giving the manifest entries it saved. */
+  async #applyPlanned(
+    planned: PlannedDeployment,
+    runKind: ApplyRunKind,
+    journal: JournalStorage,
+    /** where `journal` keeps the journal, for the failure messages */
+    journalFile: string,
+    keptFolder: string,
+    onProgress: RunOptions["onProgress"],
+  ): Promise<ManifestFiles> {
     const { result, savedManifestFiles } = await this.apply(
       planned,
       {
@@ -443,11 +618,16 @@ export class DeployOrchestrator {
         journal,
         keptPathOf: (_destinationPath, runId, entryIndex) =>
           toPortablePath(path.join(keptFolder, runId, String(entryIndex))),
+        onProgress,
       },
       APPLY_DEPLOYMENT_METHOD,
     );
     if (result.status !== ApplyStatus.Applied) {
-      throw deploymentError(failureMessageOf(result, journalFile));
+      throw applyFailedError(
+        runKind,
+        failureMessageOf(result, journalFile, runKind),
+        result.status,
+      );
     }
     notifyFilesSetAside(this.#api, result, keptFolder);
     return savedManifestFiles ?? new Map();
@@ -497,8 +677,13 @@ export class DeployOrchestrator {
   }
 }
 
-/** Instantiates the the DeployOrchestrator and wires up all of the listeners caller */
-/** called from mod_management/index.ts, curently called only in dev mode */
+let registeredOrchestrator: DeployOrchestrator | undefined;
+
+/** The orchestrator `registerDeployOrchestrator` made; undefined before it runs. */
+export const registeredDeployOrchestrator = (): DeployOrchestrator | undefined =>
+  registeredOrchestrator;
+
+/** Makes the DeployOrchestrator mod management uses and wires up its listeners. */
 export function registerDeployOrchestrator(
   api: IExtensionApi,
   lockfileContributions: LockfileContributions,
@@ -517,14 +702,13 @@ export function registerDeployOrchestrator(
     }
     return Promise.resolve();
   };
-  // TODO(MOD-150): remove these two listeners once deploy-single-mod and mod removal run a full
-  // Apply deploy
+  // a single-mod deploy or mod removal can change the disk behind the planner
   api.onAsync<"will-remove-mods">("will-remove-mods", forgetGame);
   api.onAsync<"will-deploy-single-mod">("will-deploy-single-mod", forgetGame);
-  // TODO(MOD-149): remove these two listeners once purge runs through Apply; a failed purge emits
-  // only will-purge, a purge of one mod type only did-purge
+  // a failed purge emits only will-purge, a purge of one mod type only did-purge
   api.onAsync<"will-purge">("will-purge", forgetProfileGame);
   api.onAsync<"did-purge">("did-purge", forgetProfileGame);
 
+  registeredOrchestrator = orchestrator;
   return orchestrator;
 }
