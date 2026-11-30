@@ -24,6 +24,7 @@ const category = (overrides: Partial<CategoryProperty> = {}): CategoryProperty =
   valueLabel: "Kenshi --> Gameplay",
   isVarious: false,
   categories: CATEGORIES,
+  hideTopLevel: false,
   onChange: vi.fn(),
   ...overrides,
 });
@@ -99,6 +100,15 @@ describe("ModPropertyCategory", () => {
     );
 
     expect(onChange).toHaveBeenCalledWith("");
+  });
+
+  it("lists a hidden top level's categories in its place", async () => {
+    render(<ModPropertyCategory property={category({ hideTopLevel: true })} />);
+
+    await userEvent.click(trigger());
+
+    expect(await screen.findByRole("menuitemradio", { name: "Gameplay" })).toBeChecked();
+    expect(screen.queryByRole("menuitem", { name: "Kenshi" })).toBeNull();
   });
 
   it("has its action beside it, named for what it does", async () => {

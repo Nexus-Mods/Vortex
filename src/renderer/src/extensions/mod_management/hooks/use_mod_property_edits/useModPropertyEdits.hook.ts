@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
 
 import { setDialogVisible } from "@/actions/session";
-import { allCategories } from "@/extensions/category_management/selectors";
+import { allCategories, hideTopLevelCategory } from "@/extensions/category_management/selectors";
 import { categoryChoices } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import { activeGameId } from "@/util/selectors";
 
@@ -18,6 +18,7 @@ import {
 import { modCategory } from "../../util/mod_category/modCategory";
 import { modsSharedValue } from "../../util/mods_shared_value/modsSharedValue";
 import type { ModProperty } from "../use_mod_properties/useModProperties.hook";
+import { useModsTableAnalytics } from "../use_mods_table_analytics/useModsTableAnalytics.hook";
 
 /** What the Properties panel lets the user change about the selected mods, by where it shows. */
 export interface IModPropertyEdits {
@@ -43,6 +44,8 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
   const gameId = useSelector(activeGameId);
   const categories = useSelector(allCategories);
   const choices = useSelector(categoryChoices);
+  const hideTopLevel = useSelector(hideTopLevelCategory);
+  const analytics = useModsTableAnalytics();
 
   const save = useCallback(
     (attribute: ModEditableAttribute, value: string) =>
@@ -73,7 +76,11 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
           ...category,
           valueLabel: choices.find(({ value }) => value === category.value)?.label,
           categories,
-          onChange: (value) => save("category", value),
+          hideTopLevel,
+          onChange: (value) => {
+            save("category", value);
+            analytics.onCategoryAssigned("properties", count);
+          },
           action: {
             icon: "sell",
             label: t("modsTable::properties::manageCategories"),
@@ -121,5 +128,5 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
           : []),
       ],
     };
-  }, [categories, choices, dispatch, gameId, mods, save, t]);
+  }, [analytics, categories, choices, dispatch, gameId, hideTopLevel, mods, save, t]);
 };

@@ -1,8 +1,6 @@
 import { createSelector } from "reselect";
 
-import type { IState } from "@/types/IState";
-
-import { allCategories } from "../../selectors";
+import { allCategories, hideTopLevelCategory } from "../../selectors";
 import { categoryPathIn } from "../retrieveCategoryPath";
 
 /** A category to pick: its id, and its path as the user reads it. */
@@ -12,9 +10,6 @@ export interface ICategoryChoice {
   /** Its path, e.g. "Armour > Heavy". */
   label: string;
 }
-
-const hideTopLevelCategory = (state: IState) =>
-  state.settings.interface?.hideTopLevelCategory ?? false;
 
 /**
  * The active game's categories to pick from, in the order the user arranged them. Built again only

@@ -90,6 +90,15 @@ describe("useModsTableAnalytics", () => {
     });
   });
 
+  it("reports a category assigned, from where and to how many mods, never which", () => {
+    analytics().onCategoryAssigned("row_menu", 1);
+
+    expect(sent()).toEqual({
+      eventName: "app_mods_table_category_assigned",
+      properties: { via: "row_menu", mod_count: 1 },
+    });
+  });
+
   it("reports a context menu opening, on what and from where", () => {
     analytics().onMenuOpen("selection", "keyboard");
 

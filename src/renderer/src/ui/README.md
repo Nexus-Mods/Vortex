@@ -604,7 +604,7 @@ A row takes the same [`brand`](#button) a `Button` does, so an action reads the 
 
 Give the panel `nxm-popover-panel-dropdown`. The base panel is sized for label-and-control rows and carries no block padding, which a list of rows needs.
 
-**For a submenu**, give the row `panelRole: "menu"` alongside its `panel` — that's what tells the control it's advertising a menu rather than a settings surface, and sizes the panel to match. Nesting is a row's `panel` rendering another `PopoverMenu`; depth beyond two levels isn't exercised anywhere.
+**For a submenu**, give the row `panelRole: "menu"` alongside its `panel` — that's what tells the control it's advertising a menu rather than a settings surface, and sizes the panel to match. Nesting is a row's `panel` rendering another `PopoverMenu`, as deep as the rows go: the Mods table's category menu nests as deep as the user's own categories.
 
 ```tsx
 const helpAction: IMenuAction = {

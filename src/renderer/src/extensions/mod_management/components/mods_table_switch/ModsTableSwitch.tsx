@@ -32,16 +32,15 @@ import { Typography } from "@/ui/components/typography/Typography";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import { setModsTablePropertiesOpen } from "../../actions/settings";
-import {
-  DETAILS_SECTION,
-  useAssignCategoryAction,
-} from "../../hooks/use_assign_category_action/useAssignCategoryAction.hook";
+import { useAssignCategoryAction } from "../../hooks/use_assign_category_action/useAssignCategoryAction.hook";
 import { useCollectionGroupActions } from "../../hooks/use_collection_group_actions/useCollectionGroupActions.hook";
 import { useGroupEnabled } from "../../hooks/use_group_enabled/useGroupEnabled.hook";
 import { useInstallMods } from "../../hooks/use_install_mods/useInstallMods.hook";
 import {
+  DETAILS_SECTION,
   MOD_ROW_PINNING_ID,
   MOD_SELECTION_PINNING_ID,
+  SECTIONS_AFTER_DETAILS,
   useModRowActions,
   useModSelectionActions,
 } from "../../hooks/use_mod_actions/useModActions.hook";
@@ -116,15 +115,12 @@ const propertiesOpen = (state: IState) => state.settings.mods?.propertiesOpen ==
 /** The Properties panel's width, its rule down its left included; the toolbar reaches over it. */
 const PROPERTIES_WIDTH = "26.5rem" as const;
 
-/** The menus' sections that come after their details section: maintenance, then the rest. */
-const AFTER_DETAILS = new Set(["maintenance", "other"]);
-
 /**
  * A menu's actions with those about managing what's known about the mods (Assign category,
  * Properties) in a section of their own, ahead of its maintenance; at the end if there's none.
  */
 const withDetails = (actions: IToolbarAction[], details: Array<IToolbarAction | undefined>) => {
-  const after = actions.findIndex(({ section }) => AFTER_DETAILS.has(section ?? ""));
+  const after = actions.findIndex(({ section }) => SECTIONS_AFTER_DETAILS.has(section ?? ""));
   const at = after === -1 ? actions.length : after;
   const shown = details.filter((action): action is IToolbarAction => action !== undefined);
   return [...actions.slice(0, at), ...shown, ...actions.slice(at)];
@@ -286,9 +282,9 @@ export const ModsTableSwitch = ({
     [propertiesActionFor],
   );
   const assignCategory = useAssignCategoryAction();
-  // Pinnable on the selected mods' bar alone: a row's pins are its own actions'.
+  // One for the selected mods' menu and their bar, pinnable on the bar.
   const selectionCategoryAction = useMemo(
-    () => assignCategory(selectedMods, { pinnable: true }),
+    () => assignCategory(selectedMods, "selection"),
     [assignCategory, selectedMods],
   );
   const barActions = useMemo(
@@ -661,7 +657,7 @@ export const ModsTableSwitch = ({
       ) : (
         <ToolbarMenu
           actions={withDetails(actionsFor(mod.id), [
-            assignCategory([mod], { pinnable: false }),
+            assignCategory([mod], "row_menu"),
             rowPropertiesAction,
           ])}
           label={t("modsTable::rowActions::menu", { name })}

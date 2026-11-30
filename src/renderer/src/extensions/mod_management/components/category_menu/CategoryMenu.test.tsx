@@ -20,7 +20,12 @@ const CATEGORIES = {
   "5": { name: "Orphan", parentCategory: "gone", order: 3 },
 } as unknown as ICategoryDictionary;
 
-const renderMenu = async (value: string | undefined, onPick = vi.fn(), side?: "left" | "right") => {
+const renderMenu = async (
+  value: string | undefined,
+  onPick = vi.fn(),
+  side?: "left" | "right",
+  hideTopLevel?: boolean,
+) => {
   const onSelect = vi.fn();
   render(
     <Popover>
@@ -30,6 +35,7 @@ const renderMenu = async (value: string | undefined, onPick = vi.fn(), side?: "l
         {() => (
           <CategoryMenu
             categories={CATEGORIES}
+            hideTopLevel={hideTopLevel}
             side={side}
             value={value}
             onPick={onPick}
@@ -136,6 +142,42 @@ describe("CategoryMenu", () => {
     await userEvent.click(screen.getByRole("menuitemradio", { name: "Skyrim Special Edition" }));
 
     expect(onPick).toHaveBeenCalledWith("1");
+  });
+
+  it("picks nothing on the category the mods already have", async () => {
+    const { onPick, onSelect } = await renderMenu("2");
+    await openSubmenu("Skyrim Special Edition");
+
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "Buildings" }));
+
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("picks any category while the mods differ", async () => {
+    const { onPick } = await renderMenu(undefined);
+
+    await userEvent.click(
+      screen.getByRole("menuitemradio", { name: "modsTable::categoryMenu::none" }),
+    );
+
+    expect(onPick).toHaveBeenCalledWith("");
+  });
+
+  it("shows a hidden top level's categories in its place, headed by itself", async () => {
+    await renderMenu("", vi.fn(), undefined, true);
+
+    expect(rowsOf("modsTable::actions::assignCategory")).toEqual([
+      "modsTable::categoryMenu::none",
+      "Skyrim Special Edition",
+      "Buildings",
+      "Gameplay",
+      "Orphan",
+    ]);
+    expect(screen.getByRole("menuitemradio", { name: "Skyrim Special Edition" })).toBeEnabled();
+    // Deeper levels still open as submenus.
+    expect(await openSubmenu("Gameplay")).toBeInTheDocument();
+    expect(rowsOf("Gameplay")).toEqual(["Gameplay", "Combat"]);
   });
 
   it("picks No category as no category", async () => {

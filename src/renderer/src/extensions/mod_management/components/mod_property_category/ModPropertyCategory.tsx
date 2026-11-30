@@ -21,8 +21,8 @@ interface IModPropertyCategoryProps {
  * The mods' category, under its label with its hint, as a button that opens the categories as
  * cascading menus, the ones the Mods table's Assign category opens. It says "Various" while the
  * mods differ, and the category's path otherwise, cut short at the design's 240px. Picking the
- * category the mods already have saves nothing. Its action, if it has one, is an icon button
- * beside it.
+ * category the mods already have saves nothing, as the menus don't offer it as a change. Its
+ * action, if it has one, is an icon button beside it.
  */
 export const ModPropertyCategory = ({ property }: IModPropertyCategoryProps) => {
   const { t } = useTranslation("mod_management");
@@ -66,14 +66,11 @@ export const ModPropertyCategory = ({ property }: IModPropertyCategoryProps) => 
             {({ close }) => (
               <CategoryMenu
                 categories={property.categories}
+                hideTopLevel={property.hideTopLevel}
                 // The panel is against the window's right edge, so the menus cascade away from it.
                 side="left"
                 value={property.isVarious ? undefined : property.value}
-                onPick={(categoryId) => {
-                  if (property.isVarious || categoryId !== property.value) {
-                    property.onChange(categoryId);
-                  }
-                }}
+                onPick={property.onChange}
                 onSelect={close}
               />
             )}

@@ -119,6 +119,8 @@ export type ModProperty = IModPropertyBase &
         isVarious: boolean;
         /** The active game's categories, picked from in cascading menus. */
         categories: ICategoryDictionary;
+        /** Whether the user hides the top-level categories, which the menus follow. */
+        hideTopLevel: boolean;
         /** Saves a pick, "" for none, to every selected mod. */
         onChange: (value: string) => void;
         /** An icon button beside it, such as one managing the categories. */
