@@ -1,9 +1,10 @@
 import { VortexGameId } from "@vortex/shared";
-import React, { type FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { type FC, useCallback, useMemo } from "react";
 import { useSelector } from "react-redux";
 
 import { TooltipDelayGroup } from "@/ui/components/tooltip/TooltipDelayGroup";
 import { joinClasses } from "@/ui/utils/joinClasses";
+import { useScrollFade } from "@/ui/utils/scroll_fade/useScrollFade.hook";
 
 import {
   discovered as discoveredGamesSelector,
@@ -20,8 +21,7 @@ import { formatGameDisplayName, getGameImageUrls } from "./utils";
 export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
   const { selection, selectHome, selectGame, selectGlobalPage } = useSpineContext();
 
-  const [canScrollUp, setCanScrollUp] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const { ref: scrollRef, isScrolledDown } = useScrollFade<HTMLDivElement>();
 
   const knownGames = useSelector(knownGamesSelector);
   const discoveredGames = useSelector(discoveredGamesSelector);
@@ -52,18 +52,6 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
     });
   }, [knownGames, discoveredGames, profileGameIds]);
 
-  const onScroll = (event: Event) => setCanScrollUp((event.target as HTMLDivElement).scrollTop > 0);
-
-  useEffect(() => {
-    if (!scrollRef.current) {
-      return;
-    }
-
-    const element = scrollRef.current;
-    element.addEventListener("scroll", onScroll);
-    return () => element.removeEventListener("scroll", onScroll);
-  }, [scrollRef]);
-
   return (
     <TooltipDelayGroup
       as="div"
@@ -80,7 +68,7 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
       <div className="relative mt-2 mb-3 flex min-h-0 w-full grow">
         <div
           className={joinClasses(["min-h-0 w-full overflow-y-auto pt-1 pl-3 scroll-fade"], {
-            "scroll-fade-top": canScrollUp,
+            "scroll-fade-top": isScrolledDown,
           })}
           ref={scrollRef}
         >

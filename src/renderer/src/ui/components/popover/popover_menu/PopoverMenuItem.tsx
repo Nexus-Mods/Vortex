@@ -26,7 +26,7 @@ const roleOf = ({ checked, selected }: { checked?: boolean; selected?: boolean }
  * runs and leaves it open; one with a panel opens it alongside instead.
  */
 export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemProps>(
-  ({ action, hasFocus, reservesChevron, tabIndex, onTakeFocus, onSelect }, ref) => {
+  ({ action, hasFocus, reservesChevron, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
     const disabled = !!action.disabled || !!action.isLoading;
     // A disabled row with a pin stays reachable, so it can still be pinned: only its action is off.
     const keepsPin = disabled && !!action.pin;
@@ -39,6 +39,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
           hasFocus={hasFocus}
           panel={action.panel}
           ref={ref}
+          setPosition={setPosition}
           tabIndex={tabIndex}
           onSelect={onSelect}
           onTakeFocus={onTakeFocus}
@@ -50,6 +51,8 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
       <button
         aria-checked={action.selected ?? action.checked}
         aria-disabled={keepsPin || undefined}
+        aria-posinset={setPosition?.posInSet}
+        aria-setsize={setPosition?.setSize}
         className={joinClasses(["nxm-dropdown-item", dropdownItemBrandClass(action.brand)], {
           "nxm-dropdown-item-active": !!action.active,
           "nxm-dropdown-item-focus": hasFocus,

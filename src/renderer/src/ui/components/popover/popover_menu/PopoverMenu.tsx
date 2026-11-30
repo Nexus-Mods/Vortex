@@ -1,14 +1,43 @@
-import React, { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import React, {
+  type ComponentType,
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { DropdownDivider } from "@/ui/components/dropdown/DropdownDivider";
 import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { PopoverMenuItem } from "@/ui/components/popover/popover_menu/PopoverMenuItem";
+import { joinClasses } from "@/ui/utils/joinClasses";
+
+import { useMenuVirtualizer } from "./use_menu_virtualizer/useMenuVirtualizer.hook";
+
+/** Wraps a menu's later groups, leaving the groups before them where they are. */
+interface IGroupWrapper {
+  /** The first group it wraps; it wraps every group from there on. */
+  from: number;
+  /** What it wraps them in, such as a scroll area. */
+  Wrapper: ComponentType<{ children: ReactNode }>;
+}
 
 interface IPopoverMenuProps {
   actions: IMenuAction[][];
   label: string;
   onSelect: () => void;
   onClose?: () => void;
+  /**
+   * Wraps its groups from one on, such as to scroll a long list under a static option; the arrow
+   * keys still run through every row. The menu can then shrink, so a scroll area can give way.
+   * The wrapped groups are virtualised against whatever scrolls them, so only the rows in view
+   * are rendered, however many thousand there are.
+   */
+  groupWrapper?: IGroupWrapper;
+  /** Focuses its first row as it opens; off when something above it, such as a search, takes focus. */
+  autoFocus?: boolean;
 }
 
 /**
@@ -20,7 +49,32 @@ interface IPopoverMenuProps {
  * itself. What `Menu` would have given us for free is supplied here instead: the
  * menu roles, focus on open, and arrow-key navigation.
  */
-export const PopoverMenu = ({ actions, label, onClose, onSelect }: IPopoverMenuProps) => {
+/** A row's height with the gap under it, before it's measured. */
+const ROW_SIZE = 34;
+
+/** A rule's height with its margins and the gap under it. */
+const RULE_SIZE = 7;
+
+/** Whether the arrow keys can reach the row: not while it's off, unless it keeps a pin. */
+const isFocusable = (action: IMenuAction) => !(action.disabled || action.isLoading) || !!action.pin;
+
+/** A row and its place among all the menu's rows. */
+interface IIndexedAction {
+  action: IMenuAction;
+  index: number;
+}
+
+/** An item of the wrapped list: one of its rows, or a rule between its groups. */
+type IListItem = ({ kind: "row" } & IIndexedAction) | { kind: "rule" };
+
+export const PopoverMenu = ({
+  actions,
+  label,
+  onClose,
+  onSelect,
+  groupWrapper,
+  autoFocus = true,
+}: IPopoverMenuProps) => {
   const rowsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   /**
@@ -34,12 +88,91 @@ export const PopoverMenu = ({ actions, label, onClose, onSelect }: IPopoverMenuP
    */
   const [focusedRow, setFocusedRow] = useState(0);
 
-  const focusableRows = () =>
-    rowsRef.current.filter((row): row is HTMLButtonElement => !!row && !row.disabled);
+  // Groups are a visual device only. The rows are laid out and focused as one flat
+  // list, so arrowing runs through the whole menu rather than stopping at a rule,
+  // and one group's refs can't overwrite another's.
+  const { sections, listItems, allActions } = useMemo(() => {
+    let nextIndex = 0;
+    const toSections = (groups: IMenuAction[][]): IIndexedAction[][] =>
+      groups
+        .filter((section) => section.length > 0)
+        .map((section) => section.map((action) => ({ action, index: nextIndex++ })));
+
+    const wrapFrom = groupWrapper?.from ?? actions.length;
+    const outside = toSections(actions.slice(0, wrapFrom));
+    const wrapped = toSections(actions.slice(wrapFrom));
+
+    return {
+      sections: outside,
+      listItems: wrapped.flatMap((section, sectionIndex): IListItem[] => [
+        ...(sectionIndex > 0 ? [{ kind: "rule" as const }] : []),
+        ...section.map((row) => ({ kind: "row" as const, ...row })),
+      ]),
+      allActions: [...outside, ...wrapped].flat().map(({ action }) => action),
+    };
+  }, [actions, groupWrapper?.from]);
+
+  // Where each wrapped row sits in the list, which has rules among its rows.
+  const itemOfRow = useMemo(
+    () =>
+      new Map(
+        listItems.flatMap((item, itemIndex) =>
+          item.kind === "row" ? [[item.index, itemIndex] as const] : [],
+        ),
+      ),
+    [listItems],
+  );
+
+  const keptIndexes = useMemo(
+    () => [itemOfRow.get(focusedRow), itemOfRow.get(0)].filter((index) => index !== undefined),
+    [itemOfRow, focusedRow],
+  );
+
+  const list = useMenuVirtualizer({
+    count: listItems.length,
+    estimateSize: (index) => (listItems[index]?.kind === "rule" ? RULE_SIZE : ROW_SIZE),
+    keptIndexes,
+  });
+
+  const focusable = allActions.flatMap((action, index) => (isFocusable(action) ? [index] : []));
+
+  /**
+   * A row to focus once it's rendered: the first the arrow keys reach, as the menu opens unless
+   * told not to, or one scrolled to from out of view.
+   */
+  const [pendingFocus, setPendingFocus] = useState<number | undefined>(() =>
+    autoFocus ? focusable[0] : undefined,
+  );
+
+  /** Focuses the row, scrolling it into view first if it's out of view and not rendered. */
+  const focusRow = (index: number) => {
+    const row = rowsRef.current[index];
+
+    if (row?.isConnected) {
+      row.focus();
+      return;
+    }
+
+    const item = itemOfRow.get(index);
+
+    if (item !== undefined) {
+      list.scrollToIndex(item);
+      setPendingFocus(index);
+    }
+  };
 
   useEffect(() => {
-    focusableRows()[0]?.focus();
-  }, []);
+    if (pendingFocus === undefined) {
+      return;
+    }
+
+    const row = rowsRef.current[pendingFocus];
+
+    if (row?.isConnected) {
+      row.focus();
+      setPendingFocus(undefined);
+    }
+  }, [pendingFocus, list.items]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // A panel opened from a row is portalled out of this element but remains a
@@ -55,12 +188,14 @@ export const PopoverMenu = ({ actions, label, onClose, onSelect }: IPopoverMenuP
       return;
     }
 
-    const focusable = focusableRows();
     const focused = event.currentTarget.ownerDocument.activeElement;
     // The row focus is on, or the row holding whatever is: a row can contain a
     // control of its own, such as a pin, and arrowing from there has to carry on
     // from that row rather than from nowhere.
-    const current = focusable.findIndex((row) => row === focused || row.contains(focused));
+    const current = focusable.findIndex((index) => {
+      const row = rowsRef.current[index];
+      return !!row && (row === focused || row.contains(focused));
+    });
 
     const destinations: Record<string, number | undefined> = {
       ArrowDown: current + 1,
@@ -76,23 +211,34 @@ export const PopoverMenu = ({ actions, label, onClose, onSelect }: IPopoverMenuP
     }
 
     event.preventDefault();
-    focusable[destination % focusable.length]?.focus();
+    focusRow(focusable[destination % focusable.length]);
   };
 
-  // Groups are a visual device only. The rows are laid out and focused as one flat
-  // list, so arrowing runs through the whole menu rather than stopping at a rule,
-  // and one group's refs can't overwrite another's.
-  let nextIndex = 0;
   // Without a submenu there's no chevron to line up with, so the pins sit against the end.
-  const reservesChevron = actions.some((section) => section.some((action) => !!action.panel));
-  const sections = actions
-    .filter((section) => section.length > 0)
-    .map((section) => section.map((action) => ({ action, index: nextIndex++ })));
+  const reservesChevron = allActions.some((action) => !!action.panel);
+
+  const renderRow = ({ action, index }: IIndexedAction, setPosition?: boolean) => (
+    <PopoverMenuItem
+      action={action}
+      hasFocus={index === focusedRow}
+      key={index}
+      ref={(element) => {
+        rowsRef.current[index] = element;
+      }}
+      reservesChevron={reservesChevron}
+      setPosition={setPosition ? { posInSet: index + 1, setSize: allActions.length } : undefined}
+      tabIndex={index === 0 ? 0 : -1}
+      onSelect={onSelect}
+      onTakeFocus={() => setFocusedRow(index)}
+    />
+  );
+
+  const Wrapper = groupWrapper?.Wrapper;
 
   return (
     <div
       aria-label={label}
-      className="flex flex-col gap-y-0.5"
+      className={joinClasses(["flex flex-col gap-y-0.5"], { "min-h-0 shrink": !!Wrapper })}
       role="menu"
       onKeyDown={handleKeyDown}
     >
@@ -100,22 +246,39 @@ export const PopoverMenu = ({ actions, label, onClose, onSelect }: IPopoverMenuP
         <Fragment key={sectionIndex}>
           {sectionIndex > 0 && <DropdownDivider />}
 
-          {section.map(({ action, index }) => (
-            <PopoverMenuItem
-              action={action}
-              hasFocus={index === focusedRow}
-              key={index}
-              ref={(element) => {
-                rowsRef.current[index] = element;
-              }}
-              reservesChevron={reservesChevron}
-              tabIndex={index === 0 ? 0 : -1}
-              onSelect={onSelect}
-              onTakeFocus={() => setFocusedRow(index)}
-            />
-          ))}
+          {section.map((row) => renderRow(row, !!Wrapper))}
         </Fragment>
       ))}
+
+      {!!Wrapper && listItems.length > 0 && (
+        <>
+          {sections.length > 0 && <DropdownDivider />}
+
+          <Wrapper>
+            <div
+              className="flex flex-col"
+              ref={list.listRef}
+              style={{ paddingBottom: list.paddingBottom }}
+            >
+              {list.items.map(({ index, gap }) => {
+                const item = listItems[index];
+
+                return (
+                  <div
+                    className="flex flex-col pb-0.5"
+                    data-index={index}
+                    key={item.kind === "row" ? `row-${item.index}` : `rule-${index}`}
+                    ref={list.measureElement}
+                    style={gap ? { marginTop: gap } : undefined}
+                  >
+                    {item.kind === "row" ? renderRow(item, true) : <DropdownDivider />}
+                  </div>
+                );
+              })}
+            </div>
+          </Wrapper>
+        </>
+      )}
     </div>
   );
 };

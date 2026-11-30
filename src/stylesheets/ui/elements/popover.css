@@ -1,5 +1,8 @@
 @layer components {
+    /* Cut out of the title bar's drag region, which a panel pushed up to fit can overlap, where
+       Electron would otherwise take its clicks for moving the window. */
     .nxm-popover-panel {
+        -webkit-app-region: no-drag;
         outline: none;
         box-shadow: var(--shadow-md);
         z-index: var(--z-index-dropdown);
@@ -13,11 +16,20 @@
         max-width: calc(var(--spacing) * 72) !important;
     }
 
+    /* A column whose rows keep their size, so a part that opts into shrinking, such as a
+       FilterScrollArea, gives way to fit the room the anchor leaves, rather than the whole panel
+       scrolling its reset away. */
     .nxm-popover-panel-dropdown {
+        display: flex;
+        flex-direction: column;
         overflow-y: auto;
+
+        > * {
+            flex-shrink: 0;
+        }
         padding-block: calc(var(--spacing) * 1);
-        min-width: calc(var(--spacing) * 52);
-        max-width: calc(var(--spacing) * 72) !important;
+        min-width: 0;
+        width: calc(var(--spacing) * 60);
     }
 
     .nxm-popover-panel-group {

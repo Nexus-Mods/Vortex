@@ -11,8 +11,7 @@
         box-shadow: var(--shadow-md);
         z-index: var(--z-index-dropdown);
         row-gap: calc(var(--spacing) * 0.5);
-        min-width: calc(var(--spacing) * 52);
-        max-width: calc(var(--spacing) * 72) !important;
+        width: calc(var(--spacing) * 60);
         padding-block: calc(var(--spacing) * 1);
         --anchor-max-height: calc(var(--spacing) * 128);
         border-radius: var(--radius-sm);
@@ -130,6 +129,15 @@
             text-align: left;
             white-space: nowrap;
             text-overflow: ellipsis;
+            font-size: var(--text-body-sm);
+            line-height: var(--text-body-sm--line-height);
+            letter-spacing: var(--text-body-sm--letter-spacing);
+        }
+
+        .nxm-dropdown-item-count {
+            flex-shrink: 0;
+            color: var(--color-neutral-subdued);
+            font-variant-numeric: tabular-nums;
             font-size: var(--text-body-sm);
             line-height: var(--text-body-sm--line-height);
             letter-spacing: var(--text-body-sm--letter-spacing);

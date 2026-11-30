@@ -6,16 +6,7 @@ import {
 } from "@tanstack/react-virtual";
 import { type FocusEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
 
-const SCROLLING = /auto|scroll|overlay/;
-
-const findScrollParent = (element: HTMLElement): HTMLElement | null => {
-  for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
-    if (SCROLLING.test(getComputedStyle(parent).overflowY)) {
-      return parent;
-    }
-  }
-  return null;
-};
+import { findScrollParent } from "@/ui/utils/scroll_parent/findScrollParent";
 
 interface IPlacedRow {
   /** Its place among the table's rows. */

@@ -56,6 +56,8 @@ interface IMenuActionBase {
   checked?: boolean;
   /** Makes the row a checkbox, ticked while true, that toggles without closing the menu. */
   selected?: boolean;
+  /** A number at the row's end, such as how many results the choice has; unset, there's none. */
+  count?: number;
   /** Marks it with a dot, such as while a filter it opens is on. */
   hasPip?: boolean;
   /** A `data-testid` for its row. */
@@ -78,6 +80,13 @@ export interface IPopoverMenuItemProps {
   reservesChevron: boolean;
   /** The row's place in the tab order: the menu keeps its tab stop on the first row. */
   tabIndex: number;
+  /** Its place among all the menu's rows, for a menu that doesn't render them all at once. */
+  setPosition?: {
+    /** Its position, from 1. */
+    posInSet: number;
+    /** How many rows the menu has. */
+    setSize: number;
+  };
   /** Tells the menu the row has taken focus. */
   onTakeFocus: () => void;
   /** Dismisses the menu once the row's action has run. */

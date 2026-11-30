@@ -82,7 +82,7 @@ const useOpenedSide = (panel: HTMLElement | null, preferred: PanelSide): PanelSi
 export const PopoverMenuPanelItem = forwardRef<
   HTMLButtonElement,
   Omit<IPopoverMenuItemProps, "reservesChevron"> & { disabled: boolean; panel: IPopoverPanel }
->(({ action, disabled, hasFocus, panel, tabIndex, onTakeFocus, onSelect }, ref) => {
+>(({ action, disabled, hasFocus, panel, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
   const isSubmenu = action.panelRole === "menu";
   const keepsPin = disabled && !!action.pin;
   const hoverToggleRef = useRef(false);
@@ -121,6 +121,8 @@ export const PopoverMenuPanelItem = forwardRef<
         <>
           <HeadlessPopoverButton
             aria-disabled={keepsPin || undefined}
+            aria-posinset={setPosition?.posInSet}
+            aria-setsize={setPosition?.setSize}
             aria-haspopup={action.panelRole ?? "dialog"}
             className={joinClasses(["nxm-dropdown-item", dropdownItemBrandClass(action.brand)], {
               "nxm-dropdown-item-active": !!action.active,
