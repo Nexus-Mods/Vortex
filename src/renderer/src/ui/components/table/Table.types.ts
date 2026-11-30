@@ -82,6 +82,10 @@ export type ITableProps<T, G extends ITableGroup<T> = ITableGroup<T>> = {
   sort?: ITableSort;
   /** Takes the sort a header click asks for, when the page keeps it. */
   onSortChange?: (sort: ITableSort) => void;
+  /** The collapsed groups' ids, when the page keeps them; the table then doesn't keep its own. */
+  collapsed?: readonly string[];
+  /** Takes the collapsed groups' ids after a group is collapsed or opened, when the page keeps them. */
+  onCollapsedChange?: (collapsed: string[]) => void;
   /** Classes for the table's grid element. */
   className?: string;
   /** Classes for an item's row, beside its own; unset or `undefined`, none. */

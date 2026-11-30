@@ -202,6 +202,39 @@ describe("useModsTableView", () => {
     });
   });
 
+  describe("collapsed groups", () => {
+    it("starts every view with none collapsed", () => {
+      const result = renderView();
+
+      expect(result.current.collapsed).toEqual([]);
+    });
+
+    it("keeps them to their view, without offering a reset for them", () => {
+      const result = renderView();
+
+      act(() => result.current.setCollapsed(["author:a", "author:b"]));
+      expect(result.current.collapsed).toEqual(["author:a", "author:b"]);
+      expect(result.current.canReset).toBe(false);
+      expect(result.current.isEdited).toBe(false);
+
+      act(() => result.current.select("status"));
+      expect(result.current.collapsed).toEqual([]);
+
+      act(() => result.current.select("all"));
+      expect(result.current.collapsed).toEqual(["author:a", "author:b"]);
+    });
+
+    it("keeps them through a reset, as it keeps the sort", () => {
+      const result = renderView();
+      act(() => result.current.setGrouping("author"));
+      act(() => result.current.setCollapsed(["author:a"]));
+
+      act(() => result.current.reset("edited_strip"));
+
+      expect(result.current.collapsed).toEqual(["author:a"]);
+    });
+  });
+
   describe("a new view", () => {
     it("makes it from what's showing, leaving the view it came from edited", () => {
       const result = renderView();
@@ -210,6 +243,7 @@ describe("useModsTableView", () => {
       act(() => result.current.setColumnVisible("version", false));
       act(() => result.current.setSort(sort));
       act(() => result.current.setColumnWidths({ name: 300 }));
+      act(() => result.current.setCollapsed(["author:a"]));
 
       act(() => result.current.addView("Mine", "edited_strip"));
 
@@ -218,6 +252,7 @@ describe("useModsTableView", () => {
       expect(result.current.isColumnShown("version")).toBe(false);
       expect(result.current.sort).toEqual(sort);
       expect(result.current.columnWidths).toEqual({ name: 300 });
+      expect(result.current.collapsed).toEqual(["author:a"]);
 
       act(() => result.current.select("all"));
       expect(result.current.canReset).toBe(true);

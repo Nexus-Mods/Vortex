@@ -1,8 +1,8 @@
 import { actionsToReducerSpec } from "@/reducers/builder";
 import type { ITableSort } from "@/ui/components/table/Table.types";
 
-import * as actions from "../actions/modsTableViews";
-import type { IModsTableFilters } from "../util/mods_table_filters/modsTableFilters";
+import * as actions from "../../actions/modsTableViews";
+import type { IModsTableFilters } from "../../util/mods_table_filters/modsTableFilters";
 
 /** What a user changed about a view, over its defaults; unset, it's as its defaults have it. */
 export interface IModsTableViewChanges {
@@ -16,6 +16,8 @@ export interface IModsTableViewChanges {
   filters?: Partial<IModsTableFilters>;
   /** The width in px of each column the user resized, by id; a reset keeps them. */
   widths?: { [columnId: string]: number };
+  /** The ids of the groups the user collapsed; a reset keeps them. */
+  collapsed?: string[];
 }
 
 /** A view the user made, which starts from the new view defaults. */
@@ -60,6 +62,8 @@ export const modsTableViewsReducer = actionsToReducerSpec(defaultState, actions,
     withChanges(state, viewId, (changes) => ({ ...changes, grouping })),
   setModsTableViewSort: (state, { viewId, sort }) =>
     withChanges(state, viewId, (changes) => ({ ...changes, sort })),
+  setModsTableViewCollapsed: (state, { viewId, collapsed }) =>
+    withChanges(state, viewId, (changes) => ({ ...changes, collapsed })),
   setModsTableViewFilters: (state, { viewId, filters }) =>
     withChanges(state, viewId, (changes) => ({
       ...changes,

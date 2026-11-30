@@ -102,7 +102,7 @@ import preStartDeployHook from "./preStartDeployHook";
 import { deploymentReducer } from "./reducers/deployment";
 import { manualInstallerReducer } from "./reducers/manualInstaller";
 import { modsReducer } from "./reducers/mods";
-import { modsTableViewsReducer } from "./reducers/modsTableViews";
+import { modsTableViewsReducer } from "./reducers/mods_table_views/modsTableViews";
 import { sessionReducer } from "./reducers/session";
 import { settingsReducer } from "./reducers/settings";
 import { transactionsReducer } from "./reducers/transactions";
