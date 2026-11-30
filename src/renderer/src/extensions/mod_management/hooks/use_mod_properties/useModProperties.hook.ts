@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
 import { NEXUS_DOMAIN } from "@/extensions/nexus_integration/constants";
 import type { IState } from "@/types/IState";
@@ -106,6 +107,21 @@ export type ModProperty = IModPropertyBase &
         /** Saves a pick, "" for none, to every selected mod. */
         onChange: (value: string) => void;
         /** An icon button beside the dropdown, such as one managing its choices. */
+        action?: IModPropertyAction;
+      }
+    | {
+        kind: "category";
+        /** The mods' category, "" for none or while they differ. */
+        value: string;
+        /** Its path as the user reads it, e.g. "Skyrim --> Armour"; unset for none. */
+        valueLabel?: string;
+        /** Whether the selected mods differ. */
+        isVarious: boolean;
+        /** The active game's categories, picked from in cascading menus. */
+        categories: ICategoryDictionary;
+        /** Saves a pick, "" for none, to every selected mod. */
+        onChange: (value: string) => void;
+        /** An icon button beside it, such as one managing the categories. */
         action?: IModPropertyAction;
       }
     | {

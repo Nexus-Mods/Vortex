@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
 
 import { setDialogVisible } from "@/actions/session";
+import { allCategories } from "@/extensions/category_management/selectors";
 import { categoryChoices } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import { activeGameId } from "@/util/selectors";
 
@@ -40,7 +41,8 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
   const { t } = useTranslation("mod_management");
   const dispatch = useDispatch();
   const gameId = useSelector(activeGameId);
-  const categories = useSelector(categoryChoices);
+  const categories = useSelector(allCategories);
+  const choices = useSelector(categoryChoices);
 
   const save = useCallback(
     (attribute: ModEditableAttribute, value: string) =>
@@ -56,6 +58,7 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
 
     const [mod] = mods;
     const sources = availableModSources().map(({ id, name }) => ({ value: id, label: name }));
+    const category = modsSharedValue(mods, modCategory);
     const source = modsSharedValue(mods, (each) => textOrEmpty(each.attributes?.source));
     const allInstalled = mods.every(({ state }) => state === "installed");
     const isWebsite = count === 1 && allInstalled && mod.attributes?.source === "website";
@@ -63,12 +66,13 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
     return {
       organise: [
         {
-          kind: "select",
+          kind: "category",
           id: "category",
           label: t("modsTable::properties::category"),
           hint: t("modsTable::properties::categoryHint", { count }),
-          ...modsSharedValue(mods, modCategory),
-          choices: categories,
+          ...category,
+          valueLabel: choices.find(({ value }) => value === category.value)?.label,
+          categories,
           onChange: (value) => save("category", value),
           action: {
             icon: "sell",
@@ -117,5 +121,5 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
           : []),
       ],
     };
-  }, [categories, dispatch, gameId, mods, save, t]);
+  }, [categories, choices, dispatch, gameId, mods, save, t]);
 };

@@ -38,14 +38,22 @@ const byId = (properties: ModProperty[], id: string) =>
   properties.find((property) => property.id === id)!;
 
 describe("useModPropertyEdits", () => {
-  it("offers the game's categories, with the mod's own picked", () => {
+  it("offers the game's categories to pick from in menus, with the mod's own picked", () => {
     const category = byId(renderEdits([mod("a", { category: "2" })]).edits.organise, "category");
 
-    expect(category).toMatchObject({ kind: "select", value: "2", isVarious: false });
-    expect(category.kind === "select" && category.choices).toEqual([
-      { value: "1", label: "Armour" },
-      { value: "2", label: "Audio" },
-    ]);
+    expect(category).toMatchObject({
+      kind: "category",
+      value: "2",
+      valueLabel: "Audio",
+      isVarious: false,
+    });
+    expect(category.kind === "category" && Object.keys(category.categories)).toEqual(["1", "2"]);
+  });
+
+  it("names no category for a mod without one", () => {
+    const category = byId(renderEdits([mod("a")]).edits.organise, "category");
+
+    expect(category).toMatchObject({ value: "", valueLabel: undefined });
   });
 
   it("reads a category kept as a number, or as several ids, by its first", () => {
@@ -67,7 +75,7 @@ describe("useModPropertyEdits", () => {
     const category = byId(edits.organise, "category");
 
     act(() => {
-      if (category.kind === "select") {
+      if (category.kind === "category") {
         category.onChange("2");
       }
     });
@@ -86,7 +94,7 @@ describe("useModPropertyEdits", () => {
     const category = byId(edits.organise, "category");
 
     act(() => {
-      if (category.kind === "select") {
+      if (category.kind === "category") {
         category.action?.onClick();
       }
     });
