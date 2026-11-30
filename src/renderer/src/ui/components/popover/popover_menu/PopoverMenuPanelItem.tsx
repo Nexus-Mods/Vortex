@@ -10,6 +10,7 @@ import React, {
 } from "react";
 
 import { dropdownItemBrandClass } from "@/ui/components/dropdown/dropdownItemBrand";
+import { dropdownPanelClass } from "@/ui/components/popover/dropdownPanelClass";
 import { Popover } from "@/ui/components/popover/Popover";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 import { joinClasses } from "@/ui/utils/joinClasses";
@@ -168,7 +169,7 @@ export const PopoverMenuPanelItem = forwardRef<
                 return;
               }
 
-              takeFocus(event.currentTarget);
+              takeFocus(event.currentTarget, onTakeFocus);
 
               if (!disabled) {
                 toggleByHover();
@@ -187,7 +188,9 @@ export const PopoverMenuPanelItem = forwardRef<
 
           <PopoverPanel
             anchor={{ gap: 8, to: `${preferredSide} start` }}
-            className={isSubmenu ? "nxm-popover-panel-dropdown" : "nxm-popover-panel-controls"}
+            className={
+              isSubmenu ? dropdownPanelClass(action.panelSize) : "nxm-popover-panel-controls"
+            }
             focus={!isSubmenu}
             ref={setPanelElement}
             onMouseEnter={cancelHover}

@@ -4,15 +4,19 @@
  * FilterScrollArea, a static option above the scrolling list, and a box that filters the choices.
  */
 
-import React, { useState } from "react";
+import React, { type ComponentProps, useState } from "react";
 
 import { DropdownDivider } from "@/ui/components/dropdown/DropdownDivider";
+import { dropdownPanelClass } from "@/ui/components/popover/dropdownPanelClass";
 import { Popover } from "@/ui/components/popover/Popover";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
+import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 import { Typography } from "@/ui/components/typography/Typography";
 
+import { FilterMenu, type IFilterMenuItem } from "./filter_menu/FilterMenu";
+import { FilterNoMatches } from "./filter_no_matches/FilterNoMatches";
 import { FilterScrollArea } from "./filter_scroll_area/FilterScrollArea";
 import { FilterSearch } from "./filter_search/FilterSearch";
 import { FilterReset } from "./FilterReset";
@@ -116,17 +120,29 @@ const TAG_WORDS = [
 ];
 
 /** As many made-up tags as a big game has, to see how the menu copes with a list this long. */
-const tags: IDemoChoice[] = Array.from({ length: 3000 }, (_, index) => ({
-  label: `${TAG_WORDS[index % TAG_WORDS.length]} ${TAG_WORDS[(index * 7 + 3) % TAG_WORDS.length]} ${index + 1}`,
-  count: (index * 7919) % 50000,
-}));
+const tags: IDemoChoice[] = [
+  { label: "Anniversary Update Compatible", count: 1619 },
+  { label: "Bodyslide, OutfitStudio, and TexBlend Presets", count: 2700 },
+  { label: "Broken in Next-Gen Update", count: 201 },
+  { label: "Companion/Follower Friendly", count: 208 },
+  ...Array.from({ length: 2996 }, (_, index) => ({
+    label: `${TAG_WORDS[index % TAG_WORDS.length]} ${TAG_WORDS[(index * 7 + 3) % TAG_WORDS.length]} ${index + 1}`,
+    count: (index * 7919) % 50000,
+  })),
+];
+
+/** The list with the choice added, or taken out if it's there. */
+const toggle = (list: string[], choice: string) =>
+  list.includes(choice) ? list.filter((each) => each !== choice) : [...list, choice];
 
 /**
  * A multi-select filter menu: its choices, scrolling when they're long, and a reset while any is
  * ticked. What was ticked when it opened sits in a group at the top; what's ticked while it's open
  * stays where it is until it opens again, so rows don't move under the pointer. Static choices sit
  * above the scrolling list, outside it, and keep their place. A searchable one has a box above
- * them all that narrows the scrolling choices to those matching what's typed.
+ * them all that narrows the scrolling choices to those matching what's typed. Below the ones on
+ * when it opened, a row shows its checkbox only while hovered or ticked. Given excluded
+ * choices, each row includes as it's clicked and has a toggle beside it that excludes instead.
  */
 const DemoFilterMenu = ({
   label,
@@ -135,6 +151,9 @@ const DemoFilterMenu = ({
   choices,
   ticked,
   onChange,
+  excluded,
+  onExcludedChange,
+  onClose,
   onSelect,
 }: {
   label: string;
@@ -143,25 +162,38 @@ const DemoFilterMenu = ({
   choices: IDemoChoice[];
   ticked: string[];
   onChange: (ticked: string[]) => void;
+  excluded?: string[];
+  onExcludedChange?: (excluded: string[]) => void;
+  onClose: () => void;
   onSelect: () => void;
 }) => {
-  const [tickedOnOpen] = useState(ticked);
+  const [activeOnOpen] = useState(() => [...ticked, ...(excluded ?? [])]);
   const [query, setQuery] = useState("");
 
   const matching = choices.filter((choice) =>
     choice.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
-  const toAction = (choice: IDemoChoice) => ({
+  const toAction = (choice: IDemoChoice, showsBoxOnHover?: boolean): IMenuAction => ({
     label: choice.label,
+    showsBoxOnHover,
     count: choice.count,
     selected: ticked.includes(choice.label),
-    onClick: () =>
-      onChange(
-        ticked.includes(choice.label)
-          ? ticked.filter((each) => each !== choice.label)
-          : [...ticked, choice.label],
-      ),
+    onClick: () => {
+      onChange(toggle(ticked, choice.label));
+      onExcludedChange?.((excluded ?? []).filter((each) => each !== choice.label));
+    },
+    exclude:
+      excluded && onExcludedChange
+        ? {
+            excluded: excluded.includes(choice.label),
+            label: `Exclude ${choice.label}`,
+            onToggle: () => {
+              onExcludedChange(toggle(excluded, choice.label));
+              onChange(ticked.filter((each) => each !== choice.label));
+            },
+          }
+        : undefined,
   });
 
   return (
@@ -181,37 +213,113 @@ const DemoFilterMenu = ({
 
       <PopoverMenu
         actions={[
-          (staticChoices ?? []).map(toAction),
-          matching.filter((choice) => tickedOnOpen.includes(choice.label)).map(toAction),
-          matching.filter((choice) => !tickedOnOpen.includes(choice.label)).map(toAction),
+          (staticChoices ?? []).map((choice) => toAction(choice)),
+          matching
+            .filter((choice) => activeOnOpen.includes(choice.label))
+            .map((choice) => toAction(choice)),
+          matching
+            .filter((choice) => !activeOnOpen.includes(choice.label))
+            .map((choice) => toAction(choice, true)),
         ]}
         autoFocus={!isSearchable}
         groupWrapper={{ from: 1, Wrapper: FilterScrollArea }}
         label={label}
+        onClose={onClose}
         onSelect={onSelect}
       />
 
-      {matching.length === 0 && (
-        <Typography appearance="subdued" className="mx-1 px-1.5 py-2" typographyType="body-sm">
-          No {label.toLowerCase()} match &ldquo;{query.trim()}&rdquo;
-        </Typography>
-      )}
+      {matching.length === 0 && <FilterNoMatches label="No matches" />}
 
-      {ticked.length > 0 && (
+      {ticked.length + (excluded?.length ?? 0) > 0 && (
         <FilterReset
           label={`Reset ${label.toLowerCase()} to default`}
-          onReset={() => onChange([])}
+          onReset={() => {
+            onChange([]);
+            onExcludedChange?.([]);
+          }}
         />
       )}
     </>
   );
 };
 
+/** A filter's row in the Filter menu, opening its DemoFilterMenu as a submenu. */
+const demoFilterItem = (
+  item: Omit<IFilterMenuItem, "panel">,
+  menu: Omit<ComponentProps<typeof DemoFilterMenu>, "onClose" | "onSelect">,
+): IFilterMenuItem => ({
+  ...item,
+  panel: ({ close, dismiss }) => <DemoFilterMenu {...menu} onClose={close} onSelect={dismiss} />,
+});
+
+/**
+ * A filter button as Browse has it, opening the Filter menu with a row for each filter, which opens
+ * its choices as a submenu: ← goes back to the Filter menu, and a choice that ends things puts both
+ * away.
+ */
+const DemoFilterButton = ({ items }: { items: IFilterMenuItem[] }) => (
+  <Popover>
+    <PopoverButton appearance="subdued" brand="neutral" leftIcon="filter_list" />
+
+    <PopoverPanel className={dropdownPanelClass()}>
+      {({ close }) => (
+        <FilterMenu
+          comingSoon="More filters coming soon…"
+          items={items}
+          label="Filters"
+          onSelect={close}
+        />
+      )}
+    </PopoverPanel>
+  </Popover>
+);
+
 export const FiltersDemo = () => {
   const [tickedStatuses, setTickedStatuses] = useState<string[]>([]);
   const [tickedCategories, setTickedCategories] = useState<string[]>([]);
   const [tickedLanguages, setTickedLanguages] = useState<string[]>([]);
   const [tickedTags, setTickedTags] = useState<string[]>([]);
+  const [excludedTags, setExcludedTags] = useState<string[]>([]);
+
+  const items: IFilterMenuItem[] = [
+    demoFilterItem(
+      { label: "Status", icon: "toggle_on" },
+      { choices: statuses, label: "Status", ticked: tickedStatuses, onChange: setTickedStatuses },
+    ),
+    demoFilterItem(
+      { label: "Category", icon: "list" },
+      {
+        choices: categories,
+        isSearchable: true,
+        label: "Category",
+        ticked: tickedCategories,
+        onChange: setTickedCategories,
+      },
+    ),
+    demoFilterItem(
+      { label: "Language", icon: "translate" },
+      {
+        choices: languages,
+        isSearchable: true,
+        label: "Language",
+        staticChoices: hideTranslations,
+        ticked: tickedLanguages,
+        onChange: setTickedLanguages,
+      },
+    ),
+    demoFilterItem(
+      { label: "Tags", icon: "sell", panelSize: "lg" },
+      {
+        choices: tags,
+        excluded: excludedTags,
+        isSearchable: true,
+        label: "Tags",
+        ticked: tickedTags,
+        onChange: setTickedTags,
+        onExcludedChange: setExcludedTags,
+      },
+    ),
+  ];
 
   return (
     <div className="space-y-8">
@@ -221,123 +329,39 @@ export const FiltersDemo = () => {
         </Typography>
 
         <Typography appearance="subdued">
-          Multi-select filter menus, built from PopoverMenu checkbox rows. A row can show a count of
-          what it matches, formatted for the user&apos;s language, and shows none when it has no
-          count. Wrap a long list in FilterScrollArea to keep it to a height, fading its edges while
-          there&apos;s more to scroll to. Ticks are kept when a menu closes, and what&apos;s ticked
-          moves to a group at the top the next time it opens.
+          The Filter menu as Browse will have it, each filter opening its choices as a submenu.
+          Choices are PopoverMenu checkbox rows, with a count where there is one. A long list
+          scrolls inside FilterScrollArea, faded at its edges, and only the rows in view are
+          rendered. FilterSearch narrows a long list, and FilterNoMatches says when nothing matches.
+          Ticks are kept when a menu closes, and what&apos;s on moves to a group at the top the next
+          time it opens; below that, a row shows its checkbox only while hovered.
         </Typography>
       </div>
 
       <div className="space-y-4">
         <Typography as="h3" typographyType="heading-xs">
-          A short list, with counts
+          Filter menu
         </Typography>
 
-        <Typography appearance="subdued" typographyType="body-sm">
-          Status fits, so FilterScrollArea leaves it unfaded. In download history has no count.
+        <Typography
+          appearance="subdued"
+          as="ul"
+          className="list-inside list-disc space-y-1"
+          typographyType="body-sm"
+        >
+          <li>Status: a short list that fits, with no search; one choice has no count.</li>
+
+          <li>Category: a long list with a search, scrolling with its edges faded.</li>
+
+          <li>Language: Hide translations, a static choice, stays above the list as it scrolls.</li>
+
+          <li>
+            Tags: 3,000 of them, in the lg dropdown. Clicking a row includes its tag; the &minus;
+            beside it excludes it instead. Long names wrap onto a second line.
+          </li>
         </Typography>
 
-        <Popover>
-          <PopoverButton appearance="subdued" brand="neutral" leftIcon="toggle_on" />
-
-          <PopoverPanel className="nxm-popover-panel-dropdown">
-            {({ close }) => (
-              <DemoFilterMenu
-                choices={statuses}
-                label="Status"
-                ticked={tickedStatuses}
-                onChange={setTickedStatuses}
-                onSelect={close}
-              />
-            )}
-          </PopoverPanel>
-        </Popover>
-      </div>
-
-      <div className="space-y-4">
-        <Typography as="h3" typographyType="heading-xs">
-          A long list that scrolls
-        </Typography>
-
-        <Typography appearance="subdued" typographyType="body-sm">
-          Category is too long to fit, so it scrolls with its bottom edge faded, and its top edge
-          once scrolled. Arrowing through the rows keeps the focused one clear of the fades.
-        </Typography>
-
-        <Popover>
-          <PopoverButton appearance="subdued" brand="neutral" leftIcon="list" />
-
-          <PopoverPanel className="nxm-popover-panel-dropdown">
-            {({ close }) => (
-              <DemoFilterMenu
-                choices={categories}
-                isSearchable
-                label="Category"
-                ticked={tickedCategories}
-                onChange={setTickedCategories}
-                onSelect={close}
-              />
-            )}
-          </PopoverPanel>
-        </Popover>
-      </div>
-
-      <div className="space-y-4">
-        <Typography as="h3" typographyType="heading-xs">
-          A static option above a long list
-        </Typography>
-
-        <Typography appearance="subdued" typographyType="body-sm">
-          Hide translations sits above the languages, outside their scroll area, so it stays put
-          while they scroll. It&apos;s one menu: the arrow keys run from it straight into the list.
-        </Typography>
-
-        <Popover>
-          <PopoverButton appearance="subdued" brand="neutral" leftIcon="translate" />
-
-          <PopoverPanel className="nxm-popover-panel-dropdown">
-            {({ close }) => (
-              <DemoFilterMenu
-                choices={languages}
-                isSearchable
-                label="Language"
-                staticChoices={hideTranslations}
-                ticked={tickedLanguages}
-                onChange={setTickedLanguages}
-                onSelect={close}
-              />
-            )}
-          </PopoverPanel>
-        </Popover>
-      </div>
-
-      <div className="space-y-4">
-        <Typography as="h3" typographyType="heading-xs">
-          A very long list
-        </Typography>
-
-        <Typography appearance="subdued" typographyType="body-sm">
-          3,000 tags, as many as a big game has, every one of them rendered, to see how the menu
-          copes with opening and ticking a list this long.
-        </Typography>
-
-        <Popover>
-          <PopoverButton appearance="subdued" brand="neutral" leftIcon="sell" />
-
-          <PopoverPanel className="nxm-popover-panel-dropdown">
-            {({ close }) => (
-              <DemoFilterMenu
-                choices={tags}
-                isSearchable
-                label="Tags"
-                ticked={tickedTags}
-                onChange={setTickedTags}
-                onSelect={close}
-              />
-            )}
-          </PopoverPanel>
-        </Popover>
+        <DemoFilterButton items={items} />
       </div>
     </div>
   );

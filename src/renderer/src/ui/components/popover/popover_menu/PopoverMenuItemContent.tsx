@@ -7,8 +7,45 @@ import { joinClasses } from "@/ui/utils/joinClasses";
 import type { IMenuAction } from "./PopoverMenu.types";
 import { PopoverMenuItemControl } from "./PopoverMenuItemControl";
 
+/** The start of a row: include and exclude toggles, a checkbox's box, or its icon. */
+const PopoverMenuItemLead = ({ action, hasFocus }: { action: IMenuAction; hasFocus: boolean }) => {
+  if (action.exclude) {
+    return (
+      <span className="nxm-dropdown-item-toggles">
+        <span
+          aria-hidden
+          className="nxm-dropdown-item-toggle"
+          data-on={action.selected ? "" : undefined}
+        >
+          <Icon name="add" size="none" />
+        </span>
+
+        <PopoverMenuItemControl
+          className="nxm-dropdown-item-toggle"
+          hasFocus={hasFocus}
+          icon="remove"
+          label={action.exclude.label}
+          pressed={action.exclude.excluded}
+          onActivate={action.exclude.onToggle}
+        />
+      </span>
+    );
+  }
+
+  if (action.selected !== undefined) {
+    return (
+      <span aria-hidden className="nxm-checkbox" data-checked={action.selected ? "" : undefined}>
+        <Icon className="nxm-checkbox-icon nxm-checkbox-icon-check" name="check" size="none" />
+      </span>
+    );
+  }
+
+  return <IconSlot className="nxm-dropdown-item-icon" hasPip={action.hasPip} icon={action.icon} />;
+};
+
 /**
- * What a row shows, either kind: its icon, with a pip when asked, or a checkbox's box, and label,
+ * What a row shows, either kind: its icon, with a pip when asked, a checkbox's box, or include and
+ * exclude toggles, and label,
  * then its count, its control and pin, its check while it's one of a choice, and its chevron, or the
  * room for one.
  */
@@ -29,13 +66,7 @@ export const PopoverMenuItemContent = ({
 
   return (
     <>
-      {action.selected === undefined ? (
-        <IconSlot className="nxm-dropdown-item-icon" hasPip={action.hasPip} icon={action.icon} />
-      ) : (
-        <span aria-hidden className="nxm-checkbox" data-checked={action.selected ? "" : undefined}>
-          <Icon className="nxm-checkbox-icon nxm-checkbox-icon-check" name="check" size="none" />
-        </span>
-      )}
+      <PopoverMenuItemLead action={action} hasFocus={hasFocus} />
 
       <span className="nxm-dropdown-item-label">{action.label}</span>
 

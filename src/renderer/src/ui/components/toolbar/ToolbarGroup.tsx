@@ -174,6 +174,7 @@ const ToolbarControl = ({ action, onClick }: { action: IToolbarAction; onClick?:
       handle={action.panelHandle}
       panel={action.panel}
       panelRole={action.panelRole}
+      panelSize={action.panelSize}
       onClick={onClick}
     />
   ) : (

@@ -414,6 +414,19 @@ describe("PopoverMenu", () => {
       ],
     ];
 
+    it("marks a row that shows its box only on hover, for the styles that hide it", async () => {
+      await openMenu([
+        [
+          { label: "Enabled", selected: false, onClick: () => {}, showsBoxOnHover: true },
+          { label: "Disabled", selected: false, onClick: () => {} },
+        ],
+      ]);
+
+      const [hoverOnly, always] = screen.getAllByRole("menuitemcheckbox");
+      expect(hoverOnly).toHaveAttribute("data-shows-box-on-hover");
+      expect(always).not.toHaveAttribute("data-shows-box-on-hover");
+    });
+
     it("makes a row with selected a checkbox, ticked as it says", async () => {
       await openMenu(checkboxes());
 
@@ -429,6 +442,88 @@ describe("PopoverMenu", () => {
 
       expect(onClick).toHaveBeenCalledOnce();
       expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+  });
+
+  describe("a submenu's size", () => {
+    it.each([
+      [undefined, false],
+      ["lg" as const, true],
+    ])("opens a %s dropdown", async (panelSize, isLarge) => {
+      await openMenu([[{ ...submenuAction(helpRows), panelSize }]]);
+
+      await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+
+      const panel = screen.getByRole("menu", { name: "Help" }).closest(".nxm-popover-panel");
+      expect(panel).toHaveClass("nxm-popover-panel-dropdown");
+      expect(panel?.classList.contains("nxm-popover-panel-dropdown-lg")).toBe(isLarge);
+    });
+  });
+
+  describe("include and exclude rows", () => {
+    const tag = (props: {
+      included?: boolean;
+      excluded?: boolean;
+      onClick?: () => void;
+      onToggle?: () => void;
+    }) => [
+      [
+        {
+          label: "AI Media",
+          selected: !!props.included,
+          onClick: props.onClick ?? (() => {}),
+          exclude: {
+            excluded: !!props.excluded,
+            label: "Exclude AI Media",
+            onToggle: props.onToggle ?? (() => {}),
+          },
+        },
+      ],
+    ];
+
+    it("makes the row the include toggle, checked while included", async () => {
+      await openMenu(tag({ included: true }));
+
+      expect(screen.getByRole("menuitemcheckbox")).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("includes on a click of the row, leaving the menu open", async () => {
+      const onClick = vi.fn<() => void>();
+      const onToggle = vi.fn<() => void>();
+      await openMenu(tag({ onClick, onToggle }));
+
+      await userEvent.click(screen.getByRole("menuitemcheckbox"));
+
+      expect(onClick).toHaveBeenCalledOnce();
+      expect(onToggle).not.toHaveBeenCalled();
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+
+    it("excludes from its own toggle, without including", async () => {
+      const onClick = vi.fn<() => void>();
+      const onToggle = vi.fn<() => void>();
+      await openMenu(tag({ onClick, onToggle }));
+
+      await userEvent.click(screen.getByRole("button", { name: "Exclude AI Media" }));
+
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(onClick).not.toHaveBeenCalled();
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+
+    it("shows the exclude toggle pressed while excluded", async () => {
+      await openMenu(tag({ excluded: true }));
+
+      expect(screen.getByRole("button", { name: "Exclude AI Media" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
+    it("lets its label wrap onto a second line", async () => {
+      await openMenu(tag({}));
+
+      expect(screen.getByRole("menuitemcheckbox")).toHaveClass("nxm-dropdown-item-wraps");
     });
   });
 

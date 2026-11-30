@@ -34,4 +34,23 @@ describe("FilterMenu", () => {
 
     expect(onReset).toHaveBeenCalledOnce();
   });
+
+  it("opens a filter's submenu in the size it's given", async () => {
+    render(
+      <FilterMenu
+        comingSoon="soon"
+        items={[
+          { label: "Tags", icon: "sell", panel: () => <div data-testid="tags" />, panelSize: "lg" },
+        ]}
+        label="Filters"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("menuitem", { name: "Tags" }));
+
+    expect(screen.getByTestId("tags").closest(".nxm-popover-panel")).toHaveClass(
+      "nxm-popover-panel-dropdown-lg",
+    );
+  });
 });

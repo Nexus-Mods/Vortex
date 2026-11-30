@@ -11,6 +11,17 @@ import { DropdownItems } from "./DropdownItems";
 
 // --- Helpers ---
 
+const renderSized = (size?: "lg") =>
+  render(
+    <Dropdown>
+      <MenuButton>Options</MenuButton>
+
+      <DropdownItems size={size}>
+        <DropdownItem onClick={() => undefined}>Edit</DropdownItem>
+      </DropdownItems>
+    </Dropdown>,
+  );
+
 const renderComponent = () => {
   const onEdit = vi.fn();
 
@@ -95,5 +106,18 @@ describe("Dropdown", () => {
     expect(screen.getByRole("menuitem", { name: "Edit" }).className).not.toMatch(
       /nxm-dropdown-item-(primary|info|neutral|success|danger|premium)/,
     );
+  });
+
+  it.each([
+    [undefined, false],
+    ["lg" as const, true],
+  ])("is the %s size", async (size, isLarge) => {
+    renderSized(size);
+
+    await userEvent.click(screen.getByRole("button", { name: "Options" }));
+
+    const items = screen.getByRole("menu");
+    expect(items).toHaveClass("nxm-dropdown-items");
+    expect(items.classList.contains("nxm-dropdown-items-lg")).toBe(isLarge);
   });
 });

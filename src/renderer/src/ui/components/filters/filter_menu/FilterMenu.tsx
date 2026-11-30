@@ -1,6 +1,7 @@
 import React from "react";
 
 import type { IIconProp } from "@/ui/components/icon/Icon";
+import type { IDropdownSize } from "@/ui/components/popover/dropdownPanelClass";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { Typography } from "@/ui/components/typography/Typography";
@@ -15,6 +16,8 @@ export interface IFilterMenuItem {
   icon: IIconProp;
   /** Its submenu. */
   panel: IPopoverPanel;
+  /** How wide its submenu is, `md` unless its choices need `lg`. */
+  panelSize?: IDropdownSize;
 }
 
 interface IFilterMenuProps {
@@ -47,10 +50,11 @@ export const FilterMenu = ({
   <>
     <PopoverMenu
       actions={[
-        items.map(({ label: itemLabel, icon, panel }) => ({
+        items.map(({ label: itemLabel, icon, panel, panelSize }) => ({
           label: itemLabel,
           icon,
           panelRole: "menu",
+          panelSize,
           panel,
         })),
       ]}

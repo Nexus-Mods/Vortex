@@ -83,10 +83,11 @@ export const PopoverMenu = ({
    * up two rows between them.
    *
    * Focus feeds it: arrowing moves focus, hovering a row takes focus, and opening the
-   * menu focuses the first row. Nothing clears it, so a row keeps the highlight while
-   * the submenu it opened holds focus.
+   * menu focuses the first row, or, when something above takes focus instead, leaves none
+   * highlighted. Nothing clears it, so a row keeps the highlight while the submenu it opened
+   * holds focus.
    */
-  const [focusedRow, setFocusedRow] = useState(0);
+  const [focusedRow, setFocusedRow] = useState(autoFocus ? 0 : -1);
 
   // Groups are a visual device only. The rows are laid out and focused as one flat
   // list, so arrowing runs through the whole menu rather than stopping at a rule,

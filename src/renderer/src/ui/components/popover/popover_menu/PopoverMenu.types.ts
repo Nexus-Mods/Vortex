@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { IButtonBrand } from "@/ui/components/button/Button";
 import type { IIconProp, IIconSource } from "@/ui/components/icon/Icon";
+import type { IDropdownSize } from "@/ui/components/popover/dropdownPanelClass";
 import type { XOr } from "@/ui/utils/types";
 
 /**
@@ -27,6 +28,8 @@ interface IMenuActionBase {
   isLoading?: boolean;
   /** What the panel is, for `aria-haspopup`: a "menu" opens as a submenu, a "dialog" by default. */
   panelRole?: "dialog" | "menu";
+  /** How wide the menu its panel opens is, `md` unless it needs `lg`. */
+  panelSize?: IDropdownSize;
   /** Colours the row for a brand, such as a premium action. */
   brand?: IButtonBrand;
   /**
@@ -56,6 +59,24 @@ interface IMenuActionBase {
   checked?: boolean;
   /** Makes the row a checkbox, ticked while true, that toggles without closing the menu. */
   selected?: boolean;
+  /**
+   * Shows its checkbox only while the row is hovered or focused, or ticked, so in a long list the
+   * ticked ones stand out. Include and exclude toggles always show.
+   */
+  showsBoxOnHover?: boolean;
+  /**
+   * Makes a checkbox row an include toggle, with a toggle beside it that excludes instead, for a
+   * filter that can rule things out as well as in. `selected` says whether it's included; its label
+   * can wrap onto a second line.
+   */
+  exclude?: {
+    /** Whether it's excluded. */
+    excluded: boolean;
+    /** The toggle's accessible name, such as "Exclude AI Media". */
+    label: string;
+    /** Excludes it, or stops excluding it. */
+    onToggle: () => void;
+  };
   /** A number at the row's end, such as how many results the choice has; unset, there's none. */
   count?: number;
   /** Marks it with a dot, such as while a filter it opens is on. */

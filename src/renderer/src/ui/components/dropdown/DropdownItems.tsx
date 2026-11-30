@@ -1,6 +1,7 @@
 import { MenuItems } from "@headlessui/react";
 import React, { type ComponentProps } from "react";
 
+import type { IDropdownSize } from "@/ui/components/popover/dropdownPanelClass";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 /**
@@ -9,10 +10,17 @@ import { joinClasses } from "@/ui/utils/joinClasses";
  * clipping ancestor and flips itself when there's no room below. `gap` replaces
  * the margin the stylesheet used to carry. Pass `anchor` to place it elsewhere.
  */
-export const DropdownItems = ({ className, ...props }: ComponentProps<typeof MenuItems>) => (
+type IDropdownItemsProps = ComponentProps<typeof MenuItems> & {
+  /** How wide it is, `md` unless its items need `lg`. */
+  size?: IDropdownSize;
+};
+
+export const DropdownItems = ({ className, size, ...props }: IDropdownItemsProps) => (
   <MenuItems
     anchor={{ gap: 4, to: "bottom end" }}
-    className={joinClasses(["nxm-dropdown-items", className])}
+    className={joinClasses(["nxm-dropdown-items", className], {
+      "nxm-dropdown-items-lg": size === "lg",
+    })}
     {...props}
   />
 );

@@ -32,6 +32,10 @@
         width: calc(var(--spacing) * 60);
     }
 
+    .nxm-popover-panel-dropdown-lg {
+        width: calc(var(--spacing) * 72);
+    }
+
     .nxm-popover-panel-group {
         padding-block: calc(var(--spacing) * 2);
 
