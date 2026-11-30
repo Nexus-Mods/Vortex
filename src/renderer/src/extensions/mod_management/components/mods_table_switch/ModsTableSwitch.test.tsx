@@ -1708,7 +1708,7 @@ describe("ModsTableSwitch", () => {
       { title: "Refresh Content", action: vi.fn() },
     ];
     const items = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
-    const rowNamed = (name: string) => screen.getByText(name).closest('[role="row"]')!;
+    const rowNamed = (name: string) => screen.getByText(name).closest<HTMLElement>('[role="row"]')!;
 
     it("sits with Properties in a row's menu, between its Open items and Refresh content", () => {
       renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
@@ -1760,6 +1760,30 @@ describe("ModsTableSwitch", () => {
       expect(
         screen.getByRole("menuitem", { name: /^modsTable::actions::assignCategory\b/ }),
       ).toBeInTheDocument();
+    });
+
+    it("pinned from one row's … menu, is a button on every row that opens the categories", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      await hoverRow(rowNamed("Alpha"));
+      await userEvent.click(
+        within(rowNamed("Alpha")).getByRole("button", { name: "More actions" }),
+      );
+      // reached through its menu row, as the test `t` leaves every pin's label alike
+      await userEvent.click(
+        within(
+          screen.getByRole("menuitem", { name: /^modsTable::actions::assignCategory\b/ }),
+        ).getByRole("button"),
+      );
+      await userEvent.keyboard("{Escape}");
+
+      await hoverRow(rowNamed("Beta"));
+      await userEvent.click(
+        within(rowNamed("Beta")).getByRole("button", {
+          name: "modsTable::actions::assignCategory",
+        }),
+      );
+
+      expect(await screen.findByRole("menuitemradio", { name: "Gameplay" })).toBeInTheDocument();
     });
   });
 

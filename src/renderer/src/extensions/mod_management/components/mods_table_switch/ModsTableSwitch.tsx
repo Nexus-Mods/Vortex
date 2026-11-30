@@ -32,7 +32,10 @@ import { Typography } from "@/ui/components/typography/Typography";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import { setModsTablePropertiesOpen } from "../../actions/settings";
-import { useAssignCategoryAction } from "../../hooks/use_assign_category_action/useAssignCategoryAction.hook";
+import {
+  isAssignCategoryPinnedToRows,
+  useAssignCategoryAction,
+} from "../../hooks/use_assign_category_action/useAssignCategoryAction.hook";
 import { useCollectionGroupActions } from "../../hooks/use_collection_group_actions/useCollectionGroupActions.hook";
 import { useGroupEnabled } from "../../hooks/use_group_enabled/useGroupEnabled.hook";
 import { useInstallMods } from "../../hooks/use_install_mods/useInstallMods.hook";
@@ -293,9 +296,27 @@ export const ModsTableSwitch = ({
   );
   const selectedEnabled = selectedIds.filter((id) => isEnabled(mods[id])).length;
 
+  // A row's own actions with Assign category, so the user can pin it to the rows, where it's a
+  // button on every row. Each row's are kept as the same array while its mod and its own actions
+  // are, as rows re-render on each frame of a scroll.
+  const rowActionsFor = useMemo(() => {
+    const kept = new WeakMap<IToolbarAction[], { mod: IModWithState; actions: IToolbarAction[] }>();
+    return (mod: IModWithState): IToolbarAction[] => {
+      const own = actionsFor(mod.id);
+      const cached = kept.get(own);
+      if (cached?.mod === mod) {
+        return cached.actions;
+      }
+      const actions = withDetails(own, [assignCategory([mod], "row_menu")]);
+      kept.set(own, { mod, actions });
+      return actions;
+    };
+  }, [actionsFor, assignCategory]);
+  const categoryPinnedToRows = useSelector(isAssignCategoryPinnedToRows);
+
   // A row's actions are for its own mod, which would read as for every selected one.
   const multiSelected = selectedIds.length > 1;
-  const shownPins = multiSelected ? 0 : pinnedCount;
+  const shownPins = multiSelected ? 0 : pinnedCount + (categoryPinnedToRows ? 1 : 0);
 
   // Apart from the columns, which a toggle rebuilds, as only the language changes these.
   const groupNames = useMemo(
@@ -364,7 +385,7 @@ export const ModsTableSwitch = ({
         groupValueLabel: groupNames.status,
         cell: ({ mod, name }) => (
           <ModRowActions
-            actions={actionsFor(mod.id)}
+            actions={rowActionsFor(mod)}
             enabled={isEnabled(mod)}
             installLabel={t("modsTable::rowActions::installMod", { name })}
             isLoading={changing.has(mod.id)}
@@ -424,7 +445,6 @@ export const ModsTableSwitch = ({
       ...dataColumns,
     ],
     [
-      actionsFor,
       alternatives,
       changing,
       dataColumns,
@@ -434,6 +454,7 @@ export const ModsTableSwitch = ({
       multiSelected,
       onSelectVersion,
       removeVersion,
+      rowActionsFor,
       setEnabled,
       setGroupEnabled,
       shownPins,

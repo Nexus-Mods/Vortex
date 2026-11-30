@@ -17,7 +17,11 @@ import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTable
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 
 import type { IModWithState } from "../../types/IModProps";
-import { DETAILS_SECTION, MOD_SELECTION_PINNING_ID } from "../use_mod_actions/useModActions.hook";
+import {
+  DETAILS_SECTION,
+  MOD_ROW_PINNING_ID,
+  MOD_SELECTION_PINNING_ID,
+} from "../use_mod_actions/useModActions.hook";
 import { ASSIGN_CATEGORY, useAssignCategoryAction } from "./useAssignCategoryAction.hook";
 
 const CATEGORIES = {
@@ -30,12 +34,15 @@ const installed = (id: string, category?: string) =>
 
 const MODS = { a: installed("a", "1"), b: installed("b", "1"), c: installed("c", "2") };
 
-const renderAction = (categories: ICategoryDictionary = CATEGORIES, pinnedToBar = false) => {
+/** Where the user pinned Assign category: the selected mods' bar, or the rows. */
+type PinnedTo = "bar" | "rows";
+
+const renderAction = (categories: ICategoryDictionary = CATEGORIES, pinnedTo?: PinnedTo) => {
   const store = makeModsTableStore({ mods: MODS, categories });
-  if (pinnedToBar) {
+  if (pinnedTo !== undefined) {
     store.dispatch(
       setActionPinned({
-        toolbarId: MOD_SELECTION_PINNING_ID,
+        toolbarId: pinnedTo === "bar" ? MOD_SELECTION_PINNING_ID : MOD_ROW_PINNING_ID,
         actionId: ASSIGN_CATEGORY,
         pinned: true,
       }),
@@ -69,13 +76,23 @@ describe("useAssignCategoryAction", () => {
   });
 
   it("stays on the bar, greyed out, where the user pinned it and the game has no categories", () => {
-    const { assignCategory } = renderAction({}, true);
+    const { assignCategory } = renderAction({}, "bar");
 
     expect(assignCategory([MODS.a, MODS.b], "selection")).toMatchObject({
       id: ASSIGN_CATEGORY,
       disabled: true,
     });
     expect(assignCategory([MODS.a], "row_menu")).toBeUndefined();
+  });
+
+  it("stays on the rows, greyed out, where the user pinned it and the game has no categories", () => {
+    const { assignCategory } = renderAction({}, "rows");
+
+    expect(assignCategory([MODS.a], "row_menu")).toMatchObject({
+      id: ASSIGN_CATEGORY,
+      disabled: true,
+    });
+    expect(assignCategory([MODS.a, MODS.b], "selection")).toBeUndefined();
   });
 
   it("opens the categories as a submenu, in the details section", () => {
@@ -90,14 +107,17 @@ describe("useAssignCategoryAction", () => {
     });
   });
 
-  it("can be pinned to the selection bar, unpinned until the user pins it", () => {
+  it("can be pinned to the selection bar and the rows, unpinned until the user pins it", () => {
     const { assignCategory } = renderAction();
 
     expect(assignCategory([MODS.a], "selection")).toMatchObject({
       id: ASSIGN_CATEGORY,
       pinned: false,
     });
-    expect(assignCategory([MODS.a], "row_menu")?.id).toBeUndefined();
+    expect(assignCategory([MODS.a], "row_menu")).toMatchObject({
+      id: ASSIGN_CATEGORY,
+      pinned: false,
+    });
   });
 
   it("checks the category the mods share", () => {
