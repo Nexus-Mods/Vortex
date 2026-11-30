@@ -61,7 +61,7 @@ The games your extension registers, keyed by the id you pass to `registerGame`. 
 
 The key `stardewvalley` is the `id` the extension passes to `registerGame`. `nexusGameId` is the game's id on Nexus Mods, and `name` is how listings that can't run the extension show it.
 
-Rules for the keys: each is a non-empty string and none starts with `tier-0-`, which Vortex reserves. Registering an id that isn't listed is an error. A game may be an empty object, which declares the game and nothing else.
+Rules for the keys: each is a non-empty string and none starts with `vortex-`, which Vortex reserves for the game ids it makes itself. A key that only contains `vortex-` elsewhere, such as `myvortex-game`, is fine. Registering an id that isn't listed is an error. A game may be an empty object, which declares the game and nothing else.
 
 Each game can set these fields:
 

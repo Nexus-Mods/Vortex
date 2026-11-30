@@ -76,7 +76,7 @@
       "properties": {
         "games": {
           "type": "object",
-          "description": "The games the extension registers, keyed by the id it passes to `registerGame`. Keys must be non-empty and must not start with `tier-0-`, which is reserved. Registering an id that isn't listed is an error. An empty object for a game declares the game and nothing else.",
+          "description": "The games the extension registers, keyed by the id it passes to `registerGame`. Keys must be non-empty and must not start with `vortex-`, which Vortex reserves for the game ids it makes itself. Registering an id that isn't listed is an error. An empty object for a game declares the game and nothing else.",
           "additionalProperties": {
             "$ref": "#/$defs/game"
           }
