@@ -5,6 +5,7 @@ import {
   getErrorMessageOrDefault,
   parseError,
   VortexDeploymentMethodId,
+  VortexError,
   VortexGameId,
   VortexProfileId,
   type VortexModTypeId,
@@ -22,17 +23,26 @@ import {
 } from "../../analytics/utils/plannerPlanEvent";
 import { gameIdOfProfile, lastActiveProfileForGame } from "../../profile_management/selectors";
 import type { IMergeResultByType } from "../modMerging";
-import { manifestFilesAfter, readManifestFiles, saveAppliedManifests } from "./appliedManifests";
+import { installPathForGame } from "../selectors";
+import {
+  manifestFilesAfter,
+  readManifestFiles,
+  recordDeploymentSavingManifests,
+} from "./appliedManifests";
 import {
   apply,
   ApplyStatus,
   destinationOf,
   RefusalReason,
+  resumeApply,
   type AppliedResult,
   type ApplyOptions,
   type ApplyResult,
   type FailedStep,
+  type NothingToDoResult,
   type RefusedResult,
+  type ResumeResult,
+  type RolledBackResult,
 } from "./apply/apply";
 import type { JournalStorage } from "./apply/journal";
 import { deploymentFailures } from "./deploymentFailures";
@@ -51,13 +61,14 @@ import {
   type StagedLockfile,
 } from "./deploymentPlan";
 import { addGeneratedFiles } from "./generatedFiles";
+import { journalStorageAt } from "./journalStorage";
 import { keepLastPlan } from "./lastPlans";
 import { type LockfileContributions } from "./lockfileContributions";
 import { gatherResolverInput, toPortablePath, type ManifestFiles } from "./resolverInput";
 import { compareWithManifests } from "./shadowComparison";
 
 /** The game whose deployments are planned. */
-const PLANNED_GAME = VortexGameId("skyrimse");
+export const PLANNED_GAME = VortexGameId("skyrimse");
 
 /** The deployment method Apply deploys with. */
 const APPLY_DEPLOYMENT_METHOD = VortexDeploymentMethodId("hardlink_activator");
@@ -119,21 +130,19 @@ function failedStepDescriptionOf({ index, operation, cause }: FailedStep): strin
   return parts.join(", ");
 }
 
-function refusalMessageOf(
-  { reason, path: refusedPath, cause }: RefusedResult,
-  journalFile: string,
-) {
+/** Why Apply refused a run, as a clause. */
+function refusalCauseOf({ reason, path: refusedPath, cause }: RefusedResult, journalFile: string) {
   switch (reason) {
     case RefusalReason.JournalExists:
-      return `Vortex didn't deploy, because an earlier deployment left its journal at ${journalFile}`;
+      return `an earlier deployment left its journal at ${journalFile}`;
     case RefusalReason.JournalUnavailable:
-      return `Vortex didn't deploy, because it couldn't use the journal at ${journalFile}${cause === undefined ? "" : `: ${getErrorMessageOrDefault(cause)}`}`;
+      return `the journal at ${journalFile} can't be used${cause === undefined ? "" : `: ${getErrorMessageOrDefault(cause)}`}`;
     case RefusalReason.GeneratedFile:
-      return `Vortex didn't deploy, because the plan changes ${refusedPath}, a file Vortex generates`;
+      return `the plan changes ${refusedPath}, a file Vortex generates`;
     case RefusalReason.NoStagedFile:
-      return `Vortex didn't deploy, because the staged file for ${refusedPath} is missing`;
+      return `the staged file for ${refusedPath} is missing`;
     case RefusalReason.InvalidPath:
-      return `Vortex didn't deploy, because the plan holds a path it can't use: ${refusedPath}`;
+      return `the plan holds a path it can't use: ${refusedPath}`;
     default: {
       const exhausted: never = reason;
       return exhausted;
@@ -145,7 +154,7 @@ function refusalMessageOf(
 function failureMessageOf(result: Exclude<ApplyResult, AppliedResult>, journalFile: string) {
   switch (result.status) {
     case ApplyStatus.Refused:
-      return refusalMessageOf(result, journalFile);
+      return `Vortex didn't deploy, because ${refusalCauseOf(result, journalFile)}`;
     case ApplyStatus.RolledBack:
       return result.failedAt === undefined
         ? "The deployment was undone"
@@ -158,6 +167,78 @@ function failureMessageOf(result: Exclude<ApplyResult, AppliedResult>, journalFi
       const exhausted: never = result;
       return exhausted;
     }
+  }
+}
+
+function notifyFilesSetAside(api: IExtensionApi, { kept }: AppliedResult, keptFolder: string) {
+  if (kept.length > 0) {
+    api.sendNotification?.({
+      type: "warning",
+      title: "Files set aside",
+      message: `${kept.length} files Vortex didn't deploy were moved to ${keptFolder}`,
+    });
+  }
+}
+
+/** Why the run a killed deployment left can't be settled, as a clause. */
+function settleFailureCauseOf(
+  result: Exclude<ResumeResult, AppliedResult | RolledBackResult | NothingToDoResult>,
+  journalFile: string,
+) {
+  switch (result.status) {
+    case ApplyStatus.Refused:
+      return refusalCauseOf(result, journalFile);
+    case ApplyStatus.RollbackFailed:
+      return `undoing the run in the journal at ${journalFile} stopped at ${failedStepDescriptionOf(result.rollbackFailedAt)}`;
+    case ApplyStatus.Unfinished:
+      return `finishing the run in the journal at ${journalFile} failed: ${getErrorMessageOrDefault(result.cause)}`;
+    default: {
+      const exhausted: never = result;
+      return exhausted;
+    }
+  }
+}
+
+/**
+ * Finishes the run a killed deployment of the game left in its journal, or undoes it when it can't
+ * be finished; called with the activation lock held. Fails, naming the journal, while it can't.
+ */
+export async function settleLeftoverDeployment(
+  api: IExtensionApi,
+  gameMode: VortexGameId,
+  journalFile = applyJournalFilePath(gameMode),
+  journal = journalStorageAt(journalFile),
+): Promise<void> {
+  if (gameMode !== PLANNED_GAME) {
+    return;
+  }
+  const fs = window.api.fs;
+  const result = await resumeApply({
+    fs,
+    journal,
+    recordDeployment: recordDeploymentSavingManifests(api, gameMode, fs),
+    folderTag: DEPLOYMENT_FOLDER_TAG,
+  });
+  switch (result.status) {
+    case ApplyStatus.NothingToDo:
+      return;
+    case ApplyStatus.Applied:
+      api.sendNotification?.({ type: "info", message: "Interrupted deployment finished" });
+      notifyFilesSetAside(
+        api,
+        result,
+        keptFolderPath(installPathForGame(api.getState(), gameMode), gameMode),
+      );
+      return;
+    case ApplyStatus.RolledBack:
+      api.sendNotification?.({ type: "info", message: "Interrupted deployment undone" });
+      return;
+    default:
+      throw new VortexError(
+        `Vortex can't settle an interrupted deployment, because ` +
+          `${settleFailureCauseOf(result, journalFile)}, so it won't deploy or purge this game`,
+        { kind: "deployment:interrupted-run-unsettled", journalFile },
+      );
   }
 }
 
@@ -280,44 +361,41 @@ export class DeployOrchestrator {
 
   /**
    * Runs a planned deployment through Apply and reports its plan run. The run saves the game's
-   * manifests from its operations, for `activatorId`, before it ends; those entries come back with
-   * the result. A run whose operations all ran leaves its lockfile as the game's last deployed one;
-   * a refused or rolled back run keeps the previous one.
+   * manifests from its operations, for `deploymentMethod`, before it ends; those entries come back
+   * with the result. An applied run leaves its lockfile as the game's last deployed one; a refused
+   * or rolled back run keeps the previous one; a run that leaves its journal keeps none, so the
+   * next plan seeds from the manifests.
    */
   public async apply(
     { gameMode, plan, current, figures }: PlannedDeployment,
     run: Pick<ApplyOptions, "fs" | "journal" | "keptPathOf">,
-    activatorId: string,
+    deploymentMethod: VortexDeploymentMethodId,
   ): Promise<{ result: ApplyResult; savedManifestFiles?: ManifestFiles }> {
-    const cleared = clearedDestinationsOf(plan.destinations);
     let savedManifestFiles: ManifestFiles | undefined;
     const result = await apply(operationsInApplyOrder(plan.destinations), {
       ...run,
       stagedFiles: plan.stagedFiles,
       backupPathOf,
       folderTag: DEPLOYMENT_FOLDER_TAG,
-      recordDeployment: async (entries) => {
-        savedManifestFiles = await saveAppliedManifests(
-          this.#api,
-          gameMode,
-          run.fs,
-          entries,
-          cleared,
-          activatorId,
-        );
+      manifestSaveDetails: {
+        deploymentMethod,
+        clearedDestinations: clearedDestinationsOf(plan.destinations),
       },
+      recordDeployment: recordDeploymentSavingManifests(this.#api, gameMode, run.fs, (saved) => {
+        savedManifestFiles = saved;
+      }),
     });
     switch (result.status) {
       case ApplyStatus.Applied:
-      case ApplyStatus.Unfinished:
         this.#previousLockfiles.set(gameMode, current);
         break;
       case ApplyStatus.Refused:
       case ApplyStatus.RolledBack:
         this.#previousLockfiles.set(gameMode, plan.previous);
         break;
+      case ApplyStatus.Unfinished:
       case ApplyStatus.RollbackFailed:
-        // the journal says where the disk is; the next plan reseeds
+        this.#previousLockfiles.delete(gameMode);
         break;
       default: {
         const exhausted: never = result;
@@ -371,13 +449,7 @@ export class DeployOrchestrator {
     if (result.status !== ApplyStatus.Applied) {
       throw deploymentError(failureMessageOf(result, journalFile));
     }
-    if (result.kept.length > 0) {
-      this.#api.sendNotification?.({
-        type: "warning",
-        title: "Files set aside",
-        message: `${result.kept.length} files Vortex didn't deploy were moved to ${keptFolder}`,
-      });
-    }
+    notifyFilesSetAside(this.#api, result, keptFolder);
     return savedManifestFiles ?? new Map();
   }
 
