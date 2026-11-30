@@ -10,6 +10,10 @@ import type { IActionDefinition } from "@/types/IActionDefinition";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 import { nxmCollection, nxmHighlight } from "@/ui/icon-paths";
 
+import { addMod, removeMod } from "../../actions/mods";
+import { focusModsTableGroup } from "../../actions/session";
+import type { IMod } from "../../types/IMod";
+
 const { registered, uninstall, remove, calculateModSize } = vi.hoisted(() => ({
   registered: { current: {} as { [group: string]: IActionDefinition[] } },
   uninstall: vi.fn(),
@@ -504,6 +508,32 @@ describe("useModSelectionActions", () => {
 
     expect(condition).toHaveBeenCalledWith(["a", "b"]);
     expect(action).toHaveBeenCalledWith(["a", "b"]);
+  });
+
+  it("checks the actions again when the selected mods are installed or uninstalled", () => {
+    const { result, store } = renderSelectionActions([], ["b"]);
+    expect(ids(result.current)).toContain("Uninstall (disabled)");
+
+    act(() => {
+      store.dispatch(addMod(MODS_TABLE_TEST_GAME, { id: "b", archiveId: "archive-b" } as IMod));
+    });
+    expect(ids(result.current)).toContain("Uninstall");
+
+    act(() => {
+      store.dispatch(removeMod(MODS_TABLE_TEST_GAME, "b"));
+    });
+    expect(ids(result.current)).toContain("Uninstall (disabled)");
+  });
+
+  it("keeps the same actions while a store change leaves them as they were", () => {
+    const { result, store } = renderSelectionActions([], ["a"]);
+    const first = result.current;
+
+    act(() => {
+      store.dispatch(focusModsTableGroup("group"));
+    });
+
+    expect(result.current).toBe(first);
   });
 
   it("opens an action's panel for every selected mod, in place of running it", () => {
