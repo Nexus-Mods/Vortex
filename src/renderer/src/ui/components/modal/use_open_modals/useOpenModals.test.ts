@@ -1,17 +1,17 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { useIsModalOpen, useTrackOpenModal } from "./useOpenModals.hook";
+import { useIsNewModalOpen, useTrackOpenModal } from "./useOpenModals.hook";
 
 describe("useOpenModals", () => {
   it("reports no modal open when none has registered", () => {
-    const { result } = renderHook(() => useIsModalOpen());
+    const { result } = renderHook(() => useIsNewModalOpen());
 
     expect(result.current).toBe(false);
   });
 
   it("reports a modal open while one is open", () => {
-    const { result } = renderHook(() => useIsModalOpen());
+    const { result } = renderHook(() => useIsNewModalOpen());
     const modal = renderHook(({ isOpen }) => useTrackOpenModal(isOpen), {
       initialProps: { isOpen: true },
     });
@@ -24,7 +24,7 @@ describe("useOpenModals", () => {
   });
 
   it("stays open until the last of several modals closes", () => {
-    const { result } = renderHook(() => useIsModalOpen());
+    const { result } = renderHook(() => useIsNewModalOpen());
     const first = renderHook(() => useTrackOpenModal(true));
     const second = renderHook(() => useTrackOpenModal(true));
 

@@ -1,0 +1,110 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import * as React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
+
+import { BootstrapModal } from "./BootstrapModal";
+
+let overlays: HTMLElement;
+
+beforeEach(() => {
+  // As in the app, the legacy modal mounts into its own host. react-bootstrap hides the other
+  // children of that host from screen readers, which would hide the new modal if it were the body.
+  overlays = document.createElement("div");
+  document.body.appendChild(overlays);
+});
+
+afterEach(() => {
+  // This hook runs before testing-library's own cleanup (after-hooks run last-registered first),
+  // so unmount here, while the host is still attached.
+  cleanup();
+  overlays.remove();
+});
+
+// react-bootstrap reads keyCode, which user-event leaves out, so Escape is sent as Chromium sends it.
+const pressEscape = (element: Element) =>
+  fireEvent.keyDown(element, { key: "Escape", code: "Escape", keyCode: 27 });
+
+// A dialog asking for input is drawn by the new modal, so it can open over a legacy one, as
+// "Add Group" opens over the plugin group editor. Each traps focus, so they must not fight.
+describe("BootstrapModal", () => {
+  const NameModal = () => {
+    const inputRef = React.useRef<HTMLInputElement>(null);
+    const [name, setName] = React.useState("");
+
+    return (
+      <ModalWrapper initialFocusRef={inputRef} isOpen onClose={() => undefined}>
+        <ModalPanel title="Add Group">
+          <input ref={inputRef} value={name} onChange={(event) => setName(event.target.value)} />
+        </ModalPanel>
+      </ModalWrapper>
+    );
+  };
+
+  // The legacy modal, with "Add Group" open over it or not.
+  const GroupEditor = ({
+    isAddingGroup,
+    onHide,
+  }: {
+    isAddingGroup: boolean;
+    onHide: () => void;
+  }) => (
+    <>
+      <BootstrapModal container={overlays} show={true} onHide={onHide}>
+        <button data-testid="inside" />
+      </BootstrapModal>
+      {isAddingGroup && <NameModal />}
+    </>
+  );
+
+  it("keeps focus inside itself while nothing is open over it", () => {
+    render(
+      <>
+        <button data-testid="outside" />
+        <BootstrapModal container={overlays} show={true} onHide={() => undefined}>
+          <button data-testid="inside" />
+        </BootstrapModal>
+      </>,
+    );
+
+    screen.getByTestId("outside").focus();
+
+    expect(overlays).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it("closes on Escape while nothing is open over it", () => {
+    const onHide = vi.fn();
+    render(<GroupEditor isAddingGroup={false} onHide={onHide} />);
+
+    pressEscape(screen.getByTestId("inside"));
+
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the user type into a new modal opened over it", async () => {
+    const user = userEvent.setup();
+    render(<GroupEditor isAddingGroup onHide={() => undefined} />);
+
+    const input = await screen.findByRole("textbox");
+    await waitFor(() => expect(input).toHaveFocus());
+    await user.type(input, "Weapons");
+
+    expect(input).toHaveValue("Weapons");
+  });
+
+  it("stays open when Escape is pressed in a new modal opened over it", async () => {
+    const onHide = vi.fn();
+    const { rerender } = render(<GroupEditor isAddingGroup={false} onHide={onHide} />);
+
+    // Opened afterwards, as "Add Group" is opened from the group editor.
+    rerender(<GroupEditor isAddingGroup onHide={onHide} />);
+
+    const input = await screen.findByRole("textbox");
+    await waitFor(() => expect(input).toHaveFocus());
+    pressEscape(input);
+
+    expect(onHide).not.toHaveBeenCalled();
+  });
+});

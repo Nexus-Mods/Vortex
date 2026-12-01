@@ -1,10 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { cleanup, render } from "@testing-library/react";
 import * as PropTypes from "prop-types";
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { MainContext } from "../contexts/main_context/MainContext";
 import type { IComponentContext } from "../types/IComponentContext";
@@ -78,100 +75,5 @@ describe("Modal", () => {
     );
 
     expect(seen.menuLayer).toBe(document.querySelector(".modal .menu-layer"));
-  });
-});
-
-// A dialog asking for input is drawn by the new modal, so it can open over a legacy one, as
-// "Add Group" opens over the plugin group editor. Each traps focus, so they must not fight.
-describe("Modal under a new modal", () => {
-  const NameModal = () => {
-    const inputRef = React.useRef<HTMLInputElement>(null);
-    const [name, setName] = React.useState("");
-
-    return (
-      <ModalWrapper initialFocusRef={inputRef} isOpen onClose={() => undefined}>
-        <ModalPanel title="Add Group">
-          <input
-            aria-label="Group Name"
-            ref={inputRef}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </ModalPanel>
-      </ModalWrapper>
-    );
-  };
-
-  // The legacy modal, with "Add Group" open over it or not.
-  const GroupEditor = ({
-    isAddingGroup,
-    onHide,
-  }: {
-    isAddingGroup: boolean;
-    onHide: () => void;
-  }) => (
-    <MainContext.Provider value={context}>
-      <Modal show={true} onHide={onHide}>
-        <button>inside</button>
-      </Modal>
-      {isAddingGroup && <NameModal />}
-    </MainContext.Provider>
-  );
-
-  it("keeps focus inside itself while nothing is open over it", () => {
-    render(
-      <MainContext.Provider value={context}>
-        <button>outside</button>
-        <Modal show={true} onHide={() => undefined}>
-          <button>inside</button>
-        </Modal>
-      </MainContext.Provider>,
-    );
-
-    screen.getByText("outside").focus();
-
-    expect(document.querySelector(".modal").contains(document.activeElement)).toBe(true);
-  });
-
-  it("closes on Escape while nothing is open over it", () => {
-    const onHide = vi.fn();
-    render(
-      <MainContext.Provider value={context}>
-        <Modal show={true} onHide={onHide}>
-          <button>inside</button>
-        </Modal>
-      </MainContext.Provider>,
-    );
-
-    fireEvent.keyDown(screen.getByText("inside"), { key: "Escape", code: "Escape", keyCode: 27 });
-
-    expect(onHide).toHaveBeenCalledTimes(1);
-  });
-
-  it("lets the user type into a new modal opened over it", async () => {
-    const user = userEvent.setup();
-    render(<GroupEditor isAddingGroup onHide={() => undefined} />);
-
-    const input = await screen.findByLabelText("Group Name");
-    await waitFor(() => expect(input).toHaveFocus());
-    await user.type(input, "Weapons");
-
-    expect(input).toHaveValue("Weapons");
-  });
-
-  it("stays open when Escape is pressed in a new modal opened over it", async () => {
-    const onHide = vi.fn();
-    const { rerender } = render(<GroupEditor isAddingGroup={false} onHide={onHide} />);
-
-    // Opened afterwards, as "Add Group" is opened from the group editor.
-    rerender(<GroupEditor isAddingGroup onHide={onHide} />);
-
-    const input = await screen.findByLabelText("Group Name");
-    await waitFor(() => expect(input).toHaveFocus());
-    // react-bootstrap reads keyCode, which user-event leaves out, so the key is sent as Chromium
-    // sends it.
-    fireEvent.keyDown(input, { key: "Escape", code: "Escape", keyCode: 27 });
-
-    expect(onHide).not.toHaveBeenCalled();
   });
 });
