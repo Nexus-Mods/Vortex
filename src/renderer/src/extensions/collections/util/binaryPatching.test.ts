@@ -1,14 +1,14 @@
-import { mkdir, readFile, truncate, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
 import { expect, onTestFinished, vi } from "vitest";
 
 import { makeDownload, makeInstalledCollection, makeMod } from "../../../test-utils/builders";
-import { test } from "../../../test-utils/harnessTest";
+import { type IHarnessFixtures, test } from "../../../test-utils/harnessTest";
 import { makeTempDir } from "../../../test-utils/tempDir";
 import type { IMod } from "../../mod_management/types/IMod";
 import { PATCHES_PATH } from "../constants";
-import { applyPatches, scanForDiffs } from "./binaryPatching";
+import { applyPatches, scanForDiffs, waitForPendingPatches } from "./binaryPatching";
 
 // node-7z shells out to a real 7z binary, so the archive listing is a stub
 const archive = vi.hoisted(() => ({
@@ -118,3 +118,100 @@ test("applies a collection patch to a staged 2 GiB file", async ({ makeApi }) =>
   expect(errorNotifications).toEqual([]);
   expect(await readFile(stagedPath, "utf8")).toBe("patched");
 }, 60_000);
+
+// the CRC32 of an empty file
+const EMPTY_CRC = "00000000";
+
+// stages an empty STAGED_FILE in the mod and its patch in the collection, and records the
+// patches on the mod as the install does before they are applied
+async function stagePatchedMember(makeApi: IHarnessFixtures["makeApi"]) {
+  const stagingPath = await makeTempDir("binary-patching-");
+  const patches = { [STAGED_FILE]: EMPTY_CRC };
+  const mod = makeMod({ installationPath: "mod-1", attributes: { patches } });
+  const collection = makeInstalledCollection({ installationPath: "collection-1" });
+  const stagedPath = path.join(stagingPath, mod.installationPath, STAGED_FILE);
+  await mkdir(path.dirname(stagedPath), { recursive: true });
+  await writeFile(stagedPath, "");
+  const patchPath = path.join(
+    stagingPath,
+    collection.installationPath,
+    PATCHES_PATH,
+    "Mod One",
+    `${STAGED_FILE}.diff`,
+  );
+  await mkdir(path.dirname(patchPath), { recursive: true });
+  await writeFile(patchPath, "");
+  const harness = makeApi({
+    mods: { [GAME_ID]: { [mod.id]: mod, [collection.id]: collection } },
+    installPath: { [GAME_ID]: stagingPath },
+  });
+  return { ...harness, mod, collection, patches };
+}
+
+test("clears the mod's patch record when a patch fails, so a later pass retries it", async ({
+  makeApi,
+}) => {
+  const bsdiff = stubBsdiff();
+  bsdiff.patch.mockRejectedValue(new Error("hdiffz failed with exit code 2"));
+  const { api, getState, errorNotifications, mod, collection, patches } =
+    await stagePatchedMember(makeApi);
+
+  await applyPatches(api, collection, GAME_ID, "Mod One", mod.id, patches);
+
+  expect(errorNotifications.map((n) => n.title)).toEqual(["failed to patch"]);
+  expect(getState().persistent.mods[GAME_ID][mod.id].attributes?.patches).toBeUndefined();
+});
+
+test("keeps the mod's patch record when every patch applies", async ({ makeApi }) => {
+  stubBsdiff();
+  const { api, getState, errorNotifications, mod, collection, patches } =
+    await stagePatchedMember(makeApi);
+
+  await applyPatches(api, collection, GAME_ID, "Mod One", mod.id, patches);
+
+  expect(errorNotifications).toEqual([]);
+  expect(getState().persistent.mods[GAME_ID][mod.id].attributes?.patches).toEqual(patches);
+});
+
+test("reports a mod file moved away during its patch as missing", async ({ makeApi }) => {
+  const bsdiff = stubBsdiff();
+  // a move deployment takes the staged file away while its patch waits for the patcher
+  bsdiff.patch.mockImplementation(async (oldPath: string) => {
+    await rm(oldPath);
+    throw new Error("hdiffz failed with exit code 2");
+  });
+  const { api, errorNotifications, mod, collection, patches } = await stagePatchedMember(makeApi);
+
+  await applyPatches(api, collection, GAME_ID, "Mod One", mod.id, patches);
+
+  expect(errorNotifications).toHaveLength(1);
+  expect(errorNotifications[0].message).toMatchObject({ "Mod file": "missing" });
+});
+
+test("a deployment waits for a patch that is still running", async ({ makeApi }) => {
+  const bsdiff = stubBsdiff();
+  let finishPatch: () => void = () => undefined;
+  bsdiff.patch.mockImplementation(
+    (_oldPath: string, outputPath: string) =>
+      new Promise<void>((resolve) => {
+        finishPatch = () => {
+          void writeFile(outputPath, "patched").then(() => resolve());
+        };
+      }),
+  );
+  const { api, mod, collection, patches } = await stagePatchedMember(makeApi);
+
+  // started the way the collection driver starts it: not awaited
+  const patching = applyPatches(api, collection, GAME_ID, "Mod One", mod.id, patches);
+  let deployMayStart = false;
+  const deploy = waitForPendingPatches().then(() => {
+    deployMayStart = true;
+  });
+  await vi.waitFor(() => expect(bsdiff.patch).toHaveBeenCalled());
+  expect(deployMayStart).toBe(false);
+
+  finishPatch();
+  await patching;
+  await deploy;
+  expect(deployMayStart).toBe(true);
+});
