@@ -150,7 +150,8 @@
             background-color: transparent;
         }
 
-        &:has(> .nxm-dropdown-item-focus) {
+        &:has(> .nxm-dropdown-item-focus),
+        &:has(> .nxm-dropdown-item-current) {
             color: var(--color-neutral-strong);
             background-color: var(--color-surface-translucent-mid);
         }
@@ -314,16 +315,16 @@
         }
     }
 
-    /* The row in use, such as the open view: accent text, leaving the background to focus and
-       hover, so it can't be mistaken for the row the pointer or keyboard is on. Last, so it wins
-       over a focused row's colour. */
-    .nxm-dropdown-item.nxm-dropdown-item-current,
-    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-current {
-        color: var(--color-primary-moderate);
+    /* The row in use, such as the open view, highlighted as design has it: strong text on the
+       translucent background. */
+    .nxm-dropdown-item.nxm-dropdown-item-current {
+        color: var(--color-neutral-strong);
+        background-color: var(--color-surface-translucent-mid);
     }
 
     /* A split row's highlight is drawn once, on the whole row, not again on its button. */
-    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-focus {
+    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-focus,
+    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-current {
         background-color: transparent;
     }
 }
