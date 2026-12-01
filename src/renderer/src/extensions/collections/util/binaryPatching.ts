@@ -203,10 +203,11 @@ export function applyPatches(
 ): Promise<void> {
   const run = applyPatchesNow(api, collection, gameId, modName, modId, patches);
   pendingPatches.add(run);
-  const forget = () => {
-    pendingPatches.delete(run);
-  };
-  run.then(forget, forget);
+  run
+    .finally(() => {
+      pendingPatches.delete(run);
+    })
+    .catch(() => undefined);
   return run;
 }
 
