@@ -16,6 +16,7 @@ import { DropdownDemo } from "@/ui/components/dropdown/Dropdown.demo";
 import { EndorseButtonDemo } from "@/ui/components/endorse_button/EndorseButton.demo";
 import { FeedbackModalDemo } from "@/ui/components/feedback_modal/FeedbackModal.demo";
 import { FileTreeDemo } from "@/ui/components/file_tree/FileTree.demo";
+import { FiltersDemo } from "@/ui/components/filters/Filters.demo";
 import { CheckboxFieldDemo } from "@/ui/components/form/checkbox_field/CheckboxField.demo";
 import { RadioGroupFieldDemo } from "@/ui/components/form/radio_group_field/RadioGroupField.demo";
 import { SelectFieldDemo } from "@/ui/components/form/select_field/SelectField.demo";
@@ -122,6 +123,7 @@ const DEMO_GROUPS: IDemoGroup[] = [
       { id: "dropdown", name: "Dropdown", Demo: DropdownDemo },
       { id: "picker", name: "Picker", Demo: PickerDemo },
       { id: "popover", name: "Popover", Demo: PopoverDemo },
+      { id: "filters", name: "Filters", Demo: FiltersDemo },
       { id: "context-menu", name: "Context menu", Demo: ContextMenuDemo },
       { id: "tooltip", name: "Tooltip", Demo: TooltipDemo },
       { id: "hover-card", name: "Hover card", Demo: HoverCardDemo },

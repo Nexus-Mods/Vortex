@@ -3,18 +3,23 @@ import React from "react";
 import type { IIconProp } from "@/ui/components/icon/Icon";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
+import type { IDropdownSize } from "@/ui/components/popover/popoverPanelClass";
 import { Typography } from "@/ui/components/typography/Typography";
 
 import { FilterReset } from "../FilterReset";
 
 /** One filter in the Filter menu, opening its submenu. */
 export interface IFilterMenuItem {
+  /** Tells it apart from the other filters as its label changes; never its translated label. */
+  id: string;
   /** Its row, and its submenu's name. */
   label: string;
   /** Its row's icon. */
   icon: IIconProp;
   /** Its submenu. */
   panel: IPopoverPanel;
+  /** How wide its submenu is, `md` unless its choices need `lg`. */
+  panelSize?: IDropdownSize;
 }
 
 interface IFilterMenuProps {
@@ -47,10 +52,12 @@ export const FilterMenu = ({
   <>
     <PopoverMenu
       actions={[
-        items.map(({ label: itemLabel, icon, panel }) => ({
+        items.map(({ id, label: itemLabel, icon, panel, panelSize = "md" }) => ({
+          id,
           label: itemLabel,
           icon,
           panelRole: "menu",
+          panelSize,
           panel,
         })),
       ]}

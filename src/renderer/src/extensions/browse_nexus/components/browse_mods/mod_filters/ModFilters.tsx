@@ -47,6 +47,7 @@ export const ModFilters = ({
     <FilterMenu
       comingSoon={t("More filters coming soon...")}
       items={MOD_FILTERS.map((filter) => ({
+        id: filter.key,
         label: filter.label(t),
         icon: filter.icon,
         panel: ({ close, dismiss }) => (

@@ -128,11 +128,13 @@ export const ModsTableToolbar = ({
       icon: "filter_list",
       testId: "mods-table-filter",
       panelRole: "menu",
+      panelSize: "md",
       panel: ({ dismiss }) => (
         <FilterMenu
           comingSoon={t("modsTable::filters::comingSoon")}
           items={[
             {
+              id: "status",
               label: t("modsTable::filters::status"),
               icon: "toggle_on",
               panel: ({ close, dismiss: dismissAll }) => statusMenu(dismissAll, { onClose: close }),

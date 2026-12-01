@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { IButtonBrand } from "@/ui/components/button/Button";
 import type { IIconProp, IIconSource } from "@/ui/components/icon/Icon";
+import type { IDropdownSize, IPopoverPanelRole } from "@/ui/components/popover/popoverPanelClass";
 import type { XOr } from "@/ui/utils/types";
 
 /**
@@ -17,6 +18,8 @@ import type { XOr } from "@/ui/utils/types";
 export type IPopoverPanel = (props: { close: () => void; dismiss: () => void }) => ReactNode;
 
 interface IMenuActionBase {
+  /** Tells the row apart as its label changes, such as a count in it; its label stands in. */
+  id?: string;
   /** The row's text, and its accessible name. */
   label: string;
   /** The icon before the label: a symbol or SVG path to draw, or a node, such as a logo. */
@@ -26,13 +29,12 @@ interface IMenuActionBase {
   /** Turns the action off while something it started is under way, as `disabled` does. */
   isLoading?: boolean;
   /** What the panel is, for `aria-haspopup`: a "menu" opens as a submenu, a "dialog" by default. */
-  panelRole?: "dialog" | "menu";
+  panelRole?: IPopoverPanelRole;
+  /** How wide its submenu is, `dynamic` unless given. */
+  panelSize?: IDropdownSize;
   /** Colours the row for a brand, such as a premium action. */
   brand?: IButtonBrand;
-  /**
-   * Shows a toggle as on: its icon in the accent colour, and on a toolbar a background its
-   * button keeps at rest. Its label should say what activating it does next.
-   */
+  /** Shows a toggle as on, in the accent colour; its label says what activating it does next. */
   active?: boolean;
   /** A pin toggle at the row's end, for pinning the action outside the menu. */
   pin?: {
@@ -56,6 +58,19 @@ interface IMenuActionBase {
   checked?: boolean;
   /** Makes the row a checkbox, ticked while true, that toggles without closing the menu. */
   selected?: boolean;
+  /** Shows its checkbox only while hovered, focused or ticked; +/− toggles always show. */
+  showsBoxOnHover?: boolean;
+  /** Makes a checkbox row include, with an exclude toggle beside it; `selected` is "included". */
+  exclude?: {
+    /** Whether it's excluded. */
+    excluded: boolean;
+    /** The toggle's accessible name, such as "Exclude AI Media". */
+    label: string;
+    /** Excludes it, or stops excluding it. */
+    onToggle: () => void;
+  };
+  /** A number at the row's end, such as how many results the choice has; unset, there's none. */
+  count?: number;
   /** Marks it with a dot, such as while a filter it opens is on. */
   hasPip?: boolean;
   /** A `data-testid` for its row. */
@@ -78,6 +93,13 @@ export interface IPopoverMenuItemProps {
   reservesChevron: boolean;
   /** The row's place in the tab order: the menu keeps its tab stop on the first row. */
   tabIndex: number;
+  /** Its place among all the menu's rows, for a menu that doesn't render them all at once. */
+  setPosition?: {
+    /** Its position, from 1. */
+    posInSet: number;
+    /** How many rows the menu has. */
+    setSize: number;
+  };
   /** Tells the menu the row has taken focus. */
   onTakeFocus: () => void;
   /** Dismisses the menu once the row's action has run. */

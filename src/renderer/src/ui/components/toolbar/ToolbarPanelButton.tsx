@@ -3,6 +3,11 @@ import React, { type Ref, useImperativeHandle, useRef } from "react";
 import { Popover } from "@/ui/components/popover/Popover";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
+import {
+  popoverPanelClass,
+  type IDropdownSize,
+  type IPopoverPanelRole,
+} from "@/ui/components/popover/popoverPanelClass";
 
 import { ToolbarButton, type IToolbarButtonProps } from "./ToolbarButton";
 import type { IToolbarPanel } from "./ToolbarGroup";
@@ -18,7 +23,9 @@ export type IToolbarPanelButtonProps = IToolbarButtonProps & {
   /** What the panel holds, given ways to close it. */
   panel: IToolbarPanel;
   /** Whether it's a panel of settings or a menu, which styles and focuses it. Default `dialog`. */
-  panelRole?: "dialog" | "menu";
+  panelRole?: IPopoverPanelRole;
+  /** For a menu: how wide it is, `dynamic` unless given. */
+  panelSize?: IDropdownSize;
   /** Filled with a way to open the panel from outside. */
   handle?: Ref<IToolbarPanelHandle>;
 };
@@ -66,6 +73,7 @@ const focusPanel = (element: HTMLElement | null) => {
 export const ToolbarPanelButton = ({
   panel,
   panelRole,
+  panelSize,
   handle,
   onClick,
   ...props
@@ -100,7 +108,7 @@ export const ToolbarPanelButton = ({
           />
 
           <PopoverPanel
-            className={isMenu ? "nxm-popover-panel-dropdown" : "nxm-popover-panel-controls"}
+            className={popoverPanelClass({ role: panelRole, size: panelSize })}
             ref={isMenu ? undefined : focusPanel}
           >
             {({ close }) => <>{panel({ close, dismiss: close })}</>}

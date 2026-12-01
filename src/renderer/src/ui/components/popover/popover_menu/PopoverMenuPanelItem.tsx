@@ -12,11 +12,12 @@ import React, {
 import { dropdownItemBrandClass } from "@/ui/components/dropdown/dropdownItemBrand";
 import { Popover } from "@/ui/components/popover/Popover";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
+import { popoverPanelClass } from "@/ui/components/popover/popoverPanelClass";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import type { IPopoverMenuItemProps, IPopoverPanel } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
-import { takeFocus } from "./takeFocus";
+import { isTypingIn, takeFocus } from "./takeFocus";
 
 const HOVER_CLOSE_DELAY = 150;
 
@@ -82,7 +83,7 @@ const useOpenedSide = (panel: HTMLElement | null, preferred: PanelSide): PanelSi
 export const PopoverMenuPanelItem = forwardRef<
   HTMLButtonElement,
   Omit<IPopoverMenuItemProps, "reservesChevron"> & { disabled: boolean; panel: IPopoverPanel }
->(({ action, disabled, hasFocus, panel, tabIndex, onTakeFocus, onSelect }, ref) => {
+>(({ action, disabled, hasFocus, panel, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
   const isSubmenu = action.panelRole === "menu";
   const keepsPin = disabled && !!action.pin;
   const hoverToggleRef = useRef(false);
@@ -110,9 +111,17 @@ export const PopoverMenuPanelItem = forwardRef<
     hoverToggleRef.current = false;
   };
 
+  /**
+   * Closes the panel once the pointer has been off it a moment, unless its own search is being
+   * typed into: a search narrowing the panel can shrink it out from under a resting pointer.
+   */
   const closeAfterHover = () => {
     cancelHover();
-    timerRef.current = setTimeout(() => isOpen() && toggleByHover(), HOVER_CLOSE_DELAY);
+    timerRef.current = setTimeout(() => {
+      if (isOpen() && !isTypingIn(panelElement)) {
+        toggleByHover();
+      }
+    }, HOVER_CLOSE_DELAY);
   };
 
   return (
@@ -121,6 +130,8 @@ export const PopoverMenuPanelItem = forwardRef<
         <>
           <HeadlessPopoverButton
             aria-disabled={keepsPin || undefined}
+            aria-posinset={setPosition?.posInSet}
+            aria-setsize={setPosition?.setSize}
             aria-haspopup={action.panelRole ?? "dialog"}
             className={joinClasses(["nxm-dropdown-item", dropdownItemBrandClass(action.brand)], {
               "nxm-dropdown-item-active": !!action.active,
@@ -166,7 +177,7 @@ export const PopoverMenuPanelItem = forwardRef<
                 return;
               }
 
-              takeFocus(event.currentTarget);
+              takeFocus({ row: event.currentTarget, onTakeFocus });
 
               if (!disabled) {
                 toggleByHover();
@@ -185,7 +196,7 @@ export const PopoverMenuPanelItem = forwardRef<
 
           <PopoverPanel
             anchor={{ gap: 8, to: `${preferredSide} start` }}
-            className={isSubmenu ? "nxm-popover-panel-dropdown" : "nxm-popover-panel-controls"}
+            className={popoverPanelClass({ role: action.panelRole, size: action.panelSize })}
             focus={!isSubmenu}
             ref={setPanelElement}
             onMouseEnter={cancelHover}
