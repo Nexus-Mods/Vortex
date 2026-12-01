@@ -2,22 +2,36 @@ import type { Assert, MutuallyAssignable, NexusGameId, RecordedGameUid } from "@
 import { VortexGameId } from "@vortex/shared";
 import { z } from "zod";
 
-/** A game an extension registers, as its manifest declares it. */
-export interface ContributedGame {
-  /**
-   * The Nexus Mods game this game's mods are published on. Absent means none: listing the game
-   * here is the declaration, so Vortex doesn't fall back to its legacy lookups for it.
-   */
-  nexusGameId?: NexusGameId;
+interface ContributedGameFields {
   /** The listing name, for places that can't run the extension. Vortex shows the name passed to `registerGame`. */
   name?: string;
-  /**
-   * The game this registration supports, as its catalogue id, as written. Optional when the game is
-   * the one `nexusGameId` belongs to; required when it isn't (Skyrim VR, whose mods are on Skyrim
-   * Special Edition's) or when the game isn't on Nexus Mods at all.
-   */
-  gameUid?: RecordedGameUid;
 }
+
+/**
+ * A game an extension registers, as its manifest declares it. At least one of `nexusGameId` and
+ * `gameUid` is set, because a game with neither is one Vortex can never identify.
+ */
+export type ContributedGame = ContributedGameFields &
+  (
+    | {
+        /** The Nexus Mods game this game's mods are published on. */
+        nexusGameId: NexusGameId;
+        /**
+         * The game this registration supports, as its catalogue id, as written. Optional when the
+         * game is the one `nexusGameId` belongs to.
+         */
+        gameUid?: RecordedGameUid;
+      }
+    | {
+        nexusGameId?: NexusGameId;
+        /**
+         * The game this registration supports, as its catalogue id, as written. Required when the
+         * game isn't the one `nexusGameId` belongs to (Skyrim VR, whose mods are on Skyrim Special
+         * Edition's) or when the game isn't on Nexus Mods at all.
+         */
+        gameUid: RecordedGameUid;
+      }
+  );
 
 /** A game an extension enhances without registering it. Exactly one target is set. */
 export type GameEnhancement =
@@ -71,11 +85,22 @@ const gameUidSchema = z
   .toLowerCase()
   .refine((id): id is RecordedGameUid => true);
 
-const contributedGameSchema = z.object({
-  nexusGameId: nexusGameIdSchema.optional(),
-  name: z.string().min(1).optional(),
-  gameUid: gameUidSchema.optional(),
-});
+// a union rather than a refine, so the inferred type is the union above
+const contributedGameSchema = z.union(
+  [
+    z.object({
+      nexusGameId: nexusGameIdSchema,
+      name: z.string().min(1).optional(),
+      gameUid: gameUidSchema.optional(),
+    }),
+    z.object({
+      nexusGameId: nexusGameIdSchema.optional(),
+      name: z.string().min(1).optional(),
+      gameUid: gameUidSchema,
+    }),
+  ],
+  { error: "a game sets at least one of nexusGameId and gameUid" },
+);
 
 // typecheck fails when the schema and its type drift apart
 type _ContributedGameMatches = Assert<

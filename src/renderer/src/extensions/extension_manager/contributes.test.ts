@@ -26,19 +26,19 @@ describe("ContributesSchema", () => {
 
   describe("game keys", () => {
     it("rejects an empty key", () => {
-      expect(parse({ games: { "": {} } }).success).toBe(false);
+      expect(parse({ games: { "": { nexusGameId: 1 } } }).success).toBe(false);
     });
 
     it("rejects the reserved vortex- prefix", () => {
-      expect(parse({ games: { "vortex-made-up": {} } }).success).toBe(false);
+      expect(parse({ games: { "vortex-made-up": { nexusGameId: 1 } } }).success).toBe(false);
     });
 
     it("accepts a tier-0- key", () => {
-      expect(parse({ games: { "tier-0-made-up": {} } }).success).toBe(true);
+      expect(parse({ games: { "tier-0-made-up": { nexusGameId: 1 } } }).success).toBe(true);
     });
 
     it("accepts a key with vortex- not at the start", () => {
-      expect(parse({ games: { "myvortex-game": {} } }).success).toBe(true);
+      expect(parse({ games: { "myvortex-game": { nexusGameId: 1 } } }).success).toBe(true);
     });
   });
 
@@ -54,7 +54,7 @@ describe("ContributesSchema", () => {
 
   describe("gameUid", () => {
     it("rejects an empty string", () => {
-      expect(parse({ games: { game: { gameUid: "" } } }).success).toBe(false);
+      expect(parse({ games: { game: { nexusGameId: 1, gameUid: "" } } }).success).toBe(false);
     });
 
     it("accepts any non-empty string, as catalogue ids are opaque", () => {
@@ -76,8 +76,23 @@ describe("ContributesSchema", () => {
     });
   });
 
-  it("declares a game with an empty object", () => {
-    expect(ContributesSchema.parse({ games: { game: {} } }).games).toEqual({ game: {} });
+  describe("game identity", () => {
+    it("rejects a game with neither nexusGameId nor gameUid", () => {
+      expect(parse({ games: { game: {} } }).success).toBe(false);
+      expect(parse({ games: { game: { name: "Made Up" } } }).success).toBe(false);
+    });
+
+    it("accepts a game with only nexusGameId", () => {
+      expect(parse({ games: { game: { nexusGameId: 1 } } }).success).toBe(true);
+    });
+
+    it("accepts a game with only gameUid", () => {
+      expect(parse({ games: { game: { gameUid: "uid-1" } } }).success).toBe(true);
+    });
+
+    it("accepts a game with both", () => {
+      expect(parse({ games: { game: { nexusGameId: 1, gameUid: "uid-1" } } }).success).toBe(true);
+    });
   });
 
   describe("game enhancements", () => {
