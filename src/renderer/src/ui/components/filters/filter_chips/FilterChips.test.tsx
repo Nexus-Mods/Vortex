@@ -71,7 +71,7 @@ describe("FilterChips", () => {
     });
 
     it("waits to measure until the row has width, so the chips collapse once it's shown", () => {
-      let reportResize = () => {};
+      let reportResize: (() => void) | undefined;
       vi.stubGlobal(
         "ResizeObserver",
         class {
@@ -86,7 +86,7 @@ describe("FilterChips", () => {
       renderChips({ chips: [chip("status"), chip("category"), chip("language"), chip("tags")] });
 
       width.mockReturnValue(300);
-      act(() => reportResize());
+      act(() => reportResize?.());
 
       expect(screen.getByTestId("filter-chip-more")).toHaveAccessibleName("+2 more");
     });

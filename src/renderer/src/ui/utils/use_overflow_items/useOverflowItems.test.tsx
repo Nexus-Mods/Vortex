@@ -27,9 +27,12 @@ const Row = ({ widths, fixedWidth }: IRowProps) => {
 
   return (
     <div data-testid="row" ref={rowRef}>
-      {widths.slice(0, visibleCount).map((width, index) => (
-        <div data-width={width} key={index} {...{ [OVERFLOW_ITEM_ATTRIBUTE]: true }} />
-      ))}
+      {widths
+        .map((width, position) => ({ id: `item-${position}`, width }))
+        .slice(0, visibleCount)
+        .map((item) => (
+          <div data-width={item.width} key={item.id} {...{ [OVERFLOW_ITEM_ATTRIBUTE]: true }} />
+        ))}
 
       {(isMeasuring || visibleCount < widths.length) && (
         <div data-width={80} {...{ [OVERFLOW_CONTROL_ATTRIBUTE]: true }} />
@@ -46,7 +49,7 @@ const Row = ({ widths, fixedWidth }: IRowProps) => {
 
 describe("useOverflowItems", () => {
   let rowWidth = 300;
-  let reportResize = () => {};
+  let reportResize: (() => void) | undefined;
 
   // jsdom has no layout: an element is as wide as its data-width, the row as wide as rowWidth.
   beforeEach(() => {
@@ -108,7 +111,7 @@ describe("useOverflowItems", () => {
     render(<Row widths={[100, 100, 100, 100]} />);
 
     rowWidth = 300;
-    act(() => reportResize());
+    act(() => reportResize?.());
 
     expect(screen.getByTestId("state")).toHaveTextContent("false:2");
   });
