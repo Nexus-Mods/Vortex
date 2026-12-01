@@ -291,7 +291,8 @@ class InstallDriver {
           this.mCollection?.installationPath !== undefined &&
           dependent.reference.description !== undefined
         ) {
-          applyPatches(
+          // not awaited here: deployments wait for running patches instead (will-deploy)
+          void applyPatches(
             api,
             this.mCollection,
             gameId,

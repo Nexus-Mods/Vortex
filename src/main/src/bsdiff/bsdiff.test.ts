@@ -234,4 +234,14 @@ describe("bsdiff wasm core - error handling", () => {
     const garbagePatch = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]);
     await expect(applyPatch(new Uint8Array([1, 2, 3]), garbagePatch)).rejects.toThrow(Error);
   });
+
+  it("names the file it could not open and why in the error", () =>
+    withTmpDir((tmpPath) => {
+      fs.writeFileSync(tmpPath("patch.diff"), new Uint8Array([0, 1, 2, 3]));
+      // hdiffz prints these lines above its summary, so an error that kept only the
+      // summary's last lines lost them
+      expect(() =>
+        applyPatchFile(wasm, tmpPath("missing.bin"), tmpPath("patch.diff"), tmpPath("out.bin")),
+      ).toThrow(/exit code 2: .*errno.*open oldFile for read ERROR!/);
+    }));
 });

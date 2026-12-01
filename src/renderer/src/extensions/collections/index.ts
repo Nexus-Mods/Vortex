@@ -75,6 +75,7 @@ import type { CollectionPauseTrigger } from "./types/CollectionPauseTrigger";
 import type { ICollection } from "./types/ICollection";
 import type { IExtendedInterfaceProps } from "./types/IExtendedInterfaceProps";
 import { applyCollectionRules } from "./util/apply_collection_rules/applyCollectionRules";
+import { waitForPendingPatches } from "./util/binaryPatching";
 import { cloneCollection } from "./util/cloneCollection";
 import { collectionsByMod } from "./util/collectionsByMod";
 import { createCollection } from "./util/createCollection";
@@ -1480,6 +1481,11 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
 
   api.onAsync("will-remove-mods", makeWillRemoveMods(api));
   api.onAsync("did-remove-mods", makeDidRemoveMods());
+
+  // binary patches run after a member installs, and nothing else waits for them; a deploy that
+  // overtakes one would link or move the unpatched file, so every deploy waits for them first
+  api.onAsync("will-deploy", () => waitForPendingPatches());
+  api.onAsync("will-deploy-single-mod", () => waitForPendingPatches());
 
   api.onAsync("unfulfilled-rules", makeOnUnfulfilledRules(api));
   api.events.on("collection-update", onCollectionUpdate(api, driver));
