@@ -27,12 +27,13 @@ afterEach(() => {
   installed = undefined;
 });
 
-/** A `getFileByHash` that resolves to `path`, whatever hash it's asked for. */
-function hashLookupAlwaysAt(
-  path: QualifiedPath,
-): (hash: string) => Promise<QualifiedPath | undefined> {
-  return async () => path;
+/** A `getFilesByHash` that finds `path`, whatever hash it's asked for. */
+function hashLookupAlwaysAt(path: QualifiedPath): (hash: string) => Promise<QualifiedPath[]> {
+  return () => Promise.resolve([path]);
 }
+
+const hashInMemory = async (filePath: string) =>
+  checksum(Buffer.from(await window.api.fs.readFile(QualifiedPath.fromNative(filePath))));
 
 describe("reconcileLockfile", () => {
   test("reports no change when the destination is still the staged file's hardlink", async () => {
@@ -55,7 +56,7 @@ describe("reconcileLockfile", () => {
       ],
     });
 
-    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged));
+    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged), hashInMemory);
 
     expect(result).toEqual([]);
   });
@@ -70,7 +71,7 @@ describe("reconcileLockfile", () => {
     const file = makeNexusFileSource({ destinationPath: deployed.path, fileHash: CONTENT_HASH });
     const lockfile = makeLockfile({ files: [file] });
 
-    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged));
+    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged), hashInMemory);
 
     expect(result).toEqual([{ file, change: ReconcileChange.DestinationMissing }]);
   });
@@ -86,7 +87,7 @@ describe("reconcileLockfile", () => {
     const file = makeNexusFileSource({ destinationPath: deployed.path, fileHash: CONTENT_HASH });
     const lockfile = makeLockfile({ files: [file] });
 
-    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged));
+    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged), hashInMemory);
 
     expect(result).toEqual([{ file, change: ReconcileChange.StagedMissing }]);
   });
@@ -114,7 +115,7 @@ describe("reconcileLockfile", () => {
     // names normally would
     await fs.writeFile(staged, new TextEncoder().encode("a newer mod update"));
 
-    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged));
+    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged), hashInMemory);
 
     expect(result).toEqual([{ file, change: ReconcileChange.StagedContentChanged }]);
   });
@@ -130,14 +131,113 @@ describe("reconcileLockfile", () => {
 
     const file = makeNexusFileSource({ destinationPath: deployed.path, fileHash: CONTENT_HASH });
     const lockfile = makeLockfile({ files: [file] });
-    const getFileByHash = hashLookupAlwaysAt(staged);
+    const getFilesByHash = hashLookupAlwaysAt(staged);
 
     await fs.delete(deployed);
-    await fs.writeFile(deployed, CONTENT_BYTES);
+    await fs.writeFile(deployed, new TextEncoder().encode("the user's content"));
 
-    const result = await reconcileLockfile(lockfile, getFileByHash);
+    const result = await reconcileLockfile(lockfile, getFilesByHash, hashInMemory);
 
     expect(result).toEqual([{ file, change: ReconcileChange.DestinationReplaced }]);
+  });
+
+  test("reports DestinationReplaced when a file of the same size with other content took the destination's place", async () => {
+    const staged = qualified(STAGING_DIR, "SkyUI", "SkyUI_SE.esp");
+    const deployed = qualified(GAME_DIR, "Data", "SkyUI_SE.esp");
+    installed = installInMemoryFS((builder) => {
+      builder.file(staged, { type: "text", data: CONTENT }).dir(deployed.parent());
+    });
+    const { fs } = installed;
+    await fs.createLink(staged, deployed, "hardlink");
+
+    const file = makeNexusFileSource({ destinationPath: deployed.path, fileHash: CONTENT_HASH });
+    const lockfile = makeLockfile({ files: [file] });
+
+    await fs.delete(deployed);
+    await fs.writeFile(deployed, new TextEncoder().encode(CONTENT.toUpperCase()));
+
+    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged), hashInMemory);
+
+    expect(result).toEqual([{ file, change: ReconcileChange.DestinationReplaced }]);
+  });
+
+  test("reports no change when a mod update re-extracted an unchanged staged file", async () => {
+    const staged = qualified(STAGING_DIR, "SkyUI", "SkyUI_SE.esp");
+    const deployed = qualified(GAME_DIR, "Data", "SkyUI_SE.esp");
+    installed = installInMemoryFS((builder) => {
+      builder
+        .file(staged, { type: "text", data: CONTENT }, { modifiedTime: STAGE_MODIFIED_TIME })
+        .dir(deployed.parent());
+    });
+    const { fs } = installed;
+    await fs.createLink(staged, deployed, "hardlink");
+
+    const lockfile = makeLockfile({
+      files: [
+        makeNexusFileSource({
+          destinationPath: deployed.path,
+          fileHash: CONTENT_HASH,
+          stageModifiedTime: STAGE_MODIFIED_TIME,
+        }),
+      ],
+    });
+
+    // deleting first breaks the hardlink; the update writes the same content back
+    await fs.delete(staged);
+    await fs.writeFile(staged, CONTENT_BYTES);
+
+    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged), hashInMemory);
+
+    expect(result).toEqual([]);
+  });
+
+  test("reports no change when the destination is the hardlink of one of several staged files with its hash", async () => {
+    const stagedByOtherMod = qualified(STAGING_DIR, "SkyUI Copy", "SkyUI_SE.esp");
+    const staged = qualified(STAGING_DIR, "SkyUI", "SkyUI_SE.esp");
+    const deployed = qualified(GAME_DIR, "Data", "SkyUI_SE.esp");
+    installed = installInMemoryFS((builder) => {
+      builder
+        .file(stagedByOtherMod, { type: "text", data: CONTENT })
+        .file(staged, { type: "text", data: CONTENT }, { modifiedTime: STAGE_MODIFIED_TIME })
+        .dir(deployed.parent());
+    });
+    await installed.fs.createLink(staged, deployed, "hardlink");
+
+    const lockfile = makeLockfile({
+      files: [
+        makeNexusFileSource({
+          destinationPath: deployed.path,
+          fileHash: CONTENT_HASH,
+          stageModifiedTime: STAGE_MODIFIED_TIME,
+        }),
+      ],
+    });
+
+    const result = await reconcileLockfile(
+      lockfile,
+      () => Promise.resolve([stagedByOtherMod, staged]),
+      hashInMemory,
+    );
+
+    expect(result).toEqual([]);
+  });
+
+  test("reports StagedMissing when staging has no file with the lockfile's hash", async () => {
+    const deployed = qualified(GAME_DIR, "Data", "SkyUI_SE.esp");
+    installed = installInMemoryFS((builder) => {
+      builder.file(deployed, { type: "text", data: CONTENT });
+    });
+
+    const file = makeNexusFileSource({ destinationPath: deployed.path, fileHash: CONTENT_HASH });
+    const lockfile = makeLockfile({ files: [file] });
+
+    const result = await reconcileLockfile(
+      lockfile,
+      () => Promise.resolve<QualifiedPath[]>([]),
+      hashInMemory,
+    );
+
+    expect(result).toEqual([{ file, change: ReconcileChange.StagedMissing }]);
   });
 
   test("reports DestinationError when the destination can't be statted", async () => {
@@ -152,7 +252,7 @@ describe("reconcileLockfile", () => {
     const file = makeNexusFileSource({ destinationPath: deployed.path, fileHash: CONTENT_HASH });
     const lockfile = makeLockfile({ files: [file] });
 
-    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged));
+    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged), hashInMemory);
 
     expect(result).toEqual([
       { file, change: ReconcileChange.DestinationError, error: expect.any(Error) },
@@ -171,7 +271,7 @@ describe("reconcileLockfile", () => {
     const file = makeNexusFileSource({ destinationPath: deployed.path, fileHash: CONTENT_HASH });
     const lockfile = makeLockfile({ files: [file] });
 
-    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged));
+    const result = await reconcileLockfile(lockfile, hashLookupAlwaysAt(staged), hashInMemory);
 
     expect(result).toEqual([
       { file, change: ReconcileChange.StagedError, error: expect.any(Error) },
