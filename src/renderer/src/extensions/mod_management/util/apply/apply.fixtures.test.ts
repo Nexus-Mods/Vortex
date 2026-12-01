@@ -4,10 +4,23 @@ import * as path from "node:path";
 import { InMemoryFS } from "@vortex/shared/filesystem";
 import { describe, expect, test } from "vitest";
 
-import { apply, ApplyStatus, resumeApply, rollback, type ApplyOptions } from "./apply";
+import {
+  apply,
+  ApplyStatus,
+  OLD_FILE_SUFFIX,
+  resumeApply,
+  rollback,
+  type ApplyOptions,
+} from "./apply";
 import type { ApplyFixture } from "./applyFixture";
 import { ApplyFixtureSchema } from "./applyFixture";
-import { FIXTURE_FOLDER_TAG, fixtureStore, killAfter, snapshotOf } from "./fixtureDisk";
+import {
+  FIXTURE_FOLDER_TAG,
+  fixtureStore,
+  killAfter,
+  snapshotOf,
+  type FixtureDisk,
+} from "./fixtureDisk";
 import { JournalReadStatus, readJournal, type JournalStorage } from "./journal";
 import { memoryJournalStorage } from "./testJournalStorage";
 
@@ -28,12 +41,21 @@ const fixtures = readdirSync(fixtureDir)
 /** Fixtures name a destination's backup by this suffix, and keep a set-aside file by its entry. */
 const optionsFor = (fixture: ApplyFixture): Omit<ApplyOptions, "fs" | "journal"> => ({
   stagedFiles: { pathOf: (file) => fixture.staged[file.fileHash] },
+  newFiles: { pathOf: (file) => fixture.newFiles?.[file.fileHash] },
   backupPathOf: (destinationPath) => `${destinationPath}.backup`,
   keptPathOf: (_destinationPath, _runId, entryIndex) => `/fixture-root/kept/${entryIndex}`,
   folderTag: FIXTURE_FOLDER_TAG,
 });
 
 const journalStatusOf = async (journal: JournalStorage) => (await readJournal(journal)).status;
+
+/** A disk without the copies WRITEs keep, which a rolled back WRITE may have removed. */
+const withoutOldCopies = (disk: FixtureDisk): FixtureDisk => ({
+  ...disk,
+  files: Object.fromEntries(
+    Object.entries(disk.files).filter(([filePath]) => !filePath.endsWith(OLD_FILE_SUFFIX)),
+  ),
+});
 
 /** What the fixture's result must hold. */
 function resultOf({ expected }: ApplyFixture) {
@@ -114,7 +136,7 @@ describe.each(fixtures)("$name", async (fixture) => {
 
     expect(result.status).toBe(started ? ApplyStatus.RolledBack : ApplyStatus.NothingToDo);
     const settled = started ? [before] : [before, after];
-    expect(settled).toContainEqual(await snapshotOf(fs));
+    expect(settled.map(withoutOldCopies)).toContainEqual(withoutOldCopies(await snapshotOf(fs)));
     expect(await journalStatusOf(journal)).toBe(JournalReadStatus.None);
   });
 });

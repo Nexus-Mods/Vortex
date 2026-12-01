@@ -1,0 +1,33 @@
+{
+  "name": "a WRITE puts a generated file where there was none",
+  "disk": {
+    "files": {
+      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_new": "*SkyUI_SE.esp"
+    }
+  },
+  "staged": {},
+  "newFiles": {
+    "plugins-txt-hash": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_new"
+  },
+  "operations": [
+    {
+      "kind": "WRITE",
+      "reason": "xxA",
+      "file": {
+        "source": "VORTEX_GENERATED",
+        "fileHash": "plugins-txt-hash",
+        "hashType": "md5",
+        "destinationPath": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt"
+      }
+    }
+  ],
+  "expected": {
+    "status": "applied",
+    "kept": [],
+    "disk": {
+      "files": {
+        "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp"
+      }
+    }
+  }
+}

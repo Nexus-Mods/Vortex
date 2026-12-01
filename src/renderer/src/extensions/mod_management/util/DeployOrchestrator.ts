@@ -195,6 +195,8 @@ function refusalCauseOf({ reason, path: refusedPath, cause }: RefusedResult, jou
       return `the plan changes ${refusedPath}, a file Vortex generates`;
     case RefusalReason.NoStagedFile:
       return `the staged file for ${refusedPath} is missing`;
+    case RefusalReason.NoNewFile:
+      return `the new content for ${refusedPath} is missing`;
     case RefusalReason.InvalidPath:
       return `the plan holds a path it can't use: ${refusedPath}`;
     default: {

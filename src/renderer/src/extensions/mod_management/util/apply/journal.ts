@@ -31,6 +31,8 @@ export interface JournalEntry {
   backupPath?: string;
   /** where an UNLINK or a BACKUP sets its file aside; resolved when the run starts */
   keptPath?: string;
+  /** where a WRITE's new file waits, written before the run starts */
+  newFilePath?: string;
 }
 
 export const JournalPhase = {
@@ -70,6 +72,8 @@ export interface Journal extends JournalHeaderDetails {
   createdFolders: { index: number; path: string }[];
   /** the folders the run may have removed, in the order it removed them, for a rollback to restore */
   removedFolders: readonly RemovedFolder[];
+  /** the WRITEs that may have moved the file they replace to its old copy */
+  writesMovingReplacedFile: ReadonlySet<number>;
 }
 
 /**
@@ -99,6 +103,8 @@ export interface JournalWriter {
   recordFolder(index: number, folderPath: string): Promise<void>;
   /** called before the run removes the folder */
   recordRemovedFolder(folder: RemovedFolder): Promise<void>;
+  /** called before a WRITE moves the file it replaces to its old copy */
+  recordWriteMovingReplacedFile(index: number): Promise<void>;
   startRollback(): Promise<void>;
   markUndone(index: number): Promise<void>;
   close(): Promise<void>;
@@ -115,6 +121,7 @@ const LineType = {
   Done: "done",
   Folder: "folder",
   RemovedFolder: "removed-folder",
+  WriteMovingReplacedFile: "write-moving-replaced-file",
   Phase: "phase",
   Undone: "undone",
 } as const;
@@ -134,6 +141,7 @@ const entrySchema = z.object({
   stagedPath: AbsolutePathSchema.optional(),
   backupPath: AbsolutePathSchema.optional(),
   keptPath: AbsolutePathSchema.optional(),
+  newFilePath: AbsolutePathSchema.optional(),
 });
 
 // typecheck fails when the schema and its type drift apart
@@ -149,6 +157,7 @@ const progressSchema = z.discriminatedUnion("type", [
     kept: z.literal(true).optional(),
   }),
   z.object({ type: z.literal(LineType.Undone), index: positionSchema }),
+  z.object({ type: z.literal(LineType.WriteMovingReplacedFile), index: positionSchema }),
   z.object({ type: z.literal(LineType.Folder), index: positionSchema, path: AbsolutePathSchema }),
   // one of index and path, checked when read
   z.object({
@@ -192,6 +201,7 @@ function parseJournal(text: string): Journal | undefined {
   const undone = new Set<number>();
   const createdFolders: Journal["createdFolders"] = [];
   const removedFolders: RemovedFolder[] = [];
+  const writesMovingReplacedFile = new Set<number>();
   for (const line of lines.slice(header.count)) {
     const progress = parseLine(progressSchema, line);
     if (progress === undefined) {
@@ -224,6 +234,8 @@ function parseJournal(text: string): Journal | undefined {
       }
     } else if (progress.type === LineType.Undone) {
       undone.add(progress.index);
+    } else if (progress.type === LineType.WriteMovingReplacedFile) {
+      writesMovingReplacedFile.add(progress.index);
     } else {
       createdFolders.push({ index: progress.index, path: progress.path });
     }
@@ -239,6 +251,7 @@ function parseJournal(text: string): Journal | undefined {
     undone,
     createdFolders,
     removedFolders,
+    writesMovingReplacedFile,
   };
 }
 
@@ -256,6 +269,8 @@ const writerFor = (storage: JournalStorage, runId: string): JournalWriter => {
       append(kept === true ? { type: LineType.Done, index, kept } : { type: LineType.Done, index }),
     recordFolder: (index, folderPath) => append({ type: LineType.Folder, index, path: folderPath }),
     recordRemovedFolder: (folder) => append({ type: LineType.RemovedFolder, ...folder }),
+    recordWriteMovingReplacedFile: (index) =>
+      append({ type: LineType.WriteMovingReplacedFile, index }),
     startRollback: () => append({ type: LineType.Phase, phase: JournalPhase.RollingBack }),
     markUndone: (index) => append({ type: LineType.Undone, index }),
     close: () => storage.close(),

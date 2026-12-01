@@ -59,6 +59,8 @@ export interface RunOptions {
 
 export interface ApplyOptions extends RunOptions {
   stagedFiles: StagedFiles;
+  /** where each generated file's new content waits for its WRITE, next to its destination */
+  newFiles?: StagedFiles;
   /** kept in its journal, for recordDeployment */
   manifestSaveDetails?: ManifestSaveDetails;
   /**
@@ -88,6 +90,7 @@ export const RefusalReason = {
   JournalUnavailable: "journal-unavailable",
   GeneratedFile: "generated-file",
   NoStagedFile: "no-staged-file",
+  NoNewFile: "no-new-file",
   InvalidPath: "invalid-path",
 } as const;
 export type RefusalReason = (typeof RefusalReason)[keyof typeof RefusalReason];
@@ -162,6 +165,19 @@ function backupPathIn({ operation, backupPath }: JournalEntry): string {
   }
   return backupPath;
 }
+
+function newFilePathIn({ operation, newFilePath }: JournalEntry): string {
+  if (newFilePath === undefined) {
+    throw new Error(`no new file for ${destinationOf(operation)}`);
+  }
+  return newFilePath;
+}
+
+/** Names the copy a WRITE keeps of the file it replaces, until a later WRITE replaces that one. */
+export const OLD_FILE_SUFFIX = ".vortex_old";
+
+/** Next to the destination, so the move stays on its drive. */
+const oldFilePathOf = (destinationPath: string) => `${destinationPath}${OLD_FILE_SUFFIX}`;
 
 const qualified = (path: string) => QualifiedPath.fromNative(path);
 
@@ -261,6 +277,8 @@ interface Run {
   done: Set<number>;
   /** the entries whose file the run set aside */
   kept: Set<number>;
+  /** the WRITEs that may have moved the file they replace to its old copy */
+  writesMovingReplacedFile: Set<number>;
   undone: ReadonlySet<number>;
   /** by entry, deepest first */
   createdFolders: Map<number, string[]>;
@@ -287,13 +305,17 @@ const foldersByEntry = (folders: readonly { index: number; path: string }[]) => 
 /** The journal's entries for a plan, resolved once so recovery doesn't depend on current state. */
 function entriesFor(
   operations: readonly Operation[],
-  { stagedFiles, backupPathOf, keptPathOf }: ApplyOptions,
+  { stagedFiles, newFiles, backupPathOf, keptPathOf }: ApplyOptions,
   runId: string,
 ): JournalEntry[] | RefusedResult {
   const entries: JournalEntry[] = [];
   for (const operation of operations) {
     const destinationPath = destinationOf(operation);
-    if ("file" in operation && operation.file.source === FileSourceKind.VortexGenerated) {
+    if (
+      "file" in operation &&
+      (operation.kind === OperationKind.Write) !==
+        (operation.file.source === FileSourceKind.VortexGenerated)
+    ) {
       return refused(RefusalReason.GeneratedFile, { path: destinationPath });
     }
     switch (operation.kind) {
@@ -322,6 +344,14 @@ function entriesFor(
           keptPath: keptPathOf(destinationPath, runId, entries.length),
         });
         break;
+      case OperationKind.Write: {
+        const newFilePath = newFiles?.pathOf(operation.file);
+        if (newFilePath === undefined) {
+          return refused(RefusalReason.NoNewFile, { path: destinationPath });
+        }
+        entries.push({ operation, newFilePath });
+        break;
+      }
       default: {
         const exhausted: never = operation;
         return exhausted;
@@ -489,6 +519,28 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
       }
       return;
     }
+    case OperationKind.Write: {
+      const newFilePath = newFilePathIn(entry);
+      // already written by a run killed after the move
+      if ((await idAt(fs, newFilePath)) === undefined) {
+        return;
+      }
+      await markChanging(run, index);
+      if ((await idAt(fs, destinationPath)) !== undefined) {
+        const oldFilePath = oldFilePathOf(destinationPath);
+        // the copy an earlier WRITE kept
+        if ((await idAt(fs, oldFilePath)) !== undefined) {
+          await fs.delete(qualified(oldFilePath));
+        }
+        if (!run.writesMovingReplacedFile.has(index)) {
+          await run.writer.recordWriteMovingReplacedFile(index);
+          run.writesMovingReplacedFile.add(index);
+        }
+        await moveOnDrive(fs, destinationPath, oldFilePath);
+      }
+      await moveOnDrive(fs, newFilePath, destinationPath);
+      return;
+    }
     default: {
       const exhausted: never = operation;
       throw new Error(`unknown operation ${JSON.stringify(exhausted)}`);
@@ -547,6 +599,25 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
         return;
       }
       await moveOnDrive(fs, movedTo, destinationPath);
+      return;
+    }
+    case OperationKind.Write: {
+      const newFilePath = newFilePathIn(entry);
+      // moves the written file back
+      if (
+        (await idAt(fs, newFilePath)) === undefined &&
+        (await idAt(fs, destinationPath)) !== undefined
+      ) {
+        await moveOnDrive(fs, destinationPath, newFilePath);
+      }
+      const oldFilePath = oldFilePathOf(destinationPath);
+      if (
+        run.writesMovingReplacedFile.has(index) &&
+        (await idAt(fs, oldFilePath)) !== undefined &&
+        (await idAt(fs, destinationPath)) === undefined
+      ) {
+        await moveOnDrive(fs, oldFilePath, destinationPath);
+      }
       return;
     }
     default: {
@@ -616,7 +687,7 @@ async function removeEmptiedTaggedFolders(run: Run): Promise<void> {
         foldersAboveRemovedFiles.add(folder);
       }
     } else {
-      // a LINK or RESTORE leaves a file there
+      // a LINK, RESTORE or WRITE leaves a file there
       keepFoldersAbove(destinationPath);
     }
   }
@@ -770,6 +841,7 @@ const runOf = (
   changing: new Set(journal.changing),
   done: new Set(journal.done),
   kept: new Set(journal.kept),
+  writesMovingReplacedFile: new Set(journal.writesMovingReplacedFile),
   undone: journal.undone,
   createdFolders: foldersByEntry(journal.createdFolders),
   removedFolders: [...journal.removedFolders],
@@ -826,6 +898,7 @@ export async function apply(
     changing: new Set(),
     done: new Set(),
     kept: new Set(),
+    writesMovingReplacedFile: new Set(),
     undone: new Set(),
     createdFolders: [],
     removedFolders: [],

@@ -15,6 +15,8 @@ export const ApplyFixtureSchema = z.object({
   disk: fixtureDiskSchema,
   /** staged paths by file hash; a file not listed has none */
   staged: z.record(z.string(), AbsolutePathSchema),
+  /** where a WRITE finds its new file, by file hash; a file not listed has none */
+  newFiles: z.record(z.string(), AbsolutePathSchema).optional(),
   operations: z.array(OperationSchema),
   expected: z.discriminatedUnion("status", [
     z.object({
