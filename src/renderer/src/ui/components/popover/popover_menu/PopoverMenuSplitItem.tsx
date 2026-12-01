@@ -1,5 +1,5 @@
 import { PopoverButton as HeadlessPopoverButton } from "@headlessui/react";
-import React, { forwardRef, type KeyboardEvent, useRef } from "react";
+import React, { forwardRef, type KeyboardEvent, useRef, useState } from "react";
 
 import { dropdownItemBrandClass } from "@/ui/components/dropdown/dropdownItemBrand";
 import { Icon } from "@/ui/components/icon/Icon";
@@ -13,6 +13,9 @@ import type { IMenuAction, IPopoverMenuItemProps } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
 import { takeFocus } from "./takeFocus";
 import { PanelSideContext, useSubmenu } from "./use_submenu/useSubmenu.hook";
+
+/** The space between a row and the submenu beside it. */
+const SUBMENU_GAP = 8;
 
 type ISplitItemProps = Omit<IPopoverMenuItemProps, "reservesChevron"> & {
   /** Turns the row's action off, and its "…" with it. */
@@ -28,7 +31,8 @@ type ISplitItemProps = Omit<IPopoverMenuItemProps, "reservesChevron"> & {
  * The row's own button is the menu's focus stop. Pointing at it only highlights it; pointing at
  * the "…" opens the submenu, as a submenu row does, and ArrowRight on the row opens it from the
  * keyboard. ArrowLeft or Escape in the submenu, or choosing an action, puts focus back on the row,
- * not on the "…", which isn't one of the menu's stops.
+ * not on the "…", which isn't one of the menu's stops. The submenu is anchored to the "…", so on
+ * the left it's pushed out by the row's width, to sit beside the row rather than over it.
  */
 export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProps>(
   ({ action, disabled, hasFocus, menu, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
@@ -45,6 +49,7 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
       setPanelElement,
       openedSide,
     } = useSubmenu({ buttonRef: moreRef });
+    const [leftGap, setLeftGap] = useState(SUBMENU_GAP);
 
     return (
       <Popover className="nxm-dropdown-item-split">
@@ -103,6 +108,13 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
           onClick={(event) => {
             pickRootSide(event.currentTarget);
 
+            const row = event.currentTarget.parentElement;
+
+            if (row) {
+              const { left } = event.currentTarget.getBoundingClientRect();
+              setLeftGap(left - row.getBoundingClientRect().left + SUBMENU_GAP);
+            }
+
             if (isOpen() && !hoverToggleRef.current) {
               event.preventDefault();
             }
@@ -120,7 +132,10 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
         </HeadlessPopoverButton>
 
         <PopoverPanel
-          anchor={{ gap: 8, to: `${preferredSide} start` }}
+          anchor={{
+            gap: preferredSide === "left" ? leftGap : SUBMENU_GAP,
+            to: `${preferredSide} start`,
+          }}
           className={popoverPanelClass({ role: "menu", size: "md" })}
           ref={setPanelElement}
           onMouseEnter={cancelHover}

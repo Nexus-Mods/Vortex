@@ -131,12 +131,6 @@
         }
     }
 
-    /* The row in use, such as the open view. */
-    .nxm-dropdown-item.nxm-dropdown-item-current {
-        color: var(--color-neutral-strong);
-        background-color: var(--color-surface-translucent-mid);
-    }
-
     /* A row that runs its action, with a "…" at its end opening more actions. The row and its
        "…" share one highlight, drawn on the whole row. */
     .nxm-dropdown-item-split {
@@ -156,7 +150,6 @@
         }
 
         &:has(> .nxm-dropdown-item-focus),
-        &:has(> .nxm-dropdown-item-current),
         &[data-open] {
             color: var(--color-neutral-strong);
             background-color: var(--color-surface-translucent-mid);
@@ -312,5 +305,18 @@
                 color: var(--color-danger-strong);
             }
         }
+    }
+
+    /* The row in use, such as the open view: accent text, leaving the background to focus and
+       hover, so it can't be mistaken for the row the pointer or keyboard is on. Last, so it wins
+       over a focused row's colour. */
+    .nxm-dropdown-item.nxm-dropdown-item-current,
+    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-current {
+        color: var(--color-primary-moderate);
+    }
+
+    /* A split row's highlight is drawn once, on the whole row, not again on its button. */
+    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-focus {
+        background-color: transparent;
     }
 }

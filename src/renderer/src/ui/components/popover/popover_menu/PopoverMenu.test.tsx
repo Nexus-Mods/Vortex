@@ -688,6 +688,16 @@ describe("PopoverMenu", () => {
       expect(screen.getByRole("menuitem", { name: "Below" })).toHaveFocus();
     });
 
+    it("starts on the row in use as it opens, rather than the first", async () => {
+      await openMenu([[plainAction("Trending"), { ...plainAction("Installed"), isCurrent: true }]]);
+
+      const current = screen.getByRole("menuitem", { name: "Installed" });
+      await waitFor(() => expect(current).toHaveFocus());
+      expect(screen.getByRole("menuitem", { name: "Trending" })).not.toHaveClass(
+        "nxm-dropdown-item-focus",
+      );
+    });
+
     it("marks the row in use as current, split or plain", async () => {
       await openMenu([
         [splitRow({ isCurrent: true }), { ...plainAction("Trending"), isCurrent: true }],
