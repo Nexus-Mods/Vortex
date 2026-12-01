@@ -1,8 +1,9 @@
 import numeral from "numeral";
-import React, { type ReactNode } from "react";
+import React, { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useDisplayOptionsAction } from "@/ui/components/display_options/useDisplayOptionsAction.hook";
+import { SearchChip } from "@/ui/components/filters/search_chip/SearchChip";
 import { Toolbar } from "@/ui/components/toolbar/Toolbar";
 import { type IToolbarAction, ToolbarGroup } from "@/ui/components/toolbar/ToolbarGroup";
 import { useToolbarAnalytics } from "@/ui/components/toolbar/useToolbarAnalytics.hook";
@@ -38,9 +39,9 @@ interface IBrowseModsBarProps {
 }
 
 /**
- * The bar over Browse's mods: its views, results count, a chip for each filter while it narrows
- * the mods or is locked, filter and view options, and the search box. Counts each change, and the
- * toolbar's clicks.
+ * The bar over Browse's mods: its views, results count, a chip for the search once it's run and
+ * the box closed, then one for each filter while it narrows the mods or is locked, filter and view
+ * options, and the search box. Counts each change, and the toolbar's clicks.
  */
 export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrowseModsBarProps) => {
   const { t } = useTranslation();
@@ -48,6 +49,8 @@ export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrow
   const toolbarTracking = useToolbarAnalytics("browse_mods");
   const view = search.trackedView;
   const changeFilters = useChangeModFilters(search);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
 
   /** Puts one filter back as the open preset has it, counting it as a change from its reset. */
   const resetFilter = (key: keyof IModFilters) => {
@@ -132,6 +135,8 @@ export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrow
     ({ key, lockedReason }) => search.activeFilters.includes(key) || !!lockedReason?.(t, search),
   );
 
+  const hasSearchChip = !isSearchOpen && !!search.searchText;
+
   return (
     <div className="border-b border-stroke-weak bg-surface-low pr-scrollbar">
       <PageContent isFullWidth className="flex items-start justify-between gap-x-8 px-6 py-3">
@@ -145,8 +150,23 @@ export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrow
             })}
           </Typography>
 
-          {chips.length > 0 && (
+          {(hasSearchChip || !!chips.length) && (
             <div className="flex items-center gap-x-2">
+              {hasSearchChip && (
+                <SearchChip
+                  editLabel={t("Edit search: {{term}}", { term: search.searchText })}
+                  removeLabel={t("Clear search")}
+                  term={search.searchText}
+                  testId="mod-search-chip"
+                  onEdit={() => setIsSearchOpen(true)}
+                  onRemove={() => {
+                    search.setSearchText("");
+                    tracker.trackSearchCleared({ view, source: "chip" });
+                    searchButtonRef.current?.focus();
+                  }}
+                />
+              )}
+
               {chips.map((filter) => (
                 <ModFilterChip
                   canSeeAdult={search.canSeeAdult}
@@ -174,7 +194,12 @@ export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrow
               />
             </Toolbar>
 
-            <ModSearchBox search={search} />
+            <ModSearchBox
+              isOpen={isSearchOpen}
+              ref={searchButtonRef}
+              search={search}
+              onOpenChange={setIsSearchOpen}
+            />
           </div>
         </div>
       </PageContent>
