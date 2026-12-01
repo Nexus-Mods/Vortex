@@ -13,8 +13,8 @@ interface IViewOverflowButtonProps {
   label: string;
   /** The menu's accessible name. */
   menuLabel: string;
-  /** The views that didn't fit, as menu rows. */
-  rows: IMenuAction[];
+  /** The views that didn't fit, as menu rows in groups: the built-in views, then the user's own. */
+  groups: IMenuAction[][];
   /** Whether the open view is among them, which lights the button as the open view's would be. */
   isActive: boolean;
   /** Its place in the picker's Tab order: its stop while the open view is in its menu. */
@@ -30,7 +30,7 @@ interface IViewOverflowButtonProps {
 export const ViewOverflowButton = ({
   label,
   menuLabel,
-  rows,
+  groups,
   isActive,
   tabIndex,
   onFocus,
@@ -51,7 +51,7 @@ export const ViewOverflowButton = ({
       anchor={{ gap: 4, to: "bottom start" }}
       className={popoverPanelClass({ role: "menu", size: "md" })}
     >
-      {({ close }) => <PopoverMenu actions={[rows]} label={menuLabel} onSelect={close} />}
+      {({ close }) => <PopoverMenu actions={groups} label={menuLabel} onSelect={close} />}
     </PopoverPanel>
   </Popover>
 );

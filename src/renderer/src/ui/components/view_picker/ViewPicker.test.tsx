@@ -343,6 +343,20 @@ describe("ViewPicker when its views don't fit", () => {
     ]);
   });
 
+  it("rules off the user's own views from the built-in ones in the +N more menu", async () => {
+    render(<Bar views={MANY} />);
+
+    await userEvent.click(more());
+
+    const menu = screen.getByRole("menu");
+    expect(menu.querySelectorAll(".nxm-dropdown-divider")).toHaveLength(1);
+    expect(
+      menu
+        .querySelector(".nxm-dropdown-divider")
+        ?.compareDocumentPosition(screen.getByRole("menuitem", { name: "Mine" })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("draws no divider when every custom view is hidden", () => {
     const { container } = render(<Bar views={MANY} />);
 

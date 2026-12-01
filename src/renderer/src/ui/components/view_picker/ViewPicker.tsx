@@ -68,8 +68,8 @@ const viewButton = (pill: HTMLElement) =>
  * either end, and Space or Enter opens one. The "+" keeps its own Tab stop.
  *
  * It stays on one line: the views that don't fit collapse into a "+N more" after the last that
- * does, before "+", opening a menu of them, in which the user's own views keep their actions
- * behind a "…". While the open view is in that menu, "+N more" is lit and holds the Tab stop.
+ * does, before "+", opening a menu of them: the built-in views, then the user's own after a rule,
+ * which keep their actions behind a "…". While the open view is in that menu, "+N more" is lit and holds the Tab stop.
  */
 export const ViewPicker = ({
   className,
@@ -184,16 +184,21 @@ export const ViewPicker = ({
           isActive={hidden.some((view) => view.id === selectedView)}
           label={t("+{{count}} more", { count: isMeasuring ? views.length : hidden.length })}
           menuLabel={t("More views")}
-          rows={hidden.map((view) => ({
-            id: view.id,
-            label: view.label,
-            isCurrent: view.id === selectedView,
-            onClick: () => onSelectView(view.id),
-            menu: view.actions && {
-              label: t("{{name}} view actions", { name: view.label }),
-              actions: view.actions,
-            },
-          }))}
+          groups={[
+            hidden.filter((view) => !view.actions),
+            hidden.filter((view) => !!view.actions),
+          ].map((group) =>
+            group.map((view) => ({
+              id: view.id,
+              label: view.label,
+              isCurrent: view.id === selectedView,
+              onClick: () => onSelectView(view.id),
+              menu: view.actions && {
+                label: t("{{name}} view actions", { name: view.label }),
+                actions: view.actions,
+              },
+            })),
+          )}
           tabIndex={tabStop === MORE_STOP || hidden.some((view) => view.id === tabStop) ? 0 : -1}
           onFocus={() => setFocusedView(MORE_STOP)}
         />
