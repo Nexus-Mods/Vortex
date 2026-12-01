@@ -1,33 +1,49 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React from "react";
+import React, { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FilterChips, type IFilterChipsItem } from "./FilterChips";
 
-const chip = (id: string, onRemove = vi.fn<() => void>()): IFilterChipsItem => ({
+const chip = (id: string): IFilterChipsItem => ({
   id,
   name: id,
   icon: "sell",
   label: `${id} on`,
   removeLabel: `Clear ${id}`,
   panel: () => <div data-testid={`${id}-choices`} />,
-  onRemove,
+  onRemove: vi.fn<() => void>(),
 });
 
-const renderChips = (chips: IFilterChipsItem[]) =>
-  render(
-    <FilterChips
-      chips={chips}
-      moreLabel={(count) => `+${count} more`}
-      moreMenuLabel="More filters"
-      moreRemoveLabel={(count) => `Clear ${count} more`}
-    />,
-  );
+interface IChipsRowOptions {
+  /** The active filters. */
+  chips: IFilterChipsItem[];
+  /** Takes the ids the "+N more" chip's × clears. */
+  onRemoveMany?: (ids: string[]) => void;
+}
+
+/** The chips' row, with the labels the tests read. */
+const chipsRow = ({ chips, onRemoveMany = () => {} }: IChipsRowOptions) => (
+  <FilterChips
+    chips={chips}
+    moreLabel={(count) => `+${count} more`}
+    moreMenuLabel="More filters"
+    moreRemoveLabel={(count) => `Clear ${count} more`}
+    onRemoveMany={onRemoveMany}
+  />
+);
+
+const renderChips = (options: IChipsRowOptions) => render(chipsRow(options));
 
 describe("FilterChips", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
   it("shows a chip for each filter when they fit", () => {
-    renderChips([chip("status"), chip("tags")]);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    renderChips({ chips: [chip("status"), chip("tags")] });
 
     expect(screen.getByTestId("filter-chip-status")).toBeInTheDocument();
     expect(screen.getByTestId("filter-chip-tags")).toBeInTheDocument();
@@ -35,11 +51,16 @@ describe("FilterChips", () => {
   });
 
   describe("with too little room", () => {
-    // jsdom has no layout: each chip is 100 wide, the +N more chip 80, in a row 300 wide.
+    // jsdom has no layout: each chip is 100 wide, or 10 labelled "short", the +N more chip 80, in a
+    // row 300 wide.
     beforeEach(() => {
       vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
         function (this: HTMLElement) {
-          return this.textContent?.startsWith("+") ? 80 : 100;
+          if (this.textContent?.startsWith("+")) {
+            return 80;
+          }
+
+          return this.textContent === "short" ? 10 : 100;
         },
       );
       vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
@@ -49,8 +70,29 @@ describe("FilterChips", () => {
       vi.restoreAllMocks();
     });
 
+    it("waits to measure until the row has width, so the chips collapse once it's shown", () => {
+      let reportResize = () => {};
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: () => void) {
+            reportResize = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(0);
+      renderChips({ chips: [chip("status"), chip("category"), chip("language"), chip("tags")] });
+
+      width.mockReturnValue(300);
+      act(() => reportResize());
+
+      expect(screen.getByTestId("filter-chip-more")).toHaveAccessibleName("+2 more");
+    });
+
     it("collapses the chips that don't fit into a +N more chip", () => {
-      renderChips([chip("status"), chip("category"), chip("language"), chip("tags")]);
+      renderChips({ chips: [chip("status"), chip("category"), chip("language"), chip("tags")] });
 
       expect(screen.getByTestId("filter-chip-status")).toBeInTheDocument();
       expect(screen.getByTestId("filter-chip-category")).toBeInTheDocument();
@@ -59,7 +101,7 @@ describe("FilterChips", () => {
     });
 
     it("opens a menu of the hidden filters, each opening its choices", async () => {
-      renderChips([chip("status"), chip("category"), chip("language"), chip("tags")]);
+      renderChips({ chips: [chip("status"), chip("category"), chip("language"), chip("tags")] });
 
       await userEvent.click(screen.getByTestId("filter-chip-more"));
 
@@ -74,22 +116,97 @@ describe("FilterChips", () => {
       expect(screen.getByTestId("tags-choices")).toBeInTheDocument();
     });
 
-    it("clears every hidden filter from the +N more chip's ×", async () => {
-      const shown = vi.fn<() => void>();
-      const hiddenLanguage = vi.fn<() => void>();
-      const hiddenTags = vi.fn<() => void>();
-      renderChips([
-        chip("status", shown),
-        chip("category"),
-        chip("language", hiddenLanguage),
-        chip("tags", hiddenTags),
-      ]);
+    it("keeps a hidden filter's choices open when its label changes", async () => {
+      const chips = [chip("status"), chip("category"), chip("language"), chip("tags")];
+      const { rerender } = renderChips({ chips });
+
+      await userEvent.click(screen.getByTestId("filter-chip-more"));
+      await userEvent.click(screen.getByRole("menuitem", { name: "tags" }));
+
+      rerender(chipsRow({ chips: [...chips.slice(0, 3), { ...chips[3], label: "2 tags" }] }));
+
+      expect(screen.getByTestId("tags-choices")).toBeInTheDocument();
+    });
+
+    it("keeps the +N more menu while it's open, even once every chip would fit", async () => {
+      const chips = [chip("status"), chip("category"), chip("language"), chip("tags")];
+      const { rerender } = renderChips({ chips });
+
+      await userEvent.click(screen.getByTestId("filter-chip-more"));
+      await userEvent.click(screen.getByRole("menuitem", { name: "tags" }));
+
+      rerender(
+        chipsRow({
+          chips: [
+            ...chips.slice(0, 2),
+            { ...chips[2], label: "short" },
+            { ...chips[3], label: "short" },
+          ],
+        }),
+      );
+
+      expect(screen.getByTestId("tags-choices")).toBeInTheDocument();
+      expect(screen.queryByTestId("filter-chip-tags")).toBeNull();
+    });
+
+    it("closes the +N more menu when a filter it holds is taken off", async () => {
+      const chips = [chip("status"), chip("category"), chip("language"), chip("tags")];
+      const { rerender } = renderChips({ chips });
+
+      await userEvent.click(screen.getByTestId("filter-chip-more"));
+      await userEvent.click(screen.getByRole("menuitem", { name: "tags" }));
+
+      rerender(chipsRow({ chips: chips.slice(0, 3) }));
+
+      await waitFor(() => expect(screen.queryByRole("menu", { name: "More filters" })).toBeNull());
+      expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it("moves focus to the last chip once the +N more chip goes", async () => {
+      const chips = [chip("status"), chip("category"), chip("language"), chip("tags")];
+      const { rerender } = renderChips({ chips });
+
+      await userEvent.click(screen.getByTestId("filter-chip-more"));
+      await userEvent.click(screen.getByRole("menuitem", { name: "tags" }));
+
+      rerender(chipsRow({ chips: chips.slice(0, 3) }));
+
+      await waitFor(() => expect(screen.queryByTestId("filter-chip-more")).toBeNull());
+      expect(screen.getByTestId("filter-chip-language")).toHaveFocus();
+    });
+
+    it("moves focus to the last chip once the +N more chip's × clears what it held", async () => {
+      const Stateful = () => {
+        const [chips, setChips] = useState([
+          chip("status"),
+          chip("category"),
+          chip("language"),
+          chip("tags"),
+        ]);
+
+        return chipsRow({
+          chips,
+          onRemoveMany: (ids) => setChips((all) => all.filter((each) => !ids.includes(each.id))),
+        });
+      };
+      render(<Stateful />);
 
       await userEvent.click(screen.getByTestId("filter-chip-more-remove"));
 
-      expect(hiddenLanguage).toHaveBeenCalledOnce();
-      expect(hiddenTags).toHaveBeenCalledOnce();
-      expect(shown).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("filter-chip-more")).toBeNull();
+      expect(screen.getByTestId("filter-chip-category")).toHaveFocus();
+    });
+
+    it("clears every hidden filter together from the +N more chip's ×", async () => {
+      const onRemoveMany = vi.fn<(ids: string[]) => void>();
+      renderChips({
+        chips: [chip("status"), chip("category"), chip("language"), chip("tags")],
+        onRemoveMany,
+      });
+
+      await userEvent.click(screen.getByTestId("filter-chip-more-remove"));
+
+      expect(onRemoveMany).toHaveBeenCalledExactlyOnceWith(["language", "tags"]);
     });
   });
 });

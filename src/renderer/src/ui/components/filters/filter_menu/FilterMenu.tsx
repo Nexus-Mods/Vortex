@@ -1,9 +1,9 @@
 import React from "react";
 
 import type { IIconProp } from "@/ui/components/icon/Icon";
-import type { IDropdownSize } from "@/ui/components/popover/dropdownPanelClass";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
+import type { IDropdownSize } from "@/ui/components/popover/popoverPanelClass";
 import { Typography } from "@/ui/components/typography/Typography";
 
 import { FilterReset } from "../FilterReset";
@@ -50,7 +50,7 @@ export const FilterMenu = ({
   <>
     <PopoverMenu
       actions={[
-        items.map(({ label: itemLabel, icon, panel, panelSize }) => ({
+        items.map(({ label: itemLabel, icon, panel, panelSize = "md" }) => ({
           label: itemLabel,
           icon,
           panelRole: "menu",

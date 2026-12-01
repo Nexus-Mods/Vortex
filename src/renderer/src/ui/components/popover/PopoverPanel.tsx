@@ -6,6 +6,10 @@ import React, {
   type RefAttributes,
 } from "react";
 
+import {
+  isFixedWidthPanelClass,
+  PanelFixedWidthContext,
+} from "@/ui/components/popover/popoverPanelClass";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 type IPopoverPanelProps = ComponentProps<typeof HeadlessPopoverPanel>;
@@ -30,16 +34,25 @@ type IPopoverPanel = ForwardRefExoticComponent<
  * The ref reaches the panel element, for a caller that has to focus it. Headless UI's
  * own `focus` prop does that too, but it couples the focus to the panel's lifetime and
  * closes as soon as focus leaves.
+ *
+ * It tells what's inside whether its classes fix its width, through `PanelFixedWidthContext`.
  */
 export const PopoverPanel: IPopoverPanel = forwardRef<HTMLElement, IPopoverPanelProps>(
-  ({ className, ...props }, ref) => (
-    <HeadlessPopoverPanel
-      anchor={{ gap: 4, to: "bottom end" }}
-      className={joinClasses(["nxm-popover-panel", className])}
-      ref={ref}
-      {...props}
-    />
-  ),
+  ({ className, ...props }, ref) => {
+    const isFixedWidth =
+      typeof className === "string" ? isFixedWidthPanelClass(className) : undefined;
+
+    return (
+      <PanelFixedWidthContext.Provider value={isFixedWidth}>
+        <HeadlessPopoverPanel
+          anchor={{ gap: 4, to: "bottom end" }}
+          className={joinClasses(["nxm-popover-panel", className])}
+          ref={ref}
+          {...props}
+        />
+      </PanelFixedWidthContext.Provider>
+    );
+  },
 );
 
 PopoverPanel.displayName = "PopoverPanel";

@@ -10,6 +10,8 @@ interface IMenuVirtualizerOptions {
   estimateSize: (index: number) => number;
   /** Items that stay rendered wherever they are, such as the focused row. */
   keptIndexes: number[];
+  /** An item's key, so a measured height stays with its item as the items change. */
+  getItemKey: (index: number) => string | number;
 }
 
 /**
@@ -22,6 +24,7 @@ export const useMenuVirtualizer = ({
   count,
   estimateSize,
   keptIndexes,
+  getItemKey,
 }: IMenuVirtualizerOptions) => {
   // The list as rendered: a list removed while it has nothing to show, and rendered again, is a new
   // element, in a new scroller, which has to be looked for again.
@@ -67,6 +70,7 @@ export const useMenuVirtualizer = ({
     count,
     enabled: !!scroller,
     estimateSize,
+    getItemKey,
     getScrollElement: () => scroller ?? null,
     overscan: 10,
     rangeExtractor,

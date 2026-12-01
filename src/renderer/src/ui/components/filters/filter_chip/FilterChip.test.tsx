@@ -25,9 +25,9 @@ describe("FilterChip", () => {
   });
 
   it.each([
-    [undefined, false],
-    ["lg" as const, true],
-  ])("opens its choices in a %s dropdown", async (panelSize, isLarge) => {
+    [undefined, "md"],
+    ["lg" as const, "lg"],
+  ])("opens its choices in a %s dropdown", async (panelSize, sizeClass) => {
     render(
       <FilterChip
         icon="sell"
@@ -42,7 +42,9 @@ describe("FilterChip", () => {
     await userEvent.click(screen.getByRole("button", { name: "3 tags" }));
 
     const panel = screen.getByTestId("choices").closest(".nxm-popover-panel");
-    expect(panel).toHaveClass("nxm-popover-panel-dropdown");
-    expect(panel?.classList.contains("nxm-popover-panel-dropdown-lg")).toBe(isLarge);
+    expect(panel).toHaveClass(
+      "nxm-popover-panel-dropdown",
+      `nxm-popover-panel-dropdown-${sizeClass}`,
+    );
   });
 });

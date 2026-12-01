@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon, IconSlot } from "@/ui/components/icon/Icon";
+import { formatCount } from "@/ui/utils/format_count/formatCount";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import type { IMenuAction } from "./PopoverMenu.types";
@@ -85,7 +86,7 @@ export const PopoverMenuItemContent = ({
       {action.count !== undefined && (
         <span className="nxm-dropdown-item-count">
           <span className="sr-only">, </span>
-          {new Intl.NumberFormat(i18n.language).format(action.count)}
+          {formatCount({ count: action.count, language: i18n.language })}
         </span>
       )}
 

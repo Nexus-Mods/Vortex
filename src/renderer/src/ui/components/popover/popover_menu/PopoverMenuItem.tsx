@@ -6,7 +6,7 @@ import { joinClasses } from "@/ui/utils/joinClasses";
 import type { IPopoverMenuItemProps } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
 import { PopoverMenuPanelItem } from "./PopoverMenuPanelItem";
-import { takeFocus } from "./takeFocus";
+import { menuInputOf, takeFocus } from "./takeFocus";
 
 /** The row's role: a checkbox, one of a choice, or a plain item. */
 const roleOf = ({ checked, selected }: { checked?: boolean; selected?: boolean }) => {
@@ -75,7 +75,12 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
           }
         }}
         onFocus={onTakeFocus}
-        onMouseEnter={(event) => takeFocus(event.currentTarget, onTakeFocus)}
+        onMouseDown={(event) => {
+          if (menuInputOf(event.currentTarget)) {
+            event.preventDefault();
+          }
+        }}
+        onMouseEnter={(event) => takeFocus({ row: event.currentTarget, onTakeFocus })}
       >
         <PopoverMenuItemContent
           action={action}

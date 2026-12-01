@@ -18,7 +18,14 @@ const Area = () => {
   );
 };
 
-const scrollTo = (element: HTMLElement, top: number) =>
+interface IScrollToOptions {
+  /** The element to scroll. */
+  element: HTMLElement;
+  /** How far down to scroll it, in pixels. */
+  top: number;
+}
+
+const scrollTo = ({ element, top }: IScrollToOptions) =>
   act(() => {
     element.scrollTop = top;
     element.dispatchEvent(new Event("scroll"));
@@ -35,10 +42,10 @@ describe("useScrollFade", () => {
     render(<Area />);
     const area = screen.getByTestId("area");
 
-    scrollTo(area, 40);
+    scrollTo({ element: area, top: 40 });
     expect(area).toHaveAttribute("data-scrolled-down", "true");
 
-    scrollTo(area, 0);
+    scrollTo({ element: area, top: 0 });
     expect(area).toHaveAttribute("data-scrolled-down", "false");
   });
 
@@ -48,7 +55,7 @@ describe("useScrollFade", () => {
 
     Object.defineProperty(area, "scrollHeight", { configurable: true, value: 400 });
     Object.defineProperty(area, "clientHeight", { configurable: true, value: 100 });
-    scrollTo(area, 0);
+    scrollTo({ element: area, top: 0 });
 
     expect(area).toHaveAttribute("data-overflowing", "true");
   });
@@ -59,10 +66,10 @@ describe("useScrollFade", () => {
     Object.defineProperty(area, "scrollHeight", { configurable: true, value: 400 });
     Object.defineProperty(area, "clientHeight", { configurable: true, value: 100 });
 
-    scrollTo(area, 200);
+    scrollTo({ element: area, top: 200 });
     expect(area).toHaveAttribute("data-scrolled-to-end", "false");
 
-    scrollTo(area, 300);
+    scrollTo({ element: area, top: 300 });
     expect(area).toHaveAttribute("data-scrolled-to-end", "true");
   });
 

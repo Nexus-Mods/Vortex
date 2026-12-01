@@ -73,6 +73,7 @@ export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrow
     label: t("Filter"),
     icon: "filter_list",
     panelRole: "menu",
+    panelSize: "md",
     panel: ({ dismiss }) => (
       <ModFilters
         canSeeAdult={search.canSeeAdult}

@@ -22,13 +22,18 @@
     .nxm-popover-panel-dropdown {
         display: flex;
         flex-direction: column;
+        row-gap: calc(var(--spacing) * 0.5);
         overflow-y: auto;
 
         > * {
             flex-shrink: 0;
         }
         padding-block: calc(var(--spacing) * 1);
-        min-width: 0;
+        min-width: calc(var(--spacing) * 52);
+        max-width: calc(var(--spacing) * 72) !important;
+    }
+
+    .nxm-popover-panel-dropdown-md {
         width: calc(var(--spacing) * 60);
     }
 

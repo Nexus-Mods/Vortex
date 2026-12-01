@@ -12,6 +12,13 @@ export interface IOverflowMetrics {
   padding: number;
 }
 
+interface IFitsOptions {
+  /** The items to fit, by index. */
+  indices: number[];
+  /** Whether the overflow control takes room beside them. */
+  withOverflow: boolean;
+}
+
 interface IFitParams {
   /** How many items the row has. */
   itemCount: number;
@@ -42,7 +49,7 @@ export const fitVisibleItems = ({
 }: IFitParams): Set<number> => {
   const slots = maxVisible ?? Number.POSITIVE_INFINITY;
 
-  const fits = (indices: number[], withOverflow: boolean): boolean => {
+  const fits = ({ indices, withOverflow }: IFitsOptions): boolean => {
     // `availableWidth` is checked against null rather than falsiness: 0 is a real
     // budget (a group with no room left), and must not be read as "not measured".
     if (!metrics || availableWidth === null) {
@@ -58,7 +65,7 @@ export const fitVisibleItems = ({
       widths.push(metrics.overflowWidth);
     }
 
-    if (widths.length === 0) {
+    if (!widths.length) {
       return true;
     }
 
@@ -79,7 +86,7 @@ export const fitVisibleItems = ({
       continue;
     }
 
-    if (fits(visible, withOverflow)) {
+    if (fits({ indices: visible, withOverflow })) {
       return new Set(visible);
     }
   }

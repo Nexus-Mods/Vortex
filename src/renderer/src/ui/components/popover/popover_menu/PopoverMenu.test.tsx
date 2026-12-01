@@ -3,11 +3,15 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { log } from "@/logging";
+
 import { Popover } from "../Popover";
 import { PopoverButton } from "../PopoverButton";
 import { PopoverPanel } from "../PopoverPanel";
 import { PopoverMenu } from "./PopoverMenu";
 import type { IMenuAction } from "./PopoverMenu.types";
+
+vi.mock("@/logging", () => ({ log: vi.fn() }));
 
 // --- Helpers ---
 
@@ -447,15 +451,17 @@ describe("PopoverMenu", () => {
 
   describe("a submenu's size", () => {
     it.each([
-      [undefined, false],
-      ["lg" as const, true],
-    ])("opens a %s dropdown", async (panelSize, isLarge) => {
+      [undefined, false, false],
+      ["md" as const, true, false],
+      ["lg" as const, false, true],
+    ])("opens a %s dropdown", async (panelSize, isMedium, isLarge) => {
       await openMenu([[{ ...submenuAction(helpRows), panelSize }]]);
 
       await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
 
       const panel = screen.getByRole("menu", { name: "Help" }).closest(".nxm-popover-panel");
       expect(panel).toHaveClass("nxm-popover-panel-dropdown");
+      expect(panel?.classList.contains("nxm-popover-panel-dropdown-md")).toBe(isMedium);
       expect(panel?.classList.contains("nxm-popover-panel-dropdown-lg")).toBe(isLarge);
     });
   });
@@ -553,6 +559,61 @@ describe("PopoverMenu", () => {
     });
   });
 
+  it("keeps the highlight on its row as the rows around it change", async () => {
+    const menu = (labels: string[]) => (
+      <Popover>
+        <PopoverButton>Account</PopoverButton>
+
+        <PopoverPanel className="nxm-popover-panel-dropdown">
+          {({ close }) => (
+            <PopoverMenu
+              actions={[labels.map((label) => plainAction(label))]}
+              label="Account"
+              onSelect={close}
+            />
+          )}
+        </PopoverPanel>
+      </Popover>
+    );
+    const { rerender } = render(menu(["Profile", "Settings", "Sign out"]));
+    await userEvent.click(screen.getByRole("button", { name: "Account" }));
+    await userEvent.hover(screen.getByRole("menuitem", { name: "Settings" }));
+
+    rerender(menu(["Settings", "Sign out"]));
+
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveClass(
+      "nxm-dropdown-item-focus",
+    );
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).not.toHaveClass(
+      "nxm-dropdown-item-focus",
+    );
+  });
+
+  it("keeps a row with an id focused as its label changes", async () => {
+    const menu = (label: string) => (
+      <Popover>
+        <PopoverButton>Account</PopoverButton>
+
+        <PopoverPanel className="nxm-popover-panel-dropdown">
+          {({ close }) => (
+            <PopoverMenu
+              actions={[[{ ...plainAction(label), id: "updates" }, plainAction("Sign out")]]}
+              label="Account"
+              onSelect={close}
+            />
+          )}
+        </PopoverPanel>
+      </Popover>
+    );
+    const { rerender } = render(menu("Updates (1)"));
+    await userEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getByRole("menuitem", { name: "Updates (1)" })).toHaveFocus();
+
+    rerender(menu("Updates (2)"));
+
+    expect(screen.getByRole("menuitem", { name: "Updates (2)" })).toHaveFocus();
+  });
+
   describe("wrapped groups", () => {
     const Wrapper = ({ children }: { children: React.ReactNode }) => (
       <div data-testid="wrapper">{children}</div>
@@ -563,7 +624,7 @@ describe("PopoverMenu", () => {
         <Popover>
           <PopoverButton>Language</PopoverButton>
 
-          <PopoverPanel className="nxm-popover-panel-dropdown">
+          <PopoverPanel className="nxm-popover-panel-dropdown nxm-popover-panel-dropdown-md">
             {({ close }) => (
               <PopoverMenu
                 actions={[
@@ -602,6 +663,29 @@ describe("PopoverMenu", () => {
       expect(screen.getByTestId("wrapper").querySelector(".nxm-dropdown-divider")).toBeNull();
     });
 
+    it("keeps the rule under the groups outside the wrapper when the wrapped list is empty", async () => {
+      render(
+        <Popover>
+          <PopoverButton>Language</PopoverButton>
+
+          <PopoverPanel className="nxm-popover-panel-dropdown nxm-popover-panel-dropdown-md">
+            {({ close }) => (
+              <PopoverMenu
+                actions={[[{ label: "Hide translations", selected: false, onClick: () => {} }], []]}
+                groupWrapper={{ from: 1, Wrapper }}
+                label="Language"
+                onSelect={close}
+              />
+            )}
+          </PopoverPanel>
+        </Popover>,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Language" }));
+
+      expect(screen.getByRole("menu").querySelectorAll(".nxm-dropdown-divider")).toHaveLength(1);
+    });
+
     it("arrows from a group outside the wrapper into the rows inside it", async () => {
       const [hide, arabic] = await openWrapped(1);
 
@@ -609,6 +693,31 @@ describe("PopoverMenu", () => {
       await userEvent.keyboard("{ArrowDown}");
 
       expect(arabic).toHaveFocus();
+    });
+  });
+
+  describe("a wrapped list in a panel sized to its rows", () => {
+    it("logs a warning, since its width would change as rows scroll in and out", async () => {
+      render(
+        <Popover>
+          <PopoverButton>Tags</PopoverButton>
+
+          <PopoverPanel className="nxm-popover-panel-dropdown">
+            {({ close }) => (
+              <PopoverMenu
+                actions={[[{ label: "Armour", selected: false, onClick: () => {} }]]}
+                groupWrapper={{ from: 0, Wrapper: ({ children }) => <div>{children}</div> }}
+                label="Tags"
+                onSelect={close}
+              />
+            )}
+          </PopoverPanel>
+        </Popover>,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Tags" }));
+
+      expect(log).toHaveBeenCalledWith("warn", expect.any(String), { label: "Tags" });
     });
   });
 
@@ -660,7 +769,7 @@ describe("PopoverMenu", () => {
         <Popover>
           <PopoverButton>Tags</PopoverButton>
 
-          <PopoverPanel className="nxm-popover-panel-dropdown">
+          <PopoverPanel className="nxm-popover-panel-dropdown nxm-popover-panel-dropdown-md">
             {({ close }) => (
               <PopoverMenu
                 actions={[
@@ -714,7 +823,7 @@ describe("PopoverMenu", () => {
           <Popover>
             <PopoverButton>Tags</PopoverButton>
 
-            <PopoverPanel className="nxm-popover-panel-dropdown">
+            <PopoverPanel className="nxm-popover-panel-dropdown nxm-popover-panel-dropdown-md">
               {({ close }) => (
                 <>
                   <input

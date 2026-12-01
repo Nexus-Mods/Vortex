@@ -4,15 +4,18 @@
  * FilterScrollArea, a static option above the scrolling list, and a box that filters the choices.
  */
 
-import React, { type ComponentProps, useState } from "react";
+import React, { type ComponentProps, useRef, useState } from "react";
 
 import { DropdownDivider } from "@/ui/components/dropdown/DropdownDivider";
-import { dropdownPanelClass } from "@/ui/components/popover/dropdownPanelClass";
 import { Popover } from "@/ui/components/popover/Popover";
-import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
+import {
+  type IPopoverMenuHandle,
+  PopoverMenu,
+} from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
+import { popoverPanelClass } from "@/ui/components/popover/popoverPanelClass";
 import { Typography } from "@/ui/components/typography/Typography";
 
 import { FilterChips, type IFilterChipsItem } from "./filter_chips/FilterChips";
@@ -136,8 +139,22 @@ const tags: IDemoChoice[] = [
   })),
 ];
 
+interface IDemoActionOptions {
+  /** The choice the row is for. */
+  choice: IDemoChoice;
+  /** Shows its checkbox only while hovered or ticked. */
+  showsBoxOnHover?: boolean;
+}
+
+interface IToggleOptions {
+  /** The choices on. */
+  list: string[];
+  /** The choice to turn on or off. */
+  choice: string;
+}
+
 /** The list with the choice added, or taken out if it's there. */
-const toggle = (list: string[], choice: string) =>
+const toggle = ({ list, choice }: IToggleOptions) =>
   list.includes(choice) ? list.filter((each) => each !== choice) : [...list, choice];
 
 /**
@@ -184,18 +201,19 @@ const DemoFilterMenu = ({
 }) => {
   const [activeOnOpen] = useState(() => [...ticked, ...(excluded ?? [])]);
   const [query, setQuery] = useState("");
+  const menuHandleRef = useRef<IPopoverMenuHandle>(null);
 
   const matching = choices.filter((choice) =>
     choice.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
-  const toAction = (choice: IDemoChoice, showsBoxOnHover?: boolean): IMenuAction => ({
+  const toAction = ({ choice, showsBoxOnHover }: IDemoActionOptions): IMenuAction => ({
     label: choice.label,
     showsBoxOnHover,
     count: choice.count,
     selected: ticked.includes(choice.label),
     onClick: () => {
-      onChange(toggle(ticked, choice.label));
+      onChange(toggle({ list: ticked, choice: choice.label }));
       onExcludedChange?.((excluded ?? []).filter((each) => each !== choice.label));
     },
     exclude:
@@ -204,7 +222,7 @@ const DemoFilterMenu = ({
             excluded: excluded.includes(choice.label),
             label: `Exclude ${choice.label}`,
             onToggle: () => {
-              onExcludedChange(toggle(excluded, choice.label));
+              onExcludedChange(toggle({ list: excluded, choice: choice.label }));
               onChange(ticked.filter((each) => each !== choice.label));
             },
           }
@@ -217,6 +235,7 @@ const DemoFilterMenu = ({
         <>
           <FilterSearch
             label={`Filter ${label.toLowerCase()}`}
+            menuHandleRef={menuHandleRef}
             placeholder="Type to filter…"
             value={query}
             onChange={setQuery}
@@ -228,22 +247,23 @@ const DemoFilterMenu = ({
 
       <PopoverMenu
         actions={[
-          (staticChoices ?? []).map((choice) => toAction(choice)),
+          (staticChoices ?? []).map((choice) => toAction({ choice })),
           matching
             .filter((choice) => activeOnOpen.includes(choice.label))
-            .map((choice) => toAction(choice)),
+            .map((choice) => toAction({ choice })),
           matching
             .filter((choice) => !activeOnOpen.includes(choice.label))
-            .map((choice) => toAction(choice, true)),
+            .map((choice) => toAction({ choice, showsBoxOnHover: true })),
         ]}
         autoFocus={!isSearchable}
+        handleRef={menuHandleRef}
         groupWrapper={{ from: 1, Wrapper: FilterScrollArea }}
         label={label}
         onClose={onClose}
         onSelect={onSelect}
       />
 
-      {matching.length === 0 && <FilterNoMatches label="No matches" />}
+      {!matching.length && <FilterNoMatches label="No matches" />}
 
       {ticked.length + (excluded?.length ?? 0) > 0 && (
         <FilterReset
@@ -258,11 +278,17 @@ const DemoFilterMenu = ({
   );
 };
 
+interface IDemoFilter {
+  /** Its row in the Filter menu. */
+  item: Omit<IFilterMenuItem, "panel">;
+  /** Its menu of choices. */
+  menu: Omit<ComponentProps<typeof DemoFilterMenu>, "onClose" | "onSelect">;
+  /** What its chip calls several of its choices, as "3 category types". */
+  several: string;
+}
+
 /** A filter's row in the Filter menu, opening its DemoFilterMenu as a submenu. */
-const demoFilterItem = (
-  item: Omit<IFilterMenuItem, "panel">,
-  menu: Omit<ComponentProps<typeof DemoFilterMenu>, "onClose" | "onSelect">,
-): IFilterMenuItem => ({
+const demoFilterItem = ({ item, menu }: Omit<IDemoFilter, "several">): IFilterMenuItem => ({
   ...item,
   panel: ({ close, dismiss }) => <DemoFilterMenu {...menu} onClose={close} onSelect={dismiss} />,
 });
@@ -271,11 +297,7 @@ const demoFilterItem = (
  * A filter's chip while any of its choices is on: the choice's name when there's one, or how many,
  * as "3 category types", when there are several. Its × turns them all off.
  */
-const demoFilterChip = (
-  item: Omit<IFilterMenuItem, "panel">,
-  menu: Omit<ComponentProps<typeof DemoFilterMenu>, "onClose" | "onSelect">,
-  several: string,
-): IFilterChipsItem[] => {
+const demoFilterChip = ({ item, menu, several }: IDemoFilter): IFilterChipsItem[] => {
   const on = [...menu.ticked, ...(menu.excluded ?? [])];
 
   if (!on.length) {
@@ -290,7 +312,7 @@ const demoFilterChip = (
       label: on.length === 1 ? on[0] : `${on.length} ${several}`,
       removeLabel: `Clear ${item.label.toLowerCase()}`,
       panelSize: item.panelSize,
-      panel: demoFilterItem(item, menu).panel,
+      panel: demoFilterItem({ item, menu }).panel,
       onRemove: () => {
         menu.onChange([]);
         menu.onExcludedChange?.([]);
@@ -313,7 +335,7 @@ const DemoFilterButton = ({
   <Popover>
     <PopoverButton appearance="subdued" brand="neutral" leftIcon="filter_list" />
 
-    <PopoverPanel className={dropdownPanelClass()}>
+    <PopoverPanel className={popoverPanelClass({ role: "menu", size: "md" })}>
       {({ close }) => (
         <FilterMenu
           comingSoon="More filters coming soon…"
@@ -333,65 +355,57 @@ export const FiltersDemo = () => {
   const [tickedTags, setTickedTags] = useState<string[]>([]);
   const [excludedTags, setExcludedTags] = useState<string[]>([]);
 
-  const filters: {
-    /** Its row in the Filter menu, and its menu of choices. */
-    args: Parameters<typeof demoFilterItem>;
-    /** What its chip calls several of its choices, as "3 category types". */
-    several: string;
-  }[] = [
+  const filters: IDemoFilter[] = [
     {
-      args: [
-        { label: "Status", icon: "install_desktop" },
-        { choices: statuses, label: "Status", ticked: tickedStatuses, onChange: setTickedStatuses },
-      ],
+      item: { label: "Status", icon: "install_desktop" },
+      menu: {
+        choices: statuses,
+        label: "Status",
+        ticked: tickedStatuses,
+        onChange: setTickedStatuses,
+      },
       several: "status types",
     },
     {
-      args: [
-        { label: "Category", icon: "list" },
-        {
-          choices: categories,
-          isSearchable: true,
-          label: "Category",
-          ticked: tickedCategories,
-          onChange: setTickedCategories,
-        },
-      ],
+      item: { label: "Category", icon: "list" },
+      menu: {
+        choices: categories,
+        isSearchable: true,
+        label: "Category",
+        ticked: tickedCategories,
+        onChange: setTickedCategories,
+      },
       several: "category types",
     },
     {
-      args: [
-        { label: "Language", icon: "translate" },
-        {
-          choices: languages,
-          isSearchable: true,
-          label: "Language",
-          staticChoices: hideTranslations,
-          ticked: tickedLanguages,
-          onChange: setTickedLanguages,
-        },
-      ],
+      item: { label: "Language", icon: "translate" },
+      menu: {
+        choices: languages,
+        isSearchable: true,
+        label: "Language",
+        staticChoices: hideTranslations,
+        ticked: tickedLanguages,
+        onChange: setTickedLanguages,
+      },
       several: "languages",
     },
     {
-      args: [
-        { label: "Tags", icon: "label", panelSize: "lg" },
-        {
-          choices: tags,
-          excluded: excludedTags,
-          isSearchable: true,
-          label: "Tags",
-          ticked: tickedTags,
-          onChange: setTickedTags,
-          onExcludedChange: setExcludedTags,
-        },
-      ],
+      item: { label: "Tags", icon: "label", panelSize: "lg" },
+      menu: {
+        choices: tags,
+        excluded: excludedTags,
+        isSearchable: true,
+        label: "Tags",
+        ticked: tickedTags,
+        onChange: setTickedTags,
+        onExcludedChange: setExcludedTags,
+      },
       several: "tags",
     },
   ];
 
-  const items = filters.map(({ args }) => demoFilterItem(...args));
-  const chips = filters.flatMap(({ args, several }) => demoFilterChip(...args, several));
+  const items = filters.map(demoFilterItem);
+  const chips = filters.flatMap(demoFilterChip);
 
   return (
     <div className="space-y-8">
@@ -447,6 +461,9 @@ export const FiltersDemo = () => {
             moreLabel={(count) => `+${count} more`}
             moreMenuLabel="More filters"
             moreRemoveLabel={(count) => `Clear ${count} more filters`}
+            onRemoveMany={(ids) =>
+              chips.filter((chip) => ids.includes(chip.id)).forEach((chip) => chip.onRemove())
+            }
           />
         </div>
       </div>

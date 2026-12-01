@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { IButtonBrand } from "@/ui/components/button/Button";
 import type { IIconProp, IIconSource } from "@/ui/components/icon/Icon";
-import type { IDropdownSize } from "@/ui/components/popover/dropdownPanelClass";
+import type { IDropdownSize, IPopoverPanelRole } from "@/ui/components/popover/popoverPanelClass";
 import type { XOr } from "@/ui/utils/types";
 
 /**
@@ -18,6 +18,8 @@ import type { XOr } from "@/ui/utils/types";
 export type IPopoverPanel = (props: { close: () => void; dismiss: () => void }) => ReactNode;
 
 interface IMenuActionBase {
+  /** Tells the row apart as its label changes, such as a count in it; its label stands in. */
+  id?: string;
   /** The row's text, and its accessible name. */
   label: string;
   /** The icon before the label: a symbol or SVG path to draw, or a node, such as a logo. */
@@ -27,8 +29,8 @@ interface IMenuActionBase {
   /** Turns the action off while something it started is under way, as `disabled` does. */
   isLoading?: boolean;
   /** What the panel is, for `aria-haspopup`: a "menu" opens as a submenu, a "dialog" by default. */
-  panelRole?: "dialog" | "menu";
-  /** How wide the menu its panel opens is, `md` unless it needs `lg`. */
+  panelRole?: IPopoverPanelRole;
+  /** How wide its submenu is, `dynamic` unless given. */
   panelSize?: IDropdownSize;
   /** Colours the row for a brand, such as a premium action. */
   brand?: IButtonBrand;

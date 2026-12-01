@@ -11,7 +11,14 @@ const overflow = (area: HTMLElement) =>
     area.dispatchEvent(new Event("scroll"));
   });
 
-const scrollTo = (area: HTMLElement, top: number) =>
+interface IScrollToOptions {
+  /** The scroll area. */
+  area: HTMLElement;
+  /** How far down to scroll it, in pixels. */
+  top: number;
+}
+
+const scrollTo = ({ area, top }: IScrollToOptions) =>
   act(() => {
     area.scrollTop = top;
     area.dispatchEvent(new Event("scroll"));
@@ -71,7 +78,7 @@ describe("FilterScrollArea", () => {
     overflow(area);
     expect(area).not.toHaveClass("scroll-fade-bottom-none");
 
-    scrollTo(area, 240);
+    scrollTo({ area, top: 240 });
     expect(area).toHaveClass("scroll-fade-bottom-none");
   });
 
@@ -80,7 +87,7 @@ describe("FilterScrollArea", () => {
     const area = screen.getByTestId("filter-scroll-area");
 
     overflow(area);
-    scrollTo(area, 40);
+    scrollTo({ area, top: 40 });
 
     expect(area).toHaveClass("scroll-fade-top");
   });

@@ -3,17 +3,24 @@ import React, {
   Fragment,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
+  useCallback,
+  useContext,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
 
+import { log } from "@/logging";
 import { DropdownDivider } from "@/ui/components/dropdown/DropdownDivider";
 import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { PopoverMenuItem } from "@/ui/components/popover/popover_menu/PopoverMenuItem";
+import { PanelFixedWidthContext } from "@/ui/components/popover/popoverPanelClass";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
+import { isMenuInputFocused } from "./takeFocus";
 import { useMenuVirtualizer } from "./use_menu_virtualizer/useMenuVirtualizer.hook";
 
 /** Wraps a menu's later groups, leaving the groups before them where they are. */
@@ -22,6 +29,21 @@ interface IGroupWrapper {
   from: number;
   /** What it wraps them in, such as a scroll area. */
   Wrapper: ComponentType<{ children: ReactNode }>;
+}
+
+interface IMoveFocusOptions {
+  /** Which way from the highlighted row: down to the next, or up to the previous. */
+  direction: "next" | "previous";
+}
+
+/** Lets something beside the menu, such as a filter's search, move focus into it. */
+export interface IPopoverMenuHandle {
+  /**
+   * Focuses the row after or before the highlighted one, such as one hovered while typing in a
+   * search, as the arrow keys would, wrapping at the ends; with none highlighted, the first or last
+   * row that can take focus. It scrolls the row into view if it's out of view.
+   */
+  moveFocus: (options: IMoveFocusOptions) => void;
 }
 
 interface IPopoverMenuProps {
@@ -37,22 +59,10 @@ interface IPopoverMenuProps {
   groupWrapper?: IGroupWrapper;
   /** Focuses its first row as it opens; off when something above, such as a search, does. */
   autoFocus?: boolean;
+  /** Takes the menu's handle, for something beside it to move focus in. */
+  handleRef?: Ref<IPopoverMenuHandle>;
 }
 
-/**
- * A menu of actions filling a {@link PopoverPanel}.
- *
- * A `Popover` rather than a `Menu`, because an action here can open a panel of its
- * own and a `Menu` closes the moment focus reaches one. It has no notion of a
- * surface nested inside it, where a `Popover` registers a child's portal as part of
- * itself. What `Menu` would have given us for free is supplied here instead: the
- * menu roles, focus on open, and arrow-key navigation.
- *
- * With `groupWrapper`, the groups from its `from` on are wrapped, such as to scroll a long list
- * under a static option, and the arrow keys still run through every row. The menu can then shrink,
- * so a scroll area can give way, and the wrapped groups are virtualised against whatever scrolls
- * them, so only the rows in view are rendered, however many thousand there are.
- */
 /** A row's height with the gap under it, before it's measured. */
 const ROW_SIZE = 34;
 
@@ -68,11 +78,35 @@ interface IIndexedAction {
   action: IMenuAction;
   /** Its place among all the menu's rows, for focus. */
   index: number;
+  /** Tells it apart from the menu's other rows however the rows change: its id, or its label. */
+  key: string;
+}
+
+/** A row to render. */
+interface IRenderRowOptions extends IIndexedAction {
+  /** Gives the row its place in the whole menu, for a virtualised list's screen readers. */
+  setPosition?: boolean;
 }
 
 /** An item of the wrapped list: one of its rows, or a rule between its groups. */
-type IListItem = ({ kind: "row" } & IIndexedAction) | { kind: "rule" };
+type IListItem = ({ kind: "row" } & IIndexedAction) | { kind: "rule"; key: string };
 
+/**
+ * A menu of actions filling a {@link PopoverPanel}.
+ *
+ * A `Popover` rather than a `Menu`, because an action here can open a panel of its
+ * own and a `Menu` closes the moment focus reaches one. It has no notion of a
+ * surface nested inside it, where a `Popover` registers a child's portal as part of
+ * itself. What `Menu` would have given us for free is supplied here instead: the
+ * menu roles, focus on open, and arrow-key navigation.
+ *
+ * With `groupWrapper`, the groups from its `from` on are wrapped, such as to scroll a long list
+ * under a static option, and the arrow keys still run through every row. The menu can then shrink,
+ * so a scroll area can give way, and the wrapped groups are virtualised against whatever scrolls
+ * them, so only the rows in view are rendered, however many thousand there are. Its panel has to
+ * be `md` or `lg`: a `dynamic` one would change width as rows scroll in and out, so it logs a
+ * warning.
+ */
 export const PopoverMenu = ({
   actions,
   label,
@@ -80,30 +114,29 @@ export const PopoverMenu = ({
   onSelect,
   groupWrapper,
   autoFocus = true,
+  handleRef,
 }: IPopoverMenuProps) => {
   const rowsRef = useRef<(HTMLButtonElement | null)[]>([]);
-
-  /**
-   * Which row the menu considers focused. The highlight reads from this rather than
-   * from `:hover` or `:focus-visible`, so the pointer and the arrow keys can't light
-   * up two rows between them.
-   *
-   * Focus feeds it: arrowing moves focus, hovering a row takes focus, and opening the
-   * menu focuses the first row, or, when something above takes focus instead, leaves none
-   * highlighted. Nothing clears it, so a row keeps the highlight while the submenu it opened
-   * holds focus.
-   */
-  const [focusedRow, setFocusedRow] = useState(autoFocus ? 0 : -1);
+  const isPanelFixedWidth = useContext(PanelFixedWidthContext);
 
   // Groups are a visual device only. The rows are laid out and focused as one flat
   // list, so arrowing runs through the whole menu rather than stopping at a rule,
   // and one group's refs can't overwrite another's.
-  const { sections, listItems, allActions } = useMemo(() => {
+  const { sections, listItems, allActions, rowKeys } = useMemo(() => {
     let nextIndex = 0;
+    const seen = new Map<string, number>();
+    const keyOf = (action: IMenuAction) => {
+      const base = action.id ?? action.label;
+      const count = seen.get(base) ?? 0;
+      seen.set(base, count + 1);
+      return count ? `${base}#${count}` : base;
+    };
     const toSections = (groups: IMenuAction[][]): IIndexedAction[][] =>
       groups
-        .filter((section) => section.length > 0)
-        .map((section) => section.map((action) => ({ action, index: nextIndex++ })));
+        .filter((section) => !!section.length)
+        .map((section) =>
+          section.map((action) => ({ action, index: nextIndex++, key: keyOf(action) })),
+        );
 
     const wrapFrom = groupWrapper?.from ?? actions.length;
     const outside = toSections(actions.slice(0, wrapFrom));
@@ -112,14 +145,27 @@ export const PopoverMenu = ({
     return {
       sections: outside,
       listItems: wrapped.flatMap((section, sectionIndex): IListItem[] => [
-        ...(sectionIndex > 0 ? [{ kind: "rule" as const }] : []),
+        ...(sectionIndex > 0 ? [{ kind: "rule" as const, key: `rule:${section[0].key}` }] : []),
         ...section.map((row) => ({ kind: "row" as const, ...row })),
       ]),
       allActions: [...outside, ...wrapped].flat().map(({ action }) => action),
+      rowKeys: [...outside, ...wrapped].flat().map(({ key }) => key),
     };
   }, [actions, groupWrapper?.from]);
 
-  // Where each wrapped row sits in the list, which has rules among its rows.
+  /**
+   * The row the menu considers focused, by its key, so the highlight stays on the same row, or
+   * none, as a search narrows the rows. The highlight reads from this rather than from `:hover`
+   * or `:focus-visible`, so the pointer and the arrow keys can't light up two rows between them.
+   *
+   * Focus feeds it: arrowing moves focus, hovering a row takes focus, and opening the menu focuses
+   * the first row, or, when something above takes focus instead, leaves none highlighted. Nothing
+   * clears it, so a row keeps the highlight while the submenu it opened holds focus.
+   */
+  const [focusedKey, setFocusedKey] = useState(() => (autoFocus ? rowKeys[0] : undefined));
+  const focusedRow = focusedKey ? rowKeys.indexOf(focusedKey) : -1;
+
+  /** Where each wrapped row sits in the list, which has rules among its rows. */
   const itemOfRow = useMemo(
     () =>
       new Map(
@@ -135,20 +181,24 @@ export const PopoverMenu = ({
     [itemOfRow, focusedRow],
   );
 
+  const getItemKey = useCallback((index: number) => listItems[index]?.key ?? index, [listItems]);
+
   const list = useMenuVirtualizer({
     count: listItems.length,
     estimateSize: (index) => (listItems[index]?.kind === "rule" ? RULE_SIZE : ROW_SIZE),
+    getItemKey,
     keptIndexes,
   });
 
   const focusable = allActions.flatMap((action, index) => (isFocusable(action) ? [index] : []));
 
   /**
-   * A row to focus once it's rendered: the first the arrow keys reach, as the menu opens unless
-   * told not to, or one scrolled to from out of view.
+   * A row to focus once it's rendered, by its key, so a search narrowing the rows meanwhile can't
+   * send focus to another: the first the arrow keys reach, as the menu opens unless told not to,
+   * or one scrolled to from out of view.
    */
-  const [pendingFocus, setPendingFocus] = useState<number | undefined>(() =>
-    autoFocus ? focusable[0] : undefined,
+  const [pendingFocus, setPendingFocus] = useState<string | undefined>(() =>
+    autoFocus ? rowKeys[focusable[0]] : undefined,
   );
 
   /** Focuses the row, scrolling it into view first if it's out of view and not rendered. */
@@ -164,22 +214,44 @@ export const PopoverMenu = ({
 
     if (item !== undefined) {
       list.scrollToIndex(item);
-      setPendingFocus(index);
+      setPendingFocus(rowKeys[index]);
     }
   };
 
+  useImperativeHandle(handleRef, () => ({
+    moveFocus: ({ direction }) => {
+      if (!focusable.length) {
+        return;
+      }
+
+      const current = focusable.indexOf(focusedRow);
+      const step = direction === "next" ? 1 : -1;
+      const destination =
+        current === -1 && direction === "previous" ? focusable.length - 1 : current + step;
+
+      focusRow(focusable[(destination + focusable.length) % focusable.length]);
+    },
+  }));
+
   useEffect(() => {
-    if (pendingFocus === undefined) {
+    if (!pendingFocus) {
       return;
     }
 
-    const row = rowsRef.current[pendingFocus];
+    const index = rowKeys.indexOf(pendingFocus);
+
+    if (index === -1) {
+      setPendingFocus(undefined);
+      return;
+    }
+
+    const row = rowsRef.current[index];
 
     if (row?.isConnected) {
       row.focus();
       setPendingFocus(undefined);
     }
-  }, [pendingFocus, list.items]);
+  }, [pendingFocus, rowKeys, list.items]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // A panel opened from a row is portalled out of this element but remains a
@@ -224,11 +296,11 @@ export const PopoverMenu = ({
   // Without a submenu there's no chevron to line up with, so the pins sit against the end.
   const reservesChevron = allActions.some((action) => !!action.panel);
 
-  const renderRow = ({ action, index }: IIndexedAction, setPosition?: boolean) => (
+  const renderRow = ({ action, index, key, setPosition }: IRenderRowOptions) => (
     <PopoverMenuItem
       action={action}
       hasFocus={index === focusedRow}
-      key={index}
+      key={key}
       ref={(element) => {
         rowsRef.current[index] = element;
       }}
@@ -236,11 +308,19 @@ export const PopoverMenu = ({
       setPosition={setPosition ? { posInSet: index + 1, setSize: allActions.length } : undefined}
       tabIndex={index === 0 ? 0 : -1}
       onSelect={onSelect}
-      onTakeFocus={() => setFocusedRow(index)}
+      onTakeFocus={() => setFocusedKey(key)}
     />
   );
 
   const Wrapper = groupWrapper?.Wrapper;
+
+  useEffect(() => {
+    if (!!Wrapper && isPanelFixedWidth === false) {
+      log("warn", "a virtualised menu needs an md or lg panel, or its width shifts as it scrolls", {
+        label,
+      });
+    }
+  }, [Wrapper, isPanelFixedWidth, label]);
 
   return (
     <div
@@ -248,43 +328,50 @@ export const PopoverMenu = ({
       className={joinClasses(["flex flex-col gap-y-0.5"], { "min-h-0 shrink": !!Wrapper })}
       role="menu"
       onKeyDown={handleKeyDown}
+      onMouseLeave={(event) => {
+        if (isMenuInputFocused(event.currentTarget)) {
+          setFocusedKey(undefined);
+        }
+      }}
     >
       {sections.map((section, sectionIndex) => (
-        <Fragment key={sectionIndex}>
+        <Fragment key={section[0].key}>
           {sectionIndex > 0 && <DropdownDivider />}
 
-          {section.map((row) => renderRow(row, !!Wrapper))}
+          {section.map((row) => renderRow({ ...row, setPosition: !!Wrapper }))}
         </Fragment>
       ))}
 
-      {!!Wrapper && listItems.length > 0 && (
-        <>
-          {sections.length > 0 && <DropdownDivider />}
+      {!!Wrapper && !!sections.length && <DropdownDivider />}
 
-          <Wrapper>
-            <div
-              className="flex flex-col"
-              ref={list.listRef}
-              style={{ paddingBottom: list.paddingBottom }}
-            >
-              {list.items.map(({ index, gap }) => {
-                const item = listItems[index];
+      {!!Wrapper && !!listItems.length && (
+        <Wrapper>
+          <div
+            className="flex flex-col"
+            ref={list.listRef}
+            style={{ paddingBottom: list.paddingBottom }}
+          >
+            {list.items.map(({ index, gap }) => {
+              const item = listItems[index];
 
-                return (
-                  <div
-                    className="flex flex-col pb-0.5"
-                    data-index={index}
-                    key={item.kind === "row" ? `row-${item.index}` : `rule-${index}`}
-                    ref={list.measureElement}
-                    style={gap ? { marginTop: gap } : undefined}
-                  >
-                    {item.kind === "row" ? renderRow(item, true) : <DropdownDivider />}
-                  </div>
-                );
-              })}
-            </div>
-          </Wrapper>
-        </>
+              return (
+                <div
+                  className="flex flex-col pb-0.5"
+                  data-index={index}
+                  key={item.key}
+                  ref={list.measureElement}
+                  style={gap ? { marginTop: gap } : undefined}
+                >
+                  {item.kind === "row" ? (
+                    renderRow({ ...item, setPosition: true })
+                  ) : (
+                    <DropdownDivider />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Wrapper>
       )}
     </div>
   );

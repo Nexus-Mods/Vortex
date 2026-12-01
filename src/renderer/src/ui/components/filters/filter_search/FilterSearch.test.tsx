@@ -1,10 +1,14 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React, { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import React, { useRef, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Popover } from "@/ui/components/popover/Popover";
-import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
+import {
+  type IPopoverMenuHandle,
+  PopoverMenu,
+} from "@/ui/components/popover/popover_menu/PopoverMenu";
+import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
@@ -12,8 +16,21 @@ import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 import { FilterMenu } from "../filter_menu/FilterMenu";
 import { FilterSearch } from "./FilterSearch";
 
-const Searchable = ({ onChange }: { onChange?: (value: string) => void }) => {
+const ROWS: IMenuAction[] = [
+  { label: "Armour", selected: false, onClick: () => {} },
+  { label: "Combat", selected: false, onClick: () => {} },
+];
+
+interface ISearchableProps {
+  /** Takes what's typed. */
+  onChange?: (value: string) => void;
+  /** The menu's rows. */
+  rows?: IMenuAction[];
+}
+
+const Searchable = ({ onChange, rows = ROWS }: ISearchableProps) => {
   const [query, setQuery] = useState("");
+  const menuHandleRef = useRef<IPopoverMenuHandle>(null);
 
   return (
     <Popover>
@@ -24,6 +41,7 @@ const Searchable = ({ onChange }: { onChange?: (value: string) => void }) => {
           <>
             <FilterSearch
               label="Filter tags"
+              menuHandleRef={menuHandleRef}
               placeholder="Type to filter…"
               value={query}
               onChange={(value) => {
@@ -33,13 +51,9 @@ const Searchable = ({ onChange }: { onChange?: (value: string) => void }) => {
             />
 
             <PopoverMenu
-              actions={[
-                [
-                  { label: "Armour", selected: false, onClick: () => {} },
-                  { label: "Combat", selected: false, onClick: () => {} },
-                ],
-              ]}
+              actions={[rows]}
               autoFocus={false}
+              handleRef={menuHandleRef}
               label="Tags"
               onSelect={close}
             />
@@ -50,19 +64,21 @@ const Searchable = ({ onChange }: { onChange?: (value: string) => void }) => {
   );
 };
 
-const open = async (onChange?: (value: string) => void) => {
-  render(<Searchable onChange={onChange} />);
+const open = async ({ onChange, rows }: ISearchableProps = {}) => {
+  render(<Searchable rows={rows} onChange={onChange} />);
   await userEvent.click(screen.getByRole("button", { name: "Tags" }));
 };
 
 /** A filter's choices with its search, as a submenu: its own filter text, and a way back. */
 const TagsPanel = ({ close, dismiss }: { close: () => void; dismiss: () => void }) => {
   const [query, setQuery] = useState("");
+  const menuHandleRef = useRef<IPopoverMenuHandle>(null);
 
   return (
     <>
       <FilterSearch
         label="Filter tags"
+        menuHandleRef={menuHandleRef}
         placeholder="Type to filter…"
         value={query}
         onChange={setQuery}
@@ -71,6 +87,7 @@ const TagsPanel = ({ close, dismiss }: { close: () => void; dismiss: () => void 
       <PopoverMenu
         actions={[[{ label: "Armour", selected: false, onClick: () => {} }]]}
         autoFocus={false}
+        handleRef={menuHandleRef}
         label="Tags"
         onClose={close}
         onSelect={dismiss}
@@ -100,6 +117,10 @@ const Nested = () => (
 );
 
 describe("FilterSearch", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("takes focus as the menu opens, rather than the menu's first row", async () => {
     await open();
 
@@ -116,7 +137,7 @@ describe("FilterSearch", () => {
 
   it("hands on what's typed", async () => {
     const onChange = vi.fn<(value: string) => void>();
-    await open(onChange);
+    await open({ onChange });
 
     await userEvent.keyboard("arm");
 
@@ -142,10 +163,103 @@ describe("FilterSearch", () => {
     expect(row).toHaveClass("nxm-dropdown-item-focus");
   });
 
+  it("skips a first row that can't take focus on ArrowDown", async () => {
+    await open({ rows: [{ ...ROWS[0], disabled: true }, ROWS[1]] });
+
+    await userEvent.keyboard("{ArrowDown}");
+
+    expect(screen.getAllByRole("menuitemcheckbox")[1]).toHaveFocus();
+  });
+
+  it("lets a hovered row take focus once the keyboard has moved on to the rows", async () => {
+    await open();
+    await userEvent.keyboard("{ArrowDown}");
+    const row = screen.getAllByRole("menuitemcheckbox")[1];
+
+    await userEvent.hover(row);
+
+    expect(row).toHaveFocus();
+  });
+
+  it("moves on to the menu's last row on ArrowUp", async () => {
+    await open();
+
+    await userEvent.keyboard("{ArrowUp}");
+
+    const rows = screen.getAllByRole("menuitemcheckbox");
+    expect(rows[rows.length - 1]).toHaveFocus();
+  });
+
+  it("moves on to the row before the one hovered while typing on ArrowUp", async () => {
+    await open({ rows: [...ROWS, { label: "Dungeons", selected: false, onClick: () => {} }] });
+    const rows = screen.getAllByRole("menuitemcheckbox");
+    await userEvent.hover(rows[1]);
+
+    await userEvent.keyboard("{ArrowUp}");
+
+    expect(rows[0]).toHaveFocus();
+  });
+
+  it("moves on to the row after the one hovered while typing on ArrowDown", async () => {
+    await open({ rows: [...ROWS, { label: "Dungeons", selected: false, onClick: () => {} }] });
+    const rows = screen.getAllByRole("menuitemcheckbox");
+    await userEvent.hover(rows[1]);
+
+    await userEvent.keyboard("{ArrowDown}");
+
+    expect(rows[2]).toHaveFocus();
+  });
+
+  it("keeps focus as a row is clicked, so typing carries on", async () => {
+    const onClick = vi.fn<() => void>();
+    await open({ rows: [{ label: "Armour", selected: false, onClick }, ROWS[1]] });
+
+    await userEvent.click(screen.getAllByRole("menuitemcheckbox")[0]);
+
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("filter-search")).toHaveFocus();
+  });
+
+  it("drops the highlight as the pointer leaves the menu while typing", async () => {
+    await open();
+    const row = screen.getAllByRole("menuitemcheckbox")[1];
+    await userEvent.hover(row);
+
+    await userEvent.unhover(screen.getByRole("menu", { name: "Tags" }));
+
+    expect(row).not.toHaveClass("nxm-dropdown-item-focus");
+  });
+
+  it("holds the panel's height while anything's typed", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(320);
+    await open();
+    const panel = screen.getByTestId("filter-search").closest<HTMLElement>(".nxm-popover-panel");
+
+    await userEvent.keyboard("zzz");
+    expect(panel).toHaveStyle({ minHeight: "320px" });
+
+    await userEvent.clear(screen.getByTestId("filter-search"));
+    expect(panel?.style.minHeight).toBe("");
+  });
+
   it("is named for screen readers", async () => {
     await open();
 
     expect(screen.getByTestId("filter-search")).toHaveAccessibleName("Filter tags");
+  });
+
+  it("keeps its submenu open as the pointer leaves it while typing", async () => {
+    render(<Nested />);
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Tags" }));
+    await waitFor(() => expect(screen.getByTestId("filter-search")).toHaveFocus());
+    const tags = screen.getByRole("menu", { name: "Tags" });
+    await userEvent.hover(tags);
+
+    await userEvent.unhover(tags);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(screen.getByRole("menu", { name: "Tags" })).toBeInTheDocument();
   });
 
   it("takes focus in a submenu without closing the menu it opened from", async () => {

@@ -15,10 +15,14 @@ import {
   type IButtonColour,
 } from "@/ui/components/button/Button";
 import type { IIconProp } from "@/ui/components/icon/Icon";
-import { dropdownPanelClass, type IDropdownSize } from "@/ui/components/popover/dropdownPanelClass";
 import { Popover } from "@/ui/components/popover/Popover";
 import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
+import {
+  popoverPanelClass,
+  type IDropdownSize,
+  type IPopoverPanelRole,
+} from "@/ui/components/popover/popoverPanelClass";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import type { XOr } from "@/ui/utils/types";
 
@@ -48,8 +52,8 @@ type ISplitButtonMain = XOr<
     /** Makes the main part open a panel under it, given ways to close it. */
     panel?: IPopoverPanel;
     /** Whether the panel is a menu or, by default, a dialog. */
-    panelRole?: "dialog" | "menu";
-    /** For a menu: how wide it is, `md` unless it needs `lg`. */
+    panelRole?: IPopoverPanelRole;
+    /** For a menu: how wide it is, `dynamic` unless given. */
     panelSize?: IDropdownSize;
   }
 >;
@@ -143,9 +147,7 @@ export const SplitButton = forwardRef<HTMLButtonElement, ISplitButtonProps>(
 
             <PopoverPanel
               anchor={{ gap: 4, to: "bottom start" }}
-              className={
-                panelRole === "menu" ? dropdownPanelClass(panelSize) : "nxm-popover-panel-controls"
-              }
+              className={popoverPanelClass({ role: panelRole, size: panelSize })}
             >
               {({ close }) => <>{panel({ close, dismiss: close })}</>}
             </PopoverPanel>
