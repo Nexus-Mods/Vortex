@@ -19,6 +19,8 @@ interface IViewOverflowButtonProps {
   isActive: boolean;
   /** Its place in the picker's Tab order: its stop while the open view is in its menu. */
   tabIndex: number;
+  /** Tells the picker it took focus, so its Tab stop follows. */
+  onFocus: () => void;
 }
 
 /**
@@ -31,14 +33,16 @@ export const ViewOverflowButton = ({
   rows,
   isActive,
   tabIndex,
+  onFocus,
 }: IViewOverflowButtonProps) => (
   <Popover className="flex shrink-0" {...{ [OVERFLOW_CONTROL_ATTRIBUTE]: true }}>
     <HeadlessPopoverButton
       aria-haspopup="menu"
       className="nxm-view-button"
-      data-active={isActive || undefined}
+      data-current={isActive || undefined}
       data-testid="view-picker-more"
       tabIndex={tabIndex}
+      onFocus={onFocus}
     >
       {label}
     </HeadlessPopoverButton>

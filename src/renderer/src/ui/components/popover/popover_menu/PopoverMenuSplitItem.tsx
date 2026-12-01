@@ -27,7 +27,8 @@ type ISplitItemProps = Omit<IPopoverMenuItemProps, "reservesChevron"> & {
  *
  * The row's own button is the menu's focus stop. Pointing at it only highlights it; pointing at
  * the "…" opens the submenu, as a submenu row does, and ArrowRight on the row opens it from the
- * keyboard. ArrowLeft in the submenu, or choosing an action, puts focus back on the row.
+ * keyboard. ArrowLeft or Escape in the submenu, or choosing an action, puts focus back on the row,
+ * not on the "…", which isn't one of the menu's stops.
  */
 export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProps>(
   ({ action, disabled, hasFocus, menu, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
@@ -127,15 +128,28 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
         >
           {({ close }) => (
             <PanelSideContext.Provider value={openedSide}>
-              <PopoverMenu
-                actions={menu.actions}
-                label={menu.label}
-                onClose={() => close(rowRef)}
-                onSelect={() => {
+              <div
+                className="contents"
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") {
+                    return;
+                  }
+
+                  event.preventDefault();
+                  event.stopPropagation();
                   close(rowRef);
-                  onSelect();
                 }}
-              />
+              >
+                <PopoverMenu
+                  actions={menu.actions}
+                  label={menu.label}
+                  onClose={() => close(rowRef)}
+                  onSelect={() => {
+                    close(rowRef);
+                    onSelect();
+                  }}
+                />
+              </div>
             </PanelSideContext.Provider>
           )}
         </PopoverPanel>

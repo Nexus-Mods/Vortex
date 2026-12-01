@@ -281,9 +281,28 @@ describe("ViewPicker when its views don't fit", () => {
   it("marks +N more and the row when the open view is hidden", async () => {
     render(<Bar initial="mine" views={MANY} />);
 
-    expect(more()).toHaveAttribute("data-active");
+    expect(more()).toHaveAttribute("data-current");
     await userEvent.click(more());
     expect(screen.getByRole("menuitem", { name: "Mine" })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("leaves +N more unlit while its menu is open, with the open view in the row", async () => {
+    render(<Bar views={MANY} />);
+
+    await userEvent.click(more());
+
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(more()).not.toHaveAttribute("data-current");
+  });
+
+  it("moves its Tab stop to +N more as the arrow keys reach it", async () => {
+    render(<Bar views={MANY} />);
+    act(() => view("Two").focus());
+
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.tab({ shift: true });
+
+    expect(screen.getByTestId("before")).toHaveFocus();
   });
 
   it("brings the open view back into the row as the row widens", () => {

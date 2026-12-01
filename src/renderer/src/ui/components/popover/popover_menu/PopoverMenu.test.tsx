@@ -671,6 +671,23 @@ describe("PopoverMenu", () => {
       expect(screen.queryByRole("menu", { name: "My view actions" })).toBeNull();
     });
 
+    it("closes only its actions on Escape, with focus back on the row", async () => {
+      await openMenu([[plainAction("Above"), splitRow(), plainAction("Below")]]);
+      const row = screen.getByRole("menuitem", { name: "My view" });
+      act(() => row.focus());
+
+      await userEvent.keyboard("{ArrowRight}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Rename view" })).toHaveFocus(),
+      );
+      await userEvent.keyboard("{Escape}");
+
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(screen.getByRole("menu", { name: "Account" })).toBeInTheDocument();
+      await userEvent.keyboard("{ArrowDown}");
+      expect(screen.getByRole("menuitem", { name: "Below" })).toHaveFocus();
+    });
+
     it("marks the row in use as current, split or plain", async () => {
       await openMenu([
         [splitRow({ isCurrent: true }), { ...plainAction("Trending"), isCurrent: true }],

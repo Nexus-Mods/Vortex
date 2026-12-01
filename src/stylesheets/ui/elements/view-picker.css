@@ -54,7 +54,7 @@
         }
 
         &[aria-pressed="true"],
-        &[data-active],
+        &[data-current],
         &:has(> [aria-pressed="true"]) {
             color: var(--color-neutral-strong);
             background-color: var(--color-surface-mid);

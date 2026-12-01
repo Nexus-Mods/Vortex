@@ -45,6 +45,9 @@ interface IViewPickerProps {
   onAddView?: () => void;
 }
 
+/** The Tab stop's name while it's on "+N more", which no view's id can be. */
+const MORE_STOP = "\u0000more";
+
 /** The picker's own views, in order: each one's pill, holding its "…" if it has one. */
 const ownPills = (picker: HTMLElement) =>
   [...picker.querySelectorAll<HTMLElement>(".nxm-view-button")].filter(
@@ -93,8 +96,13 @@ export const ViewPicker = ({
       lastHiddenRef.current = hidden;
     }
   });
+
+  const hasMore = isMeasuring || !!hidden.length;
   const tabStop =
-    [focusedView, selectedView].find((id) => views.some((view) => view.id === id)) ?? views[0]?.id;
+    hasMore && focusedView === MORE_STOP
+      ? MORE_STOP
+      : ([focusedView, selectedView].find((id) => views.some((view) => view.id === id)) ??
+        views[0]?.id);
 
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (
@@ -171,7 +179,7 @@ export const ViewPicker = ({
         </div>
       ))}
 
-      {(isMeasuring || !!hidden.length) && (
+      {hasMore && (
         <ViewOverflowButton
           isActive={hidden.some((view) => view.id === selectedView)}
           label={t("+{{count}} more", { count: isMeasuring ? views.length : hidden.length })}
@@ -186,7 +194,8 @@ export const ViewPicker = ({
               actions: view.actions,
             },
           }))}
-          tabIndex={hidden.some((view) => view.id === tabStop) ? 0 : -1}
+          tabIndex={tabStop === MORE_STOP || hidden.some((view) => view.id === tabStop) ? 0 : -1}
+          onFocus={() => setFocusedView(MORE_STOP)}
         />
       )}
 
