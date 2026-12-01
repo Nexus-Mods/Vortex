@@ -521,6 +521,71 @@ describe("PopoverMenu", () => {
       expect(screen.getByRole("menuitem", { name: "Help centre" })).toBeInTheDocument();
     });
 
+    // The panel holding the submenu, which says where it's anchored.
+    const submenuPanel = () => screen.getByRole("menu", { name: "Help" }).closest("[data-anchor]");
+
+    it("opens the submenu to the right of its row", async () => {
+      await userEvent.click(await openParent());
+
+      expect(submenuPanel()).toHaveAttribute("data-anchor", "right start");
+    });
+
+    // As a menu in a side panel by the window's right edge is, where opening right would zig-zag
+    // back left a submenu later.
+    it("opens the submenu to the left of a row with more room on its left", async () => {
+      const row = await openParent();
+      vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
+      vi.spyOn(row, "getBoundingClientRect").mockReturnValue(
+        DOMRect.fromRect({ x: 700, y: 0, width: 250, height: 32 }),
+      );
+
+      try {
+        await userEvent.click(row);
+
+        expect(submenuPanel()).toHaveAttribute("data-anchor", "left start");
+      } finally {
+        // Floating UI lays out against the window's width too, so the next test needs it back.
+        vi.restoreAllMocks();
+      }
+    });
+
+    describe("nested", () => {
+      const nestedRows: IMenuAction[][] = [
+        [
+          {
+            label: "More",
+            panelRole: "menu",
+            panel: ({ close, dismiss }) => (
+              <PopoverMenu actions={helpRows} label="More" onClose={close} onSelect={dismiss} />
+            ),
+          },
+        ],
+      ];
+      const nestedPanel = () => screen.getByRole("menu", { name: "More" }).closest("[data-anchor]");
+
+      it("opens a submenu's own to the right while it opened to the right", async () => {
+        await openMenu([[submenuAction(nestedRows)]]);
+        await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+
+        await userEvent.click(screen.getByRole("menuitem", { name: "More" }));
+
+        expect(nestedPanel()).toHaveAttribute("data-anchor", "right start");
+      });
+
+      // Preferring the right again, it would find room there: the space the menus it came from
+      // take up, so it would open over them.
+      it("opens a submenu's own to the left once it had to open to the left", async () => {
+        await openMenu([[submenuAction(nestedRows)]]);
+        await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+        // Floating UI flipping it for want of room on the right, which jsdom can't lay out.
+        submenuPanel()?.setAttribute("data-anchor", "left start");
+
+        await userEvent.click(screen.getByRole("menuitem", { name: "More" }));
+
+        expect(nestedPanel()).toHaveAttribute("data-anchor", "left start");
+      });
+    });
+
     describe("on hover", () => {
       const submenuOpen = () => screen.queryByRole("menuitem", { name: "Help centre" });
 

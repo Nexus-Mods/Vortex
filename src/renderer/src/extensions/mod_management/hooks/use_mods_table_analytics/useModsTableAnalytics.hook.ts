@@ -92,6 +92,17 @@ const propertiesOpenedEvent = (via: PropertiesOpenedVia): MixpanelEvent => ({
   properties: { via },
 });
 
+/**
+ * Where a category was assigned from: a row (its menus or its pinned button), the selected mods
+ * (their menu or their bar), or the Properties panel.
+ */
+export type CategoryAssignedVia = "row" | "selection" | "properties";
+
+const categoryAssignedEvent = (via: CategoryAssignedVia, modCount: number): MixpanelEvent => ({
+  eventName: "app_mods_table_category_assigned",
+  properties: { via, mod_count: modCount },
+});
+
 /** Usage tracking for the new Mods table, as callbacks for where each happens. */
 export interface IModsTableAnalytics {
   /**
@@ -119,6 +130,11 @@ export interface IModsTableAnalytics {
    * it wasn't open already.
    */
   onPropertiesOpened: (via: PropertiesOpenedVia) => void;
+  /**
+   * The user saved a category, "No category" among them, to `modCount` mods. Which category is
+   * never sent: a user's own categories are named by them.
+   */
+  onCategoryAssigned: (via: CategoryAssignedVia, modCount: number) => void;
 }
 
 /**
@@ -145,6 +161,7 @@ export const useModsTableAnalytics = (): IModsTableAnalytics => {
       onSearchStarted: () => send(searchedEvent()),
       onMenuOpen: (target, via) => send(menuOpenedEvent(target, via)),
       onPropertiesOpened: (via) => send(propertiesOpenedEvent(via)),
+      onCategoryAssigned: (via, modCount) => send(categoryAssignedEvent(via, modCount)),
     };
   }, [api]);
 };
