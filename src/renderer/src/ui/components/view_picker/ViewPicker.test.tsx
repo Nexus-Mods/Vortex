@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ViewButton } from "./ViewButton";
 import { type IViewPickerView, ViewPicker } from "./ViewPicker";
@@ -48,6 +48,15 @@ const Bar = ({
 const view = (name: string) => screen.getByRole("button", { name });
 
 describe("ViewPicker", () => {
+  // jsdom has no layout: give the row room, so every view fits and nothing collapses.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("labels its row as a group", () => {
     render(<Bar />);
     expect(screen.getByRole("group")).toHaveAccessibleName("Views");
@@ -193,6 +202,141 @@ describe("ViewPicker", () => {
 
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByRole("button", { name: "Add view" })).toHaveFocus();
+  });
+});
+
+describe("ViewPicker when its views don't fit", () => {
+  const MANY: IViewPickerView[] = [
+    { id: "one", label: "One" },
+    { id: "two", label: "Two" },
+    { id: "three", label: "Three" },
+    { id: "mine", label: "Mine", actions },
+    { id: "yours", label: "Yours", actions },
+  ];
+
+  let rowWidth = 330;
+  let reportResize: (() => void) | undefined;
+
+  // jsdom has no layout: each view is 100 wide, "+N more" 80 and "+" 28, in a row 330 wide, so
+  // two views fit.
+  beforeEach(() => {
+    rowWidth = 330;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.hasAttribute("data-overflow-item")) {
+          return 100;
+        }
+
+        if (this.hasAttribute("data-overflow-control")) {
+          return 80;
+        }
+
+        return this.hasAttribute("data-overflow-fixed") ? 28 : 0;
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.classList.contains("nxm-view-picker") ? rowWidth : 0;
+      },
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          reportResize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const more = () => screen.getByTestId("view-picker-more");
+
+  it("collapses the views that don't fit into +N more, before +", () => {
+    render(<Bar views={MANY} onAddView={vi.fn<() => void>()} />);
+
+    expect(screen.queryByRole("button", { name: "Three" })).toBeNull();
+    expect(view("Two").compareDocumentPosition(more())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(more().compareDocumentPosition(screen.getByTestId("view-picker-add"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("opens a hidden view from the +N more menu", async () => {
+    const onSelect = vi.fn<(id: string) => void>();
+    render(<Bar views={MANY} onSelect={onSelect} />);
+
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole("menuitem", { name: "Three" }));
+
+    expect(onSelect).toHaveBeenCalledWith("three");
+  });
+
+  it("marks +N more and the row when the open view is hidden", async () => {
+    render(<Bar initial="mine" views={MANY} />);
+
+    expect(more()).toHaveAttribute("data-active");
+    await userEvent.click(more());
+    expect(screen.getByRole("menuitem", { name: "Mine" })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("brings the open view back into the row as the row widens", () => {
+    render(<Bar initial="mine" views={MANY} />);
+
+    rowWidth = 600;
+    act(() => reportResize?.());
+
+    expect(screen.queryByTestId("view-picker-more")).toBeNull();
+    expect(view("Mine")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers a custom view's actions from its row's …", async () => {
+    const onRename = vi.fn<() => void>();
+    const views = MANY.map((each) =>
+      each.id === "mine" ? { ...each, actions: [[{ label: "Rename", onClick: onRename }]] } : each,
+    );
+    render(<Bar views={views} />);
+
+    await userEvent.click(more());
+    const row = screen.getByRole("menuitem", { name: "Mine" });
+    await userEvent.click(within(row.parentElement as HTMLElement).getByRole("button"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+
+    expect(onRename).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the menu open as a hidden view is deleted", async () => {
+    const { rerender } = render(<Bar views={MANY} />);
+    await userEvent.click(more());
+
+    rerender(<Bar views={MANY.filter((each) => each.id !== "yours")} />);
+
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
+      "Three",
+      "Mine",
+    ]);
+  });
+
+  it("draws no divider when every custom view is hidden", () => {
+    const { container } = render(<Bar views={MANY} />);
+
+    expect(container.querySelectorAll(".nxm-view-picker-divider")).toHaveLength(0);
+  });
+
+  it("reaches +N more with the arrow keys", async () => {
+    render(<Bar views={MANY} />);
+    act(() => view("Two").focus());
+
+    await userEvent.keyboard("{ArrowRight}");
+
+    expect(more()).toHaveFocus();
   });
 });
 

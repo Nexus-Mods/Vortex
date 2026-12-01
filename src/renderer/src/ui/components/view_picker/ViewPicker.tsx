@@ -1,4 +1,10 @@
-import React, { type FocusEvent, Fragment, type KeyboardEvent, useState } from "react";
+import React, {
+  type FocusEvent,
+  type KeyboardEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/components/button/Button";
@@ -6,8 +12,14 @@ import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMe
 import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { hasModifierKey } from "@/ui/utils/hasModifierKey";
 import { joinClasses } from "@/ui/utils/joinClasses";
+import {
+  OVERFLOW_FIXED_ATTRIBUTE,
+  OVERFLOW_ITEM_ATTRIBUTE,
+  useOverflowItems,
+} from "@/ui/utils/use_overflow_items/useOverflowItems.hook";
 
 import { ViewButton } from "./ViewButton";
+import { ViewOverflowButton } from "./ViewOverflowButton";
 
 export interface IViewPickerView {
   /** Its stable id, never its label. */
@@ -51,6 +63,10 @@ const viewButton = (pill: HTMLElement) =>
  * The views are one Tab stop: the one last focused while focus is in the picker, else the open
  * one, else the first. The arrow keys move focus between them, wrapping, Home and End go to
  * either end, and Space or Enter opens one. The "+" keeps its own Tab stop.
+ *
+ * It stays on one line: the views that don't fit collapse into a "+N more" after the last that
+ * does, before "+", opening a menu of them, in which the user's own views keep their actions
+ * behind a "…". While the open view is in that menu, "+N more" is lit and holds the Tab stop.
  */
 export const ViewPicker = ({
   className,
@@ -61,7 +77,22 @@ export const ViewPicker = ({
   onAddView,
 }: IViewPickerProps) => {
   const { t } = useTranslation();
+  const rowRef = useRef<HTMLDivElement>(null);
   const [focusedView, setFocusedView] = useState<string>();
+  const lastHiddenRef = useRef<IViewPickerView[]>([]);
+  const { isMeasuring, visibleCount } = useOverflowItems({
+    rowRef,
+    itemCount: views.length,
+    signature: views.map((view) => `${view.id}:${view.label}`).join("|"),
+  });
+  const shown = views.slice(0, visibleCount);
+  const hidden = isMeasuring ? lastHiddenRef.current : views.slice(visibleCount);
+
+  useLayoutEffect(() => {
+    if (!isMeasuring) {
+      lastHiddenRef.current = hidden;
+    }
+  });
   const tabStop =
     [focusedView, selectedView].find((id) => views.some((view) => view.id === id)) ?? views[0]?.id;
 
@@ -108,12 +139,17 @@ export const ViewPicker = ({
     <div
       aria-label={label}
       className={joinClasses(["nxm-view-picker", className])}
+      ref={rowRef}
       role="group"
       onBlur={onBlur}
       onKeyDown={onKeyDown}
     >
-      {views.map((view, index) => (
-        <Fragment key={view.id}>
+      {shown.map((view, index) => (
+        <div
+          className="nxm-view-picker-item"
+          key={view.id}
+          {...{ [OVERFLOW_ITEM_ATTRIBUTE]: true }}
+        >
           {!!view.actions && index > 0 && !views[index - 1].actions && (
             <span aria-hidden className="nxm-view-picker-divider" />
           )}
@@ -132,20 +168,41 @@ export const ViewPicker = ({
           >
             {view.label}
           </ViewButton>
-        </Fragment>
+        </div>
       ))}
 
+      {(isMeasuring || !!hidden.length) && (
+        <ViewOverflowButton
+          isActive={hidden.some((view) => view.id === selectedView)}
+          label={t("+{{count}} more", { count: isMeasuring ? views.length : hidden.length })}
+          menuLabel={t("More views")}
+          rows={hidden.map((view) => ({
+            id: view.id,
+            label: view.label,
+            isCurrent: view.id === selectedView,
+            onClick: () => onSelectView(view.id),
+            menu: view.actions && {
+              label: t("{{name}} view actions", { name: view.label }),
+              actions: view.actions,
+            },
+          }))}
+          tabIndex={hidden.some((view) => view.id === tabStop) ? 0 : -1}
+        />
+      )}
+
       {!!onAddView && (
-        <Tooltip content={t("Add view")}>
-          <Button
-            appearance="weak"
-            aria-label={t("Add view")}
-            brand="neutral"
-            data-testid="view-picker-add"
-            leftIcon="add"
-            onClick={onAddView}
-          />
-        </Tooltip>
+        <div className="flex shrink-0" {...{ [OVERFLOW_FIXED_ATTRIBUTE]: true }}>
+          <Tooltip content={t("Add view")}>
+            <Button
+              appearance="weak"
+              aria-label={t("Add view")}
+              brand="neutral"
+              data-testid="view-picker-add"
+              leftIcon="add"
+              onClick={onAddView}
+            />
+          </Tooltip>
+        </div>
       )}
     </div>
   );
