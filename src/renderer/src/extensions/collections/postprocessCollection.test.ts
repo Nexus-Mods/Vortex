@@ -53,6 +53,41 @@ describe("applyCollectionRulesForMod", () => {
     expect(h.getState().persistent.mods[GAME_ID]["late"].rules).toHaveLength(1);
   });
 
+  test("keeps a user's rule between the two mods instead of the collection's", ({ makeApi }) => {
+    // the user overrode the curator: "other" loads after "late", the reverse of the collection
+    const otherAfterLate = { type: "after" as const, reference: { id: "late" } };
+    const h = makeApi({
+      mods: {
+        [GAME_ID]: {
+          [lateMember.id]: lateMember,
+          [otherMember.id]: { ...otherMember, rules: [otherAfterLate] },
+        },
+      },
+    });
+
+    applyCollectionRulesForMod(h.api, GAME_ID, [lateAfterOther], "late");
+
+    const mods = h.getState().persistent.mods[GAME_ID];
+    expect(mods["late"].rules ?? []).toEqual([]);
+    expect(mods["other"].rules).toEqual([otherAfterLate]);
+  });
+
+  test("keeps a user's rule to a mod that isn't installed", ({ makeApi }) => {
+    const lateBeforeMissing = { type: "before" as const, reference: { id: "missing" } };
+    const h = makeApi({
+      mods: { [GAME_ID]: { [lateMember.id]: { ...lateMember, rules: [lateBeforeMissing] } } },
+    });
+    const lateAfterMissing: ICollectionModRule = {
+      source: makeReference({ id: "late" }),
+      type: "after",
+      reference: { id: "missing" },
+    };
+
+    applyCollectionRulesForMod(h.api, GAME_ID, [lateAfterMissing], "late");
+
+    expect(h.getState().persistent.mods[GAME_ID]["late"].rules).toEqual([lateBeforeMissing]);
+  });
+
   test("does not rewrite the rule list it is given", ({ makeApi }) => {
     const h = makeApi({
       mods: { [GAME_ID]: { [lateMember.id]: lateMember, [otherMember.id]: otherMember } },

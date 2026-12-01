@@ -1,4 +1,4 @@
-import type { VortexGameId } from "@vortex/shared";
+import { VortexGameId } from "@vortex/shared";
 import * as _ from "lodash";
 import type * as Redux from "redux";
 
@@ -16,7 +16,7 @@ import { parseGameSpecifics } from "./util/gameSupport";
 
 /** The actions that put one collection rule on its (installed) source mod. */
 function collectionRuleActions(
-  gameId: string,
+  gameId: VortexGameId,
   collectionRule: ICollectionModRule,
   sourceMod: IMod,
   mods: { [modId: string]: IMod },
@@ -73,18 +73,59 @@ function applyCollectionRules(
   collection: ICollection,
   mods: { [modId: string]: IMod },
 ) {
+  const vortexGameId = VortexGameId(gameId);
   const batch = (collection.modRules ?? []).flatMap((rule) => {
     const sourceMod = findModByRef(rule.source, mods);
-    return sourceMod !== undefined ? collectionRuleActions(gameId, rule, sourceMod, mods) : [];
+    return sourceMod !== undefined
+      ? collectionRuleActions(vortexGameId, rule, sourceMod, mods)
+      : [];
   });
 
   batchDispatch(api.store, batch);
 }
 
+const isOrderRule = (rule: IModRule) => rule.type === "before" || rule.type === "after";
+
 /**
- * Applies the collection rules whose source is one mod. The finishing step only applies rules
- * for mods installed at that moment, so a member that installs later (after a pause, a stall
- * timeout, or from outside the collection) gets its rules through this.
+ * Whether the mod already has a load-order rule for this collection rule's target: one between
+ * the two mods in either direction, or, while the target isn't installed, one with the same
+ * reference.
+ */
+function hasOrderRuleFor(
+  sourceMod: IMod,
+  collectionRule: ICollectionModRule,
+  mods: { [modId: string]: IMod },
+): boolean {
+  if (!isOrderRule(collectionRule)) {
+    return false;
+  }
+  const destMod = findModByRef(collectionRule.reference, mods);
+  if (destMod === undefined) {
+    const { idHint: _hint, ...wanted } = collectionRule.reference;
+    return (sourceMod.rules ?? []).some((iter) => {
+      if (!isOrderRule(iter)) {
+        return false;
+      }
+      const { idHint: _iterHint, ...have } = iter.reference;
+      return _.isEqual(_.omitBy(have, _.isUndefined), _.omitBy(wanted, _.isUndefined));
+    });
+  }
+  return (
+    (sourceMod.rules ?? []).some(
+      (iter) => isOrderRule(iter) && testModReference(destMod, iter.reference),
+    ) ||
+    (destMod.rules ?? []).some(
+      (iter) => isOrderRule(iter) && testModReference(sourceMod, iter.reference),
+    )
+  );
+}
+
+/**
+ * Adds the collection rules whose source is one mod, for mod pairs that have no load-order rule
+ * yet. The finishing step only applies rules for mods installed at that moment, so a member that
+ * installs later (after a pause, a stall timeout, or from outside the collection) gets its rules
+ * through this. Unlike the finishing step it never replaces a rule: a pair that already has one
+ * may carry the user's own override, and a single mod install must not undo it.
  */
 export function applyCollectionRulesForMod(
   api: IExtensionApi,
@@ -98,7 +139,9 @@ export function applyCollectionRulesForMod(
     return;
   }
   const batch = (modRules ?? [])
-    .filter((rule) => testModReference(sourceMod, rule.source))
+    .filter(
+      (rule) => testModReference(sourceMod, rule.source) && !hasOrderRuleFor(sourceMod, rule, mods),
+    )
     .flatMap((rule) => collectionRuleActions(gameId, rule, sourceMod, mods));
 
   batchDispatch(api.store, batch);

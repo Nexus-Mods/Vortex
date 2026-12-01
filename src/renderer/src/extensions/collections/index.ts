@@ -1464,15 +1464,22 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
         // A member that installs with no collection install running (one that finished after
         // its collection did, after a pause, or from outside the collection) still needs its
         // collections' rules, which the finishing step skipped because it wasn't installed yet.
-        const collections = Object.values(state().persistent.mods[gameId] ?? {}).filter(
-          (iter) => iter.type === MOD_TYPE && isMemberOf(iter),
-        );
-        for (const collection of collections) {
-          const modRules = await driver.infoCache.getCollectionModRules(
-            collection.attributes?.revisionId,
-            collection,
-            gameId,
+        // Only collections enabled in the profile count, newest first: a pair that already has a
+        // rule is left alone, so where two collections disagree the newer one decides.
+        const collections = Object.values(state().persistent.mods[gameId] ?? {})
+          .filter(
+            (iter) =>
+              iter.type === MOD_TYPE &&
+              profile.modState?.[iter.id]?.enabled === true &&
+              isMemberOf(iter),
+          )
+          .sort(
+            (lhs, rhs) =>
+              new Date(rhs.attributes?.installTime ?? 0).getTime() -
+              new Date(lhs.attributes?.installTime ?? 0).getTime(),
           );
+        for (const collection of collections) {
+          const modRules = await driver.infoCache.readCollectionModRules(collection, gameId);
           applyCollectionRulesForMod(api, vortexGameId, modRules, modId);
         }
       }

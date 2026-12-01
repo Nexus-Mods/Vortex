@@ -88,13 +88,16 @@ export type Step =
 export type UpdateCB = () => void;
 
 /**
- * Whether every required, not-ignored member of a collection is installed. Used when the driver
+ * Whether every required, not-ignored member of a collection is installed, as the variant the
+ * collection asks for (same installer choices, file list and patches). Used when the driver
  * isn't tracking the collection (it was paused or cancelled), so there is no session to ask.
  */
 export function areRequiredMembersInstalled(collection: IMod, mods: Record<string, IMod>): boolean {
   return (collection.rules ?? [])
     .filter((rule) => isRequiredRule(rule) && !rule.ignored)
-    .every((rule) => findModByRef(rule.reference, mods) !== undefined);
+    .every(
+      (rule) => findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule)) !== undefined,
+    );
 }
 
 class InstallDriver {
@@ -121,9 +124,6 @@ class InstallDriver {
   private mPrepare: Bluebird<void> = Bluebird.resolve();
   private mTimeStarted: number;
   private mPostprocessing: boolean = false;
-  // the dependency round ended with required members left, so the finishing step waits for the
-  // user to finish the install anyway (finishInstalling) instead of running on a partial set
-  private mPostprocessDeferred: boolean = false;
 
   // Throttle the progress notification to avoid flooding Redux/UI on every single mod
   // event. (Session status writes are dispatched directly now - InstallManager is the
@@ -744,14 +744,12 @@ class InstallDriver {
     }
 
     if (!requiredComplete) {
-      // finalized on the round that completes it, or when the user finishes the install anyway;
-      // members installed meanwhile get their rules when they install (applyCollectionRulesForMod)
+      // finalized on the round that completes it (a resume); members installed meanwhile get
+      // their rules when they install (applyCollectionRulesForMod)
       log("info", "collection incomplete, not postprocessing yet", { gameId, modId });
-      this.mPostprocessDeferred = tracked && this.mCollection !== undefined;
       return;
     }
 
-    this.mPostprocessDeferred = false;
     await this.finalizeInstalledCollection(gameId, modId, mods);
   }
 
@@ -812,7 +810,6 @@ class InstallDriver {
   ) {
     clearErrorContext(INSTALLING_COLLECTION_ERROR_CONTEXT);
     this.mPostprocessing = false;
-    this.mPostprocessDeferred = false;
     if (this.mCollection !== undefined) {
       this.mApi.dismissNotification(INSTALLING_NOTIFICATION_ID + this.mCollection.id);
 
@@ -877,7 +874,6 @@ class InstallDriver {
     this.mInstalledMods = [];
     this.mInstallingMod = undefined;
     this.mInstallDone = false;
-    this.mPostprocessDeferred = false;
     this.mStep = "start";
 
     const collection = this.mCollection;
@@ -1161,17 +1157,8 @@ class InstallDriver {
     this.mStep = "installing";
   };
 
-  private finishInstalling = async () => {
+  private finishInstalling = () => {
     this.mStep = "review";
-    if (this.mPostprocessDeferred && this.mCollection !== undefined && this.mGameId !== undefined) {
-      this.mPostprocessDeferred = false;
-      const gameId = this.mGameId;
-      await this.finalizeInstalledCollection(
-        gameId,
-        this.mCollection.id,
-        this.mApi.getState().persistent.mods[gameId] ?? {},
-      );
-    }
   };
 
   private close = () => {

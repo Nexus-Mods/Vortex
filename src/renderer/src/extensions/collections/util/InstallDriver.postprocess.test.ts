@@ -3,11 +3,14 @@
  * the collection's mod rules only to mods installed at that moment, so it must not run on a
  * dependency round that a pause or cancel cut short.
  */
+import { VortexGameId } from "@vortex/shared";
 import { describe, expect, vi } from "vitest";
 
+import * as logging from "../../../logging";
 import {
   makeCollectionModInfo,
   makeDownload,
+  makeFileListItem,
   makeMod,
   makeReference,
   makeRule,
@@ -25,6 +28,12 @@ const mocks = vi.hoisted(() => ({
   postprocessCollection: vi.fn(),
 }));
 
+// the driver's only trace of a skipped finishing step is its log line, so the log is spied on
+vi.mock("../../../logging", async (importOriginal) => {
+  const original = await importOriginal<typeof logging>();
+  return { ...original, log: vi.fn(original.log) };
+});
+
 vi.mock("./binaryPatching", () => ({ applyPatches: vi.fn() }));
 vi.mock("./readCollection", () => ({
   readCollection: () => Promise.resolve({ modRules: [] }),
@@ -33,7 +42,7 @@ vi.mock("../postprocessCollection", () => ({
   postprocessCollection: mocks.postprocessCollection,
 }));
 
-const GAME_ID = "skyrimse";
+const GAME_ID = VortexGameId("skyrimse");
 
 const profile = {
   id: "prof-1",
@@ -105,23 +114,15 @@ describe("InstallDriver finishing step", () => {
     h.driver.pause("user");
 
     h.emit("did-install-dependencies", GAME_ID, collection.id, false);
-    // the handler is async; give it a turn to (not) postprocess
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await vi.waitFor(() =>
+      expect(logging.log).toHaveBeenCalledWith(
+        "info",
+        "collection incomplete, not postprocessing yet",
+        expect.anything(),
+      ),
+    );
 
     expect(mocks.postprocessCollection).not.toHaveBeenCalled();
-  });
-
-  test("runs when the user finishes an incomplete install anyway", async ({ started: h }) => {
-    h.emit("did-install-dependencies", GAME_ID, collection.id, false);
-    await vi.waitFor(() => expect(h.driver.installDone).toBe(true));
-
-    // past the disclaimer step, then "finish anyway" from the installing step
-    while (h.driver.step !== "review") {
-      expect(mocks.postprocessCollection).not.toHaveBeenCalled();
-      await h.driver.continue();
-    }
-
-    expect(mocks.postprocessCollection).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -136,6 +137,16 @@ describe("areRequiredMembersInstalled", () => {
     expect(
       areRequiredMembersInstalled(collection, { [collection.id]: collection, [member.id]: member }),
     ).toBe(true);
+  });
+
+  test("does not count a variant installed with a different file list", () => {
+    const withSpec: IMod = {
+      ...collection,
+      rules: [{ ...memberRule, fileList: [makeFileListItem()] }],
+    };
+    expect(
+      areRequiredMembersInstalled(withSpec, { [withSpec.id]: withSpec, [member.id]: member }),
+    ).toBe(false);
   });
 
   test("ignores a skipped required member", () => {
