@@ -225,7 +225,6 @@ export const ModsTableToolbar = ({
       <div className="flex min-w-0 flex-1 flex-col gap-y-2">
         <div className="flex min-w-0 items-start justify-between gap-x-8">
           <ViewPicker
-            className="min-w-0 flex-1"
             label={t("modsTable::toolbar::views")}
             selectedView={selectedView}
             views={pickerViews}

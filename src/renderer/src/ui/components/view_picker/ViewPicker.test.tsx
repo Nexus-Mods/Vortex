@@ -289,6 +289,18 @@ describe("ViewPicker when its views don't fit", () => {
     expect(screen.getByRole("menuitem", { name: "Mine" })).toHaveAttribute("aria-current", "true");
   });
 
+  it("gives +N more an accessible name of its own while the open view is hidden there", () => {
+    render(<Bar initial="mine" views={MANY} />);
+
+    expect(more()).toHaveAttribute("aria-label");
+  });
+
+  it("names +N more by its text while the open view is in the row", () => {
+    render(<Bar initial="one" views={MANY} />);
+
+    expect(more()).not.toHaveAttribute("aria-label");
+  });
+
   it("leaves +N more unlit while its menu is open, with the open view in the row", async () => {
     render(<Bar views={MANY} />);
 

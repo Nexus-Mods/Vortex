@@ -1,6 +1,9 @@
 @layer components {
     /* One line: views that don't fit collapse into "+N more" rather than wrapping. */
+    /* Stretched across its row, so it sees the room come back as the row widens: shrunk to its
+       views, it would never bring a collapsed one back. */
     .nxm-view-picker {
+        flex: 1 1 0%;
         display: flex;
         flex-wrap: nowrap;
         align-items: center;

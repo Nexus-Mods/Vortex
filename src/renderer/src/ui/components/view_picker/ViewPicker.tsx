@@ -70,7 +70,8 @@ const viewButton = (pill: HTMLElement) =>
  * does, before "+", opening a menu of them: the built-in views, then the user's own after a rule,
  * which keep their actions behind a "…". While it holds only the user's own views, the rule that
  * sets them apart stays in the row, before "+N more"; it's drawn while measuring too, to keep its
- * room. While the open view is in that menu, "+N more" is lit and holds the Tab stop.
+ * room. While the open view is in that menu, "+N more" is lit, names it to a screen reader, and
+ * holds the Tab stop. It stretches across its row, to see the room come back as the row widens.
  */
 export const ViewPicker = ({
   className,
@@ -91,6 +92,8 @@ export const ViewPicker = ({
   });
   const shown = views.slice(0, visibleCount);
   const hidden = isMeasuring ? lastHiddenRef.current : views.slice(visibleCount);
+
+  const hiddenOpen = hidden.find((view) => view.id === selectedView);
 
   useLayoutEffect(() => {
     if (!isMeasuring) {
@@ -187,8 +190,15 @@ export const ViewPicker = ({
 
       {hasMore && (
         <ViewOverflowButton
+          activeLabel={
+            hiddenOpen &&
+            t("+{{count}} more, including {{name}}", {
+              count: hidden.length,
+              name: hiddenOpen.label,
+            })
+          }
           hasDivider={firstOwn > 0 && (isMeasuring || holdsOnlyOwn)}
-          isActive={hidden.some((view) => view.id === selectedView)}
+          isActive={!!hiddenOpen}
           label={t("+{{count}} more", { count: isMeasuring ? views.length : hidden.length })}
           menuLabel={t("More views")}
           groups={[

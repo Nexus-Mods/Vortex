@@ -51,7 +51,6 @@ export const ViewPickerDemo = () => {
 
       <div className="flex w-200 max-w-full min-w-40 resize-x overflow-hidden rounded-sm border border-stroke-weak p-2">
         <ViewPicker
-          className="min-w-0 flex-1"
           label="Views"
           selectedView={selected}
           views={views}
