@@ -86,16 +86,10 @@ describe("BrowseModsBar", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("turns the feedback button off once it's been given, saying why", async () => {
-    const onOpen = vi.fn();
-    renderBar(searchWith({}), { hasGiven: true, onOpen });
-    const button = screen.getByTestId("browse-mods-feedback");
+  it("leaves the feedback button off the toolbar once it's been given", () => {
+    renderBar(searchWith({}), { hasGiven: true, onOpen: vi.fn() });
 
-    await userEvent.click(button);
-
-    expect(button).toHaveAttribute("aria-disabled", "true");
-    expect(button).toHaveAccessibleDescription("Thanks for your feedback");
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("browse-mods-feedback")).toBeNull();
   });
 
   it("shows the time range that's on, and removes it to all time", async () => {
