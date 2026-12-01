@@ -1394,6 +1394,79 @@ describe("ModsTableSwitch", () => {
         "search",
       );
     });
+
+    describe("search chip", () => {
+      const chip = () => screen.queryByTestId("mods-table-search-chip");
+      const input = () => screen.queryByTestId("mods-table-search-input");
+
+      it("closes the search into a chip on Enter", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(input()).toBeNull();
+        expect(chip()).toBeInTheDocument();
+      });
+
+      it("puts focus on the search button once Enter closes the search", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(screen.getByTestId("mods-table-search")).toHaveFocus();
+      });
+
+      it("puts focus on the search button once the chip's × clears it from the keyboard", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+        act(() => screen.getByTestId("mods-table-search-chip-remove").focus());
+
+        await userEvent.keyboard("{Enter}");
+
+        expect(chip()).toBeNull();
+        expect(screen.getByTestId("mods-table-search")).toHaveFocus();
+      });
+
+      it("closes the search into a chip on blur", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp");
+        await userEvent.tab();
+        await userEvent.tab();
+
+        expect(input()).toBeNull();
+        expect(chip()).toBeInTheDocument();
+      });
+
+      it("keeps the rows filtered once the search closes", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(shownIds()).toEqual(["a"]);
+      });
+
+      it("reopens the search from the chip", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+
+        await userEvent.click(chip()!);
+
+        expect(input()).toHaveValue("Alp");
+        expect(input()).toHaveFocus();
+        expect(chip()).toBeNull();
+      });
+
+      it("clears the search from the chip's ×", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+
+        await userEvent.click(screen.getByTestId("mods-table-search-chip-remove"));
+
+        expect(shownIds()).toEqual(["a", "b"]);
+        expect(chip()).toBeNull();
+      });
+    });
   });
 
   describe("selected mods", () => {

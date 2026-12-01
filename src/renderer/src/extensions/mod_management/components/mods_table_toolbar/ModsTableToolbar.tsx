@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { EditedViewStrip } from "@/ui/components/edited_view_strip/EditedViewStrip";
 import { FilterChip } from "@/ui/components/filters/filter_chip/FilterChip";
 import { FilterMenu } from "@/ui/components/filters/filter_menu/FilterMenu";
+import { SearchChip } from "@/ui/components/filters/search_chip/SearchChip";
 import { Toolbar } from "@/ui/components/toolbar/Toolbar";
 import { ToolbarSearch } from "@/ui/components/toolbar/toolbar_search/ToolbarSearch";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
@@ -66,9 +67,10 @@ interface IModsTableToolbarProps {
 
 /**
  * The new Mods table's views and actions, in its sticky head: its views in a
- * `ViewPicker`, the user's own with a menu to rename, edit or delete them. On the right,
- * the Status filter's chip while it narrows the mods, the feedback form, the filter menu, the view
- * options, the search, then the Properties panel's toggle. Below, while a built-in view's filters
+ * `ViewPicker`, the user's own with a menu to rename, edit or delete them. On the right, a chip
+ * for the search once its box closes, on Enter or leaving it, then the Status filter's chip while it
+ * narrows the mods, the feedback form, the filter menu, the view options, the search, then the
+ * Properties panel's toggle. Below, while a built-in view's filters
  * are changed, the bar to reset them or save the view as a new one, as the picker's add does.
  */
 export const ModsTableToolbar = ({
@@ -95,6 +97,8 @@ export const ModsTableToolbar = ({
   const optionsPanelRef = useRef<IToolbarPanelHandle>(null);
   const tracking = useToolbarAnalytics(MODS_TABLE_TOOLBARS.head);
   const [optionsFor, setOptionsFor] = useState<string>();
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
 
   const open = views.find((view) => view.id === selectedView);
   const changedCount = changedFilters.length;
@@ -220,6 +224,8 @@ export const ModsTableToolbar = ({
       ? t(`modsTable::filters::${filters.status[0]}`)
       : t("modsTable::filters::statusCount", { count: filters.status.length });
 
+  const hasSearchChip = !isSearchOpen && !!search;
+
   return (
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-y-2">
@@ -232,25 +238,48 @@ export const ModsTableToolbar = ({
             onSelectView={onSelectView}
           />
 
-          {filters.status.length > 0 && (
-            <FilterChip
-              icon="toggle_on"
-              label={statusChipLabel}
-              panel={({ close }) => statusMenu(close)}
-              removeLabel={t("modsTable::filters::clearStatus")}
-              testId="mods-table-status-chip"
-              onRemove={() => onFiltersChange({ status: [] })}
-            />
+          {(hasSearchChip || !!filters.status.length) && (
+            <div className="flex shrink-0 items-center gap-x-2">
+              {hasSearchChip && (
+                <SearchChip
+                  editLabel={t("modsTable::toolbar::editSearch", { term: search })}
+                  removeLabel={t("modsTable::toolbar::clearSearch")}
+                  term={search}
+                  testId="mods-table-search-chip"
+                  onEdit={() => setIsSearchOpen(true)}
+                  onRemove={() => {
+                    onSearchChange("");
+                    searchButtonRef.current?.focus();
+                  }}
+                />
+              )}
+
+              {!!filters.status.length && (
+                <FilterChip
+                  icon="toggle_on"
+                  label={statusChipLabel}
+                  panel={({ close }) => statusMenu(close)}
+                  removeLabel={t("modsTable::filters::clearStatus")}
+                  testId="mods-table-status-chip"
+                  onRemove={() => onFiltersChange({ status: [] })}
+                />
+              )}
+            </div>
           )}
 
           <Toolbar className="shrink-0 justify-end" tracking={tracking}>
             <ToolbarGroup actions={actions} />
 
             <ToolbarSearch
+              isOpen={isSearchOpen}
               label={t("modsTable::toolbar::search")}
+              ref={searchButtonRef}
               testId="mods-table-search"
               value={search}
+              onBlur={() => setIsSearchOpen(false)}
               onChange={onSearchChange}
+              onOpenChange={setIsSearchOpen}
+              onSubmit={() => setIsSearchOpen(false)}
             />
 
             <ToolbarGroup actions={panelActions} />
