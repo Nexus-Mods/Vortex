@@ -31,8 +31,9 @@ type ISplitItemProps = Omit<IPopoverMenuItemProps, "reservesChevron"> & {
  * The row's own button is the menu's focus stop. Pointing at it only highlights it; pointing at
  * the "…" opens the submenu, as a submenu row does, and ArrowRight on the row opens it from the
  * keyboard. ArrowLeft or Escape in the submenu, or choosing an action, puts focus back on the row,
- * not on the "…", which isn't one of the menu's stops. The submenu is anchored to the "…", so on
- * the left it's pushed out by the row's width, to sit beside the row rather than over it.
+ * not on the "…", which isn't one of the menu's stops. The submenu opens to the right of the "…",
+ * beside the menu; where the window has no room and it flips left, it's pushed out by the row's
+ * width, to sit beside the row rather than over it.
  */
 export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProps>(
   ({ action, disabled, hasFocus, menu, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
@@ -44,8 +45,6 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
       cancelHover,
       toggleByHover,
       closeAfterHover,
-      preferredSide,
-      pickRootSide,
       setPanelElement,
       openedSide,
     } = useSubmenu({ buttonRef: moreRef });
@@ -106,8 +105,6 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
           ref={moreRef}
           tabIndex={-1}
           onClick={(event) => {
-            pickRootSide(event.currentTarget);
-
             const row = event.currentTarget.parentElement;
 
             if (row) {
@@ -133,8 +130,8 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
 
         <PopoverPanel
           anchor={{
-            gap: preferredSide === "left" ? leftGap : SUBMENU_GAP,
-            to: `${preferredSide} start`,
+            gap: openedSide === "left" ? leftGap : SUBMENU_GAP,
+            to: "right start",
           }}
           className={popoverPanelClass({ role: "menu", size: "md" })}
           ref={setPanelElement}
