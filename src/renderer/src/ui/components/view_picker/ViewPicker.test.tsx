@@ -231,7 +231,10 @@ describe("ViewPicker when its views don't fit", () => {
           return 80;
         }
 
-        return this.hasAttribute("data-overflow-fixed") ? 28 : 0;
+        const isAdd =
+          !!this.parentElement?.classList.contains("nxm-view-picker") &&
+          !!this.querySelector('[data-testid="view-picker-add"]');
+        return isAdd ? 28 : 0;
       },
     );
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(

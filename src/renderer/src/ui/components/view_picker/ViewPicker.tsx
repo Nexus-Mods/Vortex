@@ -13,7 +13,6 @@ import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { hasModifierKey } from "@/ui/utils/hasModifierKey";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import {
-  OVERFLOW_FIXED_ATTRIBUTE,
   OVERFLOW_ITEM_ATTRIBUTE,
   useOverflowItems,
 } from "@/ui/utils/use_overflow_items/useOverflowItems.hook";
@@ -213,7 +212,7 @@ export const ViewPicker = ({
       )}
 
       {!!onAddView && (
-        <div className="flex shrink-0" {...{ [OVERFLOW_FIXED_ATTRIBUTE]: true }}>
+        <div className="flex shrink-0">
           <Tooltip content={t("Add view")}>
             <Button
               appearance="weak"

@@ -2,9 +2,10 @@ import { act, render, screen } from "@testing-library/react";
 import React, { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { IOverflowMetrics } from "@/ui/utils/fit_visible/fitVisible";
+
 import {
   OVERFLOW_CONTROL_ATTRIBUTE,
-  OVERFLOW_FIXED_ATTRIBUTE,
   OVERFLOW_ITEM_ATTRIBUTE,
   useOverflowItems,
 } from "./useOverflowItems.hook";
@@ -12,21 +13,47 @@ import {
 interface IRowProps {
   /** Each item's width. */
   widths: number[];
-  /** Something that always shows, by its width; none when unset. */
+  /** Something else in the row, which always shows, by its width; none when unset. */
   fixedWidth?: number;
+  /** The room the items have, rather than the row's own width. */
+  availableWidth?: number | null;
+  /** Keeps room for the overflow control even when every item fits. */
+  alwaysReserveOverflow?: boolean;
+  /** The most controls to show, the overflow control among them. */
+  maxVisible?: number;
+  /** Takes what was measured. */
+  onMeasure?: (metrics: IOverflowMetrics) => void;
+  /** The row's padding on each side. */
+  padding?: number;
 }
 
 /** A row of items, drawing every one while measuring and as many as fit after. */
-const Row = ({ widths, fixedWidth }: IRowProps) => {
+const Row = ({
+  widths,
+  fixedWidth,
+  availableWidth,
+  alwaysReserveOverflow,
+  maxVisible,
+  onMeasure,
+  padding,
+}: IRowProps) => {
   const rowRef = useRef<HTMLDivElement>(null);
   const { isMeasuring, visibleCount } = useOverflowItems({
     rowRef,
     itemCount: widths.length,
     signature: widths.join(","),
+    availableWidth,
+    alwaysReserveOverflow,
+    maxVisible,
+    onMeasure,
   });
 
   return (
-    <div data-testid="row" ref={rowRef}>
+    <div
+      data-testid="row"
+      ref={rowRef}
+      style={padding === undefined ? undefined : { paddingLeft: padding, paddingRight: padding }}
+    >
       {widths
         .map((width, position) => ({ id: `item-${position}`, width }))
         .slice(0, visibleCount)
@@ -38,9 +65,7 @@ const Row = ({ widths, fixedWidth }: IRowProps) => {
         <div data-width={80} {...{ [OVERFLOW_CONTROL_ATTRIBUTE]: true }} />
       )}
 
-      {fixedWidth !== undefined && (
-        <div data-width={fixedWidth} {...{ [OVERFLOW_FIXED_ATTRIBUTE]: true }} />
-      )}
+      {fixedWidth !== undefined && <div data-width={fixedWidth} />}
 
       <output data-testid="state">{`${isMeasuring}:${visibleCount}`}</output>
     </div>
@@ -87,7 +112,7 @@ describe("useOverflowItems", () => {
     expect(screen.getByTestId("state")).toHaveTextContent("false:2");
   });
 
-  it("leaves room for something that always shows", () => {
+  it("leaves room for anything else laid out in the row", () => {
     rowWidth = 340;
     const { unmount } = render(<Row fixedWidth={40} widths={[100, 100, 100, 100]} />);
     expect(screen.getByTestId("state")).toHaveTextContent("false:2");
@@ -96,6 +121,46 @@ describe("useOverflowItems", () => {
     rowWidth = 300;
     render(<Row fixedWidth={40} widths={[100, 100, 100, 100]} />);
     expect(screen.getByTestId("state")).toHaveTextContent("false:1");
+  });
+
+  it("fits the room it's given, rather than the row's own width", () => {
+    rowWidth = 1000;
+    render(<Row availableWidth={220} widths={[100, 100, 100, 100]} />);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("false:1");
+  });
+
+  it("keeps room for the overflow control when told to, even when every item fits", () => {
+    rowWidth = 400;
+    const { unmount } = render(<Row widths={[100, 100, 100, 100]} />);
+    expect(screen.getByTestId("state")).toHaveTextContent("false:4");
+    unmount();
+
+    render(<Row alwaysReserveOverflow widths={[100, 100, 100, 100]} />);
+    expect(screen.getByTestId("state")).toHaveTextContent("false:3");
+  });
+
+  it("shows no more than maxVisible controls, the overflow control among them", () => {
+    rowWidth = 1000;
+    render(<Row maxVisible={2} widths={[100, 100, 100, 100]} />);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("false:1");
+  });
+
+  it("counts the row's padding", () => {
+    rowWidth = 299;
+    render(<Row padding={10} widths={[100, 100, 100, 100]} />);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("false:1");
+  });
+
+  it("hands over what it measured", () => {
+    const onMeasure = vi.fn<(metrics: IOverflowMetrics) => void>();
+    render(<Row widths={[100, 100]} onMeasure={onMeasure} />);
+
+    expect(onMeasure).toHaveBeenCalledWith(
+      expect.objectContaining({ itemWidths: [100, 100], overflowWidth: 80 }),
+    );
   });
 
   it("measures again when the signature changes", () => {
