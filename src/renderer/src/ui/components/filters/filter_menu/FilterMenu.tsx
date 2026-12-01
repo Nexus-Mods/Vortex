@@ -10,6 +10,8 @@ import { FilterReset } from "../FilterReset";
 
 /** One filter in the Filter menu, opening its submenu. */
 export interface IFilterMenuItem {
+  /** Tells it apart from the other filters as its label changes; never its translated label. */
+  id: string;
   /** Its row, and its submenu's name. */
   label: string;
   /** Its row's icon. */
@@ -50,7 +52,8 @@ export const FilterMenu = ({
   <>
     <PopoverMenu
       actions={[
-        items.map(({ label: itemLabel, icon, panel, panelSize = "md" }) => ({
+        items.map(({ id, label: itemLabel, icon, panel, panelSize = "md" }) => ({
+          id,
           label: itemLabel,
           icon,
           panelRole: "menu",

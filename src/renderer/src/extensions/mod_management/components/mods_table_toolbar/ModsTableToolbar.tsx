@@ -134,6 +134,7 @@ export const ModsTableToolbar = ({
           comingSoon={t("modsTable::filters::comingSoon")}
           items={[
             {
+              id: "status",
               label: t("modsTable::filters::status"),
               icon: "toggle_on",
               panel: ({ close, dismiss: dismissAll }) => statusMenu(dismissAll, { onClose: close }),

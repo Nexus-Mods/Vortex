@@ -3,15 +3,11 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { log } from "@/logging";
-
 import { Popover } from "../Popover";
 import { PopoverButton } from "../PopoverButton";
 import { PopoverPanel } from "../PopoverPanel";
 import { PopoverMenu } from "./PopoverMenu";
 import type { IMenuAction } from "./PopoverMenu.types";
-
-vi.mock("@/logging", () => ({ log: vi.fn() }));
 
 // --- Helpers ---
 
@@ -693,31 +689,6 @@ describe("PopoverMenu", () => {
       await userEvent.keyboard("{ArrowDown}");
 
       expect(arabic).toHaveFocus();
-    });
-  });
-
-  describe("a wrapped list in a panel sized to its rows", () => {
-    it("logs a warning, since its width would change as rows scroll in and out", async () => {
-      render(
-        <Popover>
-          <PopoverButton>Tags</PopoverButton>
-
-          <PopoverPanel className="nxm-popover-panel-dropdown">
-            {({ close }) => (
-              <PopoverMenu
-                actions={[[{ label: "Armour", selected: false, onClick: () => {} }]]}
-                groupWrapper={{ from: 0, Wrapper: ({ children }) => <div>{children}</div> }}
-                label="Tags"
-                onSelect={close}
-              />
-            )}
-          </PopoverPanel>
-        </Popover>,
-      );
-
-      await userEvent.click(screen.getByRole("button", { name: "Tags" }));
-
-      expect(log).toHaveBeenCalledWith("warn", expect.any(String), { label: "Tags" });
     });
   });
 

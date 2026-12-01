@@ -5,7 +5,6 @@ import React, {
   type ReactNode,
   type Ref,
   useCallback,
-  useContext,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -13,14 +12,12 @@ import React, {
   useState,
 } from "react";
 
-import { log } from "@/logging";
 import { DropdownDivider } from "@/ui/components/dropdown/DropdownDivider";
 import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { PopoverMenuItem } from "@/ui/components/popover/popover_menu/PopoverMenuItem";
-import { PanelFixedWidthContext } from "@/ui/components/popover/popoverPanelClass";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
-import { isMenuInputFocused } from "./takeFocus";
+import { isMenuInputFocused, menuInputOf } from "./takeFocus";
 import { useMenuVirtualizer } from "./use_menu_virtualizer/useMenuVirtualizer.hook";
 
 /** Wraps a menu's later groups, leaving the groups before them where they are. */
@@ -55,7 +52,7 @@ interface IPopoverMenuProps {
   onSelect: () => void;
   /** Goes back to the menu this one opened from, for a submenu, on ArrowLeft. */
   onClose?: () => void;
-  /** Wraps its later groups, such as in a scroll area under a static option. */
+  /** Wraps its later groups in a scroll area, virtualised; give its panel an `md` or `lg` size. */
   groupWrapper?: IGroupWrapper;
   /** Focuses its first row as it opens; off when something above, such as a search, does. */
   autoFocus?: boolean;
@@ -104,8 +101,7 @@ type IListItem = ({ kind: "row" } & IIndexedAction) | { kind: "rule"; key: strin
  * under a static option, and the arrow keys still run through every row. The menu can then shrink,
  * so a scroll area can give way, and the wrapped groups are virtualised against whatever scrolls
  * them, so only the rows in view are rendered, however many thousand there are. Its panel has to
- * be `md` or `lg`: a `dynamic` one would change width as rows scroll in and out, so it logs a
- * warning.
+ * be `md` or `lg`: a `dynamic` one would change width as rows scroll in and out.
  */
 export const PopoverMenu = ({
   actions,
@@ -117,7 +113,6 @@ export const PopoverMenu = ({
   handleRef,
 }: IPopoverMenuProps) => {
   const rowsRef = useRef<(HTMLButtonElement | null)[]>([]);
-  const isPanelFixedWidth = useContext(PanelFixedWidthContext);
 
   // Groups are a visual device only. The rows are laid out and focused as one flat
   // list, so arrowing runs through the whole menu rather than stopping at a rule,
@@ -283,6 +278,14 @@ export const PopoverMenu = ({
       Home: 0,
     };
 
+    const input = menuInputOf(event.currentTarget);
+
+    if (event.key === "ArrowUp" && current === 0 && input) {
+      event.preventDefault();
+      input.focus();
+      return;
+    }
+
     const destination = destinations[event.key];
 
     if (destination === undefined || !focusable.length) {
@@ -313,14 +316,6 @@ export const PopoverMenu = ({
   );
 
   const Wrapper = groupWrapper?.Wrapper;
-
-  useEffect(() => {
-    if (!!Wrapper && isPanelFixedWidth === false) {
-      log("warn", "a virtualised menu needs an md or lg panel, or its width shifts as it scrolls", {
-        label,
-      });
-    }
-  }, [Wrapper, isPanelFixedWidth, label]);
 
   return (
     <div

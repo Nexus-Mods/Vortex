@@ -208,6 +208,7 @@ const DemoFilterMenu = ({
   );
 
   const toAction = ({ choice, showsBoxOnHover }: IDemoActionOptions): IMenuAction => ({
+    id: choice.label,
     label: choice.label,
     showsBoxOnHover,
     count: choice.count,
@@ -306,7 +307,7 @@ const demoFilterChip = ({ item, menu, several }: IDemoFilter): IFilterChipsItem[
 
   return [
     {
-      id: item.label.toLowerCase(),
+      id: item.id,
       name: item.label,
       icon: item.icon,
       label: on.length === 1 ? on[0] : `${on.length} ${several}`,
@@ -357,7 +358,7 @@ export const FiltersDemo = () => {
 
   const filters: IDemoFilter[] = [
     {
-      item: { label: "Status", icon: "install_desktop" },
+      item: { id: "status", label: "Status", icon: "install_desktop" },
       menu: {
         choices: statuses,
         label: "Status",
@@ -367,7 +368,7 @@ export const FiltersDemo = () => {
       several: "status types",
     },
     {
-      item: { label: "Category", icon: "list" },
+      item: { id: "category", label: "Category", icon: "list" },
       menu: {
         choices: categories,
         isSearchable: true,
@@ -378,7 +379,7 @@ export const FiltersDemo = () => {
       several: "category types",
     },
     {
-      item: { label: "Language", icon: "translate" },
+      item: { id: "language", label: "Language", icon: "translate" },
       menu: {
         choices: languages,
         isSearchable: true,
@@ -390,7 +391,7 @@ export const FiltersDemo = () => {
       several: "languages",
     },
     {
-      item: { label: "Tags", icon: "label", panelSize: "lg" },
+      item: { id: "tags", label: "Tags", icon: "label", panelSize: "lg" },
       menu: {
         choices: tags,
         excluded: excludedTags,

@@ -18,7 +18,8 @@ interface IMenuVirtualizerOptions {
  * Virtualises a menu's long list against its nearest scrolling ancestor, such as a
  * FilterScrollArea, so only the items in view are rendered, plus those it's told to keep. Each
  * rendered item is measured, so items can differ in height, and carries the gap before it, the
- * height of the items out of view above it. With nothing scrolling it, every item renders. `scrollToIndex` brings an unrendered item into view, so it can be rendered and focused.
+ * height of the items out of view above it. With nothing scrolling it, every item renders.
+ * `scrollToIndex` brings an unrendered item into view, so it can be rendered and focused.
  */
 export const useMenuVirtualizer = ({
   count,

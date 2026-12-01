@@ -1,5 +1,3 @@
-import { createContext } from "react";
-
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 /**
@@ -32,15 +30,3 @@ export const popoverPanelClass = ({
     "nxm-popover-panel-dropdown-lg": size === "lg",
   });
 };
-
-/** Whether a className from `popoverPanelClass` fixes the panel's width at `md` or `lg`. */
-export const isFixedWidthPanelClass = (className: string) =>
-  className
-    .split(/\s+/)
-    .some(
-      (name) =>
-        name === "nxm-popover-panel-dropdown-md" || name === "nxm-popover-panel-dropdown-lg",
-    );
-
-/** Whether the popover panel around it has a fixed width; unset outside a panel. */
-export const PanelFixedWidthContext = createContext<boolean | undefined>(undefined);

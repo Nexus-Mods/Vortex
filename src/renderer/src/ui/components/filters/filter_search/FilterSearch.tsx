@@ -70,6 +70,12 @@ export const FilterSearch = ({
     inputRef.current?.focus();
   }, []);
 
+  useEffect(() => {
+    if (!value && inputRef.current) {
+      holdPanelHeight({ input: inputRef.current, isSearching: false });
+    }
+  }, [value]);
+
   return (
     <Input
       aria-label={label}
@@ -80,7 +86,10 @@ export const FilterSearch = ({
       placeholder={placeholder}
       value={value}
       onChange={(event) => {
-        holdPanelHeight({ input: event.currentTarget, isSearching: !!event.target.value });
+        if (event.target.value) {
+          holdPanelHeight({ input: event.currentTarget, isSearching: true });
+        }
+
         onChange(event.target.value);
       }}
       onKeyDown={(event) => {

@@ -107,7 +107,7 @@ const Nested = () => (
       {({ close }) => (
         <FilterMenu
           comingSoon="soon"
-          items={[{ label: "Tags", icon: "sell", panel: tagsPanel }]}
+          items={[{ id: "tags", label: "Tags", icon: "sell", panel: tagsPanel }]}
           label="Filters"
           onSelect={close}
         />
@@ -239,6 +239,51 @@ describe("FilterSearch", () => {
     expect(panel).toHaveStyle({ minHeight: "320px" });
 
     await userEvent.clear(screen.getByTestId("filter-search"));
+    expect(panel?.style.minHeight).toBe("");
+  });
+
+  it("goes back to the search on ArrowUp from the first row", async () => {
+    await open();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getAllByRole("menuitemcheckbox")[0]).toHaveFocus();
+
+    await userEvent.keyboard("{ArrowUp}");
+
+    expect(screen.getByTestId("filter-search")).toHaveFocus();
+  });
+
+  it("releases the panel's height when the search is cleared from outside", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(320);
+    const Resettable = () => {
+      const [query, setQuery] = useState("");
+      const menuHandleRef = useRef<IPopoverMenuHandle>(null);
+
+      return (
+        <Popover>
+          <PopoverButton>Tags</PopoverButton>
+
+          <PopoverPanel className="nxm-popover-panel-dropdown">
+            <FilterSearch
+              label="Filter tags"
+              menuHandleRef={menuHandleRef}
+              placeholder="Type to filter…"
+              value={query}
+              onChange={setQuery}
+            />
+
+            <button data-testid="reset" type="button" onClick={() => setQuery("")} />
+          </PopoverPanel>
+        </Popover>
+      );
+    };
+    render(<Resettable />);
+    await userEvent.click(screen.getByRole("button", { name: "Tags" }));
+    await userEvent.keyboard("zzz");
+    const panel = screen.getByTestId("filter-search").closest<HTMLElement>(".nxm-popover-panel");
+    expect(panel).toHaveStyle({ minHeight: "320px" });
+
+    await userEvent.click(screen.getByTestId("reset"));
+
     expect(panel?.style.minHeight).toBe("");
   });
 
