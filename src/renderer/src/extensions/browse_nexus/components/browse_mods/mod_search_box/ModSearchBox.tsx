@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Search } from "@/ui/components/search/Search";
+import { ToolbarSearch } from "@/ui/components/toolbar/toolbar_search/ToolbarSearch";
 
 import { useBrowseModsTracker } from "../../../hooks/browse_mods_tracking/BrowseModsTracking.context";
 import {
@@ -17,7 +17,8 @@ interface IModSearchBoxProps {
 }
 
 /**
- * The box that searches Browse's mods by name. It searches on Enter, or says the text is too short
+ * The search for Browse's mods by name: a button, opening a box over the toolbar, as on the Mods
+ * table, to save the toolbar room. It searches on Enter, or says the text is too short
  * to until it changes or focus leaves. It clears the search at once when emptied, or on Enter with
  * only spaces. It goes back to the text searched for whenever that changes or another view opens,
  * dropping an edit not yet searched. Counts each search that changes what's searched, and each
@@ -38,14 +39,15 @@ export const ModSearchBox = ({ search }: IModSearchBoxProps) => {
   }
 
   return (
-    <Search
+    <ToolbarSearch
       errorMessage={
         isTooShort
           ? t("Enter at least {{count}} characters to search.", { count: MIN_QUERY_CHARACTERS })
           : undefined
       }
+      label={t("Search mods...")}
       maxLength={MAX_QUERY_LENGTH}
-      placeholder={t("Search mods...")}
+      testId="mod-search"
       value={draft}
       onChange={(text) => {
         setDraft(text);
