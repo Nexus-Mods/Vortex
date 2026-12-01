@@ -18,7 +18,9 @@ export async function removeCollectionDownloads(
   downloadIds: string[],
   { shouldRemove, onProcessed }: IRemoveCollectionDownloadsOptions = {},
 ): Promise<string[]> {
-  const results = await Promise.allSettled(
+  // The Electron renderer uses Bluebird's Promise implementation, whose allSettled
+  // returns inspections instead of native status records. Return our own outcomes.
+  const results = await Promise.all(
     downloadIds.map(async (downloadId) => {
       try {
         for (let attempts = 0; ; attempts++) {
@@ -32,7 +34,10 @@ export async function removeCollectionDownloads(
             );
             return;
           } catch (err) {
-            if (getErrorCode(err) !== "EBUSY" || attempts === BUSY_RETRIES) throw err;
+            const busy = getErrorCode(err) === "EBUSY";
+            if (!busy || attempts === BUSY_RETRIES) {
+              return { downloadId, busy, error: err };
+            }
             await Bluebird.delay(RETRY_DELAY_MS);
           }
         }
@@ -43,11 +48,10 @@ export async function removeCollectionDownloads(
   );
 
   const busy: string[] = [];
-  for (const [index, result] of results.entries()) {
-    if (result.status === "rejected") {
-      if (getErrorCode(result.reason) !== "EBUSY") throw result.reason;
-      busy.push(downloadIds[index]);
-    }
+  for (const result of results) {
+    if (result === undefined) continue;
+    if (!result.busy) throw result.error;
+    busy.push(result.downloadId);
   }
   return busy;
 }

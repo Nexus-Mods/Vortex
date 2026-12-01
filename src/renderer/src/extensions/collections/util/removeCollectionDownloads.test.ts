@@ -48,6 +48,19 @@ describe("removeCollectionDownloads", () => {
     expect(emit.mock.calls.filter(([, id]) => id === "other")).toHaveLength(1);
   });
 
+  it("reports a persistent lock with the renderer's Bluebird Promise global", async () => {
+    const { api } = makeApi((id) => (id === "busy" ? busy : null));
+    let remaining: string[];
+    vi.stubGlobal("Promise", Bluebird);
+    try {
+      remaining = await removeCollectionDownloads(api, ["busy", "other"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(remaining).toEqual(["busy"]);
+  });
+
   it("propagates other errors after processing the rest of the removals", async () => {
     const permission = Object.assign(new Error("Access denied"), { code: "EACCES" });
     const { api, emit } = makeApi((id) => (id === "denied" ? permission : null));
