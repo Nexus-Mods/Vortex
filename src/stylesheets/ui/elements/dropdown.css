@@ -131,8 +131,9 @@
         }
     }
 
-    /* A row that runs its action, with a "…" at its end opening more actions. The row and its
-       "…" share one highlight, drawn on the whole row. */
+    /* A row that runs its action, with a "…" at its end opening more actions. Its highlight is
+       drawn on the whole row: full while the row is focused or hovered, faint while its "…" is
+       hovered or open, when the "…" itself carries the full highlight. */
     .nxm-dropdown-item-split {
         display: flex;
         flex-shrink: 0;
@@ -149,10 +150,15 @@
             background-color: transparent;
         }
 
-        &:has(> .nxm-dropdown-item-focus),
-        &[data-open] {
+        &:has(> .nxm-dropdown-item-focus) {
             color: var(--color-neutral-strong);
             background-color: var(--color-surface-translucent-mid);
+        }
+
+        &:has(> .nxm-dropdown-item-more:hover),
+        &[data-open] {
+            color: var(--color-neutral-moderate);
+            background-color: var(--color-surface-translucent-low);
         }
     }
 
@@ -166,12 +172,13 @@
         height: calc(var(--spacing) * 6);
         margin-right: calc(var(--spacing) * 1);
         border-radius: var(--radius-sm);
-        color: var(--color-neutral-subdued);
+        color: var(--color-translucent-moderate);
         outline: none;
 
         &:hover,
         &[data-open] {
-            color: var(--color-neutral-strong);
+            color: var(--color-translucent-strong);
+            background-color: var(--color-surface-translucent-mid);
         }
 
         > .nxm-icon {
