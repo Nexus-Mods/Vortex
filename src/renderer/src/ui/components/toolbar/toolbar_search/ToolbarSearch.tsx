@@ -28,7 +28,8 @@ interface IToolbarSearchProps {
 /**
  * A toolbar's search: a button that shows an input to its left, focused, over whatever's
  * beside it, so the toolbar keeps its layout. Open, the button closes it, clearing the text;
- * Escape clears the text, then closes it; so does leaving it empty. Open while it holds text.
+ * Escape clears the text, then closes it; so does leaving it empty, or its text being emptied from
+ * outside while focus is elsewhere. Open while it holds text.
  * Given `onSubmit`, Enter searches, for a search that runs only when asked; an `errorMessage`
  * shows in a tooltip under the input, so the toolbar doesn't move.
  */
@@ -60,6 +61,12 @@ export const ToolbarSearch = ({
     focusNext.current = undefined;
   }, [isOpen]);
 
+  useLayoutEffect(() => {
+    if (value === "" && inputRef.current !== inputRef.current?.ownerDocument.activeElement) {
+      setOpen(false);
+    }
+  }, [value]);
+
   const toggle = (next: boolean, focus?: "input" | "button") => {
     focusNext.current = focus;
     setOpen(next);
@@ -71,7 +78,8 @@ export const ToolbarSearch = ({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter" && onSubmit) {
+    // An input method's Enter confirms what's being composed, not the search.
+    if (event.key === "Enter" && onSubmit && !event.nativeEvent.isComposing) {
       event.preventDefault();
       onSubmit();
       return;

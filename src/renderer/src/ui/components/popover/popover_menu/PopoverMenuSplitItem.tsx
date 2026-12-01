@@ -17,6 +17,16 @@ import { PanelSideContext, useSubmenu } from "./use_submenu/useSubmenu.hook";
 /** The space between a row and the submenu beside it. */
 const SUBMENU_GAP = 8;
 
+/** The submenu's width, `md`, to tell whether it fits to the right. */
+const SUBMENU_WIDTH = 240;
+
+interface ISubmenuPlacement {
+  /** The side of the "…" it opens on. */
+  side: "left" | "right";
+  /** Its gap from the "…": past the whole row on the left, so it sits beside the row. */
+  gap: number;
+}
+
 type ISplitItemProps = Omit<IPopoverMenuItemProps, "reservesChevron"> & {
   /** Turns the row's action off, and its "…" with it. */
   disabled: boolean;
@@ -32,8 +42,9 @@ type ISplitItemProps = Omit<IPopoverMenuItemProps, "reservesChevron"> & {
  * the "…" opens the submenu, as a submenu row does, and ArrowRight on the row opens it from the
  * keyboard. ArrowLeft or Escape in the submenu, or choosing an action, puts focus back on the row,
  * not on the "…", which isn't one of the menu's stops. The submenu opens to the right of the "…",
- * beside the menu; where the window has no room and it flips left, it's pushed out by the row's
- * width, to sit beside the row rather than over it.
+ * beside the menu, or where the window has no room there, on the left, pushed out by the row's
+ * width to sit beside the row rather than over it. The side is picked once, as it opens, so
+ * Floating UI never flips it and a gap that depends on the side can't send it back and forth.
  */
 export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProps>(
   ({ action, disabled, hasFocus, menu, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
@@ -48,7 +59,10 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
       setPanelElement,
       openedSide,
     } = useSubmenu({ buttonRef: moreRef });
-    const [leftGap, setLeftGap] = useState(SUBMENU_GAP);
+    const [placement, setPlacement] = useState<ISubmenuPlacement>({
+      side: "right",
+      gap: SUBMENU_GAP,
+    });
 
     return (
       <Popover className="nxm-dropdown-item-split">
@@ -106,11 +120,17 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
           tabIndex={-1}
           onClick={(event) => {
             const row = event.currentTarget.parentElement;
+            const { left, right } = event.currentTarget.getBoundingClientRect();
+            const fitsRight =
+              document.documentElement.clientWidth - right >= SUBMENU_WIDTH + SUBMENU_GAP;
 
-            if (row) {
-              const { left } = event.currentTarget.getBoundingClientRect();
-              setLeftGap(left - row.getBoundingClientRect().left + SUBMENU_GAP);
-            }
+            setPlacement({
+              side: fitsRight || !row ? "right" : "left",
+              gap:
+                fitsRight || !row
+                  ? SUBMENU_GAP
+                  : left - row.getBoundingClientRect().left + SUBMENU_GAP,
+            });
 
             if (isOpen() && !hoverToggleRef.current) {
               event.preventDefault();
@@ -130,8 +150,8 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
 
         <PopoverPanel
           anchor={{
-            gap: openedSide === "left" ? leftGap : SUBMENU_GAP,
-            to: "right start",
+            gap: placement.gap,
+            to: `${placement.side} start`,
           }}
           className={popoverPanelClass({ role: "menu", size: "md" })}
           ref={setPanelElement}

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -139,6 +139,16 @@ describe("ToolbarSearch", () => {
       expect(onSubmit).toHaveBeenCalledOnce();
     });
 
+    it("leaves Enter alone while an input method is composing", async () => {
+      const onSubmit = vi.fn<() => void>();
+      render(<Submitting onSubmit={onSubmit} />);
+      await userEvent.click(button() as HTMLElement);
+
+      fireEvent.keyDown(input() as HTMLElement, { key: "Enter", isComposing: true });
+
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
     it("marks the input invalid and shows its error under it", async () => {
       render(<Submitting errorMessage="Too short" />);
 
@@ -161,5 +171,27 @@ describe("ToolbarSearch", () => {
 
       expect(onBlur).toHaveBeenCalledOnce();
     });
+  });
+
+  it("closes once its text is emptied from outside while focus is elsewhere", async () => {
+    const Outside = () => {
+      const [value, setValue] = useState("");
+
+      return (
+        <>
+          <ToolbarSearch label="Search" value={value} onChange={setValue} />
+          <button type="button" onClick={() => setValue("")}>
+            Reset
+          </button>
+        </>
+      );
+    };
+    render(<Outside />);
+    await userEvent.click(button() as HTMLElement);
+    await userEvent.type(input() as HTMLElement, "ab");
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+    expect(input()).toBeNull();
   });
 });

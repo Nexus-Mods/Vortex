@@ -130,10 +130,11 @@ describe("ModSearchBox", () => {
     expect(propertiesOf("browse_mods_search_cleared")).toEqual([]);
   });
 
-  it("follows the text searched for when it changes from outside the box", () => {
+  it("follows the text searched for when it changes from outside the box", async () => {
     const { rerender } = renderBox(searching("skyui"));
 
     rerender(searching(""));
+    await openBox();
 
     expect(box()).toHaveValue("");
   });
