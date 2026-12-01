@@ -1,4 +1,12 @@
-import React, { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import React, {
+  forwardRef,
+  type KeyboardEvent,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Input } from "@/ui/components/form/input/Input";
@@ -21,131 +29,213 @@ interface IToolbarSearchProps {
   errorMessage?: string;
   /** The most the input takes. */
   maxLength?: number;
-  /** Told as focus leaves the input. */
+  /** Told as focus leaves the input and its close button. */
   onBlur?: () => void;
+  /** Whether it's open, for a caller that decides; unset, it opens and closes itself. */
+  isOpen?: boolean;
+  /** Asks the caller to open or close it, with `isOpen`. */
+  onOpenChange?: (isOpen: boolean) => void;
 }
 
 /**
- * A toolbar's search: a button that shows an input to its left, focused, over whatever's
- * beside it, so the toolbar keeps its layout. Open, the button closes it, clearing the text;
- * Escape clears the text, then closes it; so does leaving it empty, or its text being emptied from
- * outside while focus is elsewhere. Open while it holds text.
- * Given `onSubmit`, Enter searches, for a search that runs only when asked; an `errorMessage`
- * shows in a tooltip under the input, so the toolbar doesn't move.
+ * A toolbar's search: a button opening an input over what's beside it; Escape clears, then closes.
+ * Given `isOpen`, its caller opens and closes it, told by Enter and by focus leaving the input and
+ * its button. Its ref reaches the button.
  */
-export const ToolbarSearch = ({
-  label,
-  value,
-  onChange,
-  testId,
-  onSubmit,
-  errorMessage,
-  maxLength,
-  onBlur,
-}: IToolbarSearchProps) => {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(value !== "");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  // where focus goes once it opens or closes, when the user did it, rather than a render
-  const focusNext = useRef<"input" | "button">(undefined);
+export const ToolbarSearch = forwardRef<HTMLButtonElement, IToolbarSearchProps>(
+  (
+    {
+      label,
+      value,
+      onChange,
+      testId,
+      onSubmit,
+      errorMessage,
+      maxLength,
+      onBlur,
+      isOpen: isOpenProp,
+      onOpenChange,
+    },
+    ref,
+  ) => {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(value !== "");
+    const inputRef = useRef<HTMLInputElement>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    useImperativeHandle(ref, () => buttonRef.current as HTMLButtonElement);
+    // where focus goes once it opens or closes, when the user did it, rather than a render
+    const focusNext = useRef<"input" | "button">(undefined);
 
-  const isOpen = open || value !== "";
+    const isControlled = isOpenProp !== undefined;
+    const isOpen = isControlled ? isOpenProp : open || value !== "";
+    const wasOpenRef = useRef(isOpen);
+    const isPointerDownRef = useRef(false);
 
-  useLayoutEffect(() => {
-    if (focusNext.current === undefined) {
-      return;
-    }
+    useEffect(() => {
+      const doc = buttonRef.current?.ownerDocument;
 
-    (focusNext.current === "input" ? inputRef : buttonRef).current?.focus();
-    focusNext.current = undefined;
-  }, [isOpen]);
+      if (!isOpen || !doc) {
+        return undefined;
+      }
 
-  useLayoutEffect(() => {
-    if (value === "" && inputRef.current !== inputRef.current?.ownerDocument.activeElement) {
-      setOpen(false);
-    }
-  }, [value]);
+      const press = () => {
+        isPointerDownRef.current = true;
+      };
+      const release = () => {
+        isPointerDownRef.current = false;
+      };
+      doc.addEventListener("pointerdown", press, true);
+      doc.addEventListener("pointerup", release, true);
+      doc.addEventListener("pointercancel", release, true);
+      return () => {
+        doc.removeEventListener("pointerdown", press, true);
+        doc.removeEventListener("pointerup", release, true);
+        doc.removeEventListener("pointercancel", release, true);
+      };
+    }, [isOpen]);
 
-  const toggle = (next: boolean, focus?: "input" | "button") => {
-    focusNext.current = focus;
-    setOpen(next);
-  };
+    useLayoutEffect(() => {
+      const wasOpen = wasOpenRef.current;
+      wasOpenRef.current = isOpen;
 
-  const close = (focus?: "button") => {
-    onChange("");
-    toggle(false, focus);
-  };
+      if (focusNext.current) {
+        (focusNext.current === "input" ? inputRef : buttonRef).current?.focus();
+        focusNext.current = undefined;
+        return;
+      }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    // An input method's Enter confirms what's being composed, not the search.
-    if (event.key === "Enter" && onSubmit && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      onSubmit();
-      return;
-    }
+      if (isControlled && isOpen && !wasOpen) {
+        inputRef.current?.focus();
+      }
+    }, [isOpen, isControlled]);
 
-    if (event.key !== "Escape") {
-      return;
-    }
+    useLayoutEffect(() => {
+      if (
+        !isControlled &&
+        value === "" &&
+        inputRef.current !== inputRef.current?.ownerDocument.activeElement
+      ) {
+        setOpen(false);
+      }
+    }, [value, isControlled]);
 
-    // Its own, not the page's or a panel's around it.
-    event.preventDefault();
-    event.stopPropagation();
+    const toggle = (next: boolean, focus?: "input" | "button") => {
+      focusNext.current = focus;
 
-    if (value !== "") {
+      if (isControlled) {
+        onOpenChange?.(next);
+      } else {
+        setOpen(next);
+      }
+    };
+
+    /**
+     * Tells of focus leaving the search, not the window or between the input and its button; after a
+     * pointer press finishes, so a click that moved focus lands before the toolbar changes.
+     */
+    const leave = (to: EventTarget | null) => {
+      const doc = inputRef.current?.ownerDocument;
+
+      if (!doc?.hasFocus() || to === inputRef.current || to === buttonRef.current) {
+        return;
+      }
+
+      const tell = () => {
+        focusNext.current = undefined;
+        onBlur?.();
+
+        if (!isControlled && value === "") {
+          toggle(false);
+        }
+      };
+
+      if (!isPointerDownRef.current) {
+        tell();
+        return;
+      }
+
+      doc.addEventListener("pointerup", () => setTimeout(tell), { capture: true, once: true });
+    };
+
+    const close = (focus?: "button") => {
       onChange("");
-    } else {
-      close("button");
-    }
-  };
+      toggle(false, focus);
+    };
 
-  return (
-    <div className="nxm-toolbar-search">
-      {isOpen && (
-        <Tooltip
-          persistent
-          content={errorMessage ?? ""}
-          open={!!errorMessage}
-          placement="bottom-start"
-        >
+    const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+      // An input method's Enter confirms what's being composed, not the search.
+      if (event.key === "Enter" && onSubmit && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+
+        if (isControlled) {
+          focusNext.current = "button";
+        }
+
+        onSubmit();
+        return;
+      }
+
+      if (event.key !== "Escape") {
+        return;
+      }
+
+      // Its own, not the page's or a panel's around it.
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (value !== "") {
+        onChange("");
+      } else {
+        close("button");
+      }
+    };
+
+    return (
+      <div className="nxm-toolbar-search">
+        {isOpen && (
           <div className="nxm-toolbar-search-field">
-            <Icon className="nxm-input-icon" name="search" size="sm" />
+            <Tooltip
+              persistent
+              content={errorMessage ?? ""}
+              open={!!errorMessage}
+              placement="bottom-start"
+            >
+              <div className="nxm-toolbar-search-box">
+                <Icon className="nxm-input-icon" name="search" size="sm" />
 
-            <Input
-              invalid={!!errorMessage}
-              aria-label={label}
-              data-testid={testId ? `${testId}-input` : undefined}
-              maxLength={maxLength}
-              placeholder={label}
-              ref={inputRef}
-              value={value}
-              onBlur={() => {
-                onBlur?.();
-
-                if (value === "") {
-                  toggle(false);
-                }
-              }}
-              onChange={(event) => onChange(event.target.value)}
-              onKeyDown={onKeyDown}
-            />
+                <Input
+                  invalid={!!errorMessage}
+                  aria-label={label}
+                  data-testid={testId ? `${testId}-input` : undefined}
+                  maxLength={maxLength}
+                  placeholder={label}
+                  ref={inputRef}
+                  value={value}
+                  onBlur={(event) => leave(event.relatedTarget)}
+                  onChange={(event) => onChange(event.target.value)}
+                  onKeyDown={onKeyDown}
+                />
+              </div>
+            </Tooltip>
           </div>
-        </Tooltip>
-      )}
+        )}
 
-      <ToolbarButton
-        appearance="weak"
-        aria-expanded={isOpen}
-        brand="neutral"
-        data-testid={testId}
-        label={isOpen ? t("Close search") : label}
-        leftIcon={isOpen ? "close" : "search"}
-        ref={buttonRef}
-        // Ahead of the input's blur, which would close it before this could.
-        onMouseDown={(event) => isOpen && event.preventDefault()}
-        onClick={() => (isOpen ? close("button") : toggle(true, "input"))}
-      />
-    </div>
-  );
-};
+        <ToolbarButton
+          appearance="weak"
+          aria-expanded={isOpen}
+          brand="neutral"
+          data-testid={testId}
+          label={isOpen ? t("Clear search") : label}
+          leftIcon={isOpen ? "close" : "search"}
+          ref={buttonRef}
+          onBlur={(event) => isOpen && leave(event.relatedTarget)}
+          // Ahead of the input's blur, which would close it before this could.
+          onMouseDown={(event) => isOpen && event.preventDefault()}
+          onClick={() => (isOpen ? close("button") : toggle(true, "input"))}
+        />
+      </div>
+    );
+  },
+);
+
+ToolbarSearch.displayName = "ToolbarSearch";

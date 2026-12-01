@@ -24,6 +24,7 @@
         flex-shrink: 0;
     }
 
+    /* Fades out what the box covers; clicks pass through the fade. */
     .nxm-toolbar-search-field {
         position: absolute;
         top: 0;
@@ -31,8 +32,22 @@
         z-index: 1;
         display: flex;
         align-items: center;
+        padding-left: calc(var(--spacing) * 9);
+        pointer-events: none;
+        background-image: linear-gradient(
+            to right,
+            transparent,
+            var(--color-surface-low) calc(var(--spacing) * 5)
+        );
+    }
+
+    .nxm-toolbar-search-box {
+        position: relative;
+        display: flex;
+        align-items: center;
         width: calc(var(--spacing) * 60);
         border-radius: var(--radius-sm);
         background-color: var(--color-surface-low);
+        pointer-events: auto;
     }
 }
