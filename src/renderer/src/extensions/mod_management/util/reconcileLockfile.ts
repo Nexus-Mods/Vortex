@@ -1,6 +1,6 @@
 import { type FileSource, type Lockfile } from "@nexusmods/mod-pipeline";
 import { unknownToError } from "@vortex/shared";
-import { QualifiedPath } from "@vortex/shared/filesystem";
+import { QualifiedPath, type Status } from "@vortex/shared/filesystem";
 
 import { entryIdOf } from "./diskScan";
 
@@ -33,29 +33,35 @@ export interface ReconcileResult {
  * and/or trigger the ECD.
  * Inputs:
  *  1. previous lockfile
- *  2. function that returns a path from staging by file hash
+ *  2. function that returns the paths in staging whose current content has a file hash
+ *  3. function that hashes a file, the one the lockfile's hashes come from
  *
  *  Does not throw.
  */
 export async function reconcileLockfile(
   lockfile: Lockfile,
-  getFileByHash: (hash: string) => Promise<QualifiedPath | undefined>,
+  getFilesByHash: (hash: string) => Promise<QualifiedPath[]>,
+  hashFile: (filePath: string) => Promise<string>,
 ): Promise<ReconcileResult[]> {
   const changedFiles: ReconcileResult[] = [];
   for (const file of lockfile.files) {
     const destinationFile = QualifiedPath.fromNative(file.destinationPath);
-    const stagedFilePath = await getFileByHash(file.fileHash);
+    const stagedFilePaths = await getFilesByHash(file.fileHash);
 
     try {
-      let stagedFileId: string | undefined = undefined;
-
-      const stagedStatus = await window.api.fs.stat(stagedFilePath, { parseSymLink: true });
-      if (!stagedStatus.exists) {
+      const stagedStatuses: Status[] = [];
+      for (const stagedFilePath of stagedFilePaths) {
+        const status = await window.api.fs.stat(stagedFilePath, { parseSymLink: true });
+        if (status.exists) {
+          stagedStatuses.push(status);
+        }
+      }
+      if (stagedStatuses.length === 0) {
         changedFiles.push({ file, change: ReconcileChange.StagedMissing });
         continue;
       }
-      stagedFileId = entryIdOf(stagedStatus);
 
+      let stagedStatus: Status | undefined;
       try {
         const destinationStatus = await window.api.fs.stat(destinationFile, { parseSymLink: true });
         if (!destinationStatus.exists) {
@@ -63,10 +69,18 @@ export async function reconcileLockfile(
           continue;
         }
 
-        const hardlinkChanged =
-          stagedFileId === undefined || entryIdOf(destinationStatus) !== stagedFileId;
-        if (hardlinkChanged) {
-          changedFiles.push({ file, change: ReconcileChange.DestinationReplaced });
+        const destinationId = entryIdOf(destinationStatus);
+        stagedStatus = stagedStatuses.find((status) => entryIdOf(status) === destinationId);
+        if (stagedStatus === undefined) {
+          // a destination still holding the lockfile's content is a stale link, not a change
+          const [stagedCopy] = stagedStatuses;
+          const isSameSize =
+            destinationStatus.isFile &&
+            stagedCopy.isFile &&
+            destinationStatus.size === stagedCopy.size;
+          if (!isSameSize || (await hashFile(file.destinationPath)) !== file.fileHash) {
+            changedFiles.push({ file, change: ReconcileChange.DestinationReplaced });
+          }
           continue;
         }
       } catch (err) {
