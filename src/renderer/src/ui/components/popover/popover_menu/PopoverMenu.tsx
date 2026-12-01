@@ -33,13 +33,12 @@ interface IMoveFocusOptions {
   direction: "next" | "previous";
 }
 
-/** Lets something beside the menu, such as a filter's search, move focus into it. */
+/**
+ * Lets something beside the menu, such as a filter's search, move focus into it. `moveFocus` moves
+ * as the arrow keys would, wrapping at the ends, and scrolls the row into view if it's out of view.
+ */
 export interface IPopoverMenuHandle {
-  /**
-   * Focuses the row after or before the highlighted one, such as one hovered while typing in a
-   * search, as the arrow keys would, wrapping at the ends; with none highlighted, the first or last
-   * row that can take focus. It scrolls the row into view if it's out of view.
-   */
+  /** Focuses the row after or before the highlighted one, or the first or last with none. */
   moveFocus: (options: IMoveFocusOptions) => void;
 }
 

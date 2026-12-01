@@ -77,10 +77,7 @@ interface IMenuActionBase {
   testId?: string;
   /** Marks the row as the one in use, such as the open view; not a check or a toggle. */
   isCurrent?: boolean;
-  /**
-   * A "…" at the row's end that opens more actions as a submenu, while the row itself still runs
-   * `onClick`. Only for a row with `onClick`, not one with a `panel`.
-   */
+  /** A "…" at the row's end opening more actions, while the row runs its `onClick`. */
   menu?: {
     /** The "…"'s accessible name, and its submenu's. */
     label: string;
@@ -91,7 +88,8 @@ interface IMenuActionBase {
 
 /**
  * One activatable thing in a menu. Activating it either runs `onClick` or opens
- * `panel`; activation has a single meaning, so the two are mutually exclusive.
+ * `panel`; activation has a single meaning, so the two are mutually exclusive. A `menu`, the
+ * "…" with more actions, goes only with `onClick`.
  */
 export type IMenuAction = IMenuActionBase &
   XOr<{ onClick?: () => void }, { panel?: IPopoverPanel }>;
