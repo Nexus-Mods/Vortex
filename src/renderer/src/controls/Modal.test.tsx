@@ -102,6 +102,22 @@ describe("Modal under a new modal", () => {
     );
   };
 
+  // The legacy modal, with "Add Group" open over it or not.
+  const GroupEditor = ({
+    isAddingGroup,
+    onHide,
+  }: {
+    isAddingGroup: boolean;
+    onHide: () => void;
+  }) => (
+    <MainContext.Provider value={context}>
+      <Modal show={true} onHide={onHide}>
+        <button>inside</button>
+      </Modal>
+      {isAddingGroup && <NameModal />}
+    </MainContext.Provider>
+  );
+
   it("keeps focus inside itself while nothing is open over it", () => {
     render(
       <MainContext.Provider value={context}>
@@ -134,14 +150,7 @@ describe("Modal under a new modal", () => {
 
   it("lets the user type into a new modal opened over it", async () => {
     const user = userEvent.setup();
-    render(
-      <MainContext.Provider value={context}>
-        <Modal show={true} onHide={() => undefined}>
-          <button>inside</button>
-        </Modal>
-        <NameModal />
-      </MainContext.Provider>,
-    );
+    render(<GroupEditor isAddingGroup onHide={() => undefined} />);
 
     const input = await screen.findByLabelText("Group Name");
     await waitFor(() => expect(input).toHaveFocus());
@@ -152,23 +161,10 @@ describe("Modal under a new modal", () => {
 
   it("stays open when Escape is pressed in a new modal opened over it", async () => {
     const onHide = vi.fn();
-    const { rerender } = render(
-      <MainContext.Provider value={context}>
-        <Modal show={true} onHide={onHide}>
-          <button>inside</button>
-        </Modal>
-      </MainContext.Provider>,
-    );
+    const { rerender } = render(<GroupEditor isAddingGroup={false} onHide={onHide} />);
 
     // Opened afterwards, as "Add Group" is opened from the group editor.
-    rerender(
-      <MainContext.Provider value={context}>
-        <Modal show={true} onHide={onHide}>
-          <button>inside</button>
-        </Modal>
-        <NameModal />
-      </MainContext.Provider>,
-    );
+    rerender(<GroupEditor isAddingGroup onHide={onHide} />);
 
     const input = await screen.findByLabelText("Group Name");
     await waitFor(() => expect(input).toHaveFocus());

@@ -1,6 +1,9 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 
-/** How many modals are open right now: shared, as a modal can't see the others. */
+/**
+ * How many of these modals are open right now: shared, as a modal can't see the others. Legacy
+ * react-bootstrap modals aren't counted.
+ */
 let openCount = 0;
 const listeners = new Set<() => void>();
 
@@ -28,5 +31,5 @@ export const useTrackOpenModal = (isOpen: boolean) => {
   }, [isOpen]);
 };
 
-/** Whether any modal is open. */
+/** Whether any of these modals is open. */
 export const useIsModalOpen = () => useSyncExternalStore(subscribe, () => openCount > 0);

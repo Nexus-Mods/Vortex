@@ -24,7 +24,7 @@ export const ModalWrapper = ({
   size,
   onClose,
 }: IModalProps) => {
-  // Legacy modals underneath read this to stop trapping focus while this one is open.
+  // Legacy modals underneath read this to leave focus and Escape to this one while it's open.
   useTrackOpenModal(isOpen);
 
   return (
