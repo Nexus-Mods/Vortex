@@ -278,6 +278,10 @@
       "resetCount_plural": "Reset {{count}} filters to default",
       "resetStatus": "Reset status to default",
       "clearStatus": "Clear status filter",
+      "more": "+{{count}} more",
+      "moreMenu": "More filters",
+      "clearMore": "Clear {{count}} filter",
+      "clearMore_plural": "Clear {{count}} filters",
       "statusCount": "{{count}} status type",
       "statusCount_plural": "{{count}} status types",
       "noResults": "No mods match your filters"

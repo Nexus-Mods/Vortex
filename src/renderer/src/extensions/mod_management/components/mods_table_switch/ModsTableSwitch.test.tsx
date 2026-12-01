@@ -1312,12 +1312,12 @@ describe("ModsTableSwitch", () => {
       await tickStatus(0);
 
       expect(shownIds()).toEqual(["a"]);
-      expect(screen.getByTestId("mods-table-status-chip")).toBeInTheDocument();
+      expect(screen.getByTestId("filter-chip-status")).toBeInTheDocument();
 
       await userEvent.click(screen.getByTestId("edited-view-reset"));
 
       expect(shownIds()).toEqual(["a", "b"]);
-      expect(screen.queryByTestId("mods-table-status-chip")).toBeNull();
+      expect(screen.queryByTestId("filter-chip-status")).toBeNull();
     });
 
     it("deselects a selected mod the filter hides", async () => {
@@ -1363,7 +1363,7 @@ describe("ModsTableSwitch", () => {
       });
 
       expect(shownIds()).toEqual(["a", "b"]);
-      expect(screen.queryByTestId("mods-table-status-chip")).toBeNull();
+      expect(screen.queryByTestId("filter-chip-status")).toBeNull();
 
       await userEvent.click(viewButtons()[0]);
       await lastView();
@@ -1425,6 +1425,14 @@ describe("ModsTableSwitch", () => {
 
         expect(chip()).toBeNull();
         expect(screen.getByTestId("mods-table-search")).toHaveFocus();
+      });
+
+      it("shows no chip for a search of only spaces", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("  {Enter}");
+
+        expect(chip()).toBeNull();
       });
 
       it("closes the search into a chip on blur", async () => {

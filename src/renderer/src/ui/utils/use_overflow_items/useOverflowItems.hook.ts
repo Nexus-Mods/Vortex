@@ -37,6 +37,17 @@ const measureRow = (row: HTMLElement): IOverflowMetrics => {
   };
 };
 
+/** How wide the row is with every item showing: the items, what else it holds, gaps and padding. */
+const fullWidthOf = ({ itemWidths, fixedWidths = [], gap, padding }: IOverflowMetrics) => {
+  const widths = [...itemWidths, ...fixedWidths];
+
+  return (
+    widths.reduce((total, width) => total + width, 0) +
+    gap * Math.max(0, widths.length - 1) +
+    padding
+  );
+};
+
 /** The items' widths, and what was drawn when they were measured. */
 interface IMeasurement {
   /** The signature the widths were measured for. */
@@ -69,6 +80,8 @@ interface IOverflowItems {
   visibleCount: number;
   /** What was last measured, or null before anything has been. */
   metrics: IOverflowMetrics | null;
+  /** How wide the row is with every item showing, or null before it's measured. */
+  fullWidth: number | null;
 }
 
 /**
@@ -77,7 +90,8 @@ interface IOverflowItems {
  * the signature changes; as the room changes it only works out again how many fit, with
  * {@link fitVisibleItems}. Unless given `availableWidth`, it follows the row's own width as it
  * resizes, and waits to measure while the row has none, such as on a hidden page, since every item
- * would measure 0 and seem to fit.
+ * would measure 0 and seem to fit. It also says how wide the row is with every item showing, for a
+ * row sharing its room with another to take no more than it needs.
  */
 export const useOverflowItems = ({
   rowRef,
@@ -129,9 +143,10 @@ export const useOverflowItems = ({
   }, [isGivenWidth, rowRef]);
 
   const metrics = measurement?.metrics ?? null;
+  const fullWidth = metrics && fullWidthOf(metrics);
 
   if (isMeasuring) {
-    return { isMeasuring, visibleCount: itemCount, metrics };
+    return { isMeasuring, visibleCount: itemCount, metrics, fullWidth };
   }
 
   return {
@@ -144,5 +159,6 @@ export const useOverflowItems = ({
       metrics,
     }).size,
     metrics,
+    fullWidth,
   };
 };

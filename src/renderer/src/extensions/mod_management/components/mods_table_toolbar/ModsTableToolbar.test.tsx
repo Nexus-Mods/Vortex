@@ -97,13 +97,13 @@ describe("ModsTableToolbar", () => {
     it("shows no chip while nothing is ticked", () => {
       renderToolbar("all", false);
 
-      expect(screen.queryByTestId("mods-table-status-chip")).toBeNull();
+      expect(screen.queryByTestId("filter-chip-status")).toBeNull();
     });
 
     it("clears status from the chip's ×, as a change of filter", async () => {
       const { onFiltersChange, onResetFilters } = renderToolbar("all", true, ["enabled"]);
 
-      await userEvent.click(screen.getByTestId("mods-table-status-chip-remove"));
+      await userEvent.click(screen.getByTestId("filter-chip-status-remove"));
 
       expect(onFiltersChange).toHaveBeenCalledWith({ status: [] });
       expect(onResetFilters).not.toHaveBeenCalled();
@@ -112,7 +112,7 @@ describe("ModsTableToolbar", () => {
     it("opens the chip's choices without a reset, as Browse's chips do", async () => {
       renderToolbar("all", true, ["enabled"]);
 
-      await userEvent.click(screen.getByTestId("mods-table-status-chip"));
+      await userEvent.click(screen.getByTestId("filter-chip-status"));
 
       expect(await screen.findAllByRole("menuitemcheckbox")).toHaveLength(3);
       expect(screen.queryByTestId("filter-menu-reset")).toBeNull();
@@ -129,7 +129,7 @@ describe("ModsTableToolbar", () => {
     it("shows the chip on the user's own view, without the bar or the menu's reset", async () => {
       renderToolbar("custom-1", false, ["enabled"]);
 
-      expect(screen.getByTestId("mods-table-status-chip")).toBeInTheDocument();
+      expect(screen.getByTestId("filter-chip-status")).toBeInTheDocument();
       expect(screen.queryByTestId("edited-view-reset")).toBeNull();
 
       await userEvent.click(screen.getByTestId("mods-table-filter"));

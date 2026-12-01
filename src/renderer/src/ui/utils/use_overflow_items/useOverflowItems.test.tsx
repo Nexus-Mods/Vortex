@@ -38,7 +38,7 @@ const Row = ({
   padding,
 }: IRowProps) => {
   const rowRef = useRef<HTMLDivElement>(null);
-  const { isMeasuring, visibleCount } = useOverflowItems({
+  const { isMeasuring, visibleCount, fullWidth } = useOverflowItems({
     rowRef,
     itemCount: widths.length,
     signature: widths.join(","),
@@ -68,6 +68,7 @@ const Row = ({
       {fixedWidth !== undefined && <div data-width={fixedWidth} />}
 
       <output data-testid="state">{`${isMeasuring}:${visibleCount}`}</output>
+      <output data-testid="full">{String(fullWidth)}</output>
     </div>
   );
 };
@@ -152,6 +153,19 @@ describe("useOverflowItems", () => {
     render(<Row padding={10} widths={[100, 100, 100, 100]} />);
 
     expect(screen.getByTestId("state")).toHaveTextContent("false:1");
+  });
+
+  it("says how wide the row is with every item showing, with what else it holds and its padding", () => {
+    render(<Row fixedWidth={40} padding={10} widths={[100, 100, 100, 100]} />);
+
+    expect(screen.getByTestId("full")).toHaveTextContent("460");
+  });
+
+  it("says nothing of its full width before it's measured", () => {
+    rowWidth = 0;
+    render(<Row widths={[100, 100]} />);
+
+    expect(screen.getByTestId("full")).toHaveTextContent("null");
   });
 
   it("hands over what it measured", () => {

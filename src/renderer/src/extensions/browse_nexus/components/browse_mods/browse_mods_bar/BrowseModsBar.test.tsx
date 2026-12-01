@@ -65,7 +65,7 @@ const renderBar = (
       feedback={feedback}
       panelRefs={{ filters: createRef(), viewOptions: createRef() }}
       search={search}
-      viewPicker={null}
+      renderViewPicker={() => null}
     />,
     { wrapper: tracking.wrapper },
   );
@@ -81,7 +81,7 @@ const SearchingBar = ({ search }: { search: IModSearch }) => {
       feedback={{ hasGiven: false, onOpen: vi.fn() }}
       panelRefs={{ filters: createRef(), viewOptions: createRef() }}
       search={{ ...search, searchText, setSearchText }}
-      viewPicker={null}
+      renderViewPicker={() => null}
     />
   );
 };
@@ -341,7 +341,7 @@ describe("BrowseModsBar", () => {
       await userEvent.type(screen.getByRole("textbox"), "skyui{Enter}");
 
       const chip = screen.getByTestId("mod-search-chip");
-      const timeRange = screen.getByRole("button", { name: "Remove time range filter" });
+      const timeRange = screen.getByTestId("filter-chip-timeRange");
       expect(screen.queryByRole("textbox")).toBeNull();
       expect(
         chip.compareDocumentPosition(timeRange) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -398,7 +398,7 @@ describe("BrowseModsBar", () => {
           feedback={{ hasGiven: false, onOpen: vi.fn() }}
           panelRefs={{ filters: createRef(), viewOptions: createRef() }}
           search={{ ...searchWith({}), viewId: "popular", searchText: "skyui" } as IModSearch}
-          viewPicker={null}
+          renderViewPicker={() => null}
         />,
       );
 

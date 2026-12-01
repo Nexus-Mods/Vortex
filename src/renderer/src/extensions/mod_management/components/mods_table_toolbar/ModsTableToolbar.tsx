@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EditedViewStrip } from "@/ui/components/edited_view_strip/EditedViewStrip";
-import { FilterChip } from "@/ui/components/filters/filter_chip/FilterChip";
+import {
+  FilterChips,
+  type IFilterChipsItem,
+} from "@/ui/components/filters/filter_chips/FilterChips";
 import { FilterMenu } from "@/ui/components/filters/filter_menu/FilterMenu";
 import { SearchChip } from "@/ui/components/filters/search_chip/SearchChip";
 import { Toolbar } from "@/ui/components/toolbar/Toolbar";
@@ -14,6 +17,7 @@ import { useToolbarAnalytics } from "@/ui/components/toolbar/useToolbarAnalytics
 import { DeleteViewModal } from "@/ui/components/view_picker/delete_view_modal/DeleteViewModal";
 import { ViewNameModal } from "@/ui/components/view_picker/view_name_modal/ViewNameModal";
 import { type IViewPickerView, ViewPicker } from "@/ui/components/view_picker/ViewPicker";
+import { useSplitRoom } from "@/ui/utils/split_room/useSplitRoom.hook";
 
 import {
   MODS_TABLE_TOOLBARS,
@@ -66,12 +70,8 @@ interface IModsTableToolbarProps {
 }
 
 /**
- * The new Mods table's views and actions, in its sticky head: its views in a
- * `ViewPicker`, the user's own with a menu to rename, edit or delete them. On the right, a chip
- * for the search once its box closes, on Enter or leaving it, then the Status filter's chip while it
- * narrows the mods, the feedback form, the filter menu, the view options, the search, then the
- * Properties panel's toggle. Below, while a built-in view's filters
- * are changed, the bar to reset them or save the view as a new one, as the picker's add does.
+ * The new Mods table's sticky head: its views, sharing the row with the search and filter chips,
+ * the toolbar, and while a built-in view's filters are changed, the bar to reset or save it.
  */
 export const ModsTableToolbar = ({
   views,
@@ -98,6 +98,7 @@ export const ModsTableToolbar = ({
   const tracking = useToolbarAnalytics(MODS_TABLE_TOOLBARS.head);
   const [optionsFor, setOptionsFor] = useState<string>();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const split = useSplitRoom();
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
   const open = views.find((view) => view.id === selectedView);
@@ -224,47 +225,60 @@ export const ModsTableToolbar = ({
       ? t(`modsTable::filters::${filters.status[0]}`)
       : t("modsTable::filters::statusCount", { count: filters.status.length });
 
-  const hasSearchChip = !isSearchOpen && !!search;
+  const hasSearchChip = !isSearchOpen && !!search.trim();
+  const filterChips: IFilterChipsItem[] = [];
+
+  if (filters.status.length) {
+    filterChips.push({
+      id: "status",
+      name: t("modsTable::filters::status"),
+      icon: "toggle_on",
+      label: statusChipLabel,
+      removeLabel: t("modsTable::filters::clearStatus"),
+      panel: ({ close }) => statusMenu(close),
+      onRemove: () => onFiltersChange({ status: [] }),
+    });
+  }
 
   return (
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-y-2">
-        <div className="flex min-w-0 items-start justify-between gap-x-8">
+        <div className="flex min-w-0 items-start justify-between gap-x-8" ref={split.rowRef}>
           <ViewPicker
             label={t("modsTable::toolbar::views")}
             selectedView={selectedView}
             views={pickerViews}
             onAddView={() => setNaming("picker")}
+            onMeasure={split.onFirstMeasure}
             onSelectView={onSelectView}
           />
 
-          {(hasSearchChip || !!filters.status.length) && (
-            <div className="flex shrink-0 items-center gap-x-2">
-              {hasSearchChip && (
-                <SearchChip
-                  editLabel={t("modsTable::toolbar::editSearch", { term: search })}
-                  removeLabel={t("modsTable::toolbar::clearSearch")}
-                  term={search}
-                  testId="mods-table-search-chip"
-                  onEdit={() => setIsSearchOpen(true)}
-                  onRemove={() => {
-                    onSearchChange("");
-                    searchButtonRef.current?.focus();
-                  }}
-                />
-              )}
-
-              {!!filters.status.length && (
-                <FilterChip
-                  icon="toggle_on"
-                  label={statusChipLabel}
-                  panel={({ close }) => statusMenu(close)}
-                  removeLabel={t("modsTable::filters::clearStatus")}
-                  testId="mods-table-status-chip"
-                  onRemove={() => onFiltersChange({ status: [] })}
-                />
-              )}
-            </div>
+          {(hasSearchChip || !!filterChips.length) && (
+            <FilterChips
+              width={split.secondWidth}
+              onMeasure={split.onSecondMeasure}
+              leadingKey={hasSearchChip ? search : ""}
+              moreLabel={(count) => t("modsTable::filters::more", { count })}
+              moreMenuLabel={t("modsTable::filters::moreMenu")}
+              moreRemoveLabel={(count) => t("modsTable::filters::clearMore", { count })}
+              chips={filterChips}
+              leading={
+                hasSearchChip && (
+                  <SearchChip
+                    editLabel={t("modsTable::toolbar::editSearch", { term: search })}
+                    removeLabel={t("modsTable::toolbar::clearSearch")}
+                    term={search}
+                    testId="mods-table-search-chip"
+                    onEdit={() => setIsSearchOpen(true)}
+                    onRemove={() => {
+                      onSearchChange("");
+                      searchButtonRef.current?.focus();
+                    }}
+                  />
+                )
+              }
+              onRemoveMany={() => onFiltersChange({ status: [] })}
+            />
           )}
 
           <Toolbar className="shrink-0 justify-end" tracking={tracking}>
