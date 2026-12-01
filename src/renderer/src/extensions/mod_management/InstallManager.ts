@@ -12,7 +12,7 @@ import {
   getErrorMessageOrDefault,
   unknownToError,
 } from "@vortex/shared";
-import { parseError, VortexModStagingFolder } from "@vortex/shared";
+import { parseError, VortexGameId, VortexModStagingFolder } from "@vortex/shared";
 import { AlreadyDownloaded, InsufficientDiskSpace } from "@vortex/shared/errors";
 import * as _ from "lodash";
 import type { IHashResult, ILookupResult, IRule } from "modmeta-db";
@@ -158,6 +158,7 @@ import { isExtensionDownload } from "../extension_manager/queries";
 import { discoveryByGame } from "../gamemode_management/selectors";
 import type { IModType } from "../gamemode_management/types/IModType";
 import { getGame } from "../gamemode_management/util/getGame";
+import { createVortexNexusV3Client } from "../nexus_integration/nexusV3Client";
 import { convertGameIdReverse } from "../nexus_integration/util/convertGameId";
 import { setModEnabled, setModsEnabled } from "../profile_management/actions/profiles";
 import {
@@ -188,6 +189,7 @@ import type { IModInstaller, ISupportedInstaller } from "./types/IModInstaller";
 import type { IInstallationDetails, InstallFunc } from "./types/InstallFunc";
 import type { IReplaceChoice, ReplaceChoice } from "./types/IReplaceChoice";
 import type { ISupportedResult, ITestSupportedDetails, TestSupported } from "./types/TestSupported";
+import { fetchArchiveManifest, type IArchiveManifest } from "./util/archiveManifest";
 import { calculateModSize } from "./util/calculate_mod_size/calculateModSize.util";
 import { isUsedByOtherCollection } from "./util/collection_membership/collectionMembership";
 import { getCSharpScriptAllowListForGame } from "./util/cSharpScriptAllowList";
@@ -1807,6 +1809,7 @@ class InstallManager {
                       ? VortexModStagingFolder(existingMod.installationPath)
                       : undefined;
                   details.archiveId = archiveId ?? undefined;
+                  details.archiveMD5 = archiveMD5;
                   details.installId = dummyArchiveId;
                   return this.installInner(
                     api,
@@ -4160,6 +4163,31 @@ class InstallManager {
   }
 
   /**
+   * The Nexus manifest of the archive a list install is installing, or undefined when there's
+   * none to be had, in which case the list installer hashes the extracted files itself.
+   */
+  private async fetchListManifest(
+    api: IExtensionApi,
+    archivePath: string,
+    gameId: string,
+    details: IInstallationDetails | undefined,
+  ): Promise<IArchiveManifest | undefined> {
+    try {
+      return await fetchArchiveManifest(
+        createVortexNexusV3Client(api),
+        details?.modReference,
+        VortexGameId(gameId),
+      );
+    } catch (err) {
+      log("info", "no archive manifest for list install", {
+        archivePath: path.basename(archivePath),
+        error: getErrorMessageOrDefault(err),
+      });
+      return undefined;
+    }
+  }
+
+  /**
    * find the right installer for the specified archive, then install
    */
   private installInner(
@@ -4185,6 +4213,12 @@ class InstallManager {
       }
     };
     log("debug", "extracting mod archive", { archivePath, tempPath });
+    // a list install finds its files by content hash: fetch the archive's manifest while
+    // extracting, so the files needn't be hashed once they are out
+    const manifestProm =
+      truthy(extractList) && extractList.length > 0
+        ? this.fetchListManifest(api, archivePath, gameId, details)
+        : Promise.resolve(undefined);
     let extractProm: Promise<any>;
     const extractionStart = Date.now();
     if (FILETYPES_AVOID.includes(path.extname(archivePath).toLowerCase())) {
@@ -4278,7 +4312,12 @@ class InstallManager {
         }
 
         if (truthy(extractList) && extractList.length > 0) {
-          const supportedInstaller = await makeListInstaller(extractList, tempPath);
+          const manifest = await manifestProm;
+          const supportedInstaller = await makeListInstaller(
+            extractList,
+            tempPath,
+            manifest !== undefined ? { manifest, archiveMD5: details?.archiveMD5 } : undefined,
+          );
           return { ...supportedInstaller, ...testDetails };
         } else if (forceInstaller === undefined) {
           const supportedInstaller = await this.getInstaller(
