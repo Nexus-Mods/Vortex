@@ -1,7 +1,7 @@
-import Bluebird from "bluebird";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IExtensionApi } from "../../../types/IExtensionContext";
+import * as util from "../../../util/util";
 import { removeCollectionDownloads } from "./removeCollectionDownloads";
 
 const busy = Object.assign(new Error("Archive is in use"), { code: "EBUSY" });
@@ -15,7 +15,7 @@ function makeApi(remove: (id: string) => Error | null) {
 
 describe("removeCollectionDownloads", () => {
   beforeEach(() => {
-    vi.spyOn(Bluebird, "delay").mockImplementation(() => Bluebird.resolve(undefined));
+    vi.spyOn(util, "delay").mockImplementation(() => util.toPromise<void>((done) => done(null)));
   });
 
   afterEach(() => {
@@ -50,8 +50,9 @@ describe("removeCollectionDownloads", () => {
 
   it("reports a persistent lock with the renderer's Bluebird Promise global", async () => {
     const { api } = makeApi((id) => (id === "busy" ? busy : null));
+    const legacyPromise = util.toPromise<void>((done) => done(null)).constructor;
     let remaining: string[];
-    vi.stubGlobal("Promise", Bluebird);
+    vi.stubGlobal("Promise", legacyPromise);
     try {
       remaining = await removeCollectionDownloads(api, ["busy", "other"]);
     } finally {

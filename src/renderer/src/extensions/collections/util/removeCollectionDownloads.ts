@@ -1,8 +1,7 @@
 import { getErrorCode } from "@vortex/shared";
-import Bluebird from "bluebird";
 
 import type { IExtensionApi } from "../../../types/IExtensionContext";
-import { toPromise } from "../../../util/util";
+import { delay, toPromise } from "../../../util/util";
 
 const RETRY_DELAY_MS = 250;
 const BUSY_RETRIES = 8;
@@ -38,7 +37,7 @@ export async function removeCollectionDownloads(
             if (!busy || attempts === BUSY_RETRIES) {
               return { downloadId, busy, error: err };
             }
-            await Bluebird.delay(RETRY_DELAY_MS);
+            await delay(RETRY_DELAY_MS);
           }
         }
       } finally {
