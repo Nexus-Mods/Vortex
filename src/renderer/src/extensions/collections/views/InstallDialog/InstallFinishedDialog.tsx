@@ -198,16 +198,27 @@ function InstallFinishedDialog(props: IInstallFinishedDialogProps) {
 
         {hasFailures ? (
           <div className="collection-finished-failures">
-            <div className="collection-finished-optionals-text">
-              {t("{{count}} mod could not be installed", { count: failedCount, ns: NAMESPACE })}
-            </div>
+            {failedCount > 0 ? (
+              <div className="collection-finished-optionals-text">
+                {t("{{count}} mod could not be installed", { count: failedCount, ns: NAMESPACE })}
+              </div>
+            ) : null}
 
             <p>
-              {t(
-                "Some required mods failed to install (for example after a network interruption), " +
-                  "so the collection is not fully installed. Review the failed mods to retry them.",
-                { ns: NAMESPACE },
-              )}
+              {failedRequired.length > 0
+                ? t(
+                    "Some required mods failed to install (for example after a network interruption), " +
+                      "so the collection is not fully installed. Review the failed mods to retry them.",
+                    { ns: NAMESPACE },
+                  )
+                : failedOptional.length > 0
+                  ? t(
+                      "The collection installation stalled. Review the failed optional mods to retry them.",
+                      { ns: NAMESPACE },
+                    )
+                  : t("The collection installation stalled before it could finish.", {
+                      ns: NAMESPACE,
+                    })}
             </p>
           </div>
         ) : optionals.length > 0 ? (
@@ -282,9 +293,11 @@ function InstallFinishedDialog(props: IInstallFinishedDialogProps) {
 
       {hasFailures ? (
         <Modal.Footer>
-          <Button disabled={finalizing} onClick={viewFailed}>
-            {t("View failed mods")}
-          </Button>
+          {failedCount > 0 ? (
+            <Button disabled={finalizing} onClick={viewFailed}>
+              {t("View failed mods")}
+            </Button>
+          ) : null}
 
           <Button disabled={finalizing} onClick={skip}>
             {t("Close")}
