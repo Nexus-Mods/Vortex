@@ -87,6 +87,16 @@ export type Step =
 
 export type UpdateCB = () => void;
 
+/**
+ * Whether every required, not-ignored member of a collection is installed. Used when the driver
+ * isn't tracking the collection (it was paused or cancelled), so there is no session to ask.
+ */
+export function areRequiredMembersInstalled(collection: IMod, mods: Record<string, IMod>): boolean {
+  return (collection.rules ?? [])
+    .filter((rule) => isRequiredRule(rule) && !rule.ignored)
+    .every((rule) => findModByRef(rule.reference, mods) !== undefined);
+}
+
 class InstallDriver {
   private mApi: IExtensionApi;
   private mProfile: IProfile;
@@ -111,6 +121,9 @@ class InstallDriver {
   private mPrepare: Bluebird<void> = Bluebird.resolve();
   private mTimeStarted: number;
   private mPostprocessing: boolean = false;
+  // the dependency round ended with required members left, so the finishing step waits for the
+  // user to finish the install anyway (finishInstalling) instead of running on a partial set
+  private mPostprocessDeferred: boolean = false;
 
   // Throttle the progress notification to avoid flooding Redux/UI on every single mod
   // event. (Session status writes are dispatched directly now - InstallManager is the
@@ -683,11 +696,20 @@ class InstallDriver {
   private async onDidInstallDependencies(gameId: string, modId: string, recommendations: boolean) {
     const mods = this.mApi.getState().persistent.mods[gameId];
 
-    if (mods[modId]?.type === MOD_TYPE) {
-      log("info", "did install dependencies", { gameId, modId });
+    if (mods[modId]?.type !== MOD_TYPE) {
+      return;
     }
+    log("info", "did install dependencies", { gameId, modId });
 
-    if (this.mCollection !== undefined && modId === this.mCollection.id) {
+    // Decided before the branches below, which can stop the driver and clear the session.
+    // A pause or cancel also ends the dependency round, with most members still missing; applying
+    // the collection then would skip the rules of every missing member and deploy a partial set.
+    const tracked = this.mCollection !== undefined && modId === this.mCollection.id;
+    const requiredComplete = tracked
+      ? this.isInstallComplete(false)
+      : areRequiredMembersInstalled(mods[modId], mods);
+
+    if (tracked) {
       // update the stored collection because it might have been updated as part of the
       // dependency installation
       this.mLastCollection = this.mCollection = mods[modId];
@@ -721,6 +743,15 @@ class InstallDriver {
       }
     }
 
+    if (!requiredComplete) {
+      // finalized on the round that completes it, or when the user finishes the install anyway;
+      // members installed meanwhile get their rules when they install (applyCollectionRulesForMod)
+      log("info", "collection incomplete, not postprocessing yet", { gameId, modId });
+      this.mPostprocessDeferred = tracked && this.mCollection !== undefined;
+      return;
+    }
+
+    this.mPostprocessDeferred = false;
     await this.finalizeInstalledCollection(gameId, modId, mods);
   }
 
@@ -781,6 +812,7 @@ class InstallDriver {
   ) {
     clearErrorContext(INSTALLING_COLLECTION_ERROR_CONTEXT);
     this.mPostprocessing = false;
+    this.mPostprocessDeferred = false;
     if (this.mCollection !== undefined) {
       this.mApi.dismissNotification(INSTALLING_NOTIFICATION_ID + this.mCollection.id);
 
@@ -845,6 +877,7 @@ class InstallDriver {
     this.mInstalledMods = [];
     this.mInstallingMod = undefined;
     this.mInstallDone = false;
+    this.mPostprocessDeferred = false;
     this.mStep = "start";
 
     const collection = this.mCollection;
@@ -1128,8 +1161,17 @@ class InstallDriver {
     this.mStep = "installing";
   };
 
-  private finishInstalling = () => {
+  private finishInstalling = async () => {
     this.mStep = "review";
+    if (this.mPostprocessDeferred && this.mCollection !== undefined && this.mGameId !== undefined) {
+      this.mPostprocessDeferred = false;
+      const gameId = this.mGameId;
+      await this.finalizeInstalledCollection(
+        gameId,
+        this.mCollection.id,
+        this.mApi.getState().persistent.mods[gameId] ?? {},
+      );
+    }
   };
 
   private close = () => {

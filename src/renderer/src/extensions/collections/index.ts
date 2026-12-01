@@ -66,6 +66,7 @@ import {
 import { onCollectionUpdate } from "./eventHandlers";
 import initIniTweaks from "./initweaks";
 import { makeInstall } from "./makeInstall";
+import { applyCollectionRulesForMod } from "./postprocessCollection";
 import persistentReducer from "./reducers/persistent";
 import sessionReducer from "./reducers/session";
 import settingsReducer from "./reducers/settings";
@@ -1437,44 +1438,43 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
           message: "Collection can't be installed as another one is being installed already",
         });
       }
-    } else if (driver.collection !== undefined) {
-      const { collection, revisionId } = driver;
+    } else {
+      // "installed" is recorded on the session by InstallManager (the single lifecycle writer)
+      // when the dependency loop installs or reuses the mod; here we only put the collection's
+      // mod rules onto the freshly installed mod.
+      const vortexGameId = VortexGameId(gameId);
+      const isMemberOf = (collection: IMod) =>
+        (collection.rules ?? []).some(
+          (rule) => isDependencyRule(rule) && testModReference(mod, rule.reference),
+        );
 
-      const dependency = (collection?.rules ?? []).find((rule) => {
-        const validType = isDependencyRule(rule);
-        if (!validType) {
-          return false;
+      if (driver.collection !== undefined) {
+        // while a collection installs, only its own members are checked: testing every install
+        // against every installed collection would be slow on large collections
+        const { collection, revisionId } = driver;
+        if (isMemberOf(collection)) {
+          const modRules = await driver.infoCache.getCollectionModRules(
+            revisionId,
+            collection,
+            gameId,
+          );
+          applyCollectionRulesForMod(api, vortexGameId, modRules, modId);
         }
-        const matchedRule = testModReference(mod, rule.reference);
-        return matchedRule;
-      });
-      const isDependency = dependency !== undefined;
-      if (isDependency) {
-        // "installed" is recorded on the session by InstallManager (the single lifecycle
-        // writer) when the dependency loop installs or reuses the mod; here we only wire
-        // the collection's bidirectional mod rules onto the freshly installed mod.
-        const modRules = await driver.infoCache.getCollectionModRules(
-          revisionId,
-          collection,
-          gameId,
+      } else {
+        // A member that installs with no collection install running (one that finished after
+        // its collection did, after a pause, or from outside the collection) still needs its
+        // collections' rules, which the finishing step skipped because it wasn't installed yet.
+        const collections = Object.values(state().persistent.mods[gameId] ?? {}).filter(
+          (iter) => iter.type === MOD_TYPE && isMemberOf(iter),
         );
-        batchDispatch(
-          api.store,
-          (modRules ?? []).reduce((prev, rule) => {
-            if (testModReference(mod, rule.source)) {
-              prev.push(
-                actions.addModRule(gameId, modId, {
-                  type: rule.type,
-                  reference: rule.reference,
-                  extra: {
-                    fromCollection: collection.id,
-                  },
-                }),
-              );
-            }
-            return prev;
-          }, []),
-        );
+        for (const collection of collections) {
+          const modRules = await driver.infoCache.getCollectionModRules(
+            collection.attributes?.revisionId,
+            collection,
+            gameId,
+          );
+          applyCollectionRulesForMod(api, vortexGameId, modRules, modId);
+        }
       }
     }
   });
