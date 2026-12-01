@@ -75,6 +75,18 @@ interface IMenuActionBase {
   hasPip?: boolean;
   /** A `data-testid` for its row. */
   testId?: string;
+  /** Marks the row as the one in use, such as the open view; not a check or a toggle. */
+  isCurrent?: boolean;
+  /**
+   * A "…" at the row's end that opens more actions as a submenu, while the row itself still runs
+   * `onClick`. Only for a row with `onClick`, not one with a `panel`.
+   */
+  menu?: {
+    /** The "…"'s accessible name, and its submenu's. */
+    label: string;
+    /** The actions it opens, in groups. */
+    actions: IMenuAction[][];
+  };
 }
 
 /**

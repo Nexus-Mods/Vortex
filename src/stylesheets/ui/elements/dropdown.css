@@ -131,6 +131,63 @@
         }
     }
 
+    /* The row in use, such as the open view. */
+    .nxm-dropdown-item.nxm-dropdown-item-current {
+        color: var(--color-neutral-strong);
+        background-color: var(--color-surface-translucent-mid);
+    }
+
+    /* A row that runs its action, with a "…" at its end opening more actions. The row and its
+       "…" share one highlight, drawn on the whole row. */
+    .nxm-dropdown-item-split {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        margin-inline: calc(var(--spacing) * 1);
+        border-radius: var(--radius-sm);
+        color: var(--color-neutral-moderate);
+
+        > .nxm-dropdown-item {
+            flex: 1 1 auto;
+            min-width: 0;
+            margin-inline: 0;
+            color: inherit;
+            background-color: transparent;
+        }
+
+        &:has(> .nxm-dropdown-item-focus),
+        &:has(> .nxm-dropdown-item-current),
+        &[data-open] {
+            color: var(--color-neutral-strong);
+            background-color: var(--color-surface-translucent-mid);
+        }
+    }
+
+    .nxm-dropdown-item-more {
+        display: flex;
+        flex-shrink: 0;
+        cursor: pointer;
+        align-items: center;
+        justify-content: center;
+        width: calc(var(--spacing) * 6);
+        height: calc(var(--spacing) * 6);
+        margin-right: calc(var(--spacing) * 1);
+        border-radius: var(--radius-sm);
+        color: var(--color-neutral-subdued);
+        outline: none;
+
+        &:hover,
+        &[data-open] {
+            color: var(--color-neutral-strong);
+        }
+
+        > .nxm-icon {
+            width: calc(var(--spacing) * 4);
+            height: calc(var(--spacing) * 4);
+            font-size: calc(var(--spacing) * 4);
+        }
+    }
+
     /* Held in place but not shown, so the rows' controls line up: a chevron where another row
        opens a submenu, a check where another row is the one chosen. */
     .nxm-dropdown-item-chevron-hidden,
