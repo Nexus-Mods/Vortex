@@ -332,7 +332,7 @@
     /* A row's toolbar shows while the row is hovered or focused from the keyboard, and while
        its menu is open, at once, as the cell widens for it. Hidden, its buttons let clicks
        through to the cells they overhang. */
-    .nxm-table-row :is([data-toolbar-control], [data-toolbar-overflow]) {
+    .nxm-table-row :is([data-overflow-item], [data-overflow-control]) {
         opacity: 0;
         pointer-events: none;
         /* A button's own, but for opacity, which would lag behind the cell. */
@@ -345,7 +345,7 @@
             :has([aria-expanded="true"]),
             [aria-selected="true"]
         )
-        :is([data-toolbar-control], [data-toolbar-overflow]) {
+        :is([data-overflow-item], [data-overflow-control]) {
         opacity: 1;
         pointer-events: auto;
 
@@ -369,7 +369,7 @@
             :has([aria-expanded="true"]),
             [aria-selected="true"]
         )
-        .nxm-table-cell[data-sticky="end"]:has([data-toolbar-control]) {
+        .nxm-table-cell[data-sticky="end"]:has([data-overflow-item]) {
         margin-left: calc(-1 * var(--nxm-table-sticky-reveal));
 
         &::before {
@@ -633,7 +633,7 @@
         &[data-sticky-reveal]
             .nxm-table-row
             .nxm-toolbar-group
-            > [data-toolbar-control]:has(+ :not([data-toolbar-control])) {
+            > [data-overflow-item]:has(+ :not([data-overflow-item])) {
             margin-right: var(--nxm-table-sticky-clearance);
         }
 
@@ -646,7 +646,7 @@
                 :has([aria-expanded="true"]),
                 [aria-selected="true"]
             )
-            .nxm-table-cell[data-sticky="end"]:has([data-toolbar-control]) {
+            .nxm-table-cell[data-sticky="end"]:has([data-overflow-item]) {
             margin-left: calc(
                 -1 * (var(--nxm-table-sticky-reveal) + var(--nxm-table-sticky-clearance))
             );

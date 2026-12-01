@@ -8,10 +8,10 @@ import {
   type IDropdownSize,
   type IPopoverPanelRole,
 } from "@/ui/components/popover/popoverPanelClass";
+import { OVERFLOW_ITEM_ATTRIBUTE } from "@/ui/utils/use_overflow_items/useOverflowItems.hook";
 
 import { ToolbarButton, type IToolbarButtonProps } from "./ToolbarButton";
 import type { IToolbarPanel } from "./ToolbarGroup";
-import { TOOLBAR_CONTROL_ATTRIBUTE } from "./useToolbarOverflow.hook";
 
 /** A way to open a toolbar's panel from outside it, such as from another menu. */
 export interface IToolbarPanelHandle {
@@ -95,7 +95,7 @@ export const ToolbarPanelButton = ({
 
   return (
     // The wrapper is what the group lays out, so it is what the group measures.
-    <Popover {...{ [TOOLBAR_CONTROL_ATTRIBUTE]: true }}>
+    <Popover {...{ [OVERFLOW_ITEM_ATTRIBUTE]: true }}>
       {({ open }) => (
         <>
           <ToolbarButton

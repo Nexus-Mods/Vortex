@@ -33,13 +33,12 @@ interface IMoveFocusOptions {
   direction: "next" | "previous";
 }
 
-/** Lets something beside the menu, such as a filter's search, move focus into it. */
+/**
+ * Lets something beside the menu, such as a filter's search, move focus into it. `moveFocus` moves
+ * as the arrow keys would, wrapping at the ends, and scrolls the row into view if it's out of view.
+ */
 export interface IPopoverMenuHandle {
-  /**
-   * Focuses the row after or before the highlighted one, such as one hovered while typing in a
-   * search, as the arrow keys would, wrapping at the ends; with none highlighted, the first or last
-   * row that can take focus. It scrolls the row into view if it's out of view.
-   */
+  /** Focuses the row after or before the highlighted one, or the first or last with none. */
   moveFocus: (options: IMoveFocusOptions) => void;
 }
 
@@ -54,7 +53,7 @@ interface IPopoverMenuProps {
   onClose?: () => void;
   /** Wraps its later groups in a scroll area, virtualised; give its panel an `md` or `lg` size. */
   groupWrapper?: IGroupWrapper;
-  /** Focuses its first row as it opens; off when something above, such as a search, does. */
+  /** Focuses a row as it opens, the one in use else the first; off when a search above does. */
   autoFocus?: boolean;
   /** Takes the menu's handle, for something beside it to move focus in. */
   handleRef?: Ref<IPopoverMenuHandle>;
@@ -154,10 +153,18 @@ export const PopoverMenu = ({
    * or `:focus-visible`, so the pointer and the arrow keys can't light up two rows between them.
    *
    * Focus feeds it: arrowing moves focus, hovering a row takes focus, and opening the menu focuses
-   * the first row, or, when something above takes focus instead, leaves none highlighted. Nothing
+   * the row in use, such as the open view, else the first row, or, when something above takes focus
+   * instead, leaves none highlighted. Nothing
    * clears it, so a row keeps the highlight while the submenu it opened holds focus.
    */
-  const [focusedKey, setFocusedKey] = useState(() => (autoFocus ? rowKeys[0] : undefined));
+  const currentRow = allActions.findIndex((action) => !!action.isCurrent && isFocusable(action));
+  const [focusedKey, setFocusedKey] = useState(() => {
+    if (!autoFocus) {
+      return undefined;
+    }
+
+    return rowKeys[currentRow === -1 ? 0 : currentRow];
+  });
   const focusedRow = focusedKey ? rowKeys.indexOf(focusedKey) : -1;
 
   /** Where each wrapped row sits in the list, which has rules among its rows. */
@@ -192,9 +199,13 @@ export const PopoverMenu = ({
    * send focus to another: the first the arrow keys reach, as the menu opens unless told not to,
    * or one scrolled to from out of view.
    */
-  const [pendingFocus, setPendingFocus] = useState<string | undefined>(() =>
-    autoFocus ? rowKeys[focusable[0]] : undefined,
-  );
+  const [pendingFocus, setPendingFocus] = useState<string | undefined>(() => {
+    if (!autoFocus) {
+      return undefined;
+    }
+
+    return rowKeys[currentRow === -1 ? focusable[0] : currentRow];
+  });
 
   /** Focuses the row, scrolling it into view first if it's out of view and not rendered. */
   const focusRow = (index: number) => {

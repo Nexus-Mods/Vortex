@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -97,6 +97,100 @@ describe("ToolbarSearch", () => {
 
     await userEvent.click(button()!);
     await userEvent.click(closeButton()!);
+
+    expect(input()).toBeNull();
+  });
+
+  describe("searching on Enter", () => {
+    const Submitting = ({
+      onSubmit,
+      onBlur,
+      errorMessage,
+    }: {
+      /** Runs on Enter. */
+      onSubmit?: () => void;
+      /** Runs as focus leaves the input. */
+      onBlur?: () => void;
+      /** An error to show under the input. */
+      errorMessage?: string;
+    }) => {
+      const [value, setValue] = useState("");
+
+      return (
+        <ToolbarSearch
+          errorMessage={errorMessage}
+          label="Search"
+          maxLength={100}
+          value={value}
+          onBlur={onBlur}
+          onChange={setValue}
+          onSubmit={onSubmit}
+        />
+      );
+    };
+
+    it("runs onSubmit on Enter", async () => {
+      const onSubmit = vi.fn<() => void>();
+      render(<Submitting onSubmit={onSubmit} />);
+
+      await userEvent.click(button() as HTMLElement);
+      await userEvent.type(input() as HTMLElement, "skyui{Enter}");
+
+      expect(onSubmit).toHaveBeenCalledOnce();
+    });
+
+    it("leaves Enter alone while an input method is composing", async () => {
+      const onSubmit = vi.fn<() => void>();
+      render(<Submitting onSubmit={onSubmit} />);
+      await userEvent.click(button() as HTMLElement);
+
+      fireEvent.keyDown(input() as HTMLElement, { key: "Enter", isComposing: true });
+
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("marks the input invalid and shows its error under it", async () => {
+      render(<Submitting errorMessage="Too short" />);
+
+      await userEvent.click(button() as HTMLElement);
+
+      expect(input()).toHaveAttribute("aria-invalid", "true");
+      expect(
+        screen.getAllByRole("tooltip").some((tooltip) => tooltip.textContent === "Too short"),
+      ).toBe(true);
+    });
+
+    it("tells the caller as focus leaves the input, and caps its length", async () => {
+      const onBlur = vi.fn<() => void>();
+      render(<Submitting onBlur={onBlur} />);
+
+      await userEvent.click(button() as HTMLElement);
+      expect(input()).toHaveAttribute("maxlength", "100");
+      await userEvent.type(input() as HTMLElement, "a");
+      await userEvent.tab();
+
+      expect(onBlur).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("closes once its text is emptied from outside while focus is elsewhere", async () => {
+    const Outside = () => {
+      const [value, setValue] = useState("");
+
+      return (
+        <>
+          <ToolbarSearch label="Search" value={value} onChange={setValue} />
+          <button type="button" onClick={() => setValue("")}>
+            Reset
+          </button>
+        </>
+      );
+    };
+    render(<Outside />);
+    await userEvent.click(button() as HTMLElement);
+    await userEvent.type(input() as HTMLElement, "ab");
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
 
     expect(input()).toBeNull();
   });

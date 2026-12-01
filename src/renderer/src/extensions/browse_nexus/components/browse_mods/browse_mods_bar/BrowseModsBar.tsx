@@ -33,7 +33,7 @@ interface IBrowseModsBarProps {
   viewPicker: ReactNode;
   /** The Filter menu and View options, for a view's menu to open. */
   panelRefs: IBrowseModsPanelRefs;
-  /** Whether feedback has been given, which turns its button off, and how to open it. */
+  /** Whether feedback has been given, which hides its button, and how to open it. */
   feedback: { hasGiven: boolean; onOpen: () => void };
 }
 
@@ -64,7 +64,6 @@ export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrow
     icon: "reviews",
     testId: "browse-mods-feedback",
     onClick: feedback.onOpen,
-    disabledReason: feedback.hasGiven ? t("Thanks for your feedback") : undefined,
   };
 
   const filter: IToolbarAction = {
@@ -135,7 +134,7 @@ export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrow
 
   return (
     <div className="border-b border-stroke-weak bg-surface-low pr-scrollbar">
-      <PageContent isFullWidth className="flex items-start justify-between gap-x-4 px-6 py-3">
+      <PageContent isFullWidth className="flex items-start justify-between gap-x-8 px-6 py-3">
         {viewPicker}
 
         <div className="flex shrink-0 items-center gap-x-4">
@@ -168,7 +167,7 @@ export const BrowseModsBar = ({ search, viewPicker, panelRefs, feedback }: IBrow
             <Toolbar tracking={toolbarTracking}>
               <ToolbarGroup
                 actions={[
-                  feedbackAction,
+                  ...(feedback.hasGiven ? [] : [feedbackAction]),
                   filter,
                   { ...displayOptions, id: "view-options", panelHandle: panelRefs.viewOptions },
                 ]}

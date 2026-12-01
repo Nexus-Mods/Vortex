@@ -6,6 +6,7 @@ import { joinClasses } from "@/ui/utils/joinClasses";
 import type { IPopoverMenuItemProps } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
 import { PopoverMenuPanelItem } from "./PopoverMenuPanelItem";
+import { PopoverMenuSplitItem } from "./PopoverMenuSplitItem";
 import { menuInputOf, takeFocus } from "./takeFocus";
 
 /** The row's role: a checkbox, one of a choice, or a plain item. */
@@ -23,13 +24,30 @@ const roleOf = ({ checked, selected }: { checked?: boolean; selected?: boolean }
 
 /**
  * One row of a {@link PopoverMenu}. A plain action runs and dismisses the menu; a checkbox row
- * runs and leaves it open; one with a panel opens it alongside instead.
+ * runs and leaves it open; one with a panel opens it alongside instead; one with a `menu` runs
+ * and has a "…" opening more actions.
  */
 export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemProps>(
   ({ action, hasFocus, reservesChevron, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
     const disabled = !!action.disabled || !!action.isLoading;
     // A disabled row with a pin stays reachable, so it can still be pinned: only its action is off.
     const keepsPin = disabled && !!action.pin;
+
+    if (action.menu) {
+      return (
+        <PopoverMenuSplitItem
+          action={action}
+          disabled={disabled}
+          hasFocus={hasFocus}
+          menu={action.menu}
+          ref={ref}
+          setPosition={setPosition}
+          tabIndex={tabIndex}
+          onSelect={onSelect}
+          onTakeFocus={onTakeFocus}
+        />
+      );
+    }
 
     if (action.panel) {
       return (
@@ -50,6 +68,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
     return (
       <button
         aria-checked={action.selected ?? action.checked}
+        aria-current={action.isCurrent || undefined}
         aria-disabled={keepsPin || undefined}
         aria-posinset={setPosition?.posInSet}
         aria-setsize={setPosition?.setSize}
@@ -57,6 +76,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
           "nxm-dropdown-item-active": !!action.active,
           "nxm-dropdown-item-wraps": !!action.exclude,
           "nxm-dropdown-item-focus": hasFocus,
+          "nxm-dropdown-item-current": !!action.isCurrent,
         })}
         data-shows-box-on-hover={action.showsBoxOnHover || undefined}
         data-testid={action.testId}

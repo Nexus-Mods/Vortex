@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Input } from "@/ui/components/form/input/Input";
 import { Icon } from "@/ui/components/icon/Icon";
 import { ToolbarButton } from "@/ui/components/toolbar/ToolbarButton";
+import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 
 interface IToolbarSearchProps {
   /** Names the button and the input. */
@@ -14,14 +15,34 @@ interface IToolbarSearchProps {
   onChange: (value: string) => void;
   /** A `data-testid` for its button; its field gets the same with `-input`. */
   testId?: string;
+  /** Searches on Enter, for a search that runs only when asked rather than as it's typed. */
+  onSubmit?: () => void;
+  /** An error, such as the text being too short, shown in a tooltip under the input. */
+  errorMessage?: string;
+  /** The most the input takes. */
+  maxLength?: number;
+  /** Told as focus leaves the input. */
+  onBlur?: () => void;
 }
 
 /**
  * A toolbar's search: a button that shows an input to its left, focused, over whatever's
  * beside it, so the toolbar keeps its layout. Open, the button closes it, clearing the text;
- * Escape clears the text, then closes it; so does leaving it empty. Open while it holds text.
+ * Escape clears the text, then closes it; so does leaving it empty, or its text being emptied from
+ * outside while focus is elsewhere. Open while it holds text.
+ * Given `onSubmit`, Enter searches, for a search that runs only when asked; an `errorMessage`
+ * shows in a tooltip under the input, so the toolbar doesn't move.
  */
-export const ToolbarSearch = ({ label, value, onChange, testId }: IToolbarSearchProps) => {
+export const ToolbarSearch = ({
+  label,
+  value,
+  onChange,
+  testId,
+  onSubmit,
+  errorMessage,
+  maxLength,
+  onBlur,
+}: IToolbarSearchProps) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(value !== "");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,6 +61,12 @@ export const ToolbarSearch = ({ label, value, onChange, testId }: IToolbarSearch
     focusNext.current = undefined;
   }, [isOpen]);
 
+  useLayoutEffect(() => {
+    if (value === "" && inputRef.current !== inputRef.current?.ownerDocument.activeElement) {
+      setOpen(false);
+    }
+  }, [value]);
+
   const toggle = (next: boolean, focus?: "input" | "button") => {
     focusNext.current = focus;
     setOpen(next);
@@ -51,6 +78,13 @@ export const ToolbarSearch = ({ label, value, onChange, testId }: IToolbarSearch
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // An input method's Enter confirms what's being composed, not the search.
+    if (event.key === "Enter" && onSubmit && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      onSubmit();
+      return;
+    }
+
     if (event.key !== "Escape") {
       return;
     }
@@ -69,20 +103,35 @@ export const ToolbarSearch = ({ label, value, onChange, testId }: IToolbarSearch
   return (
     <div className="nxm-toolbar-search">
       {isOpen && (
-        <div className="nxm-toolbar-search-field">
-          <Icon className="nxm-input-icon" name="search" size="sm" />
+        <Tooltip
+          persistent
+          content={errorMessage ?? ""}
+          open={!!errorMessage}
+          placement="bottom-start"
+        >
+          <div className="nxm-toolbar-search-field">
+            <Icon className="nxm-input-icon" name="search" size="sm" />
 
-          <Input
-            aria-label={label}
-            data-testid={testId ? `${testId}-input` : undefined}
-            placeholder={label}
-            ref={inputRef}
-            value={value}
-            onBlur={() => value === "" && toggle(false)}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={onKeyDown}
-          />
-        </div>
+            <Input
+              invalid={!!errorMessage}
+              aria-label={label}
+              data-testid={testId ? `${testId}-input` : undefined}
+              maxLength={maxLength}
+              placeholder={label}
+              ref={inputRef}
+              value={value}
+              onBlur={() => {
+                onBlur?.();
+
+                if (value === "") {
+                  toggle(false);
+                }
+              }}
+              onChange={(event) => onChange(event.target.value)}
+              onKeyDown={onKeyDown}
+            />
+          </div>
+        </Tooltip>
       )}
 
       <ToolbarButton

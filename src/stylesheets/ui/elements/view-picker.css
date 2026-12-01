@@ -1,7 +1,20 @@
 @layer components {
+    /* One line: views that don't fit collapse into "+N more" rather than wrapping. */
+    /* Stretched across its row, so it sees the room come back as the row widens: shrunk to its
+       views, it would never bring a collapsed one back. */
     .nxm-view-picker {
+        flex: 1 1 0%;
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+        align-items: center;
+        min-width: 0;
+        gap: calc(var(--spacing) * 1);
+    }
+
+    /* A view, with the divider before it when it's the first of the user's own, measured as one. */
+    .nxm-view-picker-item {
+        display: flex;
+        flex-shrink: 0;
         align-items: center;
         gap: calc(var(--spacing) * 1);
     }
@@ -44,6 +57,7 @@
         }
 
         &[aria-pressed="true"],
+        &[data-current],
         &:has(> [aria-pressed="true"]) {
             color: var(--color-neutral-strong);
             background-color: var(--color-surface-mid);

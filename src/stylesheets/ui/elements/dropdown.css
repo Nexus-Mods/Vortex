@@ -131,6 +131,63 @@
         }
     }
 
+    /* A row that runs its action, with a "…" at its end opening more actions. Its highlight is
+       drawn on the whole row: low while it's hovered or focused, or its "…" is, when the "…"
+       itself carries the mid one; mid with strong text while it's the row in use. */
+    .nxm-dropdown-item-split {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        margin-inline: calc(var(--spacing) * 1);
+        border-radius: var(--radius-sm);
+        color: var(--color-neutral-moderate);
+
+        > .nxm-dropdown-item {
+            flex: 1 1 auto;
+            min-width: 0;
+            margin-inline: 0;
+            color: inherit;
+            background-color: transparent;
+        }
+
+        &:has(> .nxm-dropdown-item-focus),
+        &:has(> .nxm-dropdown-item-more:hover),
+        &[data-open] {
+            background-color: var(--color-surface-translucent-low);
+        }
+
+        &:has(> .nxm-dropdown-item-current) {
+            color: var(--color-neutral-strong);
+            background-color: var(--color-surface-translucent-mid);
+        }
+    }
+
+    .nxm-dropdown-item-more {
+        display: flex;
+        flex-shrink: 0;
+        cursor: pointer;
+        align-items: center;
+        justify-content: center;
+        width: calc(var(--spacing) * 6);
+        height: calc(var(--spacing) * 6);
+        margin-right: calc(var(--spacing) * 1);
+        border-radius: var(--radius-sm);
+        color: var(--color-translucent-moderate);
+        outline: none;
+
+        &:hover,
+        &[data-open] {
+            color: var(--color-translucent-strong);
+            background-color: var(--color-surface-translucent-mid);
+        }
+
+        > .nxm-icon {
+            width: calc(var(--spacing) * 4);
+            height: calc(var(--spacing) * 4);
+            font-size: calc(var(--spacing) * 4);
+        }
+    }
+
     /* Held in place but not shown, so the rows' controls line up: a chevron where another row
        opens a submenu, a check where another row is the one chosen. */
     .nxm-dropdown-item-chevron-hidden,
@@ -175,8 +232,7 @@
 
         &.nxm-dropdown-item-focus,
         &.nxm-dropdown-item-hoverable:enabled:hover {
-            color: var(--color-neutral-strong);
-            background-color: var(--color-surface-translucent-mid);
+            background-color: var(--color-surface-translucent-low);
         }
 
         &:focus-visible {
@@ -255,5 +311,18 @@
                 color: var(--color-danger-strong);
             }
         }
+    }
+
+    /* The row in use, such as the open view: strong text on the mid translucent background, a step
+       up from a hovered or focused row's low one, and kept while it's hovered. */
+    .nxm-dropdown-item.nxm-dropdown-item-current {
+        color: var(--color-neutral-strong);
+        background-color: var(--color-surface-translucent-mid);
+    }
+
+    /* A split row's highlight is drawn once, on the whole row, not again on its button. */
+    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-focus,
+    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-current {
+        background-color: transparent;
     }
 }

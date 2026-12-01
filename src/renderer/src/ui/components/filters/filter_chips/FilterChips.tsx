@@ -4,7 +4,11 @@ import type { IIconProp } from "@/ui/components/icon/Icon";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import type { IDropdownSize } from "@/ui/components/popover/popoverPanelClass";
-import { fitVisibleItems, type IOverflowMetrics } from "@/ui/utils/fit_visible/fitVisible";
+import {
+  OVERFLOW_CONTROL_ATTRIBUTE,
+  OVERFLOW_ITEM_ATTRIBUTE,
+  useOverflowItems,
+} from "@/ui/utils/use_overflow_items/useOverflowItems.hook";
 
 import { FilterChip } from "../filter_chip/FilterChip";
 
@@ -39,20 +43,6 @@ interface IFilterChipsProps {
   moreMenuLabel: string;
   /** Takes off the filters with these ids together, for the "+N more" chip's ×. */
   onRemoveMany: (ids: string[]) => void;
-}
-
-const parsePx = (value: string) => Number.parseFloat(value) || 0;
-
-/** Marks the wrapper of each chip the row measures, and of its "+N more" chip. */
-const CHIP_ATTRIBUTE = "data-filter-chip";
-const MORE_ATTRIBUTE = "data-filter-chip-more";
-
-/** The chips' widths, and the chips they were measured for. */
-interface IChipsMeasurement {
-  /** The chips' ids and labels when measured, to tell when they've changed. */
-  signature: string;
-  /** Their widths. */
-  metrics: IOverflowMetrics;
 }
 
 /** An active filter's chip. */
@@ -152,10 +142,8 @@ const getVisibleChips = ({
  * a "+N more" chip with no icon, which opens a menu of just those filters, each opening its choices
  * as a submenu, and whose × clears them all.
  *
- * As a toolbar does, it draws every chip once, before paint, to measure them, and keeps their
- * widths until the chips change; as the row resizes it only works out again how many fit, with
- * {@link fitVisibleItems}. It waits to measure while the row has no width, such as on a hidden
- * page, since every chip would measure 0 and seem to fit.
+ * How many fit comes from {@link useOverflowItems}, which measures the chips once, before paint,
+ * whenever their ids or labels change.
  *
  * While the "+N more" menu is open, the chips it holds stay hidden and the row doesn't refit until
  * it closes, so a submenu open in it stays put as its label changes or the row resizes. Taking off
@@ -170,8 +158,6 @@ export const FilterChips = ({
   onRemoveMany,
 }: IFilterChipsProps) => {
   const rowRef = useRef<HTMLDivElement>(null);
-  const [measurement, setMeasurement] = useState<IChipsMeasurement | null>(null);
-  const [availableWidth, setAvailableWidth] = useState<number | null>(null);
   const lastHiddenIdsRef = useRef<string[]>([]);
   const refocusPendingRef = useRef(false);
   const [openHiddenIds, setOpenHiddenIds] = useState<string[] | null>(null);
@@ -181,58 +167,11 @@ export const FilterChips = ({
   );
 
   const signature = chips.map((chip) => `${chip.id}:${chip.label}`).join("|");
-  const isMeasuring = !!chips.length && measurement?.signature !== signature;
-
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-
-    if (!isMeasuring || !row || !row.clientWidth) {
-      return;
-    }
-
-    const children = Array.from(row.children) as HTMLElement[];
-
-    setMeasurement({
-      signature,
-      metrics: {
-        itemWidths: children
-          .filter((child) => child.hasAttribute(CHIP_ATTRIBUTE))
-          .map((child) => child.offsetWidth),
-        overflowWidth:
-          children.find((child) => child.hasAttribute(MORE_ATTRIBUTE))?.offsetWidth ?? 0,
-        gap: parsePx(getComputedStyle(row).columnGap),
-        padding: 0,
-      },
-    });
-  }, [isMeasuring, signature, availableWidth]);
-
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-
-    if (!row) {
-      return undefined;
-    }
-
-    const update = () => setAvailableWidth(row.clientWidth);
-
-    update();
-
-    if (typeof ResizeObserver === "undefined") {
-      return undefined;
-    }
-
-    const observer = new ResizeObserver(update);
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, []);
-
-  const visibleCount = isMeasuring
-    ? chips.length
-    : fitVisibleItems({
-        itemCount: chips.length,
-        availableWidth,
-        metrics: measurement?.metrics ?? null,
-      }).size;
+  const { isMeasuring, visibleCount } = useOverflowItems({
+    rowRef,
+    itemCount: chips.length,
+    signature,
+  });
 
   const visible = getVisibleChips({ chips, visibleCount, isMeasuring, openHiddenIds });
   const hidden = openHiddenIds
@@ -264,20 +203,20 @@ export const FilterChips = ({
       return;
     }
 
-    const shownChips = row.querySelectorAll(`[${CHIP_ATTRIBUTE}]`);
+    const shownChips = row.querySelectorAll(`[${OVERFLOW_ITEM_ATTRIBUTE}]`);
     shownChips[shownChips.length - 1]?.querySelector("button")?.focus();
   });
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-x-2" ref={rowRef}>
       {visible.map((chip) => (
-        <div className="flex shrink-0" key={chip.id} {...{ [CHIP_ATTRIBUTE]: true }}>
+        <div className="flex shrink-0" key={chip.id} {...{ [OVERFLOW_ITEM_ATTRIBUTE]: true }}>
           {toChip(chip)}
         </div>
       ))}
 
       {hasMoreChip && (
-        <div className="flex shrink-0" {...{ [MORE_ATTRIBUTE]: true }}>
+        <div className="flex shrink-0" {...{ [OVERFLOW_CONTROL_ATTRIBUTE]: true }}>
           <FilterChip
             label={moreLabel(isMeasuring ? chips.length : hidden.length)}
             panel={({ close }) => (

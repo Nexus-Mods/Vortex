@@ -106,7 +106,6 @@ export const useBrowseModsViews = (search: IModSearch, panelRefs: IBrowseModsPan
   const viewPicker = (
     <>
       <ViewPicker
-        className="min-w-0 flex-1"
         label={t("Views")}
         selectedView={search.viewId}
         views={views}

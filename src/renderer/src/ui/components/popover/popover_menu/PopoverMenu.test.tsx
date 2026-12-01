@@ -610,6 +610,107 @@ describe("PopoverMenu", () => {
     expect(screen.getByRole("menuitem", { name: "Updates (2)" })).toHaveFocus();
   });
 
+  describe("a split row", () => {
+    const splitRow = ({
+      onClick = vi.fn<() => void>(),
+      onRename = vi.fn<() => void>(),
+      isCurrent,
+    }: {
+      /** Runs from the row's label. */
+      onClick?: () => void;
+      /** Runs from the row's actions. */
+      onRename?: () => void;
+      /** Marks the row as the one in use. */
+      isCurrent?: boolean;
+    } = {}): IMenuAction => ({
+      label: "My view",
+      isCurrent,
+      onClick,
+      menu: {
+        label: "My view actions",
+        actions: [[{ label: "Rename view", onClick: onRename }]],
+      },
+    });
+
+    it("runs the row's action from its label, without opening its actions", async () => {
+      const onClick = vi.fn<() => void>();
+      await openMenu([[splitRow({ onClick })]]);
+
+      await userEvent.click(screen.getByRole("menuitem", { name: "My view" }));
+
+      expect(onClick).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("menu", { name: "My view actions" })).toBeNull();
+    });
+
+    it("opens its actions from the …", async () => {
+      const onRename = vi.fn<() => void>();
+      await openMenu([[splitRow({ onRename })]]);
+
+      await userEvent.click(screen.getByRole("button", { name: "My view actions" }));
+      await userEvent.click(
+        within(screen.getByRole("menu", { name: "My view actions" })).getByRole("menuitem", {
+          name: "Rename view",
+        }),
+      );
+
+      expect(onRename).toHaveBeenCalledOnce();
+    });
+
+    it("opens its actions on ArrowRight and goes back on ArrowLeft", async () => {
+      await openMenu([[splitRow()]]);
+      const row = screen.getByRole("menuitem", { name: "My view" });
+      expect(row).toHaveFocus();
+
+      await userEvent.keyboard("{ArrowRight}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Rename view" })).toHaveFocus(),
+      );
+
+      await userEvent.keyboard("{ArrowLeft}");
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(screen.queryByRole("menu", { name: "My view actions" })).toBeNull();
+    });
+
+    it("closes only its actions on Escape, with focus back on the row", async () => {
+      await openMenu([[plainAction("Above"), splitRow(), plainAction("Below")]]);
+      const row = screen.getByRole("menuitem", { name: "My view" });
+      act(() => row.focus());
+
+      await userEvent.keyboard("{ArrowRight}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Rename view" })).toHaveFocus(),
+      );
+      await userEvent.keyboard("{Escape}");
+
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(screen.getByRole("menu", { name: "Account" })).toBeInTheDocument();
+      await userEvent.keyboard("{ArrowDown}");
+      expect(screen.getByRole("menuitem", { name: "Below" })).toHaveFocus();
+    });
+
+    it("starts on the row in use as it opens, rather than the first", async () => {
+      await openMenu([[plainAction("Trending"), { ...plainAction("Installed"), isCurrent: true }]]);
+
+      const current = screen.getByRole("menuitem", { name: "Installed" });
+      await waitFor(() => expect(current).toHaveFocus());
+      expect(screen.getByRole("menuitem", { name: "Trending" })).not.toHaveClass(
+        "nxm-dropdown-item-focus",
+      );
+    });
+
+    it("marks the row in use as current, split or plain", async () => {
+      await openMenu([
+        [splitRow({ isCurrent: true }), { ...plainAction("Trending"), isCurrent: true }],
+      ]);
+
+      for (const name of ["My view", "Trending"]) {
+        const row = screen.getByRole("menuitem", { name });
+        expect(row).toHaveAttribute("aria-current", "true");
+        expect(row).toHaveClass("nxm-dropdown-item-current");
+      }
+    });
+  });
+
   describe("wrapped groups", () => {
     const Wrapper = ({ children }: { children: React.ReactNode }) => (
       <div data-testid="wrapper">{children}</div>
