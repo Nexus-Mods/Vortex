@@ -132,8 +132,8 @@
     }
 
     /* A row that runs its action, with a "…" at its end opening more actions. Its highlight is
-       drawn on the whole row: full while the row is focused or hovered, faint while its "…" is
-       hovered or open, when the "…" itself carries the full highlight. */
+       drawn on the whole row: low while it's hovered or focused, or its "…" is, when the "…"
+       itself carries the mid one; mid with strong text while it's the row in use. */
     .nxm-dropdown-item-split {
         display: flex;
         flex-shrink: 0;
@@ -151,15 +151,14 @@
         }
 
         &:has(> .nxm-dropdown-item-focus),
+        &:has(> .nxm-dropdown-item-more:hover),
+        &[data-open] {
+            background-color: var(--color-surface-translucent-low);
+        }
+
         &:has(> .nxm-dropdown-item-current) {
             color: var(--color-neutral-strong);
             background-color: var(--color-surface-translucent-mid);
-        }
-
-        &:has(> .nxm-dropdown-item-more:hover),
-        &[data-open] {
-            color: var(--color-neutral-moderate);
-            background-color: var(--color-surface-translucent-low);
         }
     }
 
@@ -233,8 +232,7 @@
 
         &.nxm-dropdown-item-focus,
         &.nxm-dropdown-item-hoverable:enabled:hover {
-            color: var(--color-neutral-strong);
-            background-color: var(--color-surface-translucent-mid);
+            background-color: var(--color-surface-translucent-low);
         }
 
         &:focus-visible {
@@ -315,8 +313,8 @@
         }
     }
 
-    /* The row in use, such as the open view, highlighted as design has it: strong text on the
-       translucent background. */
+    /* The row in use, such as the open view: strong text on the mid translucent background, a step
+       up from a hovered or focused row's low one, and kept while it's hovered. */
     .nxm-dropdown-item.nxm-dropdown-item-current {
         color: var(--color-neutral-strong);
         background-color: var(--color-surface-translucent-mid);
