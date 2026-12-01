@@ -69,7 +69,9 @@ const viewButton = (pill: HTMLElement) =>
  *
  * It stays on one line: the views that don't fit collapse into a "+N more" after the last that
  * does, before "+", opening a menu of them: the built-in views, then the user's own after a rule,
- * which keep their actions behind a "…". While the open view is in that menu, "+N more" is lit and holds the Tab stop.
+ * which keep their actions behind a "…". While it holds only the user's own views, the rule that
+ * sets them apart stays in the row, before "+N more"; it's drawn while measuring too, to keep its
+ * room. While the open view is in that menu, "+N more" is lit and holds the Tab stop.
  */
 export const ViewPicker = ({
   className,
@@ -98,6 +100,11 @@ export const ViewPicker = ({
   });
 
   const hasMore = isMeasuring || !!hidden.length;
+  const firstOwn = views.findIndex((view) => !!view.actions);
+  const holdsOnlyOwn =
+    firstOwn > 0 &&
+    hidden.some((view) => view.id === views[firstOwn].id) &&
+    !hidden.some((view) => !view.actions);
   const tabStop =
     hasMore && focusedView === MORE_STOP
       ? MORE_STOP
@@ -181,6 +188,7 @@ export const ViewPicker = ({
 
       {hasMore && (
         <ViewOverflowButton
+          hasDivider={firstOwn > 0 && (isMeasuring || holdsOnlyOwn)}
           isActive={hidden.some((view) => view.id === selectedView)}
           label={t("+{{count}} more", { count: isMeasuring ? views.length : hidden.length })}
           menuLabel={t("More views")}

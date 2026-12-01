@@ -357,7 +357,19 @@ describe("ViewPicker when its views don't fit", () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("draws no divider when every custom view is hidden", () => {
+  it("keeps the divider before +N more when only the user's own views are hidden", () => {
+    rowWidth = 400;
+    const { container } = render(<Bar views={MANY} />);
+
+    const dividers = container.querySelectorAll(".nxm-view-picker-divider");
+    expect(dividers).toHaveLength(1);
+    expect(view("Three").compareDocumentPosition(dividers[0])).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(dividers[0].compareDocumentPosition(more())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("draws no divider in the row when a built-in view is hidden too", () => {
     const { container } = render(<Bar views={MANY} />);
 
     expect(container.querySelectorAll(".nxm-view-picker-divider")).toHaveLength(0);

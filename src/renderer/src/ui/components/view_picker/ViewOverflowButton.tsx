@@ -21,6 +21,8 @@ interface IViewOverflowButtonProps {
   tabIndex: number;
   /** Tells the picker it took focus, so its Tab stop follows. */
   onFocus: () => void;
+  /** Rules it off from the built-in views before it, while it holds only the user's own. */
+  hasDivider: boolean;
 }
 
 /**
@@ -34,8 +36,11 @@ export const ViewOverflowButton = ({
   isActive,
   tabIndex,
   onFocus,
+  hasDivider,
 }: IViewOverflowButtonProps) => (
-  <Popover className="flex shrink-0" {...{ [OVERFLOW_CONTROL_ATTRIBUTE]: true }}>
+  <Popover className="nxm-view-picker-item" {...{ [OVERFLOW_CONTROL_ATTRIBUTE]: true }}>
+    {hasDivider && <span aria-hidden className="nxm-view-picker-divider" />}
+
     <HeadlessPopoverButton
       aria-haspopup="menu"
       className="nxm-view-button"
