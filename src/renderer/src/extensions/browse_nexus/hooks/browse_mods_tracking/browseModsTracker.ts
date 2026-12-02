@@ -52,7 +52,7 @@ export type FilePickerSource = "one_click" | "split_button" | "split_menu";
 export type RemoveMenuOption = "uninstall" | "delete";
 
 /** Where a search was cleared from: the search box, or an empty state's Clear search. */
-export type SearchClearSource = "box" | "empty_state";
+export type SearchClearSource = "box" | "chip" | "empty_state";
 
 /** Where Browse's feedback was opened from: the toolbar's button, or under Load more. */
 export type FeedbackSource = "toolbar" | "load_more";
@@ -270,8 +270,8 @@ export const createBrowseModsTracker = (api: IExtensionApi) => {
     trackSearchSubmitted: (props: { view: TrackedView; query_length: number }) =>
       track("browse_mods_search_submitted", props),
 
-    // The box emptied, by its clear button, Escape or deleting the text, or an empty state's Clear
-    // search.
+    // The box emptied, by its clear button, Escape or deleting the text, the search chip's ×, or an
+    // empty state's Clear search.
     trackSearchCleared: (props: { view: TrackedView; source: SearchClearSource }) =>
       track("browse_mods_search_cleared", props),
 

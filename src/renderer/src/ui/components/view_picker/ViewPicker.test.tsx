@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import React, { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { IOverflowMetrics } from "@/ui/utils/fit_visible/fitVisible";
+
 import { ViewButton } from "./ViewButton";
 import { type IViewPickerView, ViewPicker } from "./ViewPicker";
 
@@ -14,17 +16,26 @@ const VIEWS: IViewPickerView[] = [
   { id: "mine", label: "Mine", actions },
 ];
 
+interface IBarProps {
+  /** The view open at first. */
+  initial?: string;
+  /** The views to pick from. */
+  views?: IViewPickerView[];
+  /** Told of each view picked. */
+  onSelect?: (id: string) => void;
+  /** Makes a view, showing "+". */
+  onAddView?: () => void;
+  /** Takes what the picker measured. */
+  onMeasure?: (metrics: IOverflowMetrics) => void;
+}
+
 const Bar = ({
   initial = "one",
   views = VIEWS,
   onSelect = vi.fn<(id: string) => void>(),
   onAddView,
-}: {
-  initial?: string;
-  views?: IViewPickerView[];
-  onSelect?: (id: string) => void;
-  onAddView?: () => void;
-}) => {
+  onMeasure,
+}: IBarProps) => {
   const [selected, setSelected] = useState(initial);
 
   return (
@@ -36,6 +47,7 @@ const Bar = ({
         selectedView={selected}
         views={views}
         onAddView={onAddView}
+        onMeasure={onMeasure}
         onSelectView={(id) => {
           setSelected(id);
           onSelect(id);
@@ -260,6 +272,15 @@ describe("ViewPicker when its views don't fit", () => {
   });
 
   const more = () => screen.getByTestId("view-picker-more");
+
+  it("hands over what it measured", () => {
+    const onMeasure = vi.fn<(metrics: IOverflowMetrics) => void>();
+    render(<Bar views={MANY} onMeasure={onMeasure} />);
+
+    expect(onMeasure).toHaveBeenCalledWith(
+      expect.objectContaining({ itemWidths: [100, 100, 100, 100, 100] }),
+    );
+  });
 
   it("collapses the views that don't fit into +N more, before +", () => {
     render(<Bar views={MANY} onAddView={vi.fn<() => void>()} />);

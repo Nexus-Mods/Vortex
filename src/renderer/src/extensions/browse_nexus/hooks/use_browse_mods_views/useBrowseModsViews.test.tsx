@@ -39,11 +39,14 @@ const searchWith = (
 const Views = ({ search }: { search: IModSearch }) => {
   const filters = useRef<IToolbarPanelHandle>(null);
   const viewOptions = useRef<IToolbarPanelHandle>(null);
-  const { viewPicker, editedViewStrip } = useBrowseModsViews(search, { filters, viewOptions });
+  const { renderViewPicker, editedViewStrip } = useBrowseModsViews(search, {
+    filters,
+    viewOptions,
+  });
 
   return (
     <>
-      {viewPicker}
+      {renderViewPicker()}
       {editedViewStrip}
     </>
   );

@@ -9,6 +9,7 @@
   "{{ count }} month ago_plural": "{{ count }} months ago",
   "{{ count }} year ago_plural": "{{ count }} years ago",
   "{{total}} result_plural": "{{total}} results",
+  "Clear {{count}} filter_plural": "Clear {{count}} filters",
   "Delete {{count}} file_plural": "Delete {{count}} files",
   "Uninstall {{count}} file_plural": "Uninstall {{count}} files",
   "uninstall {{count}} file_plural": "uninstall {{count}} files",
