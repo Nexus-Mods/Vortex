@@ -226,6 +226,7 @@ try {
     },
     telemetry: {
       forwardSpan: (span) => betterIpcRenderer.send("telemetry:forward-span", span),
+      setErrorContext: (context) => betterIpcRenderer.send("telemetry:set-error-context", context),
     },
 
     downloader: {

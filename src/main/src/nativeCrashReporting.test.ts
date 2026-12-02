@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, utimes } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -14,13 +14,23 @@ const telemetry = vi.hoisted(() => ({
   forceFlush: vi.fn(async () => {}),
   shutdown: vi.fn(async () => {}),
   recordError: vi.fn(),
+  contextForDump: vi.fn((_previous: unknown, _writtenAtMs: number | undefined) => ({})),
 }));
 vi.mock("electron", () => ({
   app: { getPath: telemetry.getPath, getVersion: telemetry.getVersion },
 }));
 vi.mock("./logging", () => ({ log: vi.fn() }));
 vi.mock("./telemetry/setup", () => ({ COLLECTOR_URL: "http://localhost", OTLP_HEADERS: {} }));
-vi.mock("./telemetry/state", () => ({ isTelemetryEnabled: () => false }));
+vi.mock("./telemetry/state", () => ({
+  isTelemetryEnabled: () => false,
+  lateResourceAttributes: () => ({}),
+}));
+vi.mock("./telemetry/crashContext", () => ({
+  restoreTelemetryIdentity: async () => {},
+  loadPreviousCrashContext: () => Promise.resolve(undefined),
+  errorContextForDump: telemetry.contextForDump,
+  getRendererErrorContext: () => ({}),
+}));
 vi.mock("@vortex/shared/telemetry", () => ({
   recordErrorOnSpan: telemetry.recordError,
   SanitizingSpanExporter: class {},
@@ -196,6 +206,21 @@ describe("native crash startup sweep", () => {
     expect(await readdir(path.join(root, "reports"))).toEqual([]);
   });
 
+  it("keeps the time a dump was written when its report fails", async () => {
+    const file = await dump("renderer", "renderer");
+    const written = new Date(Date.now() - 60 * 60 * 1000);
+    await utimes(file, written, written);
+    telemetry.forceFlush.mockRejectedValueOnce(new Error("offline"));
+    await sendPendingNativeCrashReport();
+    // claiming stamps the file with the time of the claim
+    expect((await stat(file)).mtimeMs).toBeCloseTo(written.getTime(), -3);
+
+    await sendPendingNativeCrashReport();
+    const writtenAt = telemetry.contextForDump.mock.calls.map((call) => call[1]);
+    expect(writtenAt).toHaveLength(2);
+    expect(writtenAt[1]).toBeCloseTo(written.getTime(), -3);
+  });
+
   it("discards other builds and DumpWithoutCrashing reports", async () => {
     await mkdir(path.join(root, "reports"), { recursive: true });
     await writeFile(
@@ -227,6 +252,18 @@ describe("native crash startup sweep", () => {
     await sendPendingNativeCrashReport();
     expect(telemetry.startSpan).toHaveBeenCalledTimes(1);
     expect(await readdir(root)).toEqual(["active.dmp.sending"]);
+    // the claim replaced the time the dump was written
+    expect(telemetry.contextForDump).toHaveBeenCalledWith(undefined, undefined);
+  });
+
+  it("keeps a recovered claim claimed when its report fails again", async () => {
+    const stale = path.join(root, "stale.dmp.sending");
+    await writeFile(stale, Buffer.alloc(32));
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    await utimes(stale, old, old);
+    telemetry.forceFlush.mockRejectedValueOnce(new Error("offline"));
+    await sendPendingNativeCrashReport();
+    expect(await readdir(root)).toEqual(["stale.dmp.sending"]);
   });
 
   it("limits startup reporting to the newest five dumps", async () => {
