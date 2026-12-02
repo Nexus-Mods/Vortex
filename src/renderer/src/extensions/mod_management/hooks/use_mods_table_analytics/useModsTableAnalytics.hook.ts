@@ -12,7 +12,7 @@ import type {
 import type { IModsTableView, ModsTableGrouping } from "../../util/mods_table_views/modsTableViews";
 
 /** A filter's values as its event reports them: the statuses ticked, or the update status. */
-type ModsTableFilterValues = ModsTableStatus[] | [ModsTableUpdateStatus];
+type ModsTableFilterValues = ModsTableStatus[] | [ModsTableUpdateStatus] | string[];
 
 /**
  * The new Mods table's toolbars, as they name themselves in the shared toolbar events: its

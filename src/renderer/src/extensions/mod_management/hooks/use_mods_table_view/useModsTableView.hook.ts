@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
+import { activeGameId } from "@/extensions/profile_management/selectors";
 import type { IState } from "@/types/IState";
 import type { ITableSort } from "@/ui/components/table/Table.types";
 
@@ -26,7 +27,9 @@ import type { IModWithState } from "../../types/IModProps";
 import {
   changedFilterKeys,
   type IModsTableFilters,
+  type ModsTableStoredFilters,
   NO_MODS_TABLE_FILTERS,
+  withoutGame,
 } from "../../util/mods_table_filters/modsTableFilters";
 import {
   availableViews,
@@ -45,6 +48,9 @@ const NO_WIDTHS: { [columnId: string]: number } = {};
 const NO_COLLAPSED: string[] = [];
 
 const viewsState = (state: IState) => state.settings.modsTableViews;
+
+/** No game's categories ticked, shared so it's stable between renders. */
+const NO_STORED_CATEGORY: ModsTableStoredFilters["category"] = {};
 
 interface IUseModsTableViewOptions {
   /** The game's mods, which decide which built-in views are offered. */
@@ -75,6 +81,7 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
   const dispatch = useDispatch();
   const analytics = useModsTableAnalytics();
   const state = useSelector(viewsState);
+  const gameId = useSelector(activeGameId);
   const custom = state?.custom ?? NO_CUSTOM;
 
   const views = useMemo<IModsTableView[]>(
@@ -118,9 +125,40 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
   }
 
   const isSuspended = suspendedViewId === view.id;
-  const filters = useMemo<IModsTableFilters>(
-    () => (isSuspended ? NO_MODS_TABLE_FILTERS : { ...view.defaults.filters, ...changes.filters }),
-    [changes.filters, isSuspended, view.defaults.filters],
+  const storedCategory = changes.filters?.category ?? NO_STORED_CATEGORY;
+  const filters = useMemo<IModsTableFilters>(() => {
+    if (isSuspended) {
+      return NO_MODS_TABLE_FILTERS;
+    }
+
+    const { category, ...stored } = changes.filters ?? {};
+
+    return {
+      ...view.defaults.filters,
+      ...stored,
+      category: category?.[gameId] ?? view.defaults.filters.category,
+    };
+  }, [changes.filters, gameId, isSuspended, view.defaults.filters]);
+
+  /** Filters as the view saves them: a change to the categories, for the active game alone. */
+  const toStored = useCallback(
+    ({ category, ...rest }: Partial<IModsTableFilters>): Partial<ModsTableStoredFilters> =>
+      category === undefined
+        ? rest
+        : { ...rest, category: { ...storedCategory, [gameId]: category } },
+    [gameId, storedCategory],
+  );
+
+  /** Puts filters back as the view has them, keeping other games' categories. */
+  const resetStored = useCallback(
+    (viewId: string, keys: Array<keyof IModsTableFilters> | undefined) => {
+      dispatch(resetModsTableViewFilters(viewId, keys));
+      const others = withoutGame(storedCategory, gameId);
+      if ((!keys || keys.includes("category")) && Object.keys(others).length) {
+        dispatch(setModsTableViewFilters(viewId, { category: others }));
+      }
+    },
+    [dispatch, gameId, storedCategory],
   );
   const changedFilters = view.isCustom ? [] : changedFilterKeys(filters, view.defaults.filters);
   const isEdited = changedFilters.length > 0;
@@ -167,22 +205,22 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
     (change: Partial<IModsTableFilters>) => {
       const next = { ...filters, ...change };
       changedFilterKeys(next, filters).forEach((key) =>
-        analytics.onFilterChanged(key, key === "status" ? next.status : [next.update]),
+        analytics.onFilterChanged(key, key === "update" ? [next.update] : next[key]),
       );
       setSuspendedViewId(undefined);
       // The reducer merges over the stored filters, which suspended ones would bring back.
-      dispatch(setModsTableViewFilters(view.id, isSuspended ? next : change));
+      dispatch(setModsTableViewFilters(view.id, toStored(isSuspended ? next : change)));
     },
-    [analytics, dispatch, filters, isSuspended, view.id],
+    [analytics, dispatch, filters, isSuspended, toStored, view.id],
   );
 
   const resetFilters = useCallback(
     (source: ModsTableViewSource, keys?: Array<keyof IModsTableFilters>) => {
       analytics.onViewChanged("reset", source);
       setSuspendedViewId(undefined);
-      dispatch(resetModsTableViewFilters(view.id, keys));
+      resetStored(view.id, keys);
     },
-    [analytics, dispatch, view.id],
+    [analytics, resetStored, view.id],
   );
 
   const suspendFilters = useCallback(() => setSuspendedViewId(view.id), [view.id]);
@@ -231,12 +269,12 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
           grouping,
           columns,
           widths: columnWidths,
-          filters,
+          filters: { ...filters, category: { ...storedCategory, [gameId]: filters.category } },
           collapsed,
         }),
       );
       if (isEdited) {
-        dispatch(resetModsTableViewFilters(view.id, undefined));
+        resetStored(view.id, undefined);
       }
     },
     [
@@ -247,10 +285,13 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
       columnWidths,
       dispatch,
       filters,
+      gameId,
       grouping,
       isColumnShown,
       isEdited,
+      resetStored,
       sort,
+      storedCategory,
       view.id,
     ],
   );

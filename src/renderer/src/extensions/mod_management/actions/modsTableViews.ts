@@ -3,7 +3,10 @@ import { createAction } from "redux-act";
 import type { ITableSort } from "@/ui/components/table/Table.types";
 
 import type { IModsTableViewChanges } from "../reducers/mods_table_views/modsTableViews";
-import type { IModsTableFilters } from "../util/mods_table_filters/modsTableFilters";
+import type {
+  IModsTableFilters,
+  ModsTableStoredFilters,
+} from "../util/mods_table_filters/modsTableFilters";
 
 /** Opens a view of the new Mods table, by id. */
 export const selectModsTableView = createAction(
@@ -40,7 +43,7 @@ export const setModsTableViewCollapsed = createAction(
 /** Changes some of a view's filters. */
 export const setModsTableViewFilters = createAction(
   "SET_MODS_TABLE_VIEW_FILTERS",
-  (viewId: string, filters: Partial<IModsTableFilters>) => ({ viewId, filters }),
+  (viewId: string, filters: Partial<ModsTableStoredFilters>) => ({ viewId, filters }),
 );
 
 /** Puts a view's filters back to its defaults: the given ones, or all of them for `undefined`. */

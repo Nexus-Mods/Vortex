@@ -1,3 +1,5 @@
+import type { VortexGameId } from "@vortex/shared";
+
 import type { ICategoryDictionary } from "../../../category_management/types/ICategoryDictionary";
 import { MOD_TYPE as COLLECTION_TYPE } from "../../../collections/constants";
 import type { IModWithState } from "../../types/IModProps";
@@ -38,6 +40,22 @@ export interface IModsTableFilters {
   /** The active game's category ids to show, with {@link NO_CATEGORY}; none ticked shows every mod. */
   category: string[];
 }
+
+/**
+ * The filters as a view saves them: its ticked categories per game, as each game numbers its own
+ * categories and views are kept across games.
+ */
+export type ModsTableStoredFilters = Omit<IModsTableFilters, "category"> & {
+  /** Each game's ticked category ids. */
+  category: Partial<Record<VortexGameId, string[]>>;
+};
+
+/** Each game's ticked categories but one game's. */
+export const withoutGame = (
+  category: Partial<Record<VortexGameId, string[]>>,
+  gameId: VortexGameId,
+): Partial<Record<VortexGameId, string[]>> =>
+  Object.fromEntries(Object.entries(category).filter(([id]) => id !== gameId));
 
 /** No filter narrowing the mods: every view's default. */
 export const NO_MODS_TABLE_FILTERS: IModsTableFilters = { status: [], update: "all", category: [] };
