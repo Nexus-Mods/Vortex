@@ -28,18 +28,47 @@ import testModReference, {
 import type { IModLookupInfo } from "./testModReference";
 
 /**
- * The optional (recommends) members the user has SELECTED (ignored:false) that still need
- * installing - not already installed with the wanted install spec. Drives the trailing optional
- * phase from the LIVE rules so a mid-install "Stop Ignoring" is picked up (the start snapshot
- * missed it). Keyed off the durable `ignored` flag, so it reflects the user's current choice.
+ * Whether a rule is an optional (recommends) member the user has selected. Undecided (ignored
+ * undefined) counts as selected, as it does for the dependency gather: the collection install
+ * defaults every undecided optional to skipped before it gathers anything, so an undecided one
+ * left after that is one the install would gather anyway. The single definition of "selected",
+ * shared by the members still to install and the installed members still to enable, so the two
+ * can't disagree about the same rule.
+ */
+export function isSelectedOptionalRule(rule: IModRule): boolean {
+  return isOptionalRule(rule) && !rule.ignored;
+}
+
+/**
+ * The selected optional members (isSelectedOptionalRule) that still need installing - not already
+ * installed with the wanted install spec. Drives the trailing optional phase from the LIVE rules so
+ * a mid-install "Stop Ignoring" is picked up (the start snapshot missed it). Keyed off the durable
+ * `ignored` flag, so it reflects the user's current choice.
  */
 export function selectedOptionalRules(rules: IModRule[], mods: Record<string, IMod>): IModRule[] {
   return (rules ?? []).filter(
     (rule) =>
-      isOptionalRule(rule) &&
-      !rule.ignored &&
+      isSelectedOptionalRule(rule) &&
       findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule)) === undefined,
   );
+}
+
+/**
+ * The selected optional members (isSelectedOptionalRule) whose mod is already installed with the
+ * wanted install spec, each paired with that mod. The counterpart of selectedOptionalRules: those
+ * still need installing, these only need enabling in the profile the collection is installed to.
+ */
+export function installedSelectedOptionals(
+  rules: IModRule[],
+  mods: Record<string, IMod>,
+): Array<{ rule: IModRule; mod: IMod }> {
+  return (rules ?? []).flatMap((rule) => {
+    if (!isSelectedOptionalRule(rule)) {
+      return [];
+    }
+    const mod = findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule));
+    return mod === undefined ? [] : [{ rule, mod }];
+  });
 }
 
 interface IBrowserResult {
