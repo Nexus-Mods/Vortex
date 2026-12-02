@@ -63,11 +63,11 @@ The key `stardewvalley` is the `id` the extension passes to `registerGame`. `nex
 
 Rules for the keys: each is a non-empty string and none starts with `vortex-`, which Vortex reserves for the game ids it makes itself. A key that only contains `vortex-` elsewhere, such as `myvortex-game`, is fine. Registering an id that isn't listed is an error.
 
-Each game must set at least one of `nexusGameId` and `gameUid`, because a game with neither is one Vortex can never identify. A game with neither makes `contributes` invalid. It can also set `name`.
+Each game must set `name`, and at least one of `nexusGameId` and `gameUid`, because a game with neither is one Vortex can never identify. A game with no `name`, an empty `name`, or neither id makes `contributes` invalid.
 
 - `nexusGameId`: the Nexus Mods game this game's mods are published on, as a positive integer. Leave it out if the game has no page on Nexus Mods, and set `gameUid` instead. It can't be `null`. Several games can declare the same one, as Skyrim Special Edition and Skyrim VR both do with 1704.
 - `gameUid`: the game's id in the Nexus Mods game catalogue, a non-empty string. Vortex doesn't check its structure, because catalogue ids are opaque. Write it in any case, Vortex lowercases it.
-- `name`: a non-empty listing name, for places that can't run your extension. Vortex itself shows the name you pass to `registerGame`.
+- `name`: required, a non-empty listing name, for places that can't run your extension. Vortex itself shows the name you pass to `registerGame`.
 
 #### Supporting two games
 

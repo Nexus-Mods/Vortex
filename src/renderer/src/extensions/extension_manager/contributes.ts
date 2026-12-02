@@ -4,12 +4,12 @@ import { z } from "zod";
 
 interface ContributedGameFields {
   /** The listing name, for places that can't run the extension. Vortex shows the name passed to `registerGame`. */
-  name?: string;
+  name: string;
 }
 
 /**
- * A game an extension registers, as its manifest declares it. At least one of `nexusGameId` and
- * `gameUid` is set, because a game with neither is one Vortex can never identify.
+ * A game an extension registers, as its manifest declares it. It has a `name`, and at least one of
+ * `nexusGameId` and `gameUid` is set, because a game with neither is one Vortex can never identify.
  */
 export type ContributedGame = ContributedGameFields &
   (
@@ -90,12 +90,12 @@ const contributedGameSchema = z.union(
   [
     z.object({
       nexusGameId: nexusGameIdSchema,
-      name: z.string().min(1).optional(),
+      name: z.string().min(1),
       gameUid: gameUidSchema.optional(),
     }),
     z.object({
       nexusGameId: nexusGameIdSchema.optional(),
-      name: z.string().min(1).optional(),
+      name: z.string().min(1),
       gameUid: gameUidSchema,
     }),
   ],
