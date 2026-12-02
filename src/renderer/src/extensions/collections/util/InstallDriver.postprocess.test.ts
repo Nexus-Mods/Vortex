@@ -19,10 +19,10 @@ import { test as driverTest } from "../../../test-utils/driverTest";
 import type { IDriverHarness } from "../../../test-utils/harnessTypes";
 import type { CollectionModStatus } from "../../../types/collections/ICollectionInstallSession";
 import { modRuleId } from "../../../util/collectionInstallSession";
+import type { IDownload } from "../../download_management/types/IDownload";
 import type { IMod, IModRule } from "../../mod_management/types/IMod";
 import type { IProfile } from "../../profile_management/types/IProfile";
 import { MOD_TYPE } from "../constants";
-import { areRequiredMembersInstalled } from "./InstallDriver";
 
 const mocks = vi.hoisted(() => ({
   postprocessCollection: vi.fn(),
@@ -74,6 +74,7 @@ const download = makeDownload({
 const test = driverTest.extend<{ started: IDriverHarness }>({
   started: async ({ makeDriver }, use) => {
     mocks.postprocessCollection.mockReset().mockResolvedValue(undefined);
+    vi.mocked(logging.log).mockClear();
     const h = makeDriver({
       mods: { [GAME_ID]: { [collection.id]: collection } },
       downloads: { [download.id]: download },
@@ -126,31 +127,83 @@ describe("InstallDriver finishing step", () => {
   });
 });
 
-describe("areRequiredMembersInstalled", () => {
+describe("InstallDriver finishing step after a pause", () => {
+  // with no session, completion is judged from the installed mods
   const member = makeMod({ id: "installed-a", attributes: { referenceTag: "mod-a" } });
 
-  test("is false while a required member is missing", () => {
-    expect(areRequiredMembersInstalled(collection, { [collection.id]: collection })).toBe(false);
+  function pauseWith(
+    h: IDriverHarness,
+    rules: IModRule[],
+    installed: IMod[],
+    downloads: IDownload[] = [],
+  ): void {
+    h.driver.pause("user");
+    h.setState((draft) => {
+      const mods = draft.persistent.mods[GAME_ID];
+      mods[collection.id] = { ...mods[collection.id], rules };
+      installed.forEach((mod) => (mods[mod.id] = mod));
+      downloads.forEach((dl) => (draft.persistent.downloads.files[dl.id] = dl));
+    });
+  }
+
+  async function skipped(h: IDriverHarness): Promise<void> {
+    await vi.waitFor(() =>
+      expect(logging.log).toHaveBeenCalledWith(
+        "info",
+        "collection incomplete, not postprocessing yet",
+        expect.anything(),
+      ),
+    );
+  }
+
+  test("runs once every required member is installed", async ({ started: h }) => {
+    pauseWith(h, [memberRule], [member]);
+
+    h.emit("did-install-dependencies", GAME_ID, collection.id, false);
+
+    await vi.waitFor(() => expect(mocks.postprocessCollection).toHaveBeenCalledTimes(1));
   });
 
-  test("is true once every required member is installed", () => {
-    expect(
-      areRequiredMembersInstalled(collection, { [collection.id]: collection, [member.id]: member }),
-    ).toBe(true);
+  test("does not count a variant installed with a different file list", async ({ started: h }) => {
+    pauseWith(h, [{ ...memberRule, fileList: [makeFileListItem()] }], [member]);
+
+    h.emit("did-install-dependencies", GAME_ID, collection.id, false);
+    await skipped(h);
+
+    expect(mocks.postprocessCollection).not.toHaveBeenCalled();
   });
 
-  test("does not count a variant installed with a different file list", () => {
-    const withSpec: IMod = {
-      ...collection,
-      rules: [{ ...memberRule, fileList: [makeFileListItem()] }],
-    };
-    expect(
-      areRequiredMembersInstalled(withSpec, { [withSpec.id]: withSpec, [member.id]: member }),
-    ).toBe(false);
+  test("does not count a member that is still installing", async ({ started: h }) => {
+    pauseWith(h, [memberRule], [{ ...member, state: "installing" }]);
+
+    h.emit("did-install-dependencies", GAME_ID, collection.id, false);
+    await skipped(h);
+
+    expect(mocks.postprocessCollection).not.toHaveBeenCalled();
   });
 
-  test("ignores a skipped required member", () => {
-    const skipped: IMod = { ...collection, rules: [{ ...memberRule, ignored: true }] };
-    expect(areRequiredMembersInstalled(skipped, { [skipped.id]: skipped })).toBe(true);
+  test("does not count a member whose download failed, which a resume retries", async ({
+    started: h,
+  }) => {
+    const failed = makeDownload({
+      id: "dl-a",
+      state: "failed",
+      game: [GAME_ID],
+      modInfo: { referenceTag: "mod-a" },
+    });
+    pauseWith(h, [memberRule], [], [failed]);
+
+    h.emit("did-install-dependencies", GAME_ID, collection.id, false);
+    await skipped(h);
+
+    expect(mocks.postprocessCollection).not.toHaveBeenCalled();
+  });
+
+  test("ignores a skipped required member", async ({ started: h }) => {
+    pauseWith(h, [{ ...memberRule, ignored: true }], []);
+
+    h.emit("did-install-dependencies", GAME_ID, collection.id, false);
+
+    await vi.waitFor(() => expect(mocks.postprocessCollection).toHaveBeenCalledTimes(1));
   });
 });

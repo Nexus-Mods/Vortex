@@ -88,16 +88,17 @@ export type Step =
 export type UpdateCB = () => void;
 
 /**
- * Whether every required, not-ignored member of a collection is installed, as the variant the
- * collection asks for (same installer choices, file list and patches). Used when the driver
- * isn't tracking the collection (it was paused or cancelled), so there is no session to ask.
+ * Whether every member of the given types has a decided outcome (see isTerminalMemberStatus). The
+ * completion decision for both a tracked install, from its session, and a paused one, from the
+ * statuses reconstructSessionMods rebuilds.
  */
-export function areRequiredMembersInstalled(collection: IMod, mods: Record<string, IMod>): boolean {
-  return (collection.rules ?? [])
-    .filter((rule) => isRequiredRule(rule) && !rule.ignored)
-    .every(
-      (rule) => findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule)) !== undefined,
-    );
+function membersSettled(
+  members: ICollectionModInstallInfo[],
+  types: Array<ICollectionModInstallInfo["type"]>,
+): boolean {
+  return members
+    .filter((member) => types.includes(member.type))
+    .every((member) => isTerminalMemberStatus(member.status));
 }
 
 class InstallDriver {
@@ -688,9 +689,7 @@ class InstallDriver {
     const types: Array<ICollectionModInstallInfo["type"]> = recommendations
       ? ["requires", "recommends"]
       : ["requires"];
-    return Object.values(session.mods)
-      .filter((mod) => types.includes(mod.type))
-      .every((mod) => isTerminalMemberStatus(mod.status));
+    return membersSettled(Object.values(session.mods), types);
   }
 
   private async onDidInstallDependencies(gameId: string, modId: string, recommendations: boolean) {
@@ -704,10 +703,21 @@ class InstallDriver {
     // Decided before the branches below, which can stop the driver and clear the session.
     // A pause or cancel also ends the dependency round, with most members still missing; applying
     // the collection then would skip the rules of every missing member and deploy a partial set.
+    // Untracked, there is no session to ask, so its member statuses are rebuilt from the
+    // installed mods and downloads the same way a session is.
     const tracked = this.mCollection !== undefined && modId === this.mCollection.id;
     const requiredComplete = tracked
       ? this.isInstallComplete(false)
-      : areRequiredMembersInstalled(mods[modId], mods);
+      : membersSettled(
+          Object.values(
+            reconstructSessionMods({
+              rules: mods[modId].rules ?? [],
+              mods,
+              downloads: this.mApi.getState().persistent.downloads.files,
+            }),
+          ),
+          ["requires"],
+        );
 
     if (tracked) {
       // update the stored collection because it might have been updated as part of the

@@ -618,6 +618,14 @@ function collectionListEqual(lArgs: IModTable[], rArgs: IModTable[]): boolean {
   return ruleDiff === undefined;
 }
 
+// kept for the session so each change of mods only retests the mods that changed
+const resolveCollectionMembers = makeCollectionModsResolver();
+/** The installed collections each mod belongs to, by mod id (see collectionsByMod). */
+const collectionsMapFunc = memoize(
+  (mods: { [modId: string]: IMod }) => collectionsByMod(mods, resolveCollectionMembers),
+  collectionListEqual,
+);
+
 function generateCollectionOptions(mods: {
   [modId: string]: IMod;
 }): Array<{ label: string; value: string }> {
@@ -852,13 +860,6 @@ function register(context: IExtensionContext, collectionsCB: ICallbackMap) {
 
   const emptyArray = [];
   const emptyObj = {};
-
-  // kept for the session so each change of mods only retests the mods that changed
-  const resolveCollectionMembers = makeCollectionModsResolver();
-  const collectionsMapFunc = memoize(
-    (mods: { [modId: string]: IMod }) => collectionsByMod(mods, resolveCollectionMembers),
-    collectionListEqual,
-  );
 
   const collectionsMap = () =>
     collectionsMapFunc(
@@ -1443,16 +1444,15 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
       // when the dependency loop installs or reuses the mod; here we only put the collection's
       // mod rules onto the freshly installed mod.
       const vortexGameId = VortexGameId(gameId);
-      const isMemberOf = (collection: IMod) =>
-        (collection.rules ?? []).some(
-          (rule) => isDependencyRule(rule) && testModReference(mod, rule.reference),
-        );
 
       if (driver.collection !== undefined) {
         // while a collection installs, only its own members are checked: testing every install
         // against every installed collection would be slow on large collections
         const { collection, revisionId } = driver;
-        if (isMemberOf(collection)) {
+        const isMember = (collection.rules ?? []).some(
+          (rule) => isDependencyRule(rule) && testModReference(mod, rule.reference),
+        );
+        if (isMember) {
           const modRules = await driver.infoCache.getCollectionModRules(
             revisionId,
             collection,
@@ -1466,13 +1466,10 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
         // collections' rules, which the finishing step skipped because it wasn't installed yet.
         // Only collections enabled in the profile count, newest first: a pair that already has a
         // rule is left alone, so where two collections disagree the newer one decides.
-        const collections = Object.values(state().persistent.mods[gameId] ?? {})
-          .filter(
-            (iter) =>
-              iter.type === MOD_TYPE &&
-              profile.modState?.[iter.id]?.enabled === true &&
-              isMemberOf(iter),
-          )
+        // a collection is listed once per rule that resolves to the mod
+        const memberOf = _.uniq(collectionsMapFunc(state().persistent.mods[gameId] ?? {})[modId]);
+        const collections = memberOf
+          .filter((iter) => profile.modState?.[iter.id]?.enabled === true)
           .sort(
             (lhs, rhs) =>
               new Date(rhs.attributes?.installTime ?? 0).getTime() -
