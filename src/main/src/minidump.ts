@@ -151,20 +151,49 @@ function bufferSource(buffer: Buffer): IByteSource {
   };
 }
 
+// Smallest read from disk. The parser asks for about a hundred records of a
+// few bytes each, mostly close together, and every disk read is a round trip
+// through the thread pool, which is slow on a busy startup. Reading ahead
+// turns those into a handful of reads per dump.
+const READ_AHEAD_SIZE = 4 * 1024;
+// Read-ahead windows kept. The parser moves between a few regions of the file
+// (the exception record, module names and debug records, annotations) and
+// comes back to some of them, which should not read them again.
+const READ_AHEAD_WINDOWS = 4;
+
 function fileSource(handle: FileHandle): IByteSource {
+  const windows: Array<{ offset: number; data: Buffer }> = [];
   return {
     read: async (offset, length) => {
       assertReadable(length);
-      const buffer = Buffer.alloc(length);
+      const cached = windows.find(
+        (window) =>
+          offset >= window.offset && offset + length <= window.offset + window.data.length,
+      );
+      if (cached !== undefined) {
+        const start = offset - cached.offset;
+        return cached.data.subarray(start, start + length);
+      }
+      const buffer = Buffer.alloc(Math.max(length, READ_AHEAD_SIZE));
       let filled = 0;
-      while (filled < length) {
-        const { bytesRead } = await handle.read(buffer, filled, length - filled, offset + filled);
+      while (filled < buffer.length) {
+        const { bytesRead } = await handle.read(
+          buffer,
+          filled,
+          buffer.length - filled,
+          offset + filled,
+        );
         if (bytesRead === 0) {
-          throw new RangeError("read past the end of the minidump");
+          break;
         }
         filled += bytesRead;
       }
-      return buffer;
+      if (filled < length) {
+        throw new RangeError("read past the end of the minidump");
+      }
+      windows.unshift({ offset, data: buffer.subarray(0, filled) });
+      windows.length = Math.min(windows.length, READ_AHEAD_WINDOWS);
+      return buffer.subarray(0, length);
     },
   };
 }
@@ -238,10 +267,11 @@ async function parse(source: IByteSource): Promise<MinidumpResult> {
 
     // MINIDUMP_EXCEPTION_STREAM: ThreadId(0), alignment(4), then
     // MINIDUMP_EXCEPTION: ExceptionCode(8), ExceptionFlags(12),
-    // ExceptionRecord(16), ExceptionAddress(24)
-    const record = await source.read(exception.rva + 8, 24);
-    const code = record.readUInt32LE(0);
-    const address = Number(record.readBigUInt64LE(16));
+    // ExceptionRecord(16), ExceptionAddress(24). Read from the start of the
+    // stream, so the read-ahead also covers the fields the stack scan needs.
+    const record = await source.read(exception.rva, 32);
+    const code = record.readUInt32LE(8);
+    const address = Number(record.readBigUInt64LE(24));
 
     const summary: IMinidumpSummary = {
       exceptionCode: hex(code),
