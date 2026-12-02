@@ -24,6 +24,7 @@ import { FilterNoMatches } from "./filter_no_matches/FilterNoMatches";
 import { FilterScrollArea } from "./filter_scroll_area/FilterScrollArea";
 import { FilterSearch } from "./filter_search/FilterSearch";
 import { FilterReset } from "./FilterReset";
+import { SearchChip } from "./search_chip/SearchChip";
 
 /** A filter's choice, as the backend will send it. */
 interface IDemoChoice {
@@ -355,6 +356,7 @@ export const FiltersDemo = () => {
   const [tickedLanguages, setTickedLanguages] = useState<string[]>([]);
   const [tickedTags, setTickedTags] = useState<string[]>([]);
   const [excludedTags, setExcludedTags] = useState<string[]>([]);
+  const [searchTerm, setSearchTerm] = useState("Stardew Valley Expanded");
 
   const filters: IDemoFilter[] = [
     {
@@ -449,6 +451,12 @@ export const FiltersDemo = () => {
           </li>
 
           <li>
+            Search: SearchChip leads the chips and always shows. A long term is cut off at about
+            80px. On a page, clicking it reopens the search with the term in it; here it does
+            nothing. Its &times; clears the search.
+          </li>
+
+          <li>
             Tags: 3,000 of them, in the lg dropdown. Clicking a row includes its tag; the &minus;
             beside it excludes it instead. Long names wrap onto a second line.
           </li>
@@ -459,6 +467,18 @@ export const FiltersDemo = () => {
 
           <FilterChips
             chips={chips}
+            leading={
+              !!searchTerm && (
+                <SearchChip
+                  editLabel={`Edit search: ${searchTerm}`}
+                  removeLabel="Clear search"
+                  term={searchTerm}
+                  onEdit={() => undefined}
+                  onRemove={() => setSearchTerm("")}
+                />
+              )
+            }
+            leadingKey={searchTerm}
             moreLabel={(count) => `+${count} more`}
             moreMenuLabel="More filters"
             moreRemoveLabel={(count) => `Clear ${count} more filters`}
