@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { IState } from "../../../../types/IState";
-import { categoryChoices } from "./categoryChoices";
+import { categoryChoices, categoryChoicesBelowTopLevel } from "./categoryChoices";
 
 const state = {
   settings: {
@@ -51,5 +51,15 @@ describe("categoryChoices, memoized", () => {
     } as unknown as IState;
 
     expect(categoryChoices(hidden)).toContainEqual({ value: "2", label: "Heavy" });
+  });
+});
+
+describe("categoryChoicesBelowTopLevel", () => {
+  it("leaves the top level out of a child's path whatever the setting", () => {
+    expect(categoryChoicesBelowTopLevel(state)).toEqual([
+      { value: "3", label: "Audio" },
+      { value: "1", label: "Armour" },
+      { value: "2", label: "Heavy" },
+    ]);
   });
 });

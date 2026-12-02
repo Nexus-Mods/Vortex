@@ -46,14 +46,19 @@ export const makeModsTableStore = ({
   focusedModId,
   gameId = MODS_TABLE_TEST_GAME,
 }: {
+  /** Each table's column choices and filters, as `settings.tables` keeps them. */
   tables?: IModsTableTestTables;
+  /** The downloads, by id, as `persistent.downloads.files` keeps them. */
   downloads?: { [id: string]: Partial<IDownload> };
   /** The game's categories; `null` while they haven't been fetched. */
   categories?: ICategoryDictionary | null;
   /** Whether the game's categories are being fetched, as `session.categories` says. */
   fetchingCategories?: boolean;
+  /** Whether each mod is enabled in the active profile, as its `modState` keeps it. */
   modState?: { [modId: string]: { enabled: boolean } };
+  /** The game's mods, by id, as `persistent.mods` keeps them. */
   mods?: { [modId: string]: object };
+  /** Whether the new table is on, as `settings.mods.betaTable` keeps it. */
   betaTable?: boolean;
   /** Whether the Properties panel was left open, as `settings.mods.propertiesOpen` keeps it. */
   propertiesOpen?: boolean;

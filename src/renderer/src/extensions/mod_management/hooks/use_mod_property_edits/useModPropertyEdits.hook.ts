@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 
 import { setDialogVisible } from "@/actions/session";
 import { allCategories, hideTopLevelCategory } from "@/extensions/category_management/selectors";
-import { categoryChoices } from "@/extensions/category_management/util/category_choices/categoryChoices";
+import { categoryChoicesBelowTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import { activeGameId } from "@/util/selectors";
 
 import { setModAttribute } from "../../actions/mods";
@@ -43,7 +43,7 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
   const dispatch = useDispatch();
   const gameId = useSelector(activeGameId);
   const categories = useSelector(allCategories);
-  const choices = useSelector(categoryChoices);
+  const choices = useSelector(categoryChoicesBelowTopLevel);
   const hideTopLevel = useSelector(hideTopLevelCategory);
   const analytics = useModsTableAnalytics();
 

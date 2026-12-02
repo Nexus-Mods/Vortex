@@ -17,6 +17,7 @@ vi.mock("../../util/modSource", () => ({
   ],
 }));
 
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import type { IModWithState } from "../../types/IModProps";
@@ -26,13 +27,13 @@ import { useModPropertyEdits } from "./useModPropertyEdits.hook";
 const mod = (id: string, attributes: object = {}, state = "installed") =>
   ({ id, type: "", state, attributes }) as unknown as IModWithState;
 
-const renderEdits = (mods: IModWithState[]) => {
-  const store = makeModsTableStore({
-    categories: {
-      "1": { name: "Armour", parentCategory: undefined, order: 1 },
-      "2": { name: "Audio", parentCategory: undefined, order: 2 },
-    },
-  });
+const CATEGORIES: ICategoryDictionary = {
+  "1": { name: "Armour", parentCategory: undefined, order: 1 },
+  "2": { name: "Audio", parentCategory: undefined, order: 2 },
+};
+
+const renderEdits = (mods: IModWithState[], categories = CATEGORIES) => {
+  const store = makeModsTableStore({ categories });
   const dispatch = vi.spyOn(store, "dispatch");
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
@@ -60,6 +61,18 @@ describe("useModPropertyEdits", () => {
       hideTopLevel: false,
     });
     expect(category.kind === "category" && Object.keys(category.categories)).toEqual(["1", "2"]);
+  });
+
+  it("names the mod's category without its top level, as every category shares it", () => {
+    const category = byId(
+      renderEdits([mod("a", { category: "3" })], {
+        ...CATEGORIES,
+        "3": { name: "Heavy", parentCategory: "1", order: 3 },
+      }).edits.organise,
+      "category",
+    );
+
+    expect(category).toMatchObject({ valueLabel: "Heavy" });
   });
 
   it("names no category for a mod without one", () => {

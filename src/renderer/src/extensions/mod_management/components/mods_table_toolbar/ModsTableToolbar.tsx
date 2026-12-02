@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
-import { categoryChoices } from "@/extensions/category_management/util/category_choices/categoryChoices";
+import { categoryChoicesBelowTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import { EditedViewStrip } from "@/ui/components/edited_view_strip/EditedViewStrip";
 import {
   FilterChips,
@@ -110,7 +110,7 @@ export const ModsTableToolbar = ({
   const [optionsFor, setOptionsFor] = useState<string>();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const split = useSplitRoom();
-  const choices = useSelector(categoryChoices);
+  const choices = useSelector(categoryChoicesBelowTopLevel);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
   /** Closes the search, dropping one of only spaces, which has no chip to show or clear it. */

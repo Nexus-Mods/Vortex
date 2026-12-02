@@ -23,3 +23,16 @@ export const categoryChoices = createSelector(
       .sort(byCategoryOrder(categories))
       .map((id) => ({ value: id, label: categoryPathIn(categories, id, hideTopLevel) })),
 );
+
+/**
+ * The active game's categories to pick from, as {@link categoryChoices} gives them but with the
+ * top level always left out of a path, whatever the setting: in the new Mods table's filter and
+ * Properties panel every category is under the game's own, so it says nothing.
+ */
+export const categoryChoicesBelowTopLevel = createSelector(
+  [allCategories],
+  (categories): ICategoryChoice[] =>
+    Object.keys(categories)
+      .sort(byCategoryOrder(categories))
+      .map((id) => ({ value: id, label: categoryPathIn(categories, id, true) })),
+);

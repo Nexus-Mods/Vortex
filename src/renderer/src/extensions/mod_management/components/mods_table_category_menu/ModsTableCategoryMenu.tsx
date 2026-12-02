@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
 import { isFetchingCategories, knownCategories } from "@/extensions/category_management/selectors";
-import { categoryChoices } from "@/extensions/category_management/util/category_choices/categoryChoices";
+import { categoryChoicesBelowTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import {
   countModsByCategory,
   NO_CATEGORY,
@@ -52,7 +52,7 @@ export const ModsTableCategoryMenu = ({
 }: IModsTableCategoryMenuProps) => {
   const { t } = useTranslation("mod_management");
   const categories = useSelector(knownCategories);
-  const choices = useSelector(categoryChoices);
+  const choices = useSelector(categoryChoicesBelowTopLevel);
   const gameId = useSelector(activeGameId);
   const isFetching = useSelector((state: IState) => isFetchingCategories(state, gameId));
   const counts = useMemo(() => countModsByCategory(mods, categories), [categories, mods]);
