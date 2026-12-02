@@ -49,5 +49,10 @@
         border-radius: var(--radius-sm);
         background-color: var(--color-surface-low);
         pointer-events: auto;
+
+        /* The input's own focus border marks it; no ring on top. */
+        .nxm-input:focus-visible {
+            outline: none;
+        }
     }
 }
