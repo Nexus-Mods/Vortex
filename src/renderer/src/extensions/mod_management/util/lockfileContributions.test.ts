@@ -1,3 +1,4 @@
+import { pathKeyOf } from "@nexusmods/mod-pipeline";
 import { expect, test, vi } from "vitest";
 
 vi.mock("../../../logging", () => ({ log: vi.fn() }));
@@ -15,26 +16,29 @@ import {
 const state = makeApiHarness().getState();
 const always = () => true;
 
-/** The lockfile entry a declared file becomes. */
-const generatedFrom = (declared: IGeneratedFile) =>
-  makeGeneratedFileSource({
-    destinationPath: declared.destinationPath,
-    fileHash: checksum(Buffer.from(declared.content)),
-  });
+/** The lockfile entry and content one declared file becomes. */
+const generatedFrom = (declared: IGeneratedFile, destinationPath = declared.destinationPath) => ({
+  files: [
+    makeGeneratedFileSource({
+      destinationPath,
+      fileHash: checksum(Buffer.from(declared.content)),
+    }),
+  ],
+  contents: new Map([[pathKeyOf(destinationPath), declared.content]]),
+});
 
-test("a contributed file comes back with its hash and / separators", async () => {
+const NOTHING_GENERATED = { files: [], contents: new Map() };
+
+test("a contributed file comes back with its hash, its content and / separators", async () => {
   const declared = makeDeclaredFile({
     destinationPath: "C:\\AppData\\Skyrim Special Edition\\plugins.txt",
   });
   const contributions = new LockfileContributions();
   contributions.register("plugin-lists", always, () => Promise.resolve([declared]));
 
-  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual([
-    {
-      ...generatedFrom(declared),
-      destinationPath: "C:/AppData/Skyrim Special Edition/plugins.txt",
-    },
-  ]);
+  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual(
+    generatedFrom(declared, "C:/AppData/Skyrim Special Edition/plugins.txt"),
+  );
 });
 
 test("a contribution that fails is reported with its contributor and leaves the others' files in", async () => {
@@ -42,9 +46,9 @@ test("a contribution that fails is reported with its contributor and leaves the 
   contributions.register("broken-extension", always, () => Promise.reject(new Error("unreadable")));
   contributions.register("plugin-lists", always, () => Promise.resolve([makeDeclaredFile()]));
 
-  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual([
+  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual(
     generatedFrom(makeDeclaredFile()),
-  ]);
+  );
   expect(log).toHaveBeenCalledWith("warn", "lockfile contribution failed", {
     contributor: "broken-extension",
     gameMode: "skyrimse",
@@ -67,7 +71,9 @@ test("a contribution whose condition does not match the game is not asked", asyn
   const contributions = new LockfileContributions();
   contributions.register("plugin-lists", (_state, gameMode) => gameMode === "fallout4", generate);
 
-  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual([]);
+  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual(
+    NOTHING_GENERATED,
+  );
   expect(generate).not.toHaveBeenCalled();
 });
 
@@ -82,7 +88,9 @@ test("a condition that throws is reported like a failing contribution", async ()
     generate,
   );
 
-  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual([]);
+  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual(
+    NOTHING_GENERATED,
+  );
   expect(log).toHaveBeenCalledWith("warn", "lockfile contribution failed", {
     contributor: "broken-extension",
     gameMode: "skyrimse",

@@ -1,14 +1,13 @@
 {
-  "name": "a WRITE replaces a generated file with its new file and keeps the old one beside it",
+  "name": "a WRITE replaces a generated file with its new content and keeps the old one beside it",
   "disk": {
     "files": {
-      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp",
-      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_new": "*SkyUI_SE.esp\r\n*Other.esp"
+      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp"
     }
   },
   "staged": {},
-  "newFiles": {
-    "plugins-txt-v2-hash": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_new"
+  "newContents": {
+    "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp\r\n*Other.esp"
   },
   "operations": [
     {

@@ -3,14 +3,13 @@
   "disk": {
     "files": {
       "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_old": "*Older.esp",
-      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_new": "*SkyUI_SE.esp",
       "/fixture-root/game/Data/SkyUI/notes.txt": "my notes",
       "/fixture-root/staging/SkyUIFile/SkyUI": "SkyUI file"
     }
   },
   "staged": { "skyui-file-hash": "/fixture-root/staging/SkyUIFile/SkyUI" },
-  "newFiles": {
-    "plugins-txt-hash": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_new"
+  "newContents": {
+    "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp"
   },
   "operations": [
     {

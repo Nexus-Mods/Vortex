@@ -1,6 +1,11 @@
 import * as path from "node:path";
 
-import { FileSourceKind, resolve, type Lockfile } from "@nexusmods/mod-pipeline";
+import {
+  FileSourceKind,
+  OperationKind,
+  plan,
+  type GeneratedFileSource,
+} from "@nexusmods/mod-pipeline";
 import {
   getErrorMessageOrDefault,
   parseError,
@@ -15,7 +20,6 @@ import {
 import { FlagService } from "../../../FlagService";
 import { log } from "../../../logging";
 import type { IExtensionApi } from "../../../types/IExtensionContext";
-import type { IState } from "../../../types/IState";
 import { fileMD5 } from "../../../util/checksum";
 import getVortexPath from "../../../util/getVortexPath";
 import {
@@ -25,6 +29,7 @@ import {
 import { gameIdOfProfile, lastActiveProfileForGame } from "../../profile_management/selectors";
 import type { IMergeResultByType } from "../modMerging";
 import { installPathForGame } from "../selectors";
+import { withActivationLock } from "./activationStore";
 import {
   manifestFilesAfter,
   readManifestFiles,
@@ -59,6 +64,7 @@ import {
   planAndLogOperations,
   resolveAndScan,
   scanDeployedDestinations,
+  scanGeneratedDestinations,
   seededLockfile,
   type DeploymentPlan,
   type StagedLockfile,
@@ -67,8 +73,21 @@ import { addGeneratedFiles } from "./generatedFiles";
 import { journalStorageAt } from "./journalStorage";
 import { keepLastPlan } from "./lastPlans";
 import { type LockfileContributions } from "./lockfileContributions";
-import { gatherResolverInput, toPortablePath, type ManifestFiles } from "./resolverInput";
+import { emptyLockfileOf, toPortablePath, type ManifestFiles } from "./resolverInput";
 import { compareWithManifests } from "./shadowComparison";
+
+/** A generated file a run wrote, and the hash of what it wrote. */
+export type WrittenGeneratedFile = Pick<GeneratedFileSource, "destinationPath" | "fileHash">;
+
+declare module "../../../types/IExtensionContext" {
+  interface ApiEvents {
+    /** a run through Apply wrote these generated files of the game */
+    "did-write-generated-files": (
+      gameId: VortexGameId,
+      files: ReadonlyArray<WrittenGeneratedFile>,
+    ) => void;
+  }
+}
 
 /** The game whose deployments are planned. */
 export const PLANNED_GAME = VortexGameId("skyrimse");
@@ -145,13 +164,21 @@ export function progressBarFor(
 }
 
 /** What an Apply run does. */
-export const ApplyRunKind = { Deployment: "deployment", Purge: "purge" } as const;
+export const ApplyRunKind = {
+  Deployment: "deployment",
+  Purge: "purge",
+  GeneratedFiles: "generated-files",
+} as const;
 export type ApplyRunKind = (typeof ApplyRunKind)[keyof typeof ApplyRunKind];
 
 /** How the failure messages name each kind of run. */
 const wordingOfRunKind: Record<ApplyRunKind, { noun: string; verb: string }> = {
   [ApplyRunKind.Deployment]: { noun: "deployment", verb: "deploy" },
   [ApplyRunKind.Purge]: { noun: "purge", verb: "purge" },
+  [ApplyRunKind.GeneratedFiles]: {
+    noun: "write of the generated files",
+    verb: "write the generated files",
+  },
 };
 
 /** The error kinds of a failed Apply run; not bugs to report. */
@@ -196,7 +223,9 @@ function refusalCauseOf({ reason, path: refusedPath, cause }: RefusedResult, jou
     case RefusalReason.NoStagedFile:
       return `the staged file for ${refusedPath} is missing`;
     case RefusalReason.NoNewFile:
-      return `the new content for ${refusedPath} is missing`;
+      return cause === undefined
+        ? `the new content for ${refusedPath} is missing`
+        : `the new content for ${refusedPath} couldn't be written: ${getErrorMessageOrDefault(cause)}`;
     case RefusalReason.InvalidPath:
       return `the plan holds a path it can't use: ${refusedPath}`;
     default: {
@@ -238,6 +267,49 @@ function notifyFilesSetAside(api: IExtensionApi, { kept }: AppliedResult, keptFo
       title: "Files set aside",
       message: `${kept.length} files Vortex didn't deploy were moved to ${keptFolder}`,
     });
+  }
+}
+
+/**
+ * Records what a run did: saves the manifests its journal says how to save, and tells listeners which
+ * generated files its WRITEs wrote. A resumed run records again.
+ */
+function recordRun(
+  api: IExtensionApi,
+  gameMode: VortexGameId,
+  fs: RunOptions["fs"],
+  onSaved?: (savedManifestFiles: ManifestFiles) => void,
+): NonNullable<RunOptions["recordDeployment"]> {
+  const saveManifests = recordDeploymentSavingManifests(api, gameMode, fs, onSaved);
+  return async (entries, manifestSaveDetails) => {
+    await saveManifests(entries, manifestSaveDetails);
+    const written: WrittenGeneratedFile[] = [];
+    for (const { operation } of entries) {
+      if (operation.kind === OperationKind.Write) {
+        const { destinationPath, fileHash } = operation.file;
+        written.push({ destinationPath, fileHash });
+      }
+    }
+    if (written.length > 0) {
+      api.events.emit("did-write-generated-files", gameMode, written);
+    }
+  };
+}
+
+/** Where a run keeps a file it sets aside: in `keptFolder`, by run and entry. */
+export const keptPathOfFolder =
+  (keptFolder: string): ApplyOptions["keptPathOf"] =>
+  (_destinationPath, runId, entryIndex) =>
+    toPortablePath(path.join(keptFolder, runId, String(entryIndex)));
+
+/** Fails with the run's error unless it applied. */
+function throwUnlessApplied(
+  result: ApplyResult,
+  runKind: ApplyRunKind,
+  journalFile: string,
+): asserts result is AppliedResult {
+  if (result.status !== ApplyStatus.Applied) {
+    throw applyFailedError(runKind, failureMessageOf(result, journalFile, runKind), result.status);
   }
 }
 
@@ -288,7 +360,7 @@ export async function settleLeftoverDeployment(
   const result = await resumeApply({
     fs,
     journal,
-    recordDeployment: recordDeploymentSavingManifests(api, gameMode, fs),
+    recordDeployment: recordRun(api, gameMode, fs),
     folderTag: DEPLOYMENT_FOLDER_TAG,
     onProgress,
   });
@@ -315,18 +387,6 @@ export async function settleLeftoverDeployment(
   }
 }
 
-/** Adds the files contributions declare for the state the lockfile was resolved from. */
-async function withGeneratedFiles(
-  state: IState,
-  gameMode: VortexGameId,
-  profileId: VortexProfileId,
-  contributions: LockfileContributions,
-  lockfile: Lockfile,
-): Promise<Lockfile> {
-  const generatedFiles = await contributions.generatedFiles(state, gameMode, profileId);
-  return addGeneratedFiles(lockfile, generatedFiles);
-}
-
 /** The overrides of a purge's run; each defaults to the game's own. */
 export interface PlanAndApplyPurgeOptions {
   journalFile?: string;
@@ -335,6 +395,9 @@ export interface PlanAndApplyPurgeOptions {
   keptFolder?: string;
   onProgress?: RunOptions["onProgress"];
 }
+
+/** The overrides of a write of the generated files; each defaults to the game's own. */
+export type WriteGeneratedFilesOptions = Omit<PlanAndApplyPurgeOptions, "onProgress">;
 
 /** A deployment's plan, with what its run and its report need. */
 export interface PlannedDeployment {
@@ -359,6 +422,8 @@ export class DeployOrchestrator {
   readonly #contributions: LockfileContributions;
   /** By game, the lockfile its last deployment deployed; seeded from the manifests while unknown */
   readonly #previousLockfiles = new Map<VortexGameId, StagedLockfile>();
+  /** By game, the request to write its generated files that waits for the activation lock */
+  readonly #waitingGeneratedFileWrites = new Map<VortexGameId, { written?: Promise<void> }>();
 
   public constructor(
     api: IExtensionApi,
@@ -368,14 +433,6 @@ export class DeployOrchestrator {
     this.#api = api;
     this.#hashFile = hashFile;
     this.#contributions = contributions;
-  }
-
-  /** The game's lockfile: its enabled mods' files, then the files contributions declare. */
-  public async resolveWithGeneratedFiles(gameMode: VortexGameId): Promise<Lockfile> {
-    const state = this.#api.getState();
-    const profileId = VortexProfileId(lastActiveProfileForGame(state, gameMode));
-    const { input } = await gatherResolverInput(this.#api, profileId, this.#hashFile);
-    return withGeneratedFiles(state, gameMode, profileId, this.#contributions, resolve(input));
   }
 
   /**
@@ -502,7 +559,7 @@ export class DeployOrchestrator {
         deploymentMethod,
         clearedDestinations: clearedDestinationsOf(plan.destinations),
       },
-      recordDeployment: recordDeploymentSavingManifests(this.#api, gameMode, run.fs, (saved) => {
+      recordDeployment: recordRun(this.#api, gameMode, run.fs, (saved) => {
         savedManifestFiles = saved;
       }),
     });
@@ -615,22 +672,10 @@ export class DeployOrchestrator {
   ): Promise<ManifestFiles> {
     const { result, savedManifestFiles } = await this.apply(
       planned,
-      {
-        fs: window.api.fs,
-        journal,
-        keptPathOf: (_destinationPath, runId, entryIndex) =>
-          toPortablePath(path.join(keptFolder, runId, String(entryIndex))),
-        onProgress,
-      },
+      { fs: window.api.fs, journal, keptPathOf: keptPathOfFolder(keptFolder), onProgress },
       APPLY_DEPLOYMENT_METHOD,
     );
-    if (result.status !== ApplyStatus.Applied) {
-      throw applyFailedError(
-        runKind,
-        failureMessageOf(result, journalFile, runKind),
-        result.status,
-      );
-    }
+    throwUnlessApplied(result, runKind, journalFile);
     notifyFilesSetAside(this.#api, result, keptFolder);
     return savedManifestFiles ?? new Map();
   }
@@ -671,6 +716,71 @@ export class DeployOrchestrator {
       manifest_diff: manifestDiff,
       manifest_entry_diff: manifestEntryDiff,
     }));
+  }
+
+  /**
+   * Writes the game's generated files through Apply outside a deployment, with the activation lock
+   * held. Requests made while one waits share its run; a failure is reported.
+   */
+  public writeGeneratedFiles(
+    gameMode: VortexGameId,
+    options: WriteGeneratedFilesOptions = {},
+  ): Promise<void> {
+    const waiting = this.#waitingGeneratedFileWrites.get(gameMode)?.written;
+    if (waiting !== undefined) {
+      return waiting;
+    }
+    // recorded before the lock is asked for, since a free lock starts the run at once
+    const request: { written?: Promise<void> } = {};
+    this.#waitingGeneratedFileWrites.set(gameMode, request);
+    request.written = (async () => {
+      await withActivationLock(() => {
+        this.#waitingGeneratedFileWrites.delete(gameMode);
+        return this.#writeGeneratedFilesNow(gameMode, options);
+      });
+    })();
+    return request.written;
+  }
+
+  async #writeGeneratedFilesNow(
+    gameMode: VortexGameId,
+    {
+      journalFile = applyJournalFilePath(gameMode),
+      journal = journalStorageAt(journalFile),
+      keptFolder = keptFolderPath(installPathForGame(this.#api.getState(), gameMode), gameMode),
+    }: WriteGeneratedFilesOptions,
+  ): Promise<void> {
+    try {
+      await settleLeftoverDeployment(this.#api, gameMode, { journalFile, journal });
+      const state = this.#api.getState();
+      const profileId = VortexProfileId(lastActiveProfileForGame(state, gameMode));
+      const { files, contents } = await this.#contributions.generatedFiles(
+        state,
+        gameMode,
+        profileId,
+      );
+      const current = addGeneratedFiles(await emptyLockfileOf(state, gameMode), files);
+      const diskScan = await scanGeneratedDestinations(files);
+      const operations = plan(current, undefined, diskScan, { backupPathOf });
+      if (operations.length === 0) {
+        return;
+      }
+      const fs = window.api.fs;
+      const result = await apply(operations, {
+        fs,
+        journal,
+        stagedFiles: { pathOf: () => undefined },
+        newContents: contents,
+        backupPathOf,
+        keptPathOf: keptPathOfFolder(keptFolder),
+        recordDeployment: recordRun(this.#api, gameMode, fs),
+      });
+      throwUnlessApplied(result, ApplyRunKind.GeneratedFiles, journalFile);
+    } catch (err) {
+      this.#api.showErrorNotification?.("Failed to write generated files", err, {
+        allowReport: !APPLY_RUN_FAILURE_KINDS.has(parseError(err).data.kind),
+      });
+    }
   }
 
   /** The game's disk changed outside a deployment: the next plan reseeds from the manifests. */

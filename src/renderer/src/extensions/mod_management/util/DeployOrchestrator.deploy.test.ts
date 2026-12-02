@@ -33,16 +33,17 @@ vi.mock("./activationStore", async (importOriginal) => {
   return { ...actual, saveActivation: vi.fn(actual.saveActivation) };
 });
 
-import { makeProfileMod, makeStagedMod } from "../../../test-utils/builders";
+import { makeDeclaredFile, makeProfileMod, makeStagedMod } from "../../../test-utils/builders";
 import { hashFile, makeResolvableGame } from "../../../test-utils/deployedGame";
 import { enableModPipelineFlag } from "../../../test-utils/flags";
 import { installInMemoryFS } from "../../../test-utils/fsApi";
 import { test } from "../../../test-utils/harnessTest";
 import { newJournal, unreadableJournal } from "../../../test-utils/journal";
 import { writeInto } from "../../../test-utils/tempDir";
+import { checksum } from "../../../util/checksum";
 import type { IMergeResultByType } from "../modMerging";
-import { saveActivation } from "./activationStore";
-import { ApplyStatus, type RunOptions } from "./apply/apply";
+import { saveActivation, withActivationLock } from "./activationStore";
+import { ApplyStatus, NEW_FILE_SUFFIX, OLD_FILE_SUFFIX, type RunOptions } from "./apply/apply";
 import { JournalPhase, type JournalStorage } from "./apply/journal";
 import {
   ApplyRunKind,
@@ -56,8 +57,13 @@ import { LockfileContributions } from "./lockfileContributions";
 
 const MOD_ID = VortexModId("mod");
 
-/** A game with one enabled staged mod, mod.esp, not yet deployed, and an orchestrator for it. */
-async function makeGameWithUndeployedMod() {
+/**
+ * A game with one enabled staged mod, mod.esp, not yet deployed, a plugins.txt Vortex wrote earlier,
+ * and an orchestrator for it; with `declaredPluginsTxt`, a contribution declares that as plugins.txt.
+ */
+async function makeGameWithUndeployedMod({
+  declaredPluginsTxt,
+}: { declaredPluginsTxt?: string } = {}) {
   const game = await makeResolvableGame();
   const mod = makeStagedMod(MOD_ID);
   const stagedPath = path.join(game.stagingPath, mod.installationPath, "mod.esp");
@@ -66,9 +72,13 @@ async function makeGameWithUndeployedMod() {
   await writeInto(game.stagingPath, path.join(mod.installationPath, "mod.esp"));
   // manifests are written into the game's folders on the disk
   await mkdir(game.dataPath, { recursive: true });
+  const pluginsTxt = QualifiedPath.fromNative(
+    path.join(game.dataPath, "..", "appdata", "plugins.txt"),
+  );
   const disk = installInMemoryFS((builder) => {
     builder.file(QualifiedPath.fromNative(stagedPath), { type: "text", data: "mod" });
     builder.dir(QualifiedPath.fromNative(game.dataPath));
+    builder.file(pluginsTxt, { type: "text", data: "*Earlier.esp" });
   });
   onTestFinished(disk.restore);
   game.setState((draft) => {
@@ -77,7 +87,21 @@ async function makeGameWithUndeployedMod() {
       [mod.id]: makeProfileMod({ enabled: true }),
     };
   });
-  const orchestrator = new DeployOrchestrator(game.api, hashFile, new LockfileContributions());
+  const contributions = new LockfileContributions();
+  if (declaredPluginsTxt !== undefined) {
+    contributions.register(
+      "plugin-lists",
+      () => true,
+      () =>
+        Promise.resolve([
+          makeDeclaredFile({
+            destinationPath: pluginsTxt.path,
+            content: Buffer.from(declaredPluginsTxt),
+          }),
+        ]),
+    );
+  }
+  const orchestrator = new DeployOrchestrator(game.api, hashFile, contributions);
   const runOptions = {
     journalFile: JOURNAL_FILE,
     keptFolder: path.join(game.stagingPath, "..", "kept"),
@@ -106,32 +130,72 @@ async function makeGameWithUndeployedMod() {
   /** Plans and applies a purge of the game's deployment with this journal. */
   const planAndApplyPurgeWith = async (journal: JournalStorage) =>
     orchestrator.planAndApplyPurge(VortexGameId(game.gameId), { ...runOptions, journal });
+  /** Writes the game's generated files outside a deployment, with this journal. */
+  const writeGeneratedFilesWith = (journal: JournalStorage) =>
+    orchestrator.writeGeneratedFiles(VortexGameId(game.gameId), { ...runOptions, journal });
   const deployedFile = QualifiedPath.fromNative(deployedPath);
   const isModFileDeployed = async () => (await disk.fs.stat(deployedFile)).exists;
   /** Writes `text` to mod.esp's destination. */
   const writeDeployed = (text: string) =>
     disk.fs.writeFile(deployedFile, new TextEncoder().encode(text));
   const readDeployed = async () => new TextDecoder().decode(await disk.fs.readFile(deployedFile));
-  /** Makes every `op` call on the game's disk fail as busy. */
-  const failEvery = (op: "createLink" | "delete") => {
+  /** The text of plugins.txt or a file Apply keeps beside it; undefined when nothing is there. */
+  const readPluginsTxt = async (which: PluginsTxtFile = PluginsTxtFile.Current) => {
+    const file = QualifiedPath.fromNative(`${pluginsTxt.path}${which}`);
+    return (await disk.fs.stat(file)).exists
+      ? new TextDecoder().decode(await disk.fs.readFile(file))
+      : undefined;
+  };
+  /** Makes every `op` call on the game's disk, or only those on `onlyAt`, fail as busy. */
+  const failEvery = (
+    op: "createLink" | "delete" | "readFile" | "writeFile",
+    onlyAt?: QualifiedPath,
+  ) => {
     window.api = {
       ...window.api,
       fs: new ChaosFS(disk.fs, [
-        { fault: { kind: "os:generic", originalCode: "EBUSY" }, op, times: Infinity },
+        {
+          fault: {
+            kind: "os:generic",
+            originalCode: "EBUSY",
+            message: "EBUSY: resource busy or locked",
+          },
+          op,
+          times: Infinity,
+          ...(onlyAt === undefined ? {} : { path: (filePath) => filePath.path === onlyAt.path }),
+        },
       ]),
     };
+  };
+  /** A listener for the generated files runs write. */
+  const listenForWrittenFiles = () => {
+    const listener = vi.fn();
+    game.api.events.on("did-write-generated-files", listener);
+    return listener;
   };
   return {
     game,
     disk,
     planAndApplyWith,
     planAndApplyPurgeWith,
+    writeGeneratedFilesWith,
     isModFileDeployed,
     writeDeployed,
     readDeployed,
+    pluginsTxt,
+    readPluginsTxt,
     failEvery,
+    listenForWrittenFiles,
   };
 }
+
+/** plugins.txt and the files Apply keeps beside it, by the suffix each adds to its path. */
+const PluginsTxtFile = {
+  Current: "",
+  Old: OLD_FILE_SUFFIX,
+  New: NEW_FILE_SUFFIX,
+} as const;
+type PluginsTxtFile = (typeof PluginsTxtFile)[keyof typeof PluginsTxtFile];
 
 /** The journal file the failure messages name. */
 const JOURNAL_FILE = path.join("userData", "skyrimse", "apply", "journal.ndjson");
@@ -145,6 +209,130 @@ test("a deployment through Apply links the mod's files, saves their manifest and
   expect(await game.recordedFiles()).toEqual(["mod.esp"]);
   expect(savedManifestFiles.get(VortexModTypeId(""))).toEqual([
     expect.objectContaining({ relPath: "mod.esp", source: MOD_ID }),
+  ]);
+});
+
+test("a deployment through Apply leaves the files contributions declare to their own write", async () => {
+  const { planAndApplyWith, isModFileDeployed, readPluginsTxt, listenForWrittenFiles } =
+    await makeGameWithUndeployedMod({ declaredPluginsTxt: "*mod.esp" });
+  const listener = listenForWrittenFiles();
+
+  await planAndApplyWith(await newJournal());
+
+  expect(await isModFileDeployed()).toBe(true);
+  expect(await readPluginsTxt()).toBe("*Earlier.esp");
+  expect(await readPluginsTxt(PluginsTxtFile.Old)).toBeUndefined();
+  expect(listener).not.toHaveBeenCalled();
+});
+
+test("writing the generated files outside a deployment writes what contributions declare, keeping the ones it replaces", async () => {
+  const { game, writeGeneratedFilesWith, readPluginsTxt, isModFileDeployed } =
+    await makeGameWithUndeployedMod({ declaredPluginsTxt: "*mod.esp" });
+
+  await writeGeneratedFilesWith(await newJournal());
+
+  expect(await readPluginsTxt()).toBe("*mod.esp");
+  expect(await readPluginsTxt(PluginsTxtFile.Old)).toBe("*Earlier.esp");
+  expect(await readPluginsTxt(PluginsTxtFile.New)).toBeUndefined();
+  expect(await isModFileDeployed()).toBe(false);
+  expect(game.errorNotifications).toEqual([]);
+});
+
+test("writing the generated files outside a deployment tells listeners which it wrote", async () => {
+  const { game, pluginsTxt, writeGeneratedFilesWith, listenForWrittenFiles } =
+    await makeGameWithUndeployedMod({ declaredPluginsTxt: "*mod.esp" });
+  const listener = listenForWrittenFiles();
+
+  await writeGeneratedFilesWith(await newJournal());
+
+  expect(listener).toHaveBeenCalledWith(VortexGameId(game.gameId), [
+    { destinationPath: pluginsTxt.path, fileHash: checksum(Buffer.from("*mod.esp")) },
+  ]);
+});
+
+test("writing the generated files writes one it can't read beforehand", async () => {
+  const { writeGeneratedFilesWith, pluginsTxt, readPluginsTxt, failEvery } =
+    await makeGameWithUndeployedMod({ declaredPluginsTxt: "*mod.esp" });
+  failEvery("readFile", pluginsTxt);
+
+  await writeGeneratedFilesWith(await newJournal());
+
+  expect(await readPluginsTxt()).toBe("*mod.esp");
+});
+
+test("a write of the generated files that can't write one's new content is reported, naming the file and why", async () => {
+  const { game, writeGeneratedFilesWith, pluginsTxt, readPluginsTxt, failEvery } =
+    await makeGameWithUndeployedMod({ declaredPluginsTxt: "*mod.esp" });
+  failEvery("writeFile", QualifiedPath.fromNative(`${pluginsTxt.path}${NEW_FILE_SUFFIX}`));
+
+  await writeGeneratedFilesWith(await newJournal());
+
+  expect(await readPluginsTxt()).toBe("*Earlier.esp");
+  const failure = parseError(game.errorNotifications[0]?.message);
+  expect(failure.message).toContain(pluginsTxt.path);
+  expect(failure.message).toContain("EBUSY");
+});
+
+test("writing the generated files leaves one whose content is already on disk", async () => {
+  const { writeGeneratedFilesWith, readPluginsTxt, listenForWrittenFiles } =
+    await makeGameWithUndeployedMod({ declaredPluginsTxt: "*Earlier.esp" });
+  const listener = listenForWrittenFiles();
+
+  await writeGeneratedFilesWith(await newJournal());
+
+  expect(await readPluginsTxt(PluginsTxtFile.Old)).toBeUndefined();
+  expect(listener).not.toHaveBeenCalled();
+});
+
+test("settling a run that wrote generated files tells listeners what was written", async () => {
+  const { game, pluginsTxt, writeGeneratedFilesWith, listenForWrittenFiles } =
+    await makeGameWithUndeployedMod({ declaredPluginsTxt: "*mod.esp" });
+  const listener = listenForWrittenFiles();
+  const journal = await newJournal();
+  // its journal can't be ended, so the run is left for settling
+  await writeGeneratedFilesWith({
+    ...journal,
+    remove: () => Promise.reject(new Error("held by a scanner")),
+  });
+
+  await settleLeftoverDeployment(game.api, VortexGameId(game.gameId), {
+    journalFile: JOURNAL_FILE,
+    journal,
+  });
+
+  expect(listener).toHaveBeenCalledWith(VortexGameId(game.gameId), [
+    { destinationPath: pluginsTxt.path, fileHash: checksum(Buffer.from("*mod.esp")) },
+  ]);
+});
+
+test("requests to write the generated files that wait together are written in one run", async () => {
+  const { writeGeneratedFilesWith, listenForWrittenFiles } = await makeGameWithUndeployedMod({
+    declaredPluginsTxt: "*mod.esp",
+  });
+  const listener = listenForWrittenFiles();
+  const journal = await newJournal();
+  let releaseLock = () => {};
+  const lockHeld = withActivationLock(
+    () => new Promise<void>((resolve) => (releaseLock = resolve)),
+  );
+
+  const requests = [writeGeneratedFilesWith(journal), writeGeneratedFilesWith(journal)];
+  releaseLock();
+  await Promise.all([lockHeld, ...requests]);
+
+  expect(listener).toHaveBeenCalledTimes(1);
+});
+
+test("a write of the generated files that can't settle the game's journal is reported and leaves them", async () => {
+  const { game, writeGeneratedFilesWith, readPluginsTxt } = await makeGameWithUndeployedMod({
+    declaredPluginsTxt: "*mod.esp",
+  });
+
+  await writeGeneratedFilesWith(await unreadableJournal());
+
+  expect(await readPluginsTxt()).toBe("*Earlier.esp");
+  expect(game.errorNotifications).toEqual([
+    expect.objectContaining({ title: "Failed to write generated files", allowReport: false }),
   ]);
 });
 

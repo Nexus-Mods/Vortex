@@ -172,8 +172,9 @@ export const recordDeploymentSavingManifests =
     onSaved: (savedManifestFiles: ManifestFiles) => void = () => undefined,
   ): NonNullable<RunOptions["recordDeployment"]> =>
   async (entries, manifestSaveDetails) => {
+    // a run that isn't a deployment, such as one writing only generated files, saves none
     if (manifestSaveDetails === undefined) {
-      throw new Error("the run's journal doesn't say how to save its manifests");
+      return;
     }
     onSaved(
       await saveAppliedManifests(

@@ -31,8 +31,6 @@ export interface JournalEntry {
   backupPath?: string;
   /** where an UNLINK or a BACKUP sets its file aside; resolved when the run starts */
   keptPath?: string;
-  /** where a WRITE's new file waits, written before the run starts */
-  newFilePath?: string;
 }
 
 export const JournalPhase = {
@@ -141,7 +139,6 @@ const entrySchema = z.object({
   stagedPath: AbsolutePathSchema.optional(),
   backupPath: AbsolutePathSchema.optional(),
   keptPath: AbsolutePathSchema.optional(),
-  newFilePath: AbsolutePathSchema.optional(),
 });
 
 // typecheck fails when the schema and its type drift apart

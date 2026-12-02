@@ -1,5 +1,5 @@
 {
-  "name": "a plan that writes a generated file without its new file is refused",
+  "name": "a plan that writes a generated file without its new content is refused",
   "disk": {
     "files": {
       "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp"

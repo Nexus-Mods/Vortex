@@ -1,4 +1,9 @@
-import { FileSourceKind, HashType, type GeneratedFileSource } from "@nexusmods/mod-pipeline";
+import {
+  FileSourceKind,
+  HashType,
+  pathKeyOf,
+  type GeneratedFileSource,
+} from "@nexusmods/mod-pipeline";
 import { getErrorMessageOrDefault } from "@vortex/shared";
 
 import { log } from "../../../logging";
@@ -13,6 +18,13 @@ export interface IGeneratedFile {
   destinationPath: string;
   /** the exact bytes the deployment leaves there */
   content: Uint8Array;
+}
+
+/** The generated files as the lockfile lists them, and the bytes a run writes at each. */
+export interface GeneratedFiles {
+  files: GeneratedFileSource[];
+  /** by destination path key */
+  contents: ReadonlyMap<string, Uint8Array>;
 }
 
 /** Whether a contribution handles a game, by Vortex's game id. */
@@ -57,7 +69,7 @@ export class LockfileContributions {
     state: IState,
     gameMode: string,
     profileId: string,
-  ): Promise<GeneratedFileSource[]> {
+  ): Promise<GeneratedFiles> {
     const declared = await Promise.all(
       this.#contributions.map(async ({ contributor, condition, generate }) => {
         try {
@@ -76,21 +88,25 @@ export class LockfileContributions {
       }),
     );
     const contributorByDestination = new Map<string, string>();
-    return declared.flatMap(({ contributor, files }) =>
-      files.map(({ destinationPath, content }) => {
+    const files: GeneratedFileSource[] = [];
+    const contents = new Map<string, Uint8Array>();
+    for (const { contributor, files: declaredFiles } of declared) {
+      for (const { destinationPath, content } of declaredFiles) {
         const portablePath = toPortablePath(destinationPath);
         const declaredBy = contributorByDestination.get(portablePath);
         if (declaredBy !== undefined) {
           throw new Error(`${portablePath} is declared by both ${declaredBy} and ${contributor}`);
         }
         contributorByDestination.set(portablePath, contributor);
-        return {
+        files.push({
           source: FileSourceKind.VortexGenerated,
           destinationPath: portablePath,
           fileHash: checksum(Buffer.from(content)),
           hashType: HashType.Md5,
-        };
-      }),
-    );
+        });
+        contents.set(pathKeyOf(portablePath), content);
+      }
+    }
+    return { files, contents };
   }
 }
