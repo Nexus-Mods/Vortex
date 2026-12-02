@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React from "react";
+import React, { type ComponentType, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
@@ -31,7 +31,7 @@ const pressEscape = (element: Element) =>
   fireEvent.keyDown(element, { key: "Escape", code: "Escape", keyCode: 27 });
 
 // The bare class, with the props its store and i18n wrappers would pass.
-const Dialog = DiagnosticsFilesDialog as unknown as React.ComponentType<{
+const Dialog = DiagnosticsFilesDialog as unknown as ComponentType<{
   language: string;
   t: (text: string) => string;
   visible: boolean;
@@ -44,7 +44,7 @@ const Dialog = DiagnosticsFilesDialog as unknown as React.ComponentType<{
 // it. In the app this error waits behind a notification's "More", but a dialog raised in the
 // background while the logs are open stacks the same way.
 const DialogWithErrors = ({ visible, onHide }: { visible: boolean; onHide: () => void }) => {
-  const [error, setError] = React.useState<string>();
+  const [error, setError] = useState<string>();
 
   return (
     <>
