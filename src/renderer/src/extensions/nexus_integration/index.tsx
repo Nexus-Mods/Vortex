@@ -119,7 +119,7 @@ import { nexusGameId } from "./util/convertGameId";
 import { fillNexusIdByMD5, guessFromFileName, queryResetSource } from "./util/guessModID";
 import { isStoragePathName } from "./util/healStoragePathNames";
 import { nexusModPageUrl } from "./util/nexus_urls/nexusUrls";
-import retrieveCategoryList from "./util/retrieveCategories";
+import retrieveCategoryList from "./util/retrieve_categories/retrieveCategories";
 import Tracking from "./util/tracking";
 import { makeFileUID } from "./util/UIDs";
 import FreeUserDLDialog from "./views/FreeUserDLDialog";

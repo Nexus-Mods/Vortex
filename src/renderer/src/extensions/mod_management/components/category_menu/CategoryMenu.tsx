@@ -12,8 +12,8 @@ interface ICategoryMenuProps {
   /** The category the mods share, "" for none; unset while they differ, which checks nothing. */
   value: string | undefined;
   /**
-   * Whether the user hides the top-level categories, as the Interface setting says: each
-   * top-level one with categories under it then shows them in its place, headed by itself.
+   * Whether the top-level categories are left out: each one with categories under it then shows
+   * them in its place, headed by itself.
    */
   hideTopLevel?: boolean;
   /**

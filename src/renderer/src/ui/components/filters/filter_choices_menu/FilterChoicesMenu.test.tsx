@@ -63,6 +63,52 @@ describe("FilterChoicesMenu", () => {
     expect(screen.getByTestId("filter-no-matches")).toBeInTheDocument();
   });
 
+  it("says nothing matches only once something's typed", () => {
+    render(
+      <FilterChoicesMenu
+        {...props({ search, choices: [], staticChoices: [{ id: "none", label: "No category" }] })}
+      />,
+    );
+
+    expect(screen.queryByTestId("filter-no-matches")).not.toBeInTheDocument();
+  });
+
+  it("says why there's nothing to pick from when there's nothing", () => {
+    render(<FilterChoicesMenu {...props({ choices: [], emptyLabel: "Loading categories" })} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading categories");
+  });
+
+  it("says only why there's nothing to pick from when there's nothing to search", async () => {
+    render(<FilterChoicesMenu {...props({ search, choices: [], emptyLabel: "Nothing in use" })} />);
+
+    await userEvent.type(screen.getByTestId("filter-search"), "zz");
+
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("says nothing matches a search when only static choices are left", async () => {
+    render(
+      <FilterChoicesMenu
+        {...props({ search, choices: [], staticChoices: [{ id: "none", label: "No category" }] })}
+      />,
+    );
+
+    await userEvent.type(screen.getByTestId("filter-search"), "xyz");
+
+    expect(screen.getByTestId("filter-no-matches")).toBeInTheDocument();
+  });
+
+  it("draws no divider under static choices with no list below them", () => {
+    render(
+      <FilterChoicesMenu
+        {...props({ choices: [], staticChoices: [{ id: "none", label: "No category" }] })}
+      />,
+    );
+
+    expect(screen.queryAllByRole("separator")).toHaveLength(0);
+  });
+
   it("toggles a choice on and off", async () => {
     const onChange = vi.fn<(ticked: string[]) => void>();
     const { rerender } = render(<FilterChoicesMenu {...props({ onChange })} />);
@@ -84,6 +130,33 @@ describe("FilterChoicesMenu", () => {
 
     expect(onChange).toHaveBeenLastCalledWith(["a"]);
     expect(onExcludedChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("reports no exclusion change from including a row that wasn't excluded", async () => {
+    const onExcludedChange = vi.fn<(excluded: string[]) => void>();
+    render(<FilterChoicesMenu {...props({ excluded: [], onExcludedChange })} />);
+
+    await userEvent.click(screen.getAllByRole("menuitemcheckbox")[0]);
+
+    expect(onExcludedChange).not.toHaveBeenCalled();
+  });
+
+  it("reports no inclusion change from excluding a row that wasn't included", async () => {
+    const onChange = vi.fn<(ticked: string[]) => void>();
+    render(
+      <FilterChoicesMenu
+        {...props({
+          onChange,
+          excluded: [],
+          onExcludedChange: vi.fn<(excluded: string[]) => void>(),
+          excludeLabel: (choice) => `Exclude ${choice.label}`,
+        })}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Exclude Armour" }));
+
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("offers a reset only when given one", async () => {

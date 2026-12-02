@@ -18,6 +18,7 @@ import type { MixpanelEvent } from "@/extensions/analytics/mixpanel/MixpanelEven
 import type { IModsTableViewsState } from "@/extensions/mod_management/reducers/mods_table_views/modsTableViews";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
+import { NO_CATEGORY } from "../../util/mods_table_filters/modsTableFilters";
 import { BY_NAME } from "../../util/mods_table_views/modsTableViews";
 import { useModsTableView } from "./useModsTableView.hook";
 
@@ -437,12 +438,14 @@ describe("useModsTableView", () => {
       expect(back.result.current.filters.category).toEqual(["1"]);
     });
 
-    it("reports the ticked category ids when they change", () => {
+    it("reports how many categories are ticked, and whether No category is, never which", () => {
       const { result } = renderInGame({ gameId: STARDEW });
       act(() => result.current.setFilters({ category: ["1"] }));
+      act(() => result.current.setFilters({ category: ["1", NO_CATEGORY] }));
 
       expect(sent("app_mods_table_filter_changed")).toEqual([
-        { filter: "category", values: ["1"] },
+        { filter: "category", count: 1, no_category: false },
+        { filter: "category", count: 2, no_category: true },
       ]);
     });
 

@@ -9,6 +9,7 @@ vi.mock("@/contexts", async (importOriginal) => ({
   useMainContext: () => ({ api: { events: { emit: vi.fn() } } }),
 }));
 
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import {
@@ -31,21 +32,25 @@ const MINE: IModsTableView = {
   isCustom: true,
 };
 
+/** The game's categories in the store; `null` while not fetched. */
+interface IToolbarStoreOptions {
+  categories?: ICategoryDictionary | null;
+}
+
 const renderToolbar = (
   selectedView: string,
   isEdited: boolean,
   overrides: Partial<IModsTableFilters> = {},
+  {
+    categories = { "1": { name: "Characters", parentCategory: undefined, order: 0 } },
+  }: IToolbarStoreOptions = {},
 ) => {
   const filters = { ...NO_MODS_TABLE_FILTERS, ...overrides };
   const onAddView = vi.fn<(name: string, source: string) => void>();
   const onResetFilters = vi.fn();
   const onFiltersChange = vi.fn();
-  render(
-    <Provider
-      store={makeModsTableStore({
-        categories: { "1": { name: "Characters", parentCategory: undefined, order: 0 } },
-      })}
-    >
+  const { unmount } = render(
+    <Provider store={makeModsTableStore({ categories })}>
       <ModsTableToolbar
         changedFilters={isEdited ? changedFilterKeys(filters, NO_MODS_TABLE_FILTERS) : []}
         mods={{}}
@@ -72,7 +77,7 @@ const renderToolbar = (
       />
     </Provider>,
   );
-  return { onAddView, onFiltersChange, onResetFilters };
+  return { onAddView, onFiltersChange, onResetFilters, unmount };
 };
 
 /** Names a new view in the open naming modal and submits it. */
@@ -260,6 +265,23 @@ describe("ModsTableToolbar", () => {
       renderToolbar("all", true, { category: ["1"] });
 
       expect(screen.getByTestId("filter-chip-category")).toBeInTheDocument();
+    });
+
+    it("doesn't name a ticked category the game no longer has by its id", () => {
+      renderToolbar("all", true, { category: ["57"] });
+
+      expect(screen.getByTestId("filter-chip-category").textContent).not.toContain("57");
+    });
+
+    it("doesn't call a ticked category unknown before the game's categories are known", () => {
+      const chipText = (categories: ICategoryDictionary | null, category: string[]) => {
+        const { unmount } = renderToolbar("all", true, { category }, { categories });
+        const text = screen.getByTestId("filter-chip-category").textContent;
+        unmount();
+        return text;
+      };
+
+      expect(chipText(null, ["1"])).not.toEqual(chipText({}, ["57"]));
     });
 
     it("shows no Category chip while none is ticked", () => {

@@ -1,7 +1,25 @@
 import { describe, expect, it } from "vitest";
 
 import type { IState } from "../../../../types/IState";
-import { categoryChoices, categoryChoicesBelowTopLevel } from "./categoryChoices";
+import {
+  categoryChoices,
+  categoryChoicesBelowSoleTopLevel,
+  hidesSoleTopLevel,
+} from "./categoryChoices";
+
+/** The state with these categories for the game. */
+const withCategories = (categories: object) =>
+  ({
+    ...state,
+    persistent: { ...state.persistent, categories: { game: categories } },
+  }) as unknown as IState;
+
+/** One top level, the game's own, as Nexus Mods sends a game's categories. */
+const UNDER_GAME = {
+  "1": { name: "Skyrim", parentCategory: undefined, order: 1 },
+  "2": { name: "Armour", parentCategory: "1", order: 2 },
+  "3": { name: "Heavy", parentCategory: "2", order: 3 },
+};
 
 const state = {
   settings: {
@@ -54,12 +72,41 @@ describe("categoryChoices, memoized", () => {
   });
 });
 
-describe("categoryChoicesBelowTopLevel", () => {
-  it("leaves the top level out of a child's path whatever the setting", () => {
-    expect(categoryChoicesBelowTopLevel(state)).toEqual([
-      { value: "3", label: "Audio" },
-      { value: "1", label: "Armour" },
-      { value: "2", label: "Heavy" },
+describe("categoryChoicesBelowSoleTopLevel", () => {
+  it("names a category whose parent is gone by its own name", () => {
+    const orphaned = {
+      ...state,
+      persistent: {
+        ...state.persistent,
+        categories: { game: { "2": { name: "Heavy", parentCategory: "1", order: 3 } } },
+      },
+    } as unknown as IState;
+
+    expect(categoryChoicesBelowSoleTopLevel(orphaned)).toEqual([{ value: "2", label: "Heavy" }]);
+  });
+
+  it("leaves the top level out of paths while it's the only one, whatever the setting", () => {
+    expect(categoryChoicesBelowSoleTopLevel(withCategories(UNDER_GAME))).toEqual([
+      { value: "1", label: "Skyrim" },
+      { value: "2", label: "Armour" },
+      { value: "3", label: "Armour --> Heavy" },
     ]);
+  });
+
+  it("keeps whole paths once the user has top levels of their own", () => {
+    expect(categoryChoicesBelowSoleTopLevel(state)).toContainEqual({
+      value: "2",
+      label: "Armour --> Heavy",
+    });
+  });
+});
+
+describe("hidesSoleTopLevel", () => {
+  it("hides the top level while there's only one", () => {
+    expect(hidesSoleTopLevel(withCategories(UNDER_GAME))).toBe(true);
+  });
+
+  it("shows it once there are more", () => {
+    expect(hidesSoleTopLevel(state)).toBe(false);
   });
 });

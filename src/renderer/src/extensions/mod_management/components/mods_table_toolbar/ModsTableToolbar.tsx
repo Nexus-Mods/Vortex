@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
-import { categoryChoicesBelowTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
+import { knownCategories } from "@/extensions/category_management/selectors";
+import { categoryChoicesBelowSoleTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import { EditedViewStrip } from "@/ui/components/edited_view_strip/EditedViewStrip";
 import {
   FilterChips,
@@ -110,7 +111,8 @@ export const ModsTableToolbar = ({
   const [optionsFor, setOptionsFor] = useState<string>();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const split = useSplitRoom();
-  const choices = useSelector(categoryChoicesBelowTopLevel);
+  const choices = useSelector(categoryChoicesBelowSoleTopLevel);
+  const categories = useSelector(knownCategories);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
   /** Closes the search, dropping one of only spaces, which has no chip to show or clear it. */
@@ -293,15 +295,24 @@ export const ModsTableToolbar = ({
       ? t(`modsTable::filters::${filters.status[0]}`)
       : t("modsTable::filters::statusCount", { count: filters.status.length });
 
-  const categoryLabel = (id: string) =>
-    id === NO_CATEGORY
-      ? t("modsTable::filters::category::noCategory")
-      : (choices.find((choice) => choice.value === id)?.label ?? id);
+  /** A ticked category's name; unknown only once the game's categories say it's gone. */
+  const categoryLabel = (id: string) => {
+    if (id === NO_CATEGORY) {
+      return t("modsTable::filters::category::noCategory");
+    }
+
+    const label = choices.find((choice) => choice.value === id)?.label;
+
+    if (label || !categories) {
+      return label;
+    }
+
+    return t("modsTable::filters::category::unknown");
+  };
 
   const categoryChipLabel =
-    filters.category.length === 1
-      ? categoryLabel(filters.category[0])
-      : t("modsTable::filters::category::count", { count: filters.category.length });
+    (filters.category.length === 1 && categoryLabel(filters.category[0])) ||
+    t("modsTable::filters::category::count", { count: filters.category.length });
 
   const hasSearchChip = !isSearchOpen && !!search.trim();
   const filterChips: IFilterChipsItem[] = [];

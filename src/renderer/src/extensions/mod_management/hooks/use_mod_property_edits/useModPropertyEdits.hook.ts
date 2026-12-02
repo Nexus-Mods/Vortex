@@ -3,8 +3,11 @@ import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
 
 import { setDialogVisible } from "@/actions/session";
-import { allCategories, hideTopLevelCategory } from "@/extensions/category_management/selectors";
-import { categoryChoicesBelowTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
+import { allCategories } from "@/extensions/category_management/selectors";
+import {
+  categoryChoicesBelowSoleTopLevel,
+  hidesSoleTopLevel,
+} from "@/extensions/category_management/util/category_choices/categoryChoices";
 import { activeGameId } from "@/util/selectors";
 
 import { setModAttribute } from "../../actions/mods";
@@ -43,8 +46,8 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
   const dispatch = useDispatch();
   const gameId = useSelector(activeGameId);
   const categories = useSelector(allCategories);
-  const choices = useSelector(categoryChoicesBelowTopLevel);
-  const hideTopLevel = useSelector(hideTopLevelCategory);
+  const choices = useSelector(categoryChoicesBelowSoleTopLevel);
+  const hideTopLevel = useSelector(hidesSoleTopLevel);
   const analytics = useModsTableAnalytics();
 
   const save = useCallback(

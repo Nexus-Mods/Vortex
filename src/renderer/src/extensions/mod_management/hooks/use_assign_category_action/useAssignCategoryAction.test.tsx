@@ -128,6 +128,29 @@ describe("useAssignCategoryAction", () => {
     expect(screen.getByRole("menuitemradio", { name: "Gameplay" })).toBeChecked();
   });
 
+  it("keeps a top level's children in its submenu once there are top levels of the user's own", () => {
+    const { assignCategory } = renderAction({
+      "1": { name: "Gameplay", parentCategory: undefined, order: 0 },
+      "2": { name: "Heavy", parentCategory: "1", order: 1 },
+      "3": { name: "Mine", parentCategory: undefined, order: 2 },
+    } as unknown as ICategoryDictionary);
+
+    openPanel(assignCategory([MODS.a], "selection"));
+
+    expect(screen.queryByRole("menuitemradio", { name: "Heavy" })).toBeNull();
+  });
+
+  it("lists the categories below their top level while it's the only one, as the Properties panel does", () => {
+    const { assignCategory } = renderAction({
+      "1": { name: "Gameplay", parentCategory: undefined, order: 0 },
+      "2": { name: "Heavy", parentCategory: "1", order: 1 },
+    } as unknown as ICategoryDictionary);
+
+    openPanel(assignCategory([MODS.a], "selection"));
+
+    expect(screen.getByRole("menuitemradio", { name: "Heavy" })).toBeInTheDocument();
+  });
+
   it("checks nothing while the mods' categories differ", () => {
     const { assignCategory } = renderAction();
 

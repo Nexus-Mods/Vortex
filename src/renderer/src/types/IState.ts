@@ -3,7 +3,6 @@ import type { GameUid, NexusGameDomain, NexusGameId, VortexGameId } from "@vorte
 import type { IParameters } from "@vortex/shared/cli";
 import type { DownloadCheckpoint } from "@vortex/shared/download";
 
-import type { ICategoriesSessionState } from "@/extensions/category_management/reducers/categories_session/categoriesSession";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
 import type { IDiscoveryResult } from "@/extensions/gamemode_management/types/IDiscoveryResult";
@@ -519,7 +518,6 @@ export interface ISessionState {
   overlays: IOverlaysState;
   healthCheck: IHealthCheckSessionState;
   updater: IUpdaterSessionState;
-  categories: ICategoriesSessionState;
 }
 
 export interface IPersistentState {

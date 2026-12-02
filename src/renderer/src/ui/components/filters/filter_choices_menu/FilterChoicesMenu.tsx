@@ -59,8 +59,10 @@ interface IFilterChoicesMenuProps {
   excludeLabel?: (choice: IFilterChoice) => string;
   /** A search above the choices; unset, there's none. */
   search?: IFilterChoicesSearch;
-  /** What it says when the scrolling list is empty. */
+  /** What it says when nothing matches what's typed. */
   noMatchesLabel: string;
+  /** What it says when there are no choices at all, such as while they load; unset, nothing. */
+  emptyLabel?: string;
   /** A reset below the choices; unset, there's none. */
   reset?: IFilterChoicesReset;
   /** Goes back to the menu this one opened from, for a submenu. */
@@ -87,7 +89,8 @@ const toggle = (list: string[], id: string) =>
  * and keep their place. With a search, a box above them all narrows the scrolling choices to those
  * matching what's typed. Below the ones on when it opened, a row shows its checkbox only while
  * hovered or ticked. Given excluded choices, each row includes as it's clicked and has a toggle
- * beside it that excludes instead.
+ * beside it that excludes instead. With no list to scroll and nothing typed, as when only static
+ * choices are left, there's no list, nor the rule above it.
  */
 export const FilterChoicesMenu = ({
   label,
@@ -100,6 +103,7 @@ export const FilterChoicesMenu = ({
   excludeLabel,
   search,
   noMatchesLabel,
+  emptyLabel,
   reset,
   onClose,
   onSelect,
@@ -108,6 +112,7 @@ export const FilterChoicesMenu = ({
   const [query, setQuery] = useState("");
   const menuHandleRef = useRef<IPopoverMenuHandle>(null);
 
+  const isEmpty = !choices.length && !staticChoices?.length;
   const matching = choices.filter((choice) =>
     choice.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -121,7 +126,9 @@ export const FilterChoicesMenu = ({
     selected: ticked.includes(choice.id),
     onClick: () => {
       onChange(toggle(ticked, choice.id));
-      onExcludedChange?.((excluded ?? []).filter((each) => each !== choice.id));
+      if (excluded?.includes(choice.id)) {
+        onExcludedChange?.(excluded.filter((each) => each !== choice.id));
+      }
     },
     exclude:
       excluded && onExcludedChange
@@ -130,7 +137,9 @@ export const FilterChoicesMenu = ({
             label: excludeLabel?.(choice) ?? choice.label,
             onToggle: () => {
               onExcludedChange(toggle(excluded, choice.id));
-              onChange(ticked.filter((each) => each !== choice.id));
+              if (ticked.includes(choice.id)) {
+                onChange(ticked.filter((each) => each !== choice.id));
+              }
             },
           }
         : undefined,
@@ -164,13 +173,17 @@ export const FilterChoicesMenu = ({
         ]}
         autoFocus={!search}
         handleRef={menuHandleRef}
-        groupWrapper={{ from: 1, Wrapper: FilterScrollArea }}
+        groupWrapper={
+          matching.length || query.trim() ? { from: 1, Wrapper: FilterScrollArea } : undefined
+        }
         label={label}
         onClose={onClose}
         onSelect={onSelect}
       />
 
-      {!matching.length && <FilterNoMatches label={noMatchesLabel} />}
+      {!!query.trim() && !isEmpty && !matching.length && <FilterNoMatches label={noMatchesLabel} />}
+
+      {!!emptyLabel && isEmpty && <FilterNoMatches label={emptyLabel} />}
 
       {!!reset && <FilterReset label={reset.label} onReset={reset.onReset} />}
     </>

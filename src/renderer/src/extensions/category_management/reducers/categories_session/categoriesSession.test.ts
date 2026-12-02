@@ -16,16 +16,27 @@ describe("categoriesSessionReducer", () => {
       categoriesSessionReducer.defaults,
       setCategoriesFetching(STARDEW, true),
     );
-    expect(fetching.fetching).toEqual({ [STARDEW]: true });
+    expect(fetching.fetching).toEqual({ [STARDEW]: 1 });
 
     expect(reduce(fetching, setCategoriesFetching(STARDEW, false)).fetching).toEqual({});
   });
 
   it("keeps other games' flags", () => {
-    const both = reduce({ fetching: { [SKYRIM]: true } }, setCategoriesFetching(STARDEW, true));
+    const both = reduce({ fetching: { [SKYRIM]: 1 } }, setCategoriesFetching(STARDEW, true));
 
     expect(reduce(both, setCategoriesFetching(STARDEW, false)).fetching).toEqual({
-      [SKYRIM]: true,
+      [SKYRIM]: 1,
     });
+  });
+
+  it("keeps a game fetching until every fetch for it has ended", () => {
+    const twice = reduce(
+      reduce(categoriesSessionReducer.defaults, setCategoriesFetching(STARDEW, true)),
+      setCategoriesFetching(STARDEW, true),
+    );
+
+    const once = reduce(twice, setCategoriesFetching(STARDEW, false));
+    expect(once.fetching).toEqual({ [STARDEW]: 1 });
+    expect(reduce(once, setCategoriesFetching(STARDEW, false)).fetching).toEqual({});
   });
 });

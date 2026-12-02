@@ -3,6 +3,7 @@ import type { VortexGameId } from "@vortex/shared";
 import type { ICategoryDictionary } from "../../../category_management/types/ICategoryDictionary";
 import { MOD_TYPE as COLLECTION_TYPE } from "../../../collections/constants";
 import type { IModWithState } from "../../types/IModProps";
+import { modCategory } from "../mod_category/modCategory";
 import { modHasUpdate } from "../mod_has_update/modHasUpdate";
 
 /** A status the Mods table can be filtered to. */
@@ -28,8 +29,11 @@ export const MODS_TABLE_UPDATE_STATUSES: readonly ModsTableUpdateStatus[] = [
   "current",
 ];
 
-/** The Category filter's id for mods with no category, which no category's id can be. */
-export const NO_CATEGORY = "no_category";
+/**
+ * The Category filter's id for mods with no category, starting with a colon, as category ids,
+ * Nexus Mods' numbers and the ids Vortex gives the user's own, never do.
+ */
+export const NO_CATEGORY = ":no_category";
 
 /** What a view filters the mods by. */
 export interface IModsTableFilters {
@@ -100,23 +104,17 @@ const showsUnderUpdate = (mod: IModWithState, update: ModsTableUpdateStatus): bo
   update === "all" || modHasUpdate(mod) === (update === "available");
 
 /**
- * A mod's category id for the Category filter: its own, as a string, or {@link NO_CATEGORY} when it
- * has none, or one the game's categories don't have. Before they're known, an id is kept as it is,
- * as there's no telling it's unknown.
+ * A mod's category id for the Category filter: its first, as its column shows it, or
+ * {@link NO_CATEGORY} when it has none, or one the game's categories don't have. Before they're
+ * known, an id is kept as it is, as there's no telling it's unknown.
  */
 export const categoryIdOf = (
   mod: IModWithState,
   categories: ICategoryDictionary | undefined,
 ): string => {
-  const category = mod.attributes?.category;
+  const id = modCategory(mod);
 
-  if (category === undefined || category === null || category === "") {
-    return NO_CATEGORY;
-  }
-
-  const id = String(category);
-
-  if (categories && !categories[id]) {
+  if (!id || (categories && !categories[id])) {
     return NO_CATEGORY;
   }
 
@@ -165,7 +163,10 @@ export const filterMods = ({
   );
 };
 
-/** How many of the mods count under each category id and {@link NO_CATEGORY}; collections don't. */
+/**
+ * How many of the mods count under each category id and {@link NO_CATEGORY}. Collections and
+ * installing mods don't, as every filter keeps them.
+ */
 export const countModsByCategory = (
   mods: { [id: string]: IModWithState },
   categories: ICategoryDictionary | undefined,
@@ -173,7 +174,7 @@ export const countModsByCategory = (
   const counts = new Map<string, number>();
 
   Object.values(mods).forEach((mod) => {
-    if (mod.type === COLLECTION_TYPE) {
+    if (mod.type === COLLECTION_TYPE || mod.state === "installing") {
       return;
     }
 

@@ -104,6 +104,37 @@ describe("filterMods", () => {
       ]);
     });
 
+    it("matches a mod kept under several categories by its first, as its column shows it", () => {
+      expect(
+        ids(
+          filterMods({
+            mods: { several: inCategory("several", "2,1") },
+            filters: { ...NO_MODS_TABLE_FILTERS, category: ["2"] },
+            isEnabled,
+            categories: CATEGORIES,
+          }),
+        ),
+      ).toEqual(["several"]);
+    });
+
+    it("never takes a category of an extension's, whatever its id, for No category", () => {
+      const own = {
+        ...CATEGORIES,
+        no_category: { name: "Theirs", parentCategory: undefined, order: 9 },
+      };
+
+      expect(
+        ids(
+          filterMods({
+            mods: { theirs: inCategory("theirs", "no_category") },
+            filters: { ...NO_MODS_TABLE_FILTERS, category: [NO_CATEGORY] },
+            isEnabled,
+            categories: own,
+          }),
+        ),
+      ).toEqual([]);
+    });
+
     it("matches a category kept as a number", () => {
       expect(byCategory({ category: ["1"], categories: CATEGORIES })).toContain("numbered");
     });
@@ -220,9 +251,13 @@ describe("countModsByCategory", () => {
       new Map([
         ["1", 3],
         ["2", 1],
-        [NO_CATEGORY, 3],
+        [NO_CATEGORY, 2],
       ]),
     );
+  });
+
+  it("doesn't count installing mods, which every filter keeps", () => {
+    expect(countModsByCategory({ busy: CATEGORISED.busy }, CATEGORIES).size).toBe(0);
   });
 
   it("counts unknown categories as they are before categories are known", () => {

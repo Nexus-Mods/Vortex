@@ -25,14 +25,28 @@ export const categoryChoices = createSelector(
 );
 
 /**
- * The active game's categories to pick from, as {@link categoryChoices} gives them but with the
- * top level always left out of a path, whatever the setting: in the new Mods table's filter and
- * Properties panel every category is under the game's own, so it says nothing.
+ * Whether the new Mods table leaves the top level out of category paths: while the game's own, as
+ * Nexus Mods sends every game's categories under it, is the only one, as it then says nothing. Once
+ * the user has top levels of their own, paths are kept whole so theirs can be told apart.
  */
-export const categoryChoicesBelowTopLevel = createSelector(
+export const hidesSoleTopLevel = createSelector(
   [allCategories],
-  (categories): ICategoryChoice[] =>
+  (categories): boolean =>
+    Object.values(categories).filter((category) => !category.parentCategory).length <= 1,
+);
+
+/**
+ * The active game's categories to pick from, as {@link categoryChoices} gives them but leaving the
+ * top level out by {@link hidesSoleTopLevel}, not the setting. One whose parent is gone, as
+ * deleting a category leaves its children, goes by its own name.
+ */
+export const categoryChoicesBelowSoleTopLevel = createSelector(
+  [allCategories, hidesSoleTopLevel],
+  (categories, hideTopLevel): ICategoryChoice[] =>
     Object.keys(categories)
       .sort(byCategoryOrder(categories))
-      .map((id) => ({ value: id, label: categoryPathIn(categories, id, true) })),
+      .map((id) => ({
+        value: id,
+        label: categoryPathIn(categories, id, hideTopLevel) ?? categories[id].name,
+      })),
 );

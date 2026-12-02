@@ -1,6 +1,7 @@
 import { VortexGameId, type VortexModId } from "@vortex/shared";
 import { type AnyAction, createStore } from "redux";
 
+import { categoryReducer } from "@/extensions/category_management/reducers/category";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
 import { modsReducer } from "@/extensions/mod_management/reducers/mods";
@@ -26,7 +27,8 @@ export const MODS_TABLE_TEST_GAME = VortexGameId("game");
  * A store with what the new Mods table reads: its views in `settings.modsTableViews`, the
  * rows' pins in `settings.toolbars` and the legacy table's columns in `settings.tables`, which
  * it changes, a request to show a group in `session.mods`, a game's mods in `persistent.mods`,
- * which can be installed and uninstalled, and its downloads and categories, which it only reads. The beta view is on unless `betaTable` says not, and the
+ * which can be installed and uninstalled, its categories, which can be loaded, and its downloads,
+ * which it only reads. The beta view is on unless `betaTable` says not, and the
  * Properties panel, kept in `settings.mods`, is closed unless `propertiesOpen` says not.
  */
 export const makeModsTableStore = ({
@@ -90,7 +92,7 @@ export const makeModsTableStore = ({
       base: { activity },
       gameMode: { known: knownGames },
       mods: { ...sessionReducer.defaults, focusedGroupId, focusedModId },
-      categories: { fetching: fetchingCategories ? { [gameId]: true } : {} },
+      categories: { fetching: fetchingCategories ? { [gameId]: 1 } : {} },
     },
     persistent: {
       profiles: { profile: { gameId, modState } },
@@ -117,6 +119,16 @@ export const makeModsTableStore = ({
         persistent: {
           ...state.persistent,
           mods: reduceMods(state.persistent.mods, action.payload),
+        },
+      };
+    }
+    const reduceCategories = categoryReducer.reducers[action.type];
+    if (reduceCategories) {
+      return {
+        ...state,
+        persistent: {
+          ...state.persistent,
+          categories: reduceCategories(state.persistent.categories, action.payload),
         },
       };
     }
