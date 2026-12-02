@@ -13,6 +13,7 @@ import { getSafe } from "../../util/storeHelper";
 import type { IModWithState } from "../mod_management/types/IModProps";
 import { isLoggedIn } from "../nexus_integration/selectors";
 import { loadCategories, updateCategories } from "./actions/category";
+import { categoriesSessionReducer } from "./reducers/categories_session/categoriesSession";
 import { categoryReducer } from "./reducers/category";
 import type { ICategoryDictionary } from "./types/ICategoryDictionary";
 import { categoryChangeActions } from "./util/category_change_actions/categoryChangeActions";
@@ -74,6 +75,7 @@ function init(context: IExtensionContext): boolean {
   };
 
   context.registerReducer(["persistent", "categories"], categoryReducer);
+  context.registerReducer(["session", "categories"], categoriesSessionReducer);
 
   context.registerDialog("categories", CategoryDialog);
   context.registerAction(

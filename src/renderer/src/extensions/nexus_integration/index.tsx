@@ -34,6 +34,7 @@ import { showDialog } from "@/actions/notifications";
 import FlexLayout from "@/controls/FlexLayout";
 import Image from "@/controls/Image";
 import LazyComponent from "@/controls/LazyComponent";
+import { setCategoriesFetching } from "@/extensions/category_management/actions/categoriesSession";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
 import { SITE_ID } from "@/extensions/gamemode_management/constants";
@@ -41,6 +42,7 @@ import type { IGameStored } from "@/extensions/gamemode_management/types/IGameSt
 import { getGame } from "@/extensions/gamemode_management/util/getGame";
 import type { IMod, IModRepoId } from "@/extensions/mod_management/types/IMod";
 import { isDownloadIdValid, isIdValid } from "@/extensions/mod_management/util/modUpdateState";
+import { activeGameId as activeVortexGameId } from "@/extensions/profile_management/selectors";
 import { log } from "@/logging";
 import type { IComponentContext } from "@/types/IComponentContext";
 import type { IExtensionApi, IExtensionContext } from "@/types/IExtensionContext";
@@ -429,6 +431,8 @@ function retrieveCategories(api: IExtensionApi, isUpdate: boolean) {
       );
     } else {
       let gameId;
+      const fetchingGameId = activeVortexGameId(api.getState());
+      api.store.dispatch(setCategoriesFetching(fetchingGameId, true));
       return currentGame(api.store)
         .then((game: IGameStored) => {
           gameId = game.id;
@@ -498,7 +502,8 @@ function retrieveCategories(api: IExtensionApi, isUpdate: boolean) {
             }
             showError(api.store.dispatch, "Failed to retrieve categories", detail, { allowReport });
           }
-        });
+        })
+        .finally(() => api.store.dispatch(setCategoriesFetching(fetchingGameId, false)));
     }
   });
 }
