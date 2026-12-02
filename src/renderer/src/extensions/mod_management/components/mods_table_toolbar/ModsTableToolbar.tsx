@@ -26,6 +26,7 @@ import {
 import type { IModsTableFilters } from "../../util/mods_table_filters/modsTableFilters";
 import type { IModsTableView } from "../../util/mods_table_views/modsTableViews";
 import { ModsTableStatusMenu } from "../mods_table_filters/ModsTableStatusMenu";
+import { ModsTableUpdateMenu } from "../mods_table_update_menu/ModsTableUpdateMenu";
 
 /** Where the new Mods table's users tell us what they think of it, while it's in beta. */
 export const MODS_TABLE_FEEDBACK_URL =
@@ -128,6 +129,21 @@ export const ModsTableToolbar = ({
     />
   );
 
+  /** The Update status choices, with a reset only from the Filter menu, as for Status. */
+  const updateMenu = (onSelect: () => void, fromFilterMenu?: { onClose: () => void }) => (
+    <ModsTableUpdateMenu
+      update={filters.update}
+      onChange={(update) => onFiltersChange({ update })}
+      onClose={fromFilterMenu?.onClose}
+      onReset={
+        fromFilterMenu && changedFilters.includes("update")
+          ? () => onResetFilters("filter_menu", ["update"])
+          : undefined
+      }
+      onSelect={onSelect}
+    />
+  );
+
   const actions: IToolbarAction[] = [
     {
       id: "feedback",
@@ -151,7 +167,15 @@ export const ModsTableToolbar = ({
               id: "status",
               label: t("modsTable::filters::status"),
               icon: "toggle_on",
+              testId: "mods-table-filter-status",
               panel: ({ close, dismiss: dismissAll }) => statusMenu(dismissAll, { onClose: close }),
+            },
+            {
+              id: "update",
+              label: t("modsTable::filters::update::label"),
+              icon: "download",
+              testId: "mods-table-filter-update",
+              panel: ({ close, dismiss: dismissAll }) => updateMenu(dismissAll, { onClose: close }),
             },
           ]}
           label={t("modsTable::filters::filter")}
@@ -249,6 +273,21 @@ export const ModsTableToolbar = ({
     });
   }
 
+  if (filters.update !== "all") {
+    filterChips.push({
+      id: "update",
+      name: t("modsTable::filters::update::label"),
+      icon: "download",
+      label:
+        filters.update === "available"
+          ? t("modsTable::filters::update::chip::available")
+          : t("modsTable::filters::update::chip::current"),
+      removeLabel: t("modsTable::filters::update::clear"),
+      panel: ({ close }) => updateMenu(close),
+      onRemove: () => onFiltersChange({ update: "all" }),
+    });
+  }
+
   return (
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-y-2">
@@ -286,7 +325,12 @@ export const ModsTableToolbar = ({
                   />
                 )
               }
-              onRemoveMany={(ids) => ids.includes("status") && onFiltersChange({ status: [] })}
+              onRemoveMany={(ids) =>
+                onFiltersChange({
+                  ...(ids.includes("status") && { status: [] }),
+                  ...(ids.includes("update") && { update: "all" }),
+                })
+              }
             />
           )}
 

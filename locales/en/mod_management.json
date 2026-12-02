@@ -284,7 +284,19 @@
       "clearMore_plural": "Clear {{count}} filters",
       "statusCount": "{{count}} status type",
       "statusCount_plural": "{{count}} status types",
-      "noResults": "No mods match your filters"
+      "noResults": "No mods match your filters",
+      "update": {
+        "label": "Update status",
+        "all": "All mods",
+        "available": "Mods with updates available",
+        "current": "Up-to-date mods",
+        "reset": "Reset update status to default",
+        "clear": "Clear update status filter",
+        "chip": {
+          "available": "Update available",
+          "current": "Up-to-date"
+        }
+      }
     },
     "editedView": {
       "resetHint": "Discards your changes and returns this view to its defaults.",

@@ -263,7 +263,7 @@ describe("useModsTableView", () => {
     it("starts every view unfiltered and unedited", () => {
       const result = renderView();
 
-      expect(result.current.filters).toEqual({ status: [] });
+      expect(result.current.filters).toEqual({ status: [], update: "all" });
       expect(result.current.isEdited).toBe(false);
     });
 
@@ -281,7 +281,35 @@ describe("useModsTableView", () => {
         },
       );
 
-      expect(result.current.filters).toEqual({ status: [] });
+      expect(result.current.filters).toEqual({ status: [], update: "all" });
+      expect(result.current.isEdited).toBe(false);
+    });
+
+    it("reads a view saved before the update filter as showing every update status", () => {
+      const store = makeModsTableStore({
+        views: { changes: { all: { filters: { status: ["enabled"] } } }, custom: [] },
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <Provider store={store}>{children}</Provider>
+      );
+      const { result } = renderHook(
+        () => useModsTableView({ mods: {}, defaultShown: NO_DEFAULTS, columnIds: TABLE_COLUMNS }),
+        { wrapper },
+      );
+
+      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all" });
+      expect(result.current.changedFilters).toEqual(["status"]);
+    });
+
+    it("edits a built-in view by its update status, which a reset puts back", () => {
+      const result = renderView();
+
+      act(() => result.current.setFilters({ update: "available" }));
+      expect(result.current.filters).toEqual({ status: [], update: "available" });
+      expect(result.current.changedFilters).toEqual(["update"]);
+
+      act(() => result.current.resetFilters("filter_menu", ["update"]));
+      expect(result.current.filters).toEqual({ status: [], update: "all" });
       expect(result.current.isEdited).toBe(false);
     });
 
@@ -289,13 +317,13 @@ describe("useModsTableView", () => {
       const result = renderView();
 
       act(() => result.current.setFilters({ status: ["enabled"] }));
-      expect(result.current.filters).toEqual({ status: ["enabled"] });
+      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all" });
       expect(result.current.changedFilters).toEqual(["status"]);
       expect(result.current.isEdited).toBe(true);
       expect(result.current.canReset).toBe(false);
 
       act(() => result.current.select("status"));
-      expect(result.current.filters).toEqual({ status: [] });
+      expect(result.current.filters).toEqual({ status: [], update: "all" });
     });
 
     it("never edits the user's own view", () => {
@@ -304,7 +332,7 @@ describe("useModsTableView", () => {
 
       act(() => result.current.setFilters({ status: ["enabled"] }));
 
-      expect(result.current.filters).toEqual({ status: ["enabled"] });
+      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all" });
       expect(result.current.isEdited).toBe(false);
     });
 
@@ -315,7 +343,7 @@ describe("useModsTableView", () => {
 
       act(() => result.current.resetFilters("edited_strip"));
 
-      expect(result.current.filters).toEqual({ status: [] });
+      expect(result.current.filters).toEqual({ status: [], update: "all" });
       expect(result.current.isEdited).toBe(false);
       expect(result.current.grouping).toBe("author");
     });
@@ -325,10 +353,10 @@ describe("useModsTableView", () => {
       act(() => result.current.setFilters({ status: ["disabled"] }));
 
       act(() => result.current.addView("Mine", "edited_strip"));
-      expect(result.current.filters).toEqual({ status: ["disabled"] });
+      expect(result.current.filters).toEqual({ status: ["disabled"], update: "all" });
 
       act(() => result.current.select("all"));
-      expect(result.current.filters).toEqual({ status: [] });
+      expect(result.current.filters).toEqual({ status: [], update: "all" });
       expect(result.current.isEdited).toBe(false);
     });
   });
@@ -339,12 +367,12 @@ describe("useModsTableView", () => {
       act(() => result.current.setFilters({ status: ["disabled"] }));
 
       act(() => result.current.suspendFilters());
-      expect(result.current.filters).toEqual({ status: [] });
+      expect(result.current.filters).toEqual({ status: [], update: "all" });
       expect(result.current.isEdited).toBe(false);
 
       act(() => result.current.select("status"));
       act(() => result.current.select("all"));
-      expect(result.current.filters).toEqual({ status: ["disabled"] });
+      expect(result.current.filters).toEqual({ status: ["disabled"], update: "all" });
     });
 
     it("makes a new view from what's shown, leaving the built-in view's saved filters", () => {
@@ -353,10 +381,20 @@ describe("useModsTableView", () => {
       act(() => result.current.suspendFilters());
 
       act(() => result.current.addView("Mine", "picker"));
-      expect(result.current.filters).toEqual({ status: [] });
+      expect(result.current.filters).toEqual({ status: [], update: "all" });
 
       act(() => result.current.select("all"));
-      expect(result.current.filters).toEqual({ status: ["disabled"] });
+      expect(result.current.filters).toEqual({ status: ["disabled"], update: "all" });
+    });
+
+    it("keeps the other filter cleared when the user next picks one", () => {
+      const result = renderView();
+      act(() => result.current.setFilters({ update: "available" }));
+      act(() => result.current.suspendFilters());
+
+      act(() => result.current.setFilters({ status: ["enabled"] }));
+
+      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all" });
     });
 
     it("reports a tick against what's shown", () => {
@@ -395,6 +433,16 @@ describe("useModsTableView", () => {
       expect(sent("app_mods_table_filter_changed")).toEqual([
         { filter: "status", values: ["enabled"] },
         { filter: "status", values: ["enabled", "uninstalled"] },
+      ]);
+    });
+
+    it("reports an update status change only when it changes", () => {
+      const result = renderView();
+      act(() => result.current.setFilters({ update: "current" }));
+      act(() => result.current.setFilters({ update: "current" }));
+
+      expect(sent("app_mods_table_filter_changed")).toEqual([
+        { filter: "update", values: ["current"] },
       ]);
     });
 
