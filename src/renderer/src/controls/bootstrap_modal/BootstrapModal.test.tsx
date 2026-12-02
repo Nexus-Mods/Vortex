@@ -30,12 +30,12 @@ const pressEscape = (element: Element) =>
 // A dialog asking for input is drawn by the new modal, so it can open over a legacy one, as
 // "Add Group" opens over the plugin group editor. Each traps focus, so they must not fight.
 describe("BootstrapModal", () => {
-  const NameModal = () => {
+  const NameModal = ({ onClose = () => undefined }: { onClose?: () => void }) => {
     const inputRef = React.useRef<HTMLInputElement>(null);
     const [name, setName] = React.useState("");
 
     return (
-      <ModalWrapper initialFocusRef={inputRef} isOpen onClose={() => undefined}>
+      <ModalWrapper initialFocusRef={inputRef} isOpen onClose={onClose}>
         <ModalPanel title="Add Group">
           <input ref={inputRef} value={name} onChange={(event) => setName(event.target.value)} />
         </ModalPanel>
@@ -106,5 +106,63 @@ describe("BootstrapModal", () => {
     pressEscape(input);
 
     expect(onHide).not.toHaveBeenCalled();
+  });
+
+  it("closes on Escape, leaving the new modal under it open, when opened over a new modal", async () => {
+    const onHide = vi.fn();
+    const onNameClose = vi.fn();
+    const { rerender } = render(<NameModal onClose={onNameClose} />);
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
+
+    // Opened afterwards, as a legacy dialog can be opened from a new one.
+    rerender(
+      <>
+        <NameModal onClose={onNameClose} />
+        <BootstrapModal container={overlays} show={true} onHide={onHide}>
+          <button data-testid="inside" />
+        </BootstrapModal>
+      </>,
+    );
+
+    pressEscape(screen.getByTestId("inside"));
+
+    expect(onHide).toHaveBeenCalledTimes(1);
+    expect(onNameClose).not.toHaveBeenCalled();
+  });
+
+  it("stays open while Escape is held down to close a new modal over it", async () => {
+    const onHide = vi.fn();
+
+    const GroupEditorWithAddGroup = () => {
+      const [isAddingGroup, setIsAddingGroup] = React.useState(false);
+
+      return (
+        <>
+          <BootstrapModal container={overlays} show={true} onHide={onHide}>
+            <button data-testid="add-group" onClick={() => setIsAddingGroup(true)} />
+          </BootstrapModal>
+          {isAddingGroup && <NameModal onClose={() => setIsAddingGroup(false)} />}
+        </>
+      );
+    };
+
+    render(<GroupEditorWithAddGroup />);
+    fireEvent.click(screen.getByTestId("add-group"));
+
+    const input = await screen.findByRole("textbox");
+    await waitFor(() => expect(input).toHaveFocus());
+
+    pressEscape(input);
+    await waitFor(() => expect(screen.queryByRole("textbox")).not.toBeInTheDocument());
+
+    // The auto-repeat keydowns of the same press.
+    fireEvent.keyDown(document.body, { key: "Escape", code: "Escape", keyCode: 27, repeat: true });
+
+    expect(onHide).not.toHaveBeenCalled();
+
+    // A fresh press closes it as before.
+    pressEscape(document.body);
+
+    expect(onHide).toHaveBeenCalledTimes(1);
   });
 });

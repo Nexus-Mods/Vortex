@@ -1,14 +1,13 @@
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 /**
- * How many new modals are open right now: shared, as a modal can't see the others. Legacy
- * react-bootstrap modals aren't counted.
- *
- * Only the count is kept, not which modal is on top. A legacy modal opened over a new one also
- * gives up focus and Escape while the new one is open; Headless UI's own focus trap pulls focus
- * back into the new one anyway.
+ * Which modals are open, and in what order they opened: shared, as a modal can't see the others.
+ * Every opening, new modal or legacy react-bootstrap one, takes the next number, so a legacy modal
+ * can tell whether a new one opened after it, and so sits over it. Only new modals are kept in
+ * `openModals`.
  */
-let openCount = 0;
+let openings = 0;
+const openModals = new Set<number>();
 const listeners = new Set<() => void>();
 
 const subscribe = (listener: () => void) => {
@@ -16,10 +15,9 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-const changeOpenCount = (change: number) => {
-  openCount += change;
-  listeners.forEach((listener) => listener());
-};
+const notify = () => listeners.forEach((listener) => listener());
+
+const countOpening = () => ++openings;
 
 /** Counts the calling new modal as open while `isOpen` is true. */
 export const useTrackOpenModal = (isOpen: boolean) => {
@@ -30,10 +28,36 @@ export const useTrackOpenModal = (isOpen: boolean) => {
       return undefined;
     }
 
-    changeOpenCount(1);
-    return () => changeOpenCount(-1);
+    const openedAt = countOpening();
+    openModals.add(openedAt);
+    notify();
+
+    return () => {
+      openModals.delete(openedAt);
+      notify();
+    };
   }, [isOpen]);
 };
 
-/** Whether any new modal is open. */
-export const useIsNewModalOpen = () => useSyncExternalStore(subscribe, () => openCount > 0);
+/** When the calling legacy modal opened, while `isOpen` is true. */
+export const useOpenedAt = (isOpen: boolean) => {
+  const [openedAt, setOpenedAt] = useState<number>();
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+
+    setOpenedAt(countOpening());
+    return () => setOpenedAt(undefined);
+  }, [isOpen]);
+
+  return openedAt;
+};
+
+/** Whether a new modal that opened after `openedAt` is open, so sits over the caller. */
+export const useIsModalOpenOver = (openedAt: number | undefined) =>
+  useSyncExternalStore(
+    subscribe,
+    () => openedAt !== undefined && [...openModals].some((other) => other > openedAt),
+  );
