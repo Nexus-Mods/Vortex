@@ -362,6 +362,37 @@ describe("ToolbarSearch", () => {
       await waitFor(() => expect(onBlur).toHaveBeenCalledOnce());
     });
 
+    it("tells of the blur when the press that moved focus is cancelled, as a drag does", async () => {
+      const onBlur = vi.fn<() => void>();
+      render(<Controlled initialOpen initial="skyui" onBlur={onBlur} />);
+      act(() => (input() as HTMLElement).focus());
+
+      fireEvent.pointerDown(document.body);
+      act(() => (input() as HTMLElement).blur());
+      fireEvent.pointerCancel(document.body);
+
+      await waitFor(() => expect(onBlur).toHaveBeenCalledOnce());
+    });
+
+    it("tells of no blur when focus is back in the search once the press finishes", async () => {
+      const onBlur = vi.fn<() => void>();
+      render(<Controlled initialOpen initial="skyui" onBlur={onBlur} />);
+      act(() => (input() as HTMLElement).focus());
+
+      fireEvent.pointerDown(document.body);
+      act(() => (input() as HTMLElement).blur());
+      act(() => (input() as HTMLElement).focus());
+      fireEvent.pointerUp(document.body);
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+      fireEvent.pointerDown(input() as HTMLElement);
+      fireEvent.pointerUp(input() as HTMLElement);
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+      expect(onBlur).not.toHaveBeenCalled();
+      expect(input()).toHaveFocus();
+    });
+
     it("moves focus to its button once Enter closes it", async () => {
       render(<Controlled initialOpen isClosedOnSubmit initial="skyui" />);
       act(() => (input() as HTMLElement).focus());

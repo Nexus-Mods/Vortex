@@ -131,7 +131,8 @@ export const ToolbarSearch = forwardRef<HTMLButtonElement, IToolbarSearchProps>(
 
     /**
      * Tells of focus leaving the search, not the window or between the input and its button; after a
-     * pointer press finishes, so a click that moved focus lands before the toolbar changes.
+     * pointer press finishes or is cancelled, so a click that moved focus lands before the toolbar
+     * changes, and not at all once focus is back in the search.
      */
     const leave = (to: EventTarget | null) => {
       const doc = inputRef.current?.ownerDocument;
@@ -154,7 +155,19 @@ export const ToolbarSearch = forwardRef<HTMLButtonElement, IToolbarSearchProps>(
         return;
       }
 
-      doc.addEventListener("pointerup", () => setTimeout(tell), { capture: true, once: true });
+      const finish = () => {
+        doc.removeEventListener("pointerup", finish, true);
+        doc.removeEventListener("pointercancel", finish, true);
+        setTimeout(() => {
+          const active = doc.activeElement;
+
+          if (active !== inputRef.current && active !== buttonRef.current) {
+            tell();
+          }
+        });
+      };
+      doc.addEventListener("pointerup", finish, true);
+      doc.addEventListener("pointercancel", finish, true);
     };
 
     const close = (focus?: "button") => {
