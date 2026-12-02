@@ -165,9 +165,10 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
 
   const setFilters = useCallback(
     (change: Partial<IModsTableFilters>) => {
-      if (change.status && changedFilterKeys({ status: change.status }, filters).length > 0) {
-        analytics.onFilterChanged("status", change.status);
-      }
+      const next = { ...filters, ...change };
+      changedFilterKeys(next, filters).forEach((key) =>
+        analytics.onFilterChanged(key, key === "status" ? next.status : [next.update]),
+      );
       setSuspendedViewId(undefined);
       dispatch(setModsTableViewFilters(view.id, change));
     },

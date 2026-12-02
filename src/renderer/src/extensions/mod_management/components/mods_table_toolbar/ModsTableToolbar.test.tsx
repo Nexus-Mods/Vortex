@@ -8,7 +8,10 @@ vi.mock("@/contexts", async (importOriginal) => ({
   useMainContext: () => ({ api: { events: { emit: vi.fn() } } }),
 }));
 
-import type { ModsTableStatus } from "../../util/mods_table_filters/modsTableFilters";
+import {
+  type ModsTableStatus,
+  NO_MODS_TABLE_FILTERS,
+} from "../../util/mods_table_filters/modsTableFilters";
 import { NEW_VIEW_DEFAULTS, type IModsTableView } from "../../util/mods_table_views/modsTableViews";
 import { ModsTableToolbar } from "./ModsTableToolbar";
 
@@ -32,7 +35,7 @@ const renderToolbar = (selectedView: string, isEdited: boolean, status: ModsTabl
     <ModsTableToolbar
       changedFilters={isEdited ? ["status"] : []}
       displayOptions={{ id: "view-options", label: "View options", icon: "tune", onClick: vi.fn() }}
-      filters={{ status }}
+      filters={{ ...NO_MODS_TABLE_FILTERS, status }}
       isEdited={isEdited}
       propertiesOpen={false}
       search=""

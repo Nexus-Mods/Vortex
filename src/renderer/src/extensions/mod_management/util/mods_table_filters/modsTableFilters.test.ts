@@ -1,53 +1,96 @@
 import { describe, expect, it } from "vitest";
 
 import type { IModWithState } from "../../types/IModProps";
-import { changedFilterKeys, filterModsByStatus } from "./modsTableFilters";
+import {
+  changedFilterKeys,
+  filterMods,
+  type IModsTableFilters,
+  NO_MODS_TABLE_FILTERS,
+} from "./modsTableFilters";
 
 const mod = (id: string, overrides: Partial<IModWithState> = {}) =>
   ({ id, state: "installed", enabled: true, attributes: {}, ...overrides }) as IModWithState;
 
 const isEnabled = (m: IModWithState) => !!m.enabled;
 
+/** Attributes saying a newer file is out on Nexus Mods. */
+const OUTDATED = { source: "nexus", fileId: 1, newestFileId: 2 };
+
 const MODS = {
   on: mod("on"),
   off: mod("off", { enabled: false }),
+  stale: mod("stale", { attributes: OUTDATED }),
   was: mod("was", { state: "downloaded", attributes: { wasInstalled: true } }),
   never: mod("never", { state: "downloaded" }),
+  staleArchive: mod("staleArchive", { state: "downloaded", attributes: OUTDATED }),
   busy: mod("busy", { state: "installing" }),
   pack: mod("pack", { type: "collection" }),
 };
 
 const ids = (mods: { [id: string]: IModWithState }) => Object.keys(mods).sort();
 
-describe("filterModsByStatus", () => {
-  it("keeps every mod while nothing is ticked", () => {
-    expect(filterModsByStatus(MODS, [], isEnabled)).toBe(MODS);
+const filtered = (filters: Partial<IModsTableFilters>) =>
+  ids(filterMods(MODS, { ...NO_MODS_TABLE_FILTERS, ...filters }, isEnabled));
+
+describe("filterMods", () => {
+  it("keeps the same mods while nothing narrows them", () => {
+    expect(filterMods(MODS, NO_MODS_TABLE_FILTERS, isEnabled)).toBe(MODS);
   });
 
-  it("keeps the ticked statuses only", () => {
-    expect(ids(filterModsByStatus(MODS, ["disabled", "uninstalled"], isEnabled))).toEqual([
-      "busy",
-      "never",
-      "off",
-      "pack",
-      "was",
-    ]);
+  describe("by status", () => {
+    it("keeps the ticked statuses only", () => {
+      expect(filtered({ status: ["disabled", "uninstalled"] })).toEqual([
+        "busy",
+        "never",
+        "off",
+        "pack",
+        "staleArchive",
+        "was",
+      ]);
+    });
+
+    it("keeps installing mods under any filter", () => {
+      expect(filtered({ status: ["enabled"] })).toContain("busy");
+    });
+
+    it("keeps collections, whose groups head their members", () => {
+      expect(filtered({ status: ["uninstalled"] })).toContain("pack");
+    });
   });
 
-  it("keeps installing mods under any filter", () => {
-    expect(filterModsByStatus(MODS, ["enabled"], isEnabled)).toHaveProperty("busy");
+  describe("by update status", () => {
+    it("keeps installed mods with an update, for updates available", () => {
+      expect(filtered({ update: "available" })).toEqual(["busy", "pack", "stale"]);
+    });
+
+    it("keeps installed mods without one, for up to date", () => {
+      expect(filtered({ update: "current" })).toEqual(["busy", "off", "on", "pack"]);
+    });
+
+    it("drops mods that aren't installed either way, as the table offers them no update", () => {
+      expect(filtered({ update: "available" })).not.toContain("staleArchive");
+      expect(filtered({ update: "current" })).not.toContain("never");
+    });
   });
 
-  it("keeps collections, whose groups head their members", () => {
-    expect(filterModsByStatus(MODS, ["uninstalled"], isEnabled)).toHaveProperty("pack");
+  it("keeps only the mods both filters keep", () => {
+    expect(filtered({ status: ["disabled"], update: "current" })).toEqual(["busy", "off", "pack"]);
   });
 });
 
 describe("changedFilterKeys", () => {
   it("says which filters differ, ignoring order", () => {
     expect(
-      changedFilterKeys({ status: ["disabled", "enabled"] }, { status: ["enabled", "disabled"] }),
+      changedFilterKeys(
+        { status: ["disabled", "enabled"], update: "all" },
+        { status: ["enabled", "disabled"], update: "all" },
+      ),
     ).toEqual([]);
-    expect(changedFilterKeys({ status: ["enabled"] }, { status: [] })).toEqual(["status"]);
+    expect(
+      changedFilterKeys({ status: ["enabled"], update: "all" }, NO_MODS_TABLE_FILTERS),
+    ).toEqual(["status"]);
+    expect(
+      changedFilterKeys({ status: ["enabled"], update: "available" }, NO_MODS_TABLE_FILTERS),
+    ).toEqual(["status", "update"]);
   });
 });

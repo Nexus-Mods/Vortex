@@ -73,7 +73,7 @@ import {
 } from "../../hooks/use_registered_mods_columns/useRegisteredModsColumns.hook";
 import { useRemoveMods } from "../../hooks/use_remove_mods/useRemoveMods.hook";
 import type { IModWithState } from "../../types/IModProps";
-import { filterModsByStatus } from "../../util/mods_table_filters/modsTableFilters";
+import { filterMods, isFilteringMods } from "../../util/mods_table_filters/modsTableFilters";
 import {
   allModRows,
   type IModGroup,
@@ -520,11 +520,11 @@ export const ModsTableSwitch = ({
   const { visibleColumns, toggles, groupable } = useModsTableColumns(allColumns, isColumnShown);
 
   const filteredMods = useMemo(
-    () => filterModsByStatus(tableMods, filters.status, isEnabled),
-    [filters.status, isEnabled, tableMods],
+    () => filterMods(tableMods, filters, isEnabled),
+    [filters, isEnabled, tableMods],
   );
   const allRows = useMemo(() => allModRows(tableMods), [tableMods]);
-  const isFiltering = filters.status.length > 0;
+  const isFiltering = isFilteringMods(filters);
   const rows = useMemo(
     () => (isFiltering ? allModRows(filteredMods) : allRows),
     [allRows, filteredMods, isFiltering],
