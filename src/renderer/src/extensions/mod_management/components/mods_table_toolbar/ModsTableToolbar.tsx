@@ -101,6 +101,15 @@ export const ModsTableToolbar = ({
   const split = useSplitRoom();
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
+  /** Closes the search, dropping one of only spaces, which has no chip to show or clear it. */
+  const closeSearch = () => {
+    if (search && !search.trim()) {
+      onSearchChange("");
+    }
+
+    setIsSearchOpen(false);
+  };
+
   const open = views.find((view) => view.id === selectedView);
   const changedCount = changedFilters.length;
 
@@ -277,7 +286,7 @@ export const ModsTableToolbar = ({
                   />
                 )
               }
-              onRemoveMany={() => onFiltersChange({ status: [] })}
+              onRemoveMany={(ids) => ids.includes("status") && onFiltersChange({ status: [] })}
             />
           )}
 
@@ -290,10 +299,10 @@ export const ModsTableToolbar = ({
               ref={searchButtonRef}
               testId="mods-table-search"
               value={search}
-              onBlur={() => setIsSearchOpen(false)}
+              onBlur={closeSearch}
               onChange={onSearchChange}
               onOpenChange={setIsSearchOpen}
-              onSubmit={() => setIsSearchOpen(false)}
+              onSubmit={closeSearch}
             />
 
             <ToolbarGroup actions={panelActions} />

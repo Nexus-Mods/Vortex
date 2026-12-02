@@ -1435,6 +1435,15 @@ describe("ModsTableSwitch", () => {
         expect(chip()).toBeNull();
       });
 
+      it("drops a search of only spaces once it closes", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("  {Enter}");
+
+        await userEvent.click(screen.getByTestId("mods-table-search"));
+
+        expect(input()).toHaveValue("");
+      });
+
       it("closes the search into a chip on blur", async () => {
         renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
 
