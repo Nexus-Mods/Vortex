@@ -97,6 +97,16 @@ describe("FilterChoicesMenu", () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
+  it("gives each row its choice's test id", () => {
+    render(
+      <FilterChoicesMenu
+        {...props({ choices: [{ id: "a", label: "Armour", testId: "row-a" }] })}
+      />,
+    );
+
+    expect(screen.getByTestId("row-a")).toHaveAttribute("role", "menuitemcheckbox");
+  });
+
   it("has no search box without a search", () => {
     render(<FilterChoicesMenu {...props()} />);
 

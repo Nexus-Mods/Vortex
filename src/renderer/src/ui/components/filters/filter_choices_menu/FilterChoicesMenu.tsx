@@ -20,6 +20,8 @@ export interface IFilterChoice {
   label: string;
   /** How many items it matches, shown on its row; unset, there's none. */
   count?: number;
+  /** Its row's test id. */
+  testId?: string;
 }
 
 /** A filter menu's search box. */
@@ -115,6 +117,7 @@ export const FilterChoicesMenu = ({
     label: choice.label,
     showsBoxOnHover,
     count: choice.count,
+    testId: choice.testId,
     selected: ticked.includes(choice.id),
     onClick: () => {
       onChange(toggle(ticked, choice.id));

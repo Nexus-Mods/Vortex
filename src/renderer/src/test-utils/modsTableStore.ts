@@ -33,6 +33,7 @@ export const makeModsTableStore = ({
   tables = {},
   downloads = {},
   categories = {},
+  fetchingCategories = false,
   modState,
   mods = {},
   betaTable = true,
@@ -47,7 +48,10 @@ export const makeModsTableStore = ({
 }: {
   tables?: IModsTableTestTables;
   downloads?: { [id: string]: Partial<IDownload> };
-  categories?: ICategoryDictionary;
+  /** The game's categories; `null` while they haven't been fetched. */
+  categories?: ICategoryDictionary | null;
+  /** Whether the game's categories are being fetched, as `session.categories` says. */
+  fetchingCategories?: boolean;
   modState?: { [modId: string]: { enabled: boolean } };
   mods?: { [modId: string]: object };
   betaTable?: boolean;
@@ -81,12 +85,13 @@ export const makeModsTableStore = ({
       base: { activity },
       gameMode: { known: knownGames },
       mods: { ...sessionReducer.defaults, focusedGroupId, focusedModId },
+      categories: { fetching: fetchingCategories ? { [gameId]: true } : {} },
     },
     persistent: {
       profiles: { profile: { gameId, modState } },
       downloads: { files: downloads },
       gameMode: { tier0: {} },
-      categories: { [gameId]: categories },
+      categories: categories === null ? {} : { [gameId]: categories },
       mods: { [gameId]: mods } as IModTable,
     },
   };

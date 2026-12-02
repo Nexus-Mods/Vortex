@@ -296,6 +296,19 @@
           "available": "Update available",
           "current": "Up-to-date"
         }
+      },
+      "category": {
+        "label": "Category",
+        "noCategory": "No category",
+        "search": "Filter categories",
+        "searchPlaceholder": "Type to filter…",
+        "noMatches": "No matches",
+        "loading": "Loading categories…",
+        "unavailable": "Categories aren't available",
+        "reset": "Reset category to default",
+        "clear": "Clear category filter",
+        "count": "{{count}} category",
+        "count_plural": "{{count}} categories"
       }
     },
     "editedView": {
