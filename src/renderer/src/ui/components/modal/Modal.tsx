@@ -3,6 +3,7 @@ import React, { type PropsWithChildren, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "@/ui/components/icon/Icon";
+import { useTrackOpenModal } from "@/ui/components/modal/use_open_modals/useOpenModals.hook";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 type IModalSize = "sm" | "md" | "lg" | "xl";
@@ -22,18 +23,23 @@ export const ModalWrapper = ({
   isOpen = false,
   size,
   onClose,
-}: IModalProps) => (
-  <Dialog
-    className={joinClasses([`nxm-modal nxm-modal-${size}`, className])}
-    initialFocus={initialFocusRef}
-    open={isOpen}
-    onClose={onClose}
-  >
-    <DialogBackdrop className="nxm-modal-overlay" />
+}: IModalProps) => {
+  // Legacy modals underneath read this to leave focus and Escape to this one while it's open.
+  useTrackOpenModal(isOpen);
 
-    {children}
-  </Dialog>
-);
+  return (
+    <Dialog
+      className={joinClasses([`nxm-modal nxm-modal-${size}`, className])}
+      initialFocus={initialFocusRef}
+      open={isOpen}
+      onClose={onClose}
+    >
+      <DialogBackdrop className="nxm-modal-overlay" />
+
+      {children}
+    </Dialog>
+  );
+};
 
 type IModalPanelProps = {
   className?: string;
