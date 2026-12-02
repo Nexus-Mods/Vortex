@@ -18,7 +18,10 @@ import {
   MODS_TABLE_TOOLBARS,
   type ModsTableViewSource,
 } from "../../hooks/use_mods_table_analytics/useModsTableAnalytics.hook";
-import type { IModsTableFilters } from "../../util/mods_table_filters/modsTableFilters";
+import {
+  type IModsTableFilters,
+  isFilteringMods,
+} from "../../util/mods_table_filters/modsTableFilters";
 import type { IModsTableView } from "../../util/mods_table_views/modsTableViews";
 import { ModsTableStatusMenu } from "../mods_table_filters/ModsTableStatusMenu";
 import { ModsTableUpdateMenu } from "../mods_table_update_menu/ModsTableUpdateMenu";
@@ -154,12 +157,14 @@ export const ModsTableToolbar = ({
               id: "status",
               label: t("modsTable::filters::status"),
               icon: "toggle_on",
+              testId: "mods-table-filter-status",
               panel: ({ close, dismiss: dismissAll }) => statusMenu(dismissAll, { onClose: close }),
             },
             {
               id: "update",
               label: t("modsTable::filters::update::label"),
               icon: "download",
+              testId: "mods-table-filter-update",
               panel: ({ close, dismiss: dismissAll }) => updateMenu(dismissAll, { onClose: close }),
             },
           ]}
@@ -255,7 +260,7 @@ export const ModsTableToolbar = ({
             onSelectView={onSelectView}
           />
 
-          {(filters.status.length > 0 || filters.update !== "all") && (
+          {isFilteringMods(filters) && (
             <div className="flex items-center gap-x-2">
               {filters.status.length > 0 && (
                 <FilterChip
@@ -271,7 +276,11 @@ export const ModsTableToolbar = ({
               {filters.update !== "all" && (
                 <FilterChip
                   icon="download"
-                  label={t(`modsTable::filters::update::chip::${filters.update}`)}
+                  label={
+                    filters.update === "available"
+                      ? t("modsTable::filters::update::chip::available")
+                      : t("modsTable::filters::update::chip::current")
+                  }
                   panel={({ close }) => updateMenu(close)}
                   removeLabel={t("modsTable::filters::update::clear")}
                   testId="mods-table-update-chip"

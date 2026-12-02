@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ModsTableUpdateStatus } from "../../util/mods_table_filters/modsTableFilters";
+import type { ModsTableUpdateStatus } from "@/extensions/mod_management/util/mods_table_filters/modsTableFilters";
+
 import { ModsTableUpdateMenu } from "./ModsTableUpdateMenu";
 
 const renderMenu = (update: ModsTableUpdateStatus, onReset?: () => void) => {

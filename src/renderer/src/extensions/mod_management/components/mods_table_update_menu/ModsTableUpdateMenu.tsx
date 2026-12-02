@@ -1,13 +1,12 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
-import { FilterReset } from "@/ui/components/filters/FilterReset";
-import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
-
 import {
   MODS_TABLE_UPDATE_STATUSES,
   type ModsTableUpdateStatus,
-} from "../../util/mods_table_filters/modsTableFilters";
+} from "@/extensions/mod_management/util/mods_table_filters/modsTableFilters";
+import { FilterReset } from "@/ui/components/filters/FilterReset";
+import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 
 interface IModsTableUpdateMenuProps {
   /** The update status picked. */
@@ -34,13 +33,18 @@ export const ModsTableUpdateMenu = ({
   onSelect,
 }: IModsTableUpdateMenuProps) => {
   const { t } = useTranslation("mod_management");
+  const labels: Record<ModsTableUpdateStatus, string> = {
+    all: t("modsTable::filters::update::all"),
+    available: t("modsTable::filters::update::available"),
+    current: t("modsTable::filters::update::current"),
+  };
 
   return (
     <>
       <PopoverMenu
         actions={[
           MODS_TABLE_UPDATE_STATUSES.map((value) => ({
-            label: t(`modsTable::filters::update::${value}`),
+            label: labels[value],
             checked: update === value,
             onClick: () => onChange(value),
           })),

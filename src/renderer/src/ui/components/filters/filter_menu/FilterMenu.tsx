@@ -20,6 +20,8 @@ export interface IFilterMenuItem {
   panel: IPopoverPanel;
   /** How wide its submenu is, `md` unless its choices need `lg`. */
   panelSize?: IDropdownSize;
+  /** A `data-testid` for its row. */
+  testId?: string;
 }
 
 interface IFilterMenuProps {
@@ -52,13 +54,14 @@ export const FilterMenu = ({
   <>
     <PopoverMenu
       actions={[
-        items.map(({ id, label: itemLabel, icon, panel, panelSize = "md" }) => ({
+        items.map(({ id, label: itemLabel, icon, panel, panelSize = "md", testId }) => ({
           id,
           label: itemLabel,
           icon,
           panelRole: "menu",
           panelSize,
           panel,
+          testId,
         })),
       ]}
       label={label}

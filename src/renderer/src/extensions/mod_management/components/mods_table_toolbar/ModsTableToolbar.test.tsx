@@ -31,9 +31,9 @@ const MINE: IModsTableView = {
 const renderToolbar = (
   selectedView: string,
   isEdited: boolean,
-  shown: Partial<IModsTableFilters> = {},
+  overrides: Partial<IModsTableFilters> = {},
 ) => {
-  const filters = { ...NO_MODS_TABLE_FILTERS, ...shown };
+  const filters = { ...NO_MODS_TABLE_FILTERS, ...overrides };
   const onAddView = vi.fn<(name: string, source: string) => void>();
   const onResetFilters = vi.fn();
   const onFiltersChange = vi.fn();
@@ -190,18 +190,14 @@ describe("ModsTableToolbar", () => {
       });
 
       await userEvent.click(screen.getByTestId("mods-table-filter"));
-      await userEvent.click(
-        await screen.findByRole("menuitem", { name: /modsTable::filters::update::label/ }),
-      );
+      await userEvent.click(await screen.findByTestId("mods-table-filter-update"));
       const choices = await screen.findAllByRole("menuitemradio");
       await userEvent.click(choices[2]);
 
       expect(onFiltersChange).toHaveBeenCalledWith({ update: "current" });
 
       await userEvent.click(screen.getByTestId("mods-table-filter"));
-      await userEvent.click(
-        await screen.findByRole("menuitem", { name: /modsTable::filters::update::label/ }),
-      );
+      await userEvent.click(await screen.findByTestId("mods-table-filter-update"));
       const resets = await screen.findAllByTestId("filter-menu-reset");
       await userEvent.click(resets[resets.length - 1]);
 
