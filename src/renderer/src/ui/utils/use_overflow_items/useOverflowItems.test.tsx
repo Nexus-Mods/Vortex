@@ -74,14 +74,16 @@ const Row = ({
 
 describe("useOverflowItems", () => {
   let rowWidth = 300;
+  let fontScale = 1;
   let reportResize: (() => void) | undefined;
 
   // jsdom has no layout: an element is as wide as its data-width, the row as wide as rowWidth.
   beforeEach(() => {
     rowWidth = 300;
+    fontScale = 1;
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
       function (this: HTMLElement) {
-        return Number(this.dataset.width ?? 0);
+        return Number(this.dataset.width ?? 0) * fontScale;
       },
     );
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
@@ -152,6 +154,47 @@ describe("useOverflowItems", () => {
     render(<Row padding={10} widths={[100, 100, 100, 100]} />);
 
     expect(screen.getByTestId("state")).toHaveTextContent("false:1");
+  });
+
+  it("measures again once the fonts loading as it appeared have loaded", async () => {
+    let loaded = () => {};
+    const ready = new Promise<void>((resolve) => {
+      loaded = resolve;
+    });
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { status: "loading", ready },
+    });
+    fontScale = 0.5;
+    render(<Row widths={[100, 100, 100, 100]} />);
+    expect(screen.getByTestId("state")).toHaveTextContent("false:4");
+
+    fontScale = 1;
+    await act(async () => {
+      loaded();
+      await ready;
+    });
+
+    expect(screen.getByTestId("state")).toHaveTextContent("false:2");
+    Reflect.deleteProperty(document, "fonts");
+  });
+
+  it("measures nothing again for fonts that had loaded before it appeared", async () => {
+    const ready = Promise.resolve();
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { status: "loaded", ready },
+    });
+    fontScale = 0.5;
+    render(<Row widths={[100, 100, 100, 100]} />);
+
+    fontScale = 1;
+    await act(async () => {
+      await ready;
+    });
+
+    expect(screen.getByTestId("state")).toHaveTextContent("false:4");
+    Reflect.deleteProperty(document, "fonts");
   });
 
   it("hands over what it measured", () => {

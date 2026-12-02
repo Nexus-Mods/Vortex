@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
 
 import { fitVisibleItems, type IOverflowMetrics } from "@/ui/utils/fit_visible/fitVisible";
 
@@ -72,12 +72,9 @@ interface IOverflowItems {
 }
 
 /**
- * How many of a row's items fit on one line, the rest going behind an overflow control. It has
- * the caller draw every item once, before paint, to measure them, and keeps their widths until
- * the signature changes; as the room changes it only works out again how many fit, with
- * {@link fitVisibleItems}. Unless given `availableWidth`, it follows the row's own width as it
- * resizes, and waits to measure while the row has none, such as on a hidden page, since every item
- * would measure 0 and seem to fit.
+ * How many of a row's items fit on one line, the rest behind an overflow control, measured once per
+ * `signature` and once fonts loading as it appears have loaded, against the row's width or
+ * `availableWidth`.
  */
 export const useOverflowItems = ({
   rowRef,
@@ -107,6 +104,20 @@ export const useOverflowItems = ({
     setMeasurement({ signature, metrics });
     onMeasure?.(metrics);
   }, [isMeasuring, isGivenWidth, signature, room, rowRef, onMeasure]);
+
+  useEffect(() => {
+    const fonts = rowRef.current?.ownerDocument.fonts;
+
+    if (!fonts || fonts.status === "loaded") {
+      return undefined;
+    }
+
+    let isMounted = true;
+    void fonts.ready.then(() => isMounted && setMeasurement(null));
+    return () => {
+      isMounted = false;
+    };
+  }, [rowRef]);
 
   useLayoutEffect(() => {
     const row = rowRef.current;

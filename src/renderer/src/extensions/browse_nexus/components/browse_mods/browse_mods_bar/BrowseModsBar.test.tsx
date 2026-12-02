@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React, { createRef } from "react";
+import React, { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
@@ -65,12 +65,28 @@ const renderBar = (
       feedback={feedback}
       panelRefs={{ filters: createRef(), viewOptions: createRef() }}
       search={search}
-      viewPicker={null}
+      renderViewPicker={() => null}
     />,
     { wrapper: tracking.wrapper },
   );
   return { ...view, tracked: tracking.tracked };
 };
+
+/** The bar over a search whose text changes as the bar searches, as the page's does. */
+const SearchingBar = ({ search }: { search: IModSearch }) => {
+  const [searchText, setSearchText] = useState(search.searchText);
+
+  return (
+    <BrowseModsBar
+      feedback={{ hasGiven: false, onOpen: vi.fn() }}
+      panelRefs={{ filters: createRef(), viewOptions: createRef() }}
+      search={{ ...search, searchText, setSearchText }}
+      renderViewPicker={() => null}
+    />
+  );
+};
+
+const searchChip = () => screen.queryByTestId("mod-search-chip");
 
 /** The properties of the events of one name. */
 const propertiesOf = (tracked: ReturnType<typeof renderBar>["tracked"], eventName: string) =>
@@ -313,5 +329,80 @@ describe("BrowseModsBar", () => {
     expect(propertiesOf(tracked, "app_toolbar_action_clicked")).toEqual([
       expect.objectContaining({ action: "view-options", toolbar: "browse_mods" }),
     ]);
+  });
+  describe("search chip", () => {
+    it("shows the search as the first chip once it's run", async () => {
+      const tracking = browseModsTracking();
+      render(<SearchingBar search={searchWith({ timeRange: "7" })} />, {
+        wrapper: tracking.wrapper,
+      });
+
+      await userEvent.click(screen.getByTestId("mod-search"));
+      await userEvent.type(screen.getByRole("textbox"), "skyui{Enter}");
+
+      const chip = screen.getByTestId("mod-search-chip");
+      const timeRange = screen.getByTestId("filter-chip-timeRange");
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(
+        chip.compareDocumentPosition(timeRange) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("reopens the search from the chip, with the term in it", async () => {
+      renderBar({ ...searchWith({}), searchText: "skyui" } as IModSearch);
+
+      await userEvent.click(screen.getByTestId("mod-search-chip"));
+
+      expect(screen.getByRole("textbox")).toHaveValue("skyui");
+      expect(screen.getByRole("textbox")).toHaveFocus();
+    });
+
+    it("clears the search from the chip's ×, counting it from the chip", async () => {
+      const search = { ...searchWith({}), searchText: "skyui" } as IModSearch;
+      const { tracked } = renderBar(search);
+
+      await userEvent.click(screen.getByTestId("mod-search-chip-remove"));
+
+      expect(search.setSearchText).toHaveBeenCalledWith("");
+      expect(propertiesOf(tracked, "browse_mods_search_cleared")).toEqual([
+        { view: "trending", source: "chip" },
+      ]);
+    });
+
+    it("puts focus on the search button once the chip's × clears it from the keyboard", async () => {
+      const tracking = browseModsTracking();
+      render(<SearchingBar search={{ ...searchWith({}), searchText: "skyui" } as IModSearch} />, {
+        wrapper: tracking.wrapper,
+      });
+      act(() => screen.getByTestId("mod-search-chip-remove").focus());
+
+      await userEvent.keyboard("{Enter}");
+
+      expect(searchChip()).toBeNull();
+      expect(screen.getByTestId("mod-search")).toHaveFocus();
+    });
+
+    it("shows no chip while the box is open", async () => {
+      renderBar({ ...searchWith({}), searchText: "skyui" } as IModSearch);
+
+      await userEvent.click(screen.getByTestId("mod-search-chip"));
+
+      expect(searchChip()).toBeNull();
+    });
+
+    it("keeps the chip across a view change, as the search carries over", () => {
+      const { rerender } = renderBar({ ...searchWith({}), searchText: "skyui" } as IModSearch);
+
+      rerender(
+        <BrowseModsBar
+          feedback={{ hasGiven: false, onOpen: vi.fn() }}
+          panelRefs={{ filters: createRef(), viewOptions: createRef() }}
+          search={{ ...searchWith({}), viewId: "popular", searchText: "skyui" } as IModSearch}
+          renderViewPicker={() => null}
+        />,
+      );
+
+      expect(searchChip()).toHaveTextContent("skyui");
+    });
   });
 });

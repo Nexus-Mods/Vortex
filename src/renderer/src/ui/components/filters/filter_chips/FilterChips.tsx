@@ -1,9 +1,12 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import React, { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import type { IIconProp } from "@/ui/components/icon/Icon";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import type { IDropdownSize } from "@/ui/components/popover/popoverPanelClass";
+import type { IOverflowMetrics } from "@/ui/utils/fit_visible/fitVisible";
+import { joinClasses } from "@/ui/utils/joinClasses";
+import { SPLIT_ROOM_ATTRIBUTE } from "@/ui/utils/split_room/useSplitRoom.hook";
 import {
   OVERFLOW_CONTROL_ATTRIBUTE,
   OVERFLOW_ITEM_ATTRIBUTE,
@@ -43,6 +46,16 @@ interface IFilterChipsProps {
   moreMenuLabel: string;
   /** Takes off the filters with these ids together, for the "+N more" chip's ×. */
   onRemoveMany: (ids: string[]) => void;
+  /** Chips before the filters' that always show, such as a search's or a locked filter's. */
+  leading?: ReactNode;
+  /** Changes whenever what it leads with does, such as the search's term, to measure it again. */
+  leadingKey?: string;
+  /** Classes for the row. */
+  className?: string;
+  /** The width it's given, such as its share of a row with {@link useSplitRoom}; unset, it grows. */
+  width?: number | null;
+  /** Takes what it measured. */
+  onMeasure?: (metrics: IOverflowMetrics) => void;
 }
 
 /** An active filter's chip. */
@@ -143,7 +156,8 @@ const getVisibleChips = ({
  * as a submenu, and whose × clears them all.
  *
  * How many fit comes from {@link useOverflowItems}, which measures the chips once, before paint,
- * whenever their ids or labels change.
+ * whenever their ids or labels change. What it leads with always shows. Given a `width`, it takes
+ * that, as when sharing a row with {@link useSplitRoom}; else, with filters on, it grows.
  *
  * While the "+N more" menu is open, the chips it holds stay hidden and the row doesn't refit until
  * it closes, so a submenu open in it stays put as its label changes or the row resizes. Taking off
@@ -156,6 +170,11 @@ export const FilterChips = ({
   moreRemoveLabel,
   moreMenuLabel,
   onRemoveMany,
+  leading,
+  leadingKey = "",
+  className,
+  width,
+  onMeasure,
 }: IFilterChipsProps) => {
   const rowRef = useRef<HTMLDivElement>(null);
   const lastHiddenIdsRef = useRef<string[]>([]);
@@ -166,11 +185,14 @@ export const FilterChips = ({
     [],
   );
 
-  const signature = chips.map((chip) => `${chip.id}:${chip.label}`).join("|");
+  const signature = [leadingKey, ...chips.map((chip) => `${chip.id}:${chip.label}`)].join("|");
+  const isSized = !!chips.length && typeof width === "number";
   const { isMeasuring, visibleCount } = useOverflowItems({
     rowRef,
     itemCount: chips.length,
     signature,
+    availableWidth: isSized ? width : undefined,
+    onMeasure,
   });
 
   const visible = getVisibleChips({ chips, visibleCount, isMeasuring, openHiddenIds });
@@ -204,11 +226,24 @@ export const FilterChips = ({
     }
 
     const shownChips = row.querySelectorAll(`[${OVERFLOW_ITEM_ATTRIBUTE}]`);
-    shownChips[shownChips.length - 1]?.querySelector("button")?.focus();
+    const buttons = row.querySelectorAll<HTMLButtonElement>("button:not([disabled])");
+    const lastChip = shownChips[shownChips.length - 1]?.querySelector("button");
+    (lastChip ?? buttons[buttons.length - 1])?.focus();
   });
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-x-2" ref={rowRef}>
+    <div
+      className={joinClasses([
+        "flex items-center gap-x-2",
+        chips.length && !isSized ? "min-w-0 flex-1" : "shrink-0",
+        className,
+      ])}
+      ref={rowRef}
+      style={isSized ? { width: width ?? undefined } : undefined}
+      {...(chips.length ? { [SPLIT_ROOM_ATTRIBUTE]: true } : {})}
+    >
+      {leading}
+
       {visible.map((chip) => (
         <div className="flex shrink-0" key={chip.id} {...{ [OVERFLOW_ITEM_ATTRIBUTE]: true }}>
           {toChip(chip)}

@@ -6,6 +6,7 @@ import type { IToolbarPanelHandle } from "@/ui/components/toolbar/ToolbarPanelBu
 import { DeleteViewModal } from "@/ui/components/view_picker/delete_view_modal/DeleteViewModal";
 import { ViewNameModal } from "@/ui/components/view_picker/view_name_modal/ViewNameModal";
 import { type IViewPickerView, ViewPicker } from "@/ui/components/view_picker/ViewPicker";
+import type { IOverflowMetrics } from "@/ui/utils/fit_visible/fitVisible";
 import { PageContent } from "@/views/components/Page/PageContent";
 
 import type { IBrowseModsView } from "../../reducers/mods_views/modsViews";
@@ -103,13 +104,15 @@ export const useBrowseModsViews = (search: IModSearch, panelRefs: IBrowseModsPan
     })),
   ];
 
-  const viewPicker = (
+  /** The picker and its modals, telling `onMeasure` what the picker measured. */
+  const renderViewPicker = (onMeasure?: (metrics: IOverflowMetrics) => void) => (
     <>
       <ViewPicker
         label={t("Views")}
         selectedView={search.viewId}
         views={views}
         onAddView={() => setNaming({ kind: "new", source: "picker" })}
+        onMeasure={onMeasure}
         onSelectView={selectView}
       />
 
@@ -169,5 +172,5 @@ export const useBrowseModsViews = (search: IModSearch, panelRefs: IBrowseModsPan
     </div>
   );
 
-  return { viewPicker, editedViewStrip };
+  return { renderViewPicker, editedViewStrip };
 };

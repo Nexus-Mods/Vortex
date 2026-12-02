@@ -87,6 +87,20 @@ export type Step =
 
 export type UpdateCB = () => void;
 
+/**
+ * Whether every member of the given types has a decided outcome (see isTerminalMemberStatus). The
+ * completion decision for both a tracked install, from its session, and a paused one, from the
+ * statuses reconstructSessionMods rebuilds.
+ */
+function membersSettled(
+  members: ICollectionModInstallInfo[],
+  types: Array<ICollectionModInstallInfo["type"]>,
+): boolean {
+  return members
+    .filter((member) => types.includes(member.type))
+    .every((member) => isTerminalMemberStatus(member.status));
+}
+
 class InstallDriver {
   private mApi: IExtensionApi;
   private mProfile: IProfile;
@@ -675,19 +689,37 @@ class InstallDriver {
     const types: Array<ICollectionModInstallInfo["type"]> = recommendations
       ? ["requires", "recommends"]
       : ["requires"];
-    return Object.values(session.mods)
-      .filter((mod) => types.includes(mod.type))
-      .every((mod) => isTerminalMemberStatus(mod.status));
+    return membersSettled(Object.values(session.mods), types);
   }
 
   private async onDidInstallDependencies(gameId: string, modId: string, recommendations: boolean) {
     const mods = this.mApi.getState().persistent.mods[gameId];
 
-    if (mods[modId]?.type === MOD_TYPE) {
-      log("info", "did install dependencies", { gameId, modId });
+    if (mods[modId]?.type !== MOD_TYPE) {
+      return;
     }
+    log("info", "did install dependencies", { gameId, modId });
 
-    if (this.mCollection !== undefined && modId === this.mCollection.id) {
+    // Decided before the branches below, which can stop the driver and clear the session.
+    // A pause or cancel also ends the dependency round, with most members still missing; applying
+    // the collection then would skip the rules of every missing member and deploy a partial set.
+    // Untracked, there is no session to ask, so its member statuses are rebuilt from the
+    // installed mods and downloads the same way a session is.
+    const tracked = this.mCollection !== undefined && modId === this.mCollection.id;
+    const requiredComplete = tracked
+      ? this.isInstallComplete(false)
+      : membersSettled(
+          Object.values(
+            reconstructSessionMods({
+              rules: mods[modId].rules ?? [],
+              mods,
+              downloads: this.mApi.getState().persistent.downloads.files,
+            }),
+          ),
+          ["requires"],
+        );
+
+    if (tracked) {
       // update the stored collection because it might have been updated as part of the
       // dependency installation
       this.mLastCollection = this.mCollection = mods[modId];
@@ -719,6 +751,13 @@ class InstallDriver {
         }
         this.mApi.events.emit("trigger-test-run", "collections-changed");
       }
+    }
+
+    if (!requiredComplete) {
+      // finalized on the round that completes it (a resume); members installed meanwhile get
+      // their rules when they install (applyCollectionRulesForMod)
+      log("info", "collection incomplete, not postprocessing yet", { gameId, modId });
+      return;
     }
 
     await this.finalizeInstalledCollection(gameId, modId, mods);
@@ -1030,16 +1069,24 @@ class InstallDriver {
     // undecided optionals are defaulted. A fresh install also resets a selection (ignored:false)
     // left over from an earlier, finished install: the flag lives on the collection mod, shared by
     // every profile, so otherwise an old "yes" installs the optionals before the prompt and a "no"
-    // there can't take it back. Optionals already installed keep their flag. Reuses the shared
-    // skip entry point (writes the durable rule flag + session status) now that the session exists.
+    // there can't take it back. Optionals already installed and enabled in this profile keep their
+    // flag. One installed but not enabled here (by another profile, or turned off in this one) is
+    // reset like one that isn't installed: the install enables installed selected optionals in the
+    // profile, so a kept "yes" would turn it on before the prompt. Reuses the shared skip entry
+    // point (writes the durable rule flag + session status) now that the session exists.
     const isResume = isCollectionInstallResume(this.mApi, {
       archiveId: collection.archiveId,
       collectionModId: collection.id,
       gameId: this.mGameId,
     });
+    const modState = this.mApi.getState().persistent.profiles[profile.id]?.modState ?? {};
     for (const rule of optional) {
-      const installed = sessionModInfo[modRuleId(rule)]?.status === "installed";
-      if (rule.ignored === undefined || (!isResume && rule.ignored === false && !installed)) {
+      const info = sessionModInfo[modRuleId(rule)];
+      const enabledHere =
+        info?.status === "installed" &&
+        info.modId !== undefined &&
+        modState[info.modId]?.enabled === true;
+      if (rule.ignored === undefined || (!isResume && rule.ignored === false && !enabledHere)) {
         markCollectionMemberSkipped(this.mApi, { reference: rule.reference });
       }
     }

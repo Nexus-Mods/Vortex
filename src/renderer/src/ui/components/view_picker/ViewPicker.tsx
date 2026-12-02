@@ -10,8 +10,10 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/components/button/Button";
 import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { Tooltip } from "@/ui/components/tooltip/Tooltip";
+import type { IOverflowMetrics } from "@/ui/utils/fit_visible/fitVisible";
 import { hasModifierKey } from "@/ui/utils/hasModifierKey";
 import { joinClasses } from "@/ui/utils/joinClasses";
+import { SPLIT_ROOM_ATTRIBUTE } from "@/ui/utils/split_room/useSplitRoom.hook";
 import {
   OVERFLOW_ITEM_ATTRIBUTE,
   useOverflowItems,
@@ -42,6 +44,8 @@ interface IViewPickerProps {
   onSelectView: (viewId: string) => void;
   /** Starts making a view of the user's own, from the "+" at the end; without it, no "+". */
   onAddView?: () => void;
+  /** Takes what it measured, for a row sharing its room with another. */
+  onMeasure?: (metrics: IOverflowMetrics) => void;
 }
 
 /** The Tab stop's name while it's on "+N more", which no view's id can be. */
@@ -70,8 +74,8 @@ const viewButton = (pill: HTMLElement) =>
  * does, before "+", opening a menu of them: the built-in views, then the user's own after a rule,
  * which keep their actions behind a "…". While it holds only the user's own views, the rule that
  * sets them apart stays in the row, before "+N more"; it's drawn while measuring too, to keep its
- * room. While the open view is in that menu, "+N more" is lit, names it to a screen reader, and
- * holds the Tab stop. It stretches across its row, to see the room come back as the row widens.
+ * room. While the open view is in that menu, "+N more" is lit, names it, and holds the Tab stop.
+ * It grows into its row, so it can share it with {@link useSplitRoom}, given `onMeasure`.
  */
 export const ViewPicker = ({
   className,
@@ -80,6 +84,7 @@ export const ViewPicker = ({
   views,
   onSelectView,
   onAddView,
+  onMeasure,
 }: IViewPickerProps) => {
   const { t } = useTranslation();
   const rowRef = useRef<HTMLDivElement>(null);
@@ -89,6 +94,7 @@ export const ViewPicker = ({
     rowRef,
     itemCount: views.length,
     signature: views.map((view) => `${view.id}:${view.label}`).join("|"),
+    onMeasure,
   });
   const shown = views.slice(0, visibleCount);
   const hidden = isMeasuring ? lastHiddenRef.current : views.slice(visibleCount);
@@ -158,6 +164,7 @@ export const ViewPicker = ({
       className={joinClasses(["nxm-view-picker", className])}
       ref={rowRef}
       role="group"
+      {...{ [SPLIT_ROOM_ATTRIBUTE]: true }}
       onBlur={onBlur}
       onKeyDown={onKeyDown}
     >
