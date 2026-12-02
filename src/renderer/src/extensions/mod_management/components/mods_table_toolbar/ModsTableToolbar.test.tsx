@@ -184,17 +184,22 @@ describe("ModsTableToolbar", () => {
       expect(screen.getByTestId("mods-table-update-chip")).toBeInTheDocument();
     });
 
-    it("picks an update status from the Filter menu, which offers its reset once changed", async () => {
-      const { onFiltersChange, onResetFilters } = renderToolbar("all", true, {
-        update: "available",
-      });
+    it("picks an update status from the Filter menu, which offers no reset while unchanged", async () => {
+      const { onFiltersChange } = renderToolbar("all", false);
 
       await userEvent.click(screen.getByTestId("mods-table-filter"));
       await userEvent.click(await screen.findByTestId("mods-table-filter-update"));
       const choices = await screen.findAllByRole("menuitemradio");
+
+      expect(screen.queryByTestId("filter-menu-reset")).toBeNull();
+
       await userEvent.click(choices[2]);
 
       expect(onFiltersChange).toHaveBeenCalledWith({ update: "current" });
+    });
+
+    it("resets a changed update status from the Filter menu", async () => {
+      const { onResetFilters } = renderToolbar("all", true, { update: "available" });
 
       await userEvent.click(screen.getByTestId("mods-table-filter"));
       await userEvent.click(await screen.findByTestId("mods-table-filter-update"));

@@ -387,6 +387,16 @@ describe("useModsTableView", () => {
       expect(result.current.filters).toEqual({ status: ["disabled"], update: "all" });
     });
 
+    it("keeps the other filter cleared when the user next picks one", () => {
+      const result = renderView();
+      act(() => result.current.setFilters({ update: "available" }));
+      act(() => result.current.suspendFilters());
+
+      act(() => result.current.setFilters({ status: ["enabled"] }));
+
+      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all" });
+    });
+
     it("reports a tick against what's shown", () => {
       const result = renderView();
       act(() => result.current.setFilters({ status: ["disabled"] }));

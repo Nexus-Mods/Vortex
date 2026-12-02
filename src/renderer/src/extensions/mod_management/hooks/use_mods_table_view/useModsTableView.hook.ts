@@ -170,9 +170,10 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
         analytics.onFilterChanged(key, key === "status" ? next.status : [next.update]),
       );
       setSuspendedViewId(undefined);
-      dispatch(setModsTableViewFilters(view.id, change));
+      // The reducer merges over the stored filters, which suspended ones would bring back.
+      dispatch(setModsTableViewFilters(view.id, isSuspended ? next : change));
     },
-    [analytics, dispatch, filters, view.id],
+    [analytics, dispatch, filters, isSuspended, view.id],
   );
 
   const resetFilters = useCallback(
