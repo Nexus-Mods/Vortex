@@ -22,12 +22,9 @@ info:
     and migration guidance.\n\n**Beta endpoints:** Changes will be marked as `deprecated`
     with a minimum **10-day\ndeprecation period** and migration guidance.\n\nDeprecated
     fields continue to function during the deprecation period.\n\n### Upcoming Changes\n\n|
-    Date | Change |\n| ---- | ------ |\n| 2026-11-23 | `description` is limited to
-    255 characters on [create mod file](#tag/mod-files/operation/createModFile) and
-    [create a new mod file version](#tag/mod-files/operation/createModFileVersion).
-    Longer descriptions will be rejected. |\n| 2026-12-01 | `md5` becomes required
-    on [create upload](#tag/uploads/operation/createUpload). Single-part uploads that
-    omit it will be rejected. |\n"
+    Date | Change |\n| ---- | ------ |\n| 2026-12-01 | `md5` becomes required on [create
+    upload](#tag/uploads/operation/createUpload). Single-part uploads that omit it
+    will be rejected. |\n"
   contact:
     name: Nexus Mods
     url: https://nexusmods.com
@@ -474,13 +471,14 @@ paths:
         - mods
       summary: Edit mod details
       description: |
-        Update a mod page's summary and/or description. Only the fields present in the
-        request are changed; omitted fields are left as they are.
+        Update a mod page's details. Only the fields present in the request are changed;
+        omitted fields are left as they are.
 
         Text is stored in the same encoding the mod page editor uses, so the result is
         identical to saving the same text from the website. The caller must be on the
-        mod's team or an admin. A mod under moderation review can only be edited by its
-        team when staff have allowed edits.
+        mod's team. A mod under moderation review can only be edited by its
+        team when staff have allowed edits, and a user restricted from managing mods cannot
+        edit any.
       operationId: editMod
       x-badges:
         - name: Experimental
@@ -507,8 +505,21 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "404":
           "$ref": "#/components/responses/ModNotFound"
+        "409":
+          description: The mod has been removed.
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetails"
         "422":
           "$ref": "#/components/responses/ValidationFailed"
+        "503":
+          description: The mod's comment topic could not be created, so nothing was
+            changed. Try again later.
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetails"
   "/mods/{id}/files":
     get:
       tags:
@@ -551,6 +562,79 @@ paths:
         "404":
           "$ref": "#/components/responses/ModNotFound"
   "/mods/{id}/changelogs":
+    get:
+      tags:
+        - mods
+      x-badges:
+        - name: Experimental
+          color: orange
+      summary: List a mod's changelogs
+      description: |
+        Returns the changelog entries for every version of a mod. A credential is optional: anyone
+        can list the changelogs of a published mod, and only the mod's team can list them while it
+        is unpublished or hidden.
+      operationId: getModChangelogs
+      security:
+        - ApiKeyAuth: []
+        - BearerJwtAuth: []
+        - {}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The unique identifier for the mod.
+          schema:
+            type: string
+            pattern: "^[0-9]+$"
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-indexed).
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+        - name: page_size
+          in: query
+          required: false
+          description: Number of versions per page.
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: A page of the mod's changelogs, one item per version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/ModChangelog"
+                  meta:
+                    "$ref": "#/components/schemas/PaginationMeta"
+        "403":
+          description: The caller cannot view this mod, because it is not published
+            or has been removed.
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetails"
+        "404":
+          "$ref": "#/components/responses/ModNotFound"
+        "422":
+          description: Unprocessable - a query parameter failed schema validation.
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetails"
     post:
       tags:
         - mods
@@ -644,9 +728,10 @@ paths:
       summary: List my team mods
       description: |
         Mods the authenticated user owns or has been given access to as a team
-        member, with each mod's bug tracker setting and open bug report count,
-        ordered by name. These are the mods whose bug reports the user can
-        triage through the mod bug endpoints. Removed mods are not included.
+        member, with each mod's bug tracker setting, open bug report count,
+        counters and file counts. These are the mods whose bug reports the user
+        can triage through the mod bug endpoints, and the mods they manage.
+        Removed mods are not included.
       operationId: getMyTeamMods
       x-badges:
         - name: Experimental
@@ -661,6 +746,53 @@ paths:
             * `contributor` - mods the user has been given access to
           schema:
             "$ref": "#/components/schemas/TeamModAffiliation"
+        - name: game_id
+          in: query
+          required: false
+          description: Only return mods for this game.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,9}$"
+        - name: sort
+          in: query
+          required: false
+          description: |
+            Order of the results:
+            * `name` - by name
+            * `updated` - most recently updated first
+            * `published` - most recently published first
+            * `downloads` - most total downloads first
+            * `unique_downloads` - most unique downloads first
+            * `endorsements` - most endorsements first
+            * `trending` - most endorsements in the last two weeks first
+            * `last_comment` - most recent comment first
+            * `file_size` - largest first
+            * `author` - by the author name shown on the mod page
+          schema:
+            type: string
+            enum:
+              - name
+              - updated
+              - published
+              - downloads
+              - unique_downloads
+              - endorsements
+              - trending
+              - last_comment
+              - file_size
+              - author
+            default: name
+        - name: direction
+          in: query
+          required: false
+          description: Reverse or keep the order `sort` describes. `asc` puts the smallest
+            value, or the first name, first; `desc` puts the largest or the last first.
+            Without it, each sort uses the order described above.
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
         - name: page
           in: query
           required: false
@@ -1575,14 +1707,8 @@ paths:
       x-badges:
         - name: Experimental
           color: orange
-        - name: Upcoming change
-          color: orange
       summary: Create a new mod file version
       description: |
-        > ⚠️ **Upcoming changes to this operation**
-        >
-        > - `CreateModFileVersionRequest.description` (request): `maxLength: 255` will be enforced from 2026-11-23
-
         Creates a new version of an existing mod file from the upload specified in the request. The
         new version is inserted after `previous_version_id`, or after the latest version if that is
         omitted.
@@ -2097,14 +2223,8 @@ paths:
       x-badges:
         - name: Experimental
           color: orange
-        - name: Upcoming change
-          color: orange
       summary: Create mod file
       description: |
-        > ⚠️ **Upcoming changes to this operation**
-        >
-        > - `CreateModFileRequest.description` (request): `maxLength: 255` will be enforced from 2026-11-23
-
         Creates a new mod file using the data from a finalised [upload session](#tag/uploads/operation/createUpload).
 
         Note that this is for entirely new files, not new versions of existing files.
@@ -2139,58 +2259,6 @@ paths:
           "$ref": "#/components/responses/NotFound"
         "403":
           "$ref": "#/components/responses/Forbidden"
-  "/mod-file-update-groups/{group_id}/versions":
-    post:
-      tags:
-        - mod-files
-      summary: Create a new update group version (updates a mod file)
-      description: |
-        Creates a new version of an update group (tied to a mod file) from the upload specified in the request. The new version is inserted after `previous_version_id`, or after the latest version if that is omitted.
-
-        **Deprecated** since 2026-06-11. Use "Create a new mod file version"
-        (`POST /mod-files/{id}/versions`, operationId `createModFileVersion`) instead.
-
-        This endpoint is stable, so it remains available for a minimum 90-day deprecation
-        period from the deprecation date: it will be removed on or after 2026-09-09.
-      operationId: createUpdateGroupVersion
-      deprecated: true
-      parameters:
-        - name: group_id
-          in: path
-          required: true
-          description: The unique identifier for the update group.
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/CreateUpdateGroupVersionRequest"
-      responses:
-        "201":
-          description: UpdateGroupVersion
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    "$ref": "#/components/schemas/CreateUpdateGroupVersionSuccess"
-        "400":
-          "$ref": "#/components/responses/BadRequest"
-        "404":
-          "$ref": "#/components/responses/NotFound"
-        "403":
-          "$ref": "#/components/responses/Forbidden"
-        "422":
-          description: Unprocessable Content
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetails"
   "/vortex/extensions":
     get:
       tags:
@@ -2433,6 +2501,34 @@ components:
           description: Full mod page description, in BBCode. Must not be blank.
           minLength: 1
           nullable: false
+    UserSummary:
+      type: object
+      description: A user, by id and name.
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          description: The unique identifier for the user.
+        name:
+          type: string
+          nullable: true
+          description: The user's name, or null if the account no longer exists.
+    ModChangelog:
+      type: object
+      required:
+        - version
+        - entries
+      properties:
+        version:
+          type: string
+          description: The mod version these entries describe.
+        entries:
+          type: array
+          description: The changes made in this version.
+          items:
+            type: string
     TrendingModsResponse:
       type: object
       required:
@@ -2609,6 +2705,22 @@ components:
         name:
           type: string
           description: The category name.
+    ModDuplication:
+      type: object
+      description: A copy of a mod for the edition of its game that came after it,
+        such as Skyrim Special Edition for a Skyrim mod.
+      required:
+        - game
+        - mod
+      properties:
+        game:
+          "$ref": "#/components/schemas/MinimalGame"
+        mod:
+          allOf:
+            - "$ref": "#/components/schemas/MinimalMod"
+          nullable: true
+          description: The copy of the mod in that game, or null if the mod has not
+            been copied.
     ModStats:
       type: object
       description: Aggregate counters for a mod.
@@ -2986,11 +3098,24 @@ components:
       type: object
       required:
         - mods
+        - games
+        - has_undeclared_ai_mods
       properties:
+        has_undeclared_ai_mods:
+          type: boolean
+          description: Whether the user owns a published mod that does not yet say
+            whether it uses generative AI. Mods the user only has team access to do
+            not count.
         mods:
           type: array
           items:
             "$ref": "#/components/schemas/TeamMod"
+        games:
+          type: array
+          description: Each game the user has team mods for, with how many. Counts
+            follow the `affiliation` filter and ignore the `game_id` filter.
+          items:
+            "$ref": "#/components/schemas/TeamModGame"
     TeamMod:
       type: object
       description: A mod the user owns or is a team member of.
@@ -2999,6 +3124,17 @@ components:
         - affiliation
         - bug_tracker
         - open_bug_count
+        - category
+        - stats
+        - comment_count
+        - file_count
+        - quarantined_file_count
+        - media_count
+        - pending_media_count
+        - article_count
+        - discussion_count
+        - duplication
+        - updated_at
       properties:
         mod:
           "$ref": "#/components/schemas/MinimalMod"
@@ -3011,6 +3147,70 @@ components:
           description: Number of bug reports in the `open` state, excluding reports
             hidden by moderators.
           example: 4
+        category:
+          allOf:
+            - "$ref": "#/components/schemas/ModCategory"
+          nullable: true
+          description: The mod's category, or null if uncategorised.
+        stats:
+          "$ref": "#/components/schemas/ModStats"
+        comment_count:
+          type: integer
+          description: Number of posts in the mod's comment topic, excluding posts
+            waiting for or removed by moderation and posts by the site.
+          example: 383
+        file_count:
+          type: integer
+          description: Number of the mod's files that are not archived or removed.
+          example: 8
+        quarantined_file_count:
+          type: integer
+          description: Number of those files that are quarantined, so players cannot
+            download them until they are cleared.
+          example: 2
+        media_count:
+          type: integer
+          description: Number of images and videos in the mod's gallery, including
+            videos other members have linked to the mod and the team has approved.
+          example: 12
+        pending_media_count:
+          type: integer
+          description: Number of images and linked videos other members have added
+            to the mod that are waiting for the team to approve them.
+          example: 2
+        article_count:
+          type: integer
+          description: Number of the mod's articles that are not hidden.
+          example: 3
+        discussion_count:
+          type: integer
+          description: Number of forum topics about the mod, apart from its comment
+            topic.
+          example: 5
+        duplication:
+          allOf:
+            - "$ref": "#/components/schemas/ModDuplication"
+          nullable: true
+          description: The game the user can copy the mod to, and the copy if they
+            have made one. Null when the mod cannot be copied to another game, or
+            the user did not upload it.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the mod was last updated.
+    TeamModGame:
+      type: object
+      description: A game the user has team mods for.
+      required:
+        - game
+        - mod_count
+      properties:
+        game:
+          "$ref": "#/components/schemas/MinimalGame"
+        mod_count:
+          type: integer
+          description: Number of the user's team mods for this game.
+          example: 12
     ModBugStatus:
       type: string
       description: |
@@ -3039,20 +3239,6 @@ components:
         - low
         - medium
         - high
-    ModBugUser:
-      type: object
-      description: A user who filed or replied to a bug report.
-      required:
-        - id
-        - name
-      properties:
-        id:
-          type: string
-          description: The unique identifier for the user.
-        name:
-          type: string
-          nullable: true
-          description: The user's name, or null if the account no longer exists.
     ModBugDownloadedVersion:
       type: object
       description: The file the reporter said they downloaded.
@@ -3110,7 +3296,7 @@ components:
           type: boolean
           description: Whether replies are closed.
         reporter:
-          "$ref": "#/components/schemas/ModBugUser"
+          "$ref": "#/components/schemas/UserSummary"
         downloaded_version:
           allOf:
             - "$ref": "#/components/schemas/ModBugDownloadedVersion"
@@ -3158,7 +3344,7 @@ components:
           type: string
           description: The unique identifier for the reply.
         author:
-          "$ref": "#/components/schemas/ModBugUser"
+          "$ref": "#/components/schemas/UserSummary"
         content:
           type: string
           description: The reply as plain text, which may contain BBCode.
@@ -3908,6 +4094,14 @@ components:
           description: Only mods whose `updated_at` is in this range.
           allOf:
             - "$ref": "#/components/schemas/DateTimeRange"
+        download_count:
+          description: Only mods whose `downloads` is in this range.
+          allOf:
+            - "$ref": "#/components/schemas/IntegerRange"
+        endorsement_count:
+          description: Only mods whose `endorsements` is in this range.
+          allOf:
+            - "$ref": "#/components/schemas/IntegerRange"
         exclude_mods:
           type: array
           description: IDs of mods to leave out.
@@ -3975,6 +4169,27 @@ components:
           format: date-time
           description: Included when before this time. Must be after `gte`.
           example: "2026-10-01T00:00:00Z"
+    IntegerRange:
+      type: object
+      description: "A range of whole numbers, with both ends included. Give either
+        or both.
+
+        "
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        min:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: Included when at or above this value.
+          example: 1000
+        max:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: Included when at or below this value. Must not be below `min`.
+          example: 50000
     ModsSearchSort:
       type: object
       description: The order of the results.
@@ -3987,12 +4202,17 @@ components:
             - updated
             - endorsements
             - downloads
+            - unique_downloads
+            - size
+            - latest_comment
           default: endorsements
           description: |
             `new` orders by `created_at`, `updated` by `updated_at`, `endorsements` by endorsement
-            count and `downloads` by total downloads. A mod never updated has an `updated_at` equal to
-            its `created_at`. Sorting never leaves mods out: `filters` choose the mods, so the most
-            endorsed mods created since a time are `endorsements` with `created_at.gte`.
+            count, `downloads` by total downloads, `unique_downloads` by unique downloads, `size` by
+            `file_size_kilobytes` and `latest_comment` by the time of its latest comment. A mod never
+            updated has an `updated_at` equal to its `created_at`. Sorting never leaves mods out:
+            `filters` choose the mods, so the most endorsed mods created since a time are
+            `endorsements` with `created_at.gte`.
         direction:
           type: string
           enum:
@@ -4299,11 +4519,9 @@ components:
           pattern: "^[a-zA-Z0-9.-]+$"
         description:
           type: string
-          description: |-
-            Description of the mod file.
-
-            > ⚠️ **Upcoming change:** `maxLength: 255` will be enforced from 2026-11-23.
+          description: Description of the mod file.
           nullable: true
+          maxLength: 255
         file_category:
           "$ref": "#/components/schemas/NewModFileCategory"
         primary_mod_manager_download:
@@ -4481,7 +4699,7 @@ components:
         - main
         - optional
         - miscellaneous
-    CreateUpdateGroupVersionRequest:
+    CreateModFileVersionRequest:
       type: object
       required:
         - upload_id
@@ -4502,62 +4720,7 @@ components:
           type: string
           description: Description of the mod file
           nullable: true
-        version:
-          type: string
-          description: Mod file version
-          maxLength: 50
-          pattern: "^[a-zA-Z0-9.-]+$"
-        file_category:
-          "$ref": "#/components/schemas/NewModFileCategory"
-        primary_mod_manager_download:
-          type: boolean
-          description: Whether this file is the default download for mod managers.
-            If omitted, a main file takes over as the default download when the version
-            it replaces was the default. Only a main file can be the default; `true`
-            with another category is rejected with a 422.
-        allow_mod_manager_download:
-          type: boolean
-          description: Whether mod manager downloads are enabled for this file.
-        show_requirements_pop_up:
-          type: boolean
-          description: Whether to show a requirements popup when downloading this
-            file.
-        archive_existing_file:
-          type: boolean
-          description: Whether to archive the existing file when uploading a new version.
-          default: false
-        previous_version_id:
-          type: string
-          nullable: true
-          description: The version of this mod file to insert the new version directly
-            after. If omitted, the new version is inserted after the latest version.
-    CreateUpdateGroupVersionSuccess:
-      allOf:
-        - "$ref": "#/components/schemas/UploadModFile"
-    CreateModFileVersionRequest:
-      type: object
-      required:
-        - upload_id
-        - name
-        - version
-        - file_category
-      properties:
-        upload_id:
-          type: string
-          format: uuid
-          description: The unique identifier for the upload.
-        name:
-          type: string
-          description: Mod file name
-          maxLength: 50
-          pattern: "^[a-zA-Z0-9 _'().-]+$"
-        description:
-          type: string
-          description: |-
-            Description of the mod file
-
-            > ⚠️ **Upcoming change:** `maxLength: 255` will be enforced from 2026-11-23.
-          nullable: true
+          maxLength: 255
         version:
           type: string
           description: Mod file version
