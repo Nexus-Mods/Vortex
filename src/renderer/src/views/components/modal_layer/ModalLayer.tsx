@@ -107,10 +107,6 @@ const orderedSections = (sections: ISection[], order: DialogContentItem[] | unde
 // A long list of checkboxes gets "Enable all" and "Disable all" above it, as in the legacy dialog.
 const MAX_CHECKBOXES_WITHOUT_BULK = 3;
 
-// Escape and backdrop clicks don't answer a legacy dialog, so there is nothing for them to do
-// here either: closing without an action would leave the caller's promise pending forever.
-const ignoreClose = () => undefined;
-
 // What the user has changed in the dialog on screen. Tagged with the dialog's id so a new dialog
 // starts from its own values without anything having to reset this.
 interface IEdits {
@@ -462,13 +458,14 @@ export const ModalLayer = () => {
     });
   }
 
+  // No onClose: Escape and backdrop clicks don't answer a legacy dialog, so they don't here either.
+  // Closing without an action would leave the caller's promise pending forever.
   return (
     <ModalWrapper
       initialFocusRef={inputs.length > 0 ? firstInputRef : defaultButtonRef}
       isOpen
       key={id}
       size={modalSize(content, needsRoom, text.length)}
-      onClose={ignoreClose}
     >
       <ModalPanel className="flex flex-col" showCloseButton={false} title={translateBody(title)}>
         <div

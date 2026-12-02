@@ -1,11 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React from "react";
+import React, { useRef } from "react";
 import { describe, it, expect, vi } from "vitest";
 
 import { settleTransitions } from "@/test-utils/transitions";
 
-import { Modal } from "./Modal";
+import { Modal, ModalPanel, ModalWrapper } from "./Modal";
 
 // --- Helpers ---
 
@@ -57,5 +57,40 @@ describe("Modal", () => {
     expect(document.querySelector(".nxm-modal-close")).not.toBeInTheDocument();
 
     await settleTransitions();
+  });
+
+  it("calls onClose when Escape is pressed", async () => {
+    const { onClose } = renderComponent();
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ModalWrapper without onClose", () => {
+  const AnswerOnly = () => {
+    const answerRef = useRef<HTMLButtonElement>(null);
+
+    return (
+      <ModalWrapper initialFocusRef={answerRef} isOpen>
+        <ModalPanel showCloseButton={false}>
+          <button data-testid="answer" ref={answerRef}>
+            Answer
+          </button>
+        </ModalPanel>
+      </ModalWrapper>
+    );
+  };
+
+  it("stays open and keeps focus on its button when Escape is pressed", async () => {
+    render(<AnswerOnly />);
+    const answer = screen.getByTestId("answer");
+    await waitFor(() => expect(answer).toHaveFocus());
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(answer).toBeInTheDocument();
+    expect(answer).toHaveFocus();
   });
 });

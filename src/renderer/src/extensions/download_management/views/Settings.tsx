@@ -121,8 +121,6 @@ interface IComponentState {
   progressFile: string;
 }
 
-const nop = () => null;
-
 class Settings extends ComponentEx<IProps, IComponentState> {
   private mLastFileUpdate: number = 0;
   constructor(props: IProps) {
@@ -203,8 +201,8 @@ class Settings extends ComponentEx<IProps, IComponentState> {
             {validationState.reason ? (
               <ControlLabel>{t(validationState.reason)}</ControlLabel>
             ) : null}
-            {/* Escape and clicks outside don't close it: it stays up until the move ends. */}
-            <ModalWrapper isOpen={this.state.busy !== undefined} onClose={nop}>
+            {/* No onClose: it stays up until the move ends. */}
+            <ModalWrapper isOpen={this.state.busy !== undefined}>
               <ModalPanel showCloseButton={false} title={this.state.busy}>
                 {progressFile !== undefined && (
                   <Typography

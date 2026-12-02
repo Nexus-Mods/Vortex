@@ -56,7 +56,7 @@ const DialogWithErrors = ({ visible, onHide }: { visible: boolean; onHide: () =>
         onShowError={setError}
       />
       {error !== undefined && (
-        <ModalWrapper isOpen onClose={() => undefined}>
+        <ModalWrapper isOpen>
           <ModalPanel showCloseButton={false} title={error}>
             <button data-testid="error-report">Report</button>
             <button data-testid="error-close" onClick={() => setError(undefined)}>
