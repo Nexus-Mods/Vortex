@@ -13,8 +13,8 @@ export const MODS_TABLE_STATUSES: readonly ModsTableStatus[] = [
 ];
 
 /**
- * Which mods the Update status filter shows: every one, installed ones with an update out, or
- * installed ones without.
+ * Which mods the Update status filter shows: every one, ones with an update out, or ones
+ * without.
  */
 export type ModsTableUpdateStatus = "all" | "available" | "current";
 
@@ -68,16 +68,11 @@ const statusOf = (
 };
 
 /**
- * Whether a mod shows under an update status. Only installed mods have one, as the table offers
- * updates for no others: a mod that's only downloaded shows under `"all"` alone.
+ * Whether a mod shows under an update status. A mod that's only downloaded counts too, as its
+ * Version cell offers the update and the Version grouping puts it under "Update available".
  */
-const showsUnderUpdate = (mod: IModWithState, update: ModsTableUpdateStatus): boolean => {
-  if (update === "all") {
-    return true;
-  }
-
-  return mod.state === "installed" && modHasUpdate(mod) === (update === "available");
-};
+const showsUnderUpdate = (mod: IModWithState, update: ModsTableUpdateStatus): boolean =>
+  update === "all" || modHasUpdate(mod) === (update === "available");
 
 /**
  * The mods every filter keeps, the same mods while none narrows them. Installing mods and

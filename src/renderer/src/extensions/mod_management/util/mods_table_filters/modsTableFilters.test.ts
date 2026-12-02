@@ -59,17 +59,27 @@ describe("filterMods", () => {
   });
 
   describe("by update status", () => {
-    it("keeps installed mods with an update, for updates available", () => {
-      expect(filtered({ update: "available" })).toEqual(["busy", "pack", "stale"]);
+    it("keeps mods with an update, for updates available", () => {
+      expect(filtered({ update: "available" })).toEqual(["busy", "pack", "stale", "staleArchive"]);
     });
 
-    it("keeps installed mods without one, for up to date", () => {
-      expect(filtered({ update: "current" })).toEqual(["busy", "off", "on", "pack"]);
+    it("keeps mods without one, for up to date", () => {
+      expect(filtered({ update: "current" })).toEqual([
+        "busy",
+        "never",
+        "off",
+        "on",
+        "pack",
+        "was",
+      ]);
     });
 
-    it("drops mods that aren't installed either way, as the table offers them no update", () => {
-      expect(filtered({ update: "available" })).not.toContain("staleArchive");
-      expect(filtered({ update: "current" })).not.toContain("never");
+    it("sorts a downloaded mod as the Updates view's Version groups do", () => {
+      expect(filtered({ status: ["uninstalled"], update: "available" })).toEqual([
+        "busy",
+        "pack",
+        "staleArchive",
+      ]);
     });
   });
 
