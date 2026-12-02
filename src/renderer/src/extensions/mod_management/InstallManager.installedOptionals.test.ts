@@ -8,6 +8,8 @@
 import { describe, expect, vi } from "vitest";
 
 import {
+  makeCollectionModInfo,
+  makeDownload,
   makeMod,
   makeProfile,
   makeReference,
@@ -16,6 +18,7 @@ import {
 } from "../../test-utils/builders";
 import type { IDriverHarnessState, IInstallManagerHarness } from "../../test-utils/harnessTypes";
 import { test as imTest } from "../../test-utils/installManagerTest";
+import InstallDriver from "../collections/util/InstallDriver";
 import type { IModRule } from "./types/IMod";
 
 vi.mock("../../util/log", () => {
@@ -128,22 +131,34 @@ describe("enabling installed optional collection members in the target profile",
     expect(enableActions()).toEqual([]);
   });
 
-  imTest("an undecided or skipped optional is not enabled", async ({ makeInstallManager }) => {
-    const undecided = makeRule({ ...selectedOptional, ignored: undefined });
-    const skipped = makeRule({
-      type: "recommends",
-      reference: makeReference({ tag: "opt-b", gameId: GAME }),
-      ignored: true,
-    });
+  imTest("a skipped optional is not enabled", async ({ makeInstallManager }) => {
+    const skipped = makeRule({ ...selectedOptional, ignored: true });
     const { run, enableActions } = setup(makeInstallManager, {
-      rules: [requiredRule, undecided, skipped],
-      extraMods: [installedMod("inst-opt-b", "opt-b")],
+      rules: [requiredRule, skipped],
     });
 
     run();
 
     expect(enableActions()).toEqual([]);
   });
+
+  imTest(
+    "an undecided optional is enabled, as the dependency gather would install it",
+    async ({ makeInstallManager }) => {
+      // one rule decides "selected" for both the members to install and those to enable, so an
+      // undecided optional doesn't end up on or off depending on whether it was installed already
+      const undecided = makeRule({ ...selectedOptional, ignored: undefined });
+      const { run, enableActions } = setup(makeInstallManager, {
+        rules: [requiredRule, undecided],
+      });
+
+      run();
+
+      expect(enableActions()).toEqual([
+        { profileId: NEW_PROFILE, modId: "inst-opt-a", enable: true },
+      ]);
+    },
+  );
 
   imTest(
     "an optional already enabled in the profile dispatches nothing",
@@ -209,25 +224,114 @@ describe("enabling installed optional collection members in the target profile",
       expect(enableActions()).toEqual([]);
     },
   );
+});
 
-  imTest("installDependencies runs the step for a collection", async ({ makeInstallManager }) => {
-    const { h, enableActions } = setup(makeInstallManager);
-    const mgr = internals(h.manager);
-    // keep the dependency pipeline itself out of this test
-    vi.spyOn(mgr, "installDependenciesImpl").mockResolvedValue(undefined);
+/**
+ * The ticket's steps through the real InstallDriver and InstallManager on one event bus: a
+ * collection installed into profile A with its optionals accepted, then installed into profile B.
+ * Only the download/install pipeline (installDependenciesImpl) is stubbed: every member is already
+ * installed, so it would have nothing to do.
+ */
+describe("installing a collection into a second profile", () => {
+  async function startInNewProfile(
+    makeInstallManager: (overrides?: Partial<IDriverHarnessState>) => IInstallManagerHarness,
+  ) {
+    const collection = makeMod({
+      id: COLLECTION,
+      type: "collection",
+      archiveId: `dl-${COLLECTION}`,
+      installationPath: `mods/${COLLECTION}`,
+      // the optional's ignored:false is what accepting it in profile A left on the collection mod
+      rules: [requiredRule, selectedOptional],
+    });
+    const download = makeDownload({
+      id: collection.archiveId,
+      state: "finished",
+      localPath: `${COLLECTION}.7z`,
+      modInfo: makeCollectionModInfo({ collectionId: 1, gameId: GAME }),
+    });
+    const members = [installedMod("inst-req-a", "req-a"), installedMod("inst-opt-a", "opt-a")];
+    const h = makeInstallManager({
+      profiles: {
+        [OLD_PROFILE]: makeProfile({
+          id: OLD_PROFILE,
+          gameId: GAME,
+          modState: Object.fromEntries(
+            [COLLECTION, ...members.map((mod) => mod.id)].map((id) => [
+              id,
+              { enabled: true, enabledTime: 0 },
+            ]),
+          ),
+        }),
+        [NEW_PROFILE]: makeProfile({ id: NEW_PROFILE, gameId: GAME, modState: {} }),
+      },
+      mods: {
+        [GAME]: {
+          [COLLECTION]: collection,
+          ...Object.fromEntries(members.map((mod) => [mod.id, mod])),
+        },
+      },
+      downloads: { [download.id]: download },
+    });
+    vi.spyOn(internals(h.manager), "installDependenciesImpl").mockResolvedValue(undefined);
 
-    await h.manager.installDependencies(
-      h.api as never,
-      h.getState().persistent.profiles[NEW_PROFILE],
-      GAME,
-      COLLECTION,
-      true,
+    // what the mod_management extension wires the event to
+    const passes: Array<Promise<void>> = [];
+    h.api.events.on(
+      "install-dependencies",
+      (profileId: string, gameId: string, modIds: string[], silent?: boolean) => {
+        const profile = h.getState().persistent.profiles[profileId];
+        for (const modId of modIds) {
+          passes.push(
+            h.manager.installDependencies(h.api as never, profile, gameId, modId, silent === true),
+          );
+        }
+      },
     );
 
-    expect(enableActions()).toContainEqual({
-      profileId: NEW_PROFILE,
-      modId: "inst-opt-a",
-      enable: true,
-    });
-  });
+    const driver = new InstallDriver(h.api as never);
+    await driver.start(h.getState().persistent.profiles[NEW_PROFILE], collection);
+    await driver.continue();
+    await Promise.all(passes);
+
+    // the harness records profile writes without reducing them, so read the last write for the mod
+    const enabledInNew = (modId: string) =>
+      h.dispatched
+        .filter((action) => action.type === "SET_MOD_ENABLED")
+        .map((action) => action.payload as { profileId: string; modId: string; enable: boolean })
+        .filter((payload) => payload.profileId === NEW_PROFILE && payload.modId === modId)
+        .at(-1)?.enable === true;
+    const optionalIgnored = () =>
+      h
+        .getState()
+        .persistent.mods[GAME][COLLECTION].rules?.find((rule) => rule.reference.tag === "opt-a")
+        ?.ignored;
+    return { driver, passes, passCount: () => passes.length, enabledInNew, optionalIgnored };
+  }
+
+  imTest(
+    "the optionals stay off until the player accepts them in the new profile",
+    async ({ makeInstallManager }) => {
+      const { passCount, enabledInNew, optionalIgnored } =
+        await startInNewProfile(makeInstallManager);
+
+      // the first pass ran, and the "yes" from profile A didn't carry over to profile B: skipping
+      // the prompt at this point leaves the optional off
+      expect(passCount()).toBe(1);
+      expect(optionalIgnored()).toBe(true);
+      expect(enabledInNew("inst-opt-a")).toBe(false);
+    },
+  );
+
+  imTest(
+    "accepting all optionals enables the ones another profile installed",
+    async ({ makeInstallManager }) => {
+      const { driver, passes, enabledInNew } = await startInNewProfile(makeInstallManager);
+
+      driver.installRecommended();
+      await Promise.all(passes);
+
+      expect(enabledInNew("inst-opt-a")).toBe(true);
+    },
+  );
 });

@@ -1029,16 +1029,24 @@ class InstallDriver {
     // undecided optionals are defaulted. A fresh install also resets a selection (ignored:false)
     // left over from an earlier, finished install: the flag lives on the collection mod, shared by
     // every profile, so otherwise an old "yes" installs the optionals before the prompt and a "no"
-    // there can't take it back. Optionals already installed keep their flag. Reuses the shared
-    // skip entry point (writes the durable rule flag + session status) now that the session exists.
+    // there can't take it back. Optionals already installed and enabled in this profile keep their
+    // flag. One installed but not enabled here (by another profile, or turned off in this one) is
+    // reset like one that isn't installed: the install enables installed selected optionals in the
+    // profile, so a kept "yes" would turn it on before the prompt. Reuses the shared skip entry
+    // point (writes the durable rule flag + session status) now that the session exists.
     const isResume = isCollectionInstallResume(this.mApi, {
       archiveId: collection.archiveId,
       collectionModId: collection.id,
       gameId: this.mGameId,
     });
+    const modState = this.mApi.getState().persistent.profiles[profile.id]?.modState ?? {};
     for (const rule of optional) {
-      const installed = sessionModInfo[modRuleId(rule)]?.status === "installed";
-      if (rule.ignored === undefined || (!isResume && rule.ignored === false && !installed)) {
+      const info = sessionModInfo[modRuleId(rule)];
+      const enabledHere =
+        info?.status === "installed" &&
+        info.modId !== undefined &&
+        modState[info.modId]?.enabled === true;
+      if (rule.ignored === undefined || (!isResume && rule.ignored === false && !enabledHere)) {
         markCollectionMemberSkipped(this.mApi, { reference: rule.reference });
       }
     }
