@@ -9,7 +9,7 @@ import type * as Redux from "redux";
 import type { ThunkDispatch } from "redux-thunk";
 
 import { Button } from "@/ui/components/button/Button";
-import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
+import { Modal } from "@/ui/components/modal/Modal";
 
 import { ComponentEx, connect, translate } from "../../../controls/ComponentEx";
 import FlexLayout from "../../../controls/FlexLayout";
@@ -119,21 +119,19 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
     }
 
     return (
-      <ModalWrapper isOpen={visible} size="xl" onClose={this.props.onHide}>
-        <ModalPanel title={t("View Logs")} onClose={this.props.onHide}>
-          <div id="diagnostics-files">{body}</div>
+      <Modal isOpen={visible} size="xl" title={t("View Logs")} onClose={this.props.onHide}>
+        <div id="diagnostics-files">{body}</div>
 
-          <div className="mt-4 flex justify-end gap-2">
-            <Button appearance="moderate" brand="neutral" id="close" onClick={this.props.onHide}>
-              {t("Close")}
-            </Button>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button appearance="moderate" brand="neutral" id="close" onClick={this.props.onHide}>
+            {t("Close")}
+          </Button>
 
-            <Button id="open-log-folder" onClick={this.openLogFolder}>
-              {t("Open Log Folder")}
-            </Button>
-          </div>
-        </ModalPanel>
-      </ModalWrapper>
+          <Button id="open-log-folder" onClick={this.openLogFolder}>
+            {t("Open Log Folder")}
+          </Button>
+        </div>
+      </Modal>
     );
   }
 

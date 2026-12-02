@@ -40,7 +40,8 @@ const Dialog = DiagnosticsFilesDialog as unknown as React.ComponentType<{
 }>;
 
 // The dialog, with the error it reports drawn over it by the new modal, as ModalLayer draws any
-// dialog. In the app this error waits behind a notification's "More", but a dialog raised in the
+// dialog. Like ModalLayer's, the error ignores Escape and clicks outside: only its buttons answer
+// it. In the app this error waits behind a notification's "More", but a dialog raised in the
 // background while the logs are open stacks the same way.
 const DialogWithErrors = ({ visible, onHide }: { visible: boolean; onHide: () => void }) => {
   const [error, setError] = React.useState<string>();
@@ -55,7 +56,7 @@ const DialogWithErrors = ({ visible, onHide }: { visible: boolean; onHide: () =>
         onShowError={setError}
       />
       {error !== undefined && (
-        <ModalWrapper isOpen onClose={() => setError(undefined)}>
+        <ModalWrapper isOpen onClose={() => undefined}>
           <ModalPanel showCloseButton={false} title={error}>
             <button data-testid="error-report">Report</button>
             <button data-testid="error-close" onClick={() => setError(undefined)}>
@@ -96,14 +97,14 @@ describe("DiagnosticsFilesDialog", () => {
     expect(screen.getByTestId("error-close")).toHaveFocus();
   });
 
-  it("stays open when Escape closes an error opened over it", async () => {
+  it("stays open when Escape is pressed in an error opened over it", async () => {
     const onHide = vi.fn();
     openDialog(onHide);
 
-    await errorOpened();
+    const report = await errorOpened();
     pressEscape(document.activeElement as HTMLElement);
 
-    await waitFor(() => expect(screen.queryByTestId("error-report")).not.toBeInTheDocument());
+    expect(report).toBeInTheDocument();
     expect(onHide).not.toHaveBeenCalled();
   });
 });
