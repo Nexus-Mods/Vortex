@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSelector } from "react-redux";
 
+import { categoryChoices } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import { EditedViewStrip } from "@/ui/components/edited_view_strip/EditedViewStrip";
 import {
   FilterChips,
@@ -23,8 +25,13 @@ import {
   MODS_TABLE_TOOLBARS,
   type ModsTableViewSource,
 } from "../../hooks/use_mods_table_analytics/useModsTableAnalytics.hook";
-import type { IModsTableFilters } from "../../util/mods_table_filters/modsTableFilters";
+import type { IModWithState } from "../../types/IModProps";
+import {
+  type IModsTableFilters,
+  NO_CATEGORY,
+} from "../../util/mods_table_filters/modsTableFilters";
 import type { IModsTableView } from "../../util/mods_table_views/modsTableViews";
+import { ModsTableCategoryMenu } from "../mods_table_category_menu/ModsTableCategoryMenu";
 import { ModsTableStatusMenu } from "../mods_table_filters/ModsTableStatusMenu";
 import { ModsTableUpdateMenu } from "../mods_table_update_menu/ModsTableUpdateMenu";
 
@@ -45,6 +52,8 @@ interface IModsTableToolbarProps {
   onRenameView: (viewId: string, name: string) => void;
   /** Deletes a view of the user's own, by id. */
   onRemoveView: (viewId: string) => void;
+  /** The game's mods before any filter, which the Category menu counts. */
+  mods: { [id: string]: IModWithState };
   /** Which mods the open view shows. */
   filters: IModsTableFilters;
   /** Which of its filters differ from the view's defaults; none on the user's own. */
@@ -81,6 +90,7 @@ export const ModsTableToolbar = ({
   onAddView,
   onRenameView,
   onRemoveView,
+  mods,
   filters,
   changedFilters,
   isEdited,
@@ -100,6 +110,7 @@ export const ModsTableToolbar = ({
   const [optionsFor, setOptionsFor] = useState<string>();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const split = useSplitRoom();
+  const choices = useSelector(categoryChoices);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
   /** Closes the search, dropping one of only spaces, which has no chip to show or clear it. */
@@ -144,6 +155,22 @@ export const ModsTableToolbar = ({
     />
   );
 
+  /** The Category choices, with a reset only from the Filter menu, as for Status. */
+  const categoryMenu = (onSelect: () => void, fromFilterMenu?: { onClose: () => void }) => (
+    <ModsTableCategoryMenu
+      category={filters.category}
+      mods={mods}
+      onChange={(category) => onFiltersChange({ category })}
+      onClose={fromFilterMenu?.onClose}
+      onReset={
+        fromFilterMenu && changedFilters.includes("category")
+          ? () => onResetFilters("filter_menu", ["category"])
+          : undefined
+      }
+      onSelect={onSelect}
+    />
+  );
+
   const actions: IToolbarAction[] = [
     {
       id: "feedback",
@@ -176,6 +203,14 @@ export const ModsTableToolbar = ({
               icon: "download",
               testId: "mods-table-filter-update",
               panel: ({ close, dismiss: dismissAll }) => updateMenu(dismissAll, { onClose: close }),
+            },
+            {
+              id: "category",
+              label: t("modsTable::filters::category::label"),
+              icon: "category",
+              testId: "mods-table-filter-category",
+              panel: ({ close, dismiss: dismissAll }) =>
+                categoryMenu(dismissAll, { onClose: close }),
             },
           ]}
           label={t("modsTable::filters::filter")}
@@ -258,6 +293,16 @@ export const ModsTableToolbar = ({
       ? t(`modsTable::filters::${filters.status[0]}`)
       : t("modsTable::filters::statusCount", { count: filters.status.length });
 
+  const categoryLabel = (id: string) =>
+    id === NO_CATEGORY
+      ? t("modsTable::filters::category::noCategory")
+      : (choices.find((choice) => choice.value === id)?.label ?? id);
+
+  const categoryChipLabel =
+    filters.category.length === 1
+      ? categoryLabel(filters.category[0])
+      : t("modsTable::filters::category::count", { count: filters.category.length });
+
   const hasSearchChip = !isSearchOpen && !!search.trim();
   const filterChips: IFilterChipsItem[] = [];
 
@@ -285,6 +330,19 @@ export const ModsTableToolbar = ({
       removeLabel: t("modsTable::filters::update::clear"),
       panel: ({ close }) => updateMenu(close),
       onRemove: () => onFiltersChange({ update: "all" }),
+    });
+  }
+
+  if (filters.category.length) {
+    filterChips.push({
+      id: "category",
+      name: t("modsTable::filters::category::label"),
+      icon: "category",
+      label: categoryChipLabel,
+      removeLabel: t("modsTable::filters::category::clear"),
+      panelSize: "md",
+      panel: ({ close }) => categoryMenu(close),
+      onRemove: () => onFiltersChange({ category: [] }),
     });
   }
 
@@ -329,6 +387,7 @@ export const ModsTableToolbar = ({
                 onFiltersChange({
                   ...(ids.includes("status") && { status: [] }),
                   ...(ids.includes("update") && { update: "all" }),
+                  ...(ids.includes("category") && { category: [] }),
                 })
               }
             />
