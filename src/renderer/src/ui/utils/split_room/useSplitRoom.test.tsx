@@ -67,4 +67,25 @@ describe("useSplitRoom", () => {
 
     expect(screen.getByTestId("width")).toHaveTextContent("null");
   });
+
+  it("sizes the second row once it mounts", async () => {
+    const { rerender } = render(<Row hasSecond={false} />);
+    await act(async () => {});
+
+    rerender(<Row />);
+    await act(async () => {});
+
+    expect(screen.getByTestId("width")).toHaveTextContent("160");
+  });
+
+  it("doesn't measure the row again on a render that changes none of its children", async () => {
+    const { rerender } = render(<Row />);
+    await act(async () => {});
+    const getStyle = vi.spyOn(window, "getComputedStyle");
+
+    rerender(<Row />);
+    await act(async () => {});
+
+    expect(getStyle).not.toHaveBeenCalled();
+  });
 });

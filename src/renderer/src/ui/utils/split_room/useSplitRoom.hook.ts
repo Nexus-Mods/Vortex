@@ -55,17 +55,32 @@ export const useSplitRoom = () => {
       setHasSecond(measured.hasSecond);
     };
 
+    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+
+    const observe = () => {
+      if (!resize) {
+        return;
+      }
+
+      resize.disconnect();
+      resize.observe(row);
+      Array.from(row.children).forEach((child) => resize.observe(child));
+    };
+
+    const children = new MutationObserver(() => {
+      observe();
+      update();
+    });
+
     update();
+    observe();
+    children.observe(row, { childList: true });
 
-    if (typeof ResizeObserver === "undefined") {
-      return undefined;
-    }
-
-    const observer = new ResizeObserver(update);
-    observer.observe(row);
-    Array.from(row.children).forEach((child) => observer.observe(child));
-    return () => observer.disconnect();
-  });
+    return () => {
+      resize?.disconnect();
+      children.disconnect();
+    };
+  }, []);
 
   const secondWidth =
     room !== null && hasSecond && second ? splitRoom({ room, first, second }) : null;
