@@ -4,9 +4,12 @@ import * as path from "path";
 import PromiseBB from "bluebird";
 import update from "immutability-helper";
 import * as React from "react";
-import { Button, Checkbox, Jumbotron, ListGroup, ListGroupItem, Modal } from "react-bootstrap";
+import { Button as BSButton, Checkbox, Jumbotron, ListGroup, ListGroupItem } from "react-bootstrap";
 import type * as Redux from "redux";
 import type { ThunkDispatch } from "redux-thunk";
+
+import { Button } from "@/ui/components/button/Button";
+import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
 
 import { ComponentEx, connect, translate } from "../../../controls/ComponentEx";
 import FlexLayout from "../../../controls/FlexLayout";
@@ -90,9 +93,9 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
     if (visible) {
       if (logSessions === undefined) {
         body = (
-          <Modal.Body id="diagnostics-files">
+          <div id="diagnostics-files">
             <Spinner />
-          </Modal.Body>
+          </div>
         );
       } else if (logSessions.length > 0) {
         const sessionsSorted = logSessions.sort(
@@ -100,7 +103,7 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
         );
 
         body = (
-          <Modal.Body id="diagnostics-files">
+          <div id="diagnostics-files">
             <FlexLayout.Flex>
               <ListGroup className="diagnostics-files-sessions-panel">
                 {sessionsSorted.map(this.renderSession)}
@@ -108,37 +111,40 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
             </FlexLayout.Flex>
 
             <FlexLayout.Flex>{this.renderLog()}</FlexLayout.Flex>
-          </Modal.Body>
+          </div>
         );
       } else {
         body = (
-          <Modal.Body id="diagnostics-files">
+          <div id="diagnostics-files">
             <Jumbotron className="diagnostics-files-error">
               {t("An error occurred loading Vortex logs.")}
             </Jumbotron>
-          </Modal.Body>
+          </div>
         );
       }
     }
 
     return (
-      <Modal bsSize="lg" show={visible} onHide={this.props.onHide}>
-        <Modal.Header>
-          <Modal.Title>{t("View Logs")}</Modal.Title>
-        </Modal.Header>
+      <ModalWrapper isOpen={visible} size="xl" onClose={this.props.onHide}>
+        <ModalPanel title={t("View Logs")} onClose={this.props.onHide}>
+          {body}
 
-        {body}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              appearance="moderate"
+              brand="neutral"
+              id="open-log-folder"
+              onClick={this.openLogFolder}
+            >
+              {t("Open Log Folder")}
+            </Button>
 
-        <Modal.Footer>
-          <Button id="open-log-folder" onClick={this.openLogFolder}>
-            {t("Open Log Folder")}
-          </Button>
-
-          <Button id="close" onClick={this.props.onHide}>
-            {t("Close")}
-          </Button>
-        </Modal.Footer>
-      </Modal>
+            <Button appearance="strong" brand="neutral" id="close" onClick={this.props.onHide}>
+              {t("Close")}
+            </Button>
+          </div>
+        </ModalPanel>
+      </ModalWrapper>
     );
   }
 
@@ -218,12 +224,12 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
 
         <FlexLayout.Flex />
 
-        <Button onClick={this.copyToClipboard}>{t("Copy to Clipboard")}</Button>
+        <BSButton onClick={this.copyToClipboard}>{t("Copy to Clipboard")}</BSButton>
 
         {!isOutdated() && !didIgnoreError() && errors.length > 0 ? (
-          <Button id={`report-log-${sessionIdx}`} onClick={this.reportLog}>
+          <BSButton id={`report-log-${sessionIdx}`} onClick={this.reportLog}>
             {t("Report")}
-          </Button>
+          </BSButton>
         ) : null}
       </FlexLayout>
     );
