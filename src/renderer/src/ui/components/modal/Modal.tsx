@@ -1,5 +1,5 @@
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
-import React, { type PropsWithChildren, type RefObject } from "react";
+import React, { type KeyboardEvent, type PropsWithChildren, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "@/ui/components/icon/Icon";
@@ -13,8 +13,21 @@ type IModalProps = PropsWithChildren<{
   initialFocusRef?: RefObject<HTMLElement | null>;
   isOpen: boolean;
   size?: IModalSize;
-  onClose: () => void;
+  // Without it, Escape and clicks outside leave the modal open: only its own buttons answer it.
+  onClose?: () => void;
 }>;
+
+const ignoreClose = () => undefined;
+
+// Headless UI blurs the focused element on Escape before it calls onClose, so a modal that ignores
+// Escape would still lose its focus. It skips an Escape already marked as handled.
+// React bubbles keys up from portaled children too, so only mark Escapes from inside this dialog:
+// a modal opened within it renders elsewhere in the DOM and still closes on its own Escape.
+const keepFocusOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+  if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
+    event.preventDefault();
+  }
+};
 
 export const ModalWrapper = ({
   children,
@@ -32,7 +45,8 @@ export const ModalWrapper = ({
       className={joinClasses([`nxm-modal nxm-modal-${size}`, className])}
       initialFocus={initialFocusRef}
       open={isOpen}
-      onClose={onClose}
+      onClose={onClose ?? ignoreClose}
+      onKeyDown={onClose === undefined ? keepFocusOnEscape : undefined}
     >
       <DialogBackdrop className="nxm-modal-overlay" />
 
@@ -87,7 +101,7 @@ export const Modal = ({
   title,
   onClose,
   ...props
-}: IModalProps & IModalPanelProps) => (
+}: IModalProps & IModalPanelProps & { onClose: () => void }) => (
   <ModalWrapper {...props} onClose={onClose}>
     <ModalPanel showCloseButton={showCloseButton} title={title} onClose={onClose}>
       {children}
