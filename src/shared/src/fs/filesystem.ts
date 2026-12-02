@@ -13,14 +13,19 @@ export interface FileSystem {
    *
    * @param source - Source path to copy.
    * @param target - Target path to copy to.
-   * @param options - Whether to overwrite the target path if it already exists. Otherwise throws.
+   * @param options - Configures the copy.
+   * `overwrite`: whether to overwrite the target path if it already exists. Otherwise throws.
+   * `preserveModifiedTime`: if `true`, every copied entry, files and directories, has the
+   * modification time of its source, to millisecond precision. No other timestamp is promised.
+   * If omitted, the timestamps of the copy are unspecified: they differ between platforms.
+   * See `docs/filesystem.md`.
    *
    * @throws {@link VortexError}
    * */
   copy(
     source: QualifiedPath,
     target: QualifiedPath,
-    options?: { overwrite: boolean },
+    options?: { overwrite: boolean; preserveModifiedTime?: boolean },
   ): Promise<void>;
 
   /**
@@ -183,7 +188,11 @@ export interface FileSystem {
 
 /** @public */
 export interface FileSystemBackend {
-  copy(source: ResolvedPath, target: ResolvedPath, options?: { overwrite: boolean }): Promise<void>;
+  copy(
+    source: ResolvedPath,
+    target: ResolvedPath,
+    options?: { overwrite: boolean; preserveModifiedTime?: boolean },
+  ): Promise<void>;
 
   move(source: ResolvedPath, target: ResolvedPath, options?: { overwrite: boolean }): Promise<void>;
 
