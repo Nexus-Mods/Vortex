@@ -4,26 +4,17 @@
  * FilterScrollArea, a static option above the scrolling list, and a box that filters the choices.
  */
 
-import React, { type ComponentProps, useRef, useState } from "react";
+import React, { type ComponentProps, useState } from "react";
 
-import { DropdownDivider } from "@/ui/components/dropdown/DropdownDivider";
 import { Popover } from "@/ui/components/popover/Popover";
-import {
-  type IPopoverMenuHandle,
-  PopoverMenu,
-} from "@/ui/components/popover/popover_menu/PopoverMenu";
-import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 import { popoverPanelClass } from "@/ui/components/popover/popoverPanelClass";
 import { Typography } from "@/ui/components/typography/Typography";
 
 import { FilterChips, type IFilterChipsItem } from "./filter_chips/FilterChips";
+import { FilterChoicesMenu, type IFilterChoice } from "./filter_choices_menu/FilterChoicesMenu";
 import { FilterMenu, type IFilterMenuItem } from "./filter_menu/FilterMenu";
-import { FilterNoMatches } from "./filter_no_matches/FilterNoMatches";
-import { FilterScrollArea } from "./filter_scroll_area/FilterScrollArea";
-import { FilterSearch } from "./filter_search/FilterSearch";
-import { FilterReset } from "./FilterReset";
 import { SearchChip } from "./search_chip/SearchChip";
 
 /** A filter's choice, as the backend will send it. */
@@ -140,45 +131,8 @@ const tags: IDemoChoice[] = [
   })),
 ];
 
-interface IDemoActionOptions {
-  /** The choice the row is for. */
-  choice: IDemoChoice;
-  /** Shows its checkbox only while hovered or ticked. */
-  showsBoxOnHover?: boolean;
-}
-
-interface IToggleOptions {
-  /** The choices on. */
-  list: string[];
-  /** The choice to turn on or off. */
-  choice: string;
-}
-
-/** The list with the choice added, or taken out if it's there. */
-const toggle = ({ list, choice }: IToggleOptions) =>
-  list.includes(choice) ? list.filter((each) => each !== choice) : [...list, choice];
-
-/**
- * A multi-select filter menu: its choices, scrolling when they're long, and a reset while any is
- * ticked. What was ticked when it opened sits in a group at the top; what's ticked while it's open
- * stays where it is until it opens again, so rows don't move under the pointer. Static choices sit
- * above the scrolling list, outside it, and keep their place. A searchable one has a box above
- * them all that narrows the scrolling choices to those matching what's typed. Below the ones on
- * when it opened, a row shows its checkbox only while hovered or ticked. Given excluded
- * choices, each row includes as it's clicked and has a toggle beside it that excludes instead.
- */
-const DemoFilterMenu = ({
-  label,
-  isSearchable,
-  staticChoices,
-  choices,
-  ticked,
-  onChange,
-  excluded,
-  onExcludedChange,
-  onClose,
-  onSelect,
-}: {
+/** A demo filter's menu: its choices as the backend will send them, and what's on. */
+interface IDemoMenu {
   /** The filter's name, which names its menu. */
   label: string;
   /** Gives it a search above its choices. */
@@ -187,7 +141,7 @@ const DemoFilterMenu = ({
   staticChoices?: IDemoChoice[];
   /** Its choices. */
   choices: IDemoChoice[];
-  /** The choices ticked, or included. */
+  /** The choices ticked, or included, by label. */
   ticked: string[];
   /** Takes the choices ticked after one's toggled. */
   onChange: (ticked: string[]) => void;
@@ -195,104 +149,58 @@ const DemoFilterMenu = ({
   excluded?: string[];
   /** Takes the choices excluded after one's toggled. */
   onExcludedChange?: (excluded: string[]) => void;
-  /** Goes back to the Filter menu. */
-  onClose: () => void;
-  /** Dismisses the menu and the Filter menu behind it. */
-  onSelect: () => void;
-}) => {
-  const [activeOnOpen] = useState(() => [...ticked, ...(excluded ?? [])]);
-  const [query, setQuery] = useState("");
-  const menuHandleRef = useRef<IPopoverMenuHandle>(null);
+}
 
-  const matching = choices.filter((choice) =>
-    choice.label.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+/** A demo choice as FilterChoicesMenu takes it, keyed by its label, as the demo has no ids. */
+const toChoice = ({ label, count }: IDemoChoice): IFilterChoice => ({ id: label, label, count });
 
-  const toAction = ({ choice, showsBoxOnHover }: IDemoActionOptions): IMenuAction => ({
-    id: choice.label,
-    label: choice.label,
-    showsBoxOnHover,
-    count: choice.count,
-    selected: ticked.includes(choice.label),
-    onClick: () => {
-      onChange(toggle({ list: ticked, choice: choice.label }));
-      onExcludedChange?.((excluded ?? []).filter((each) => each !== choice.label));
-    },
-    exclude:
-      excluded && onExcludedChange
-        ? {
-            excluded: excluded.includes(choice.label),
-            label: `Exclude ${choice.label}`,
-            onToggle: () => {
-              onExcludedChange(toggle({ list: excluded, choice: choice.label }));
-              onChange(ticked.filter((each) => each !== choice.label));
-            },
-          }
-        : undefined,
-  });
+/** A demo filter's menu as FilterChoicesMenu takes it, with the demo's English wording. */
+const demoMenuProps = (
+  menu: IDemoMenu,
+): Omit<ComponentProps<typeof FilterChoicesMenu>, "onClose" | "onSelect"> => {
+  const isOn = menu.ticked.length + (menu.excluded?.length ?? 0) > 0;
+  const name = menu.label.toLowerCase();
 
-  return (
-    <>
-      {isSearchable && (
-        <>
-          <FilterSearch
-            label={`Filter ${label.toLowerCase()}`}
-            menuHandleRef={menuHandleRef}
-            placeholder="Type to filter…"
-            value={query}
-            onChange={setQuery}
-          />
-
-          <DropdownDivider />
-        </>
-      )}
-
-      <PopoverMenu
-        actions={[
-          (staticChoices ?? []).map((choice) => toAction({ choice })),
-          matching
-            .filter((choice) => activeOnOpen.includes(choice.label))
-            .map((choice) => toAction({ choice })),
-          matching
-            .filter((choice) => !activeOnOpen.includes(choice.label))
-            .map((choice) => toAction({ choice, showsBoxOnHover: true })),
-        ]}
-        autoFocus={!isSearchable}
-        handleRef={menuHandleRef}
-        groupWrapper={{ from: 1, Wrapper: FilterScrollArea }}
-        label={label}
-        onClose={onClose}
-        onSelect={onSelect}
-      />
-
-      {!matching.length && <FilterNoMatches label="No matches" />}
-
-      {ticked.length + (excluded?.length ?? 0) > 0 && (
-        <FilterReset
-          label={`Reset ${label.toLowerCase()} to default`}
-          onReset={() => {
-            onChange([]);
-            onExcludedChange?.([]);
-          }}
-        />
-      )}
-    </>
-  );
+  return {
+    label: menu.label,
+    choices: menu.choices.map(toChoice),
+    staticChoices: menu.staticChoices?.map(toChoice),
+    ticked: menu.ticked,
+    onChange: menu.onChange,
+    excluded: menu.excluded,
+    onExcludedChange: menu.onExcludedChange,
+    excludeLabel: (choice) => `Exclude ${choice.label}`,
+    search: menu.isSearchable
+      ? { label: `Filter ${name}`, placeholder: "Type to filter…" }
+      : undefined,
+    noMatchesLabel: "No matches",
+    reset: isOn
+      ? {
+          label: `Reset ${name} to default`,
+          onReset: () => {
+            menu.onChange([]);
+            menu.onExcludedChange?.([]);
+          },
+        }
+      : undefined,
+  };
 };
 
 interface IDemoFilter {
   /** Its row in the Filter menu. */
   item: Omit<IFilterMenuItem, "panel">;
   /** Its menu of choices. */
-  menu: Omit<ComponentProps<typeof DemoFilterMenu>, "onClose" | "onSelect">;
+  menu: IDemoMenu;
   /** What its chip calls several of its choices, as "3 category types". */
   several: string;
 }
 
-/** A filter's row in the Filter menu, opening its DemoFilterMenu as a submenu. */
+/** A filter's row in the Filter menu, opening its FilterChoicesMenu as a submenu. */
 const demoFilterItem = ({ item, menu }: Omit<IDemoFilter, "several">): IFilterMenuItem => ({
   ...item,
-  panel: ({ close, dismiss }) => <DemoFilterMenu {...menu} onClose={close} onSelect={dismiss} />,
+  panel: ({ close, dismiss }) => (
+    <FilterChoicesMenu {...demoMenuProps(menu)} onClose={close} onSelect={dismiss} />
+  ),
 });
 
 /**
