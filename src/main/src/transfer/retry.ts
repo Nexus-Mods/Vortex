@@ -31,6 +31,21 @@ const retryableErrorCodes = new Set([
   "EPIPE",
   // Network unreachable (POSIX.1-2001).
   "ENETUNREACH",
+  // Connection aborted (POSIX.1-2001).
+  "ECONNABORTED",
+  // Node cancelled a socket write because the TLS connection under it was torn down; the next
+  // attempt gets another connection.
+  "ECANCELED",
+  // Temporary DNS resolution failure.
+  "EAI_AGAIN",
+  // DNS lookup found no address. For our CDN hosts this is a brief network or DNS outage rather
+  // than a host that doesn't exist.
+  "ENOTFOUND",
+  // got: the server closed the connection before sending all the bytes its Content-Length
+  // announced. This is how a CDN dropping a transfer partway through shows up.
+  "ERR_HTTP_CONTENT_LENGTH_MISMATCH",
+  // got: reading the response body failed with an error that has no code of its own.
+  "ERR_READING_RESPONSE_STREAM",
 ]);
 
 const retryableStatusCodes = new Set([
@@ -69,22 +84,27 @@ export function defaultRetryStrategy(
   };
 }
 
+/**
+ * An error is retried when any error in its cause chain carries a retryable code or status, unless
+ * a non-retryable kind is reached first. A code we don't recognise doesn't end the search: got
+ * wraps a socket error in a `ReadError` with a code of its own, and the socket's code is one level
+ * further down.
+ */
 function isRetryableError(err: Error, codes: Set<string>, statusCodes: Set<number>): boolean {
-  if (err instanceof HTTPError) {
-    if (statusCodes.has(err.response.statusCode)) {
-      return true;
-    }
-  }
+  if (err instanceof HTTPError && statusCodes.has(err.response.statusCode)) return true;
 
-  if ("code" in err && typeof err.code === "string") {
-    return codes.has(err.code);
-  }
+  if ("code" in err && typeof err.code === "string" && codes.has(err.code)) return true;
 
   const parsedError = parseError(err);
   if (nonRetryableKinds.has(parsedError.data.kind)) return false;
 
-  if (parsedError.data.kind === "http:generic" && parsedError.data.originalCode !== undefined)
-    return codes.has(parsedError.data.originalCode);
+  if (
+    parsedError.data.kind === "http:generic" &&
+    parsedError.data.originalCode !== undefined &&
+    codes.has(parsedError.data.originalCode)
+  ) {
+    return true;
+  }
 
   return err.cause instanceof Error ? isRetryableError(err.cause, codes, statusCodes) : false;
 }
