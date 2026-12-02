@@ -21,6 +21,7 @@ import {
 import type { IModsTableFilters } from "../../util/mods_table_filters/modsTableFilters";
 import type { IModsTableView } from "../../util/mods_table_views/modsTableViews";
 import { ModsTableStatusMenu } from "../mods_table_filters/ModsTableStatusMenu";
+import { ModsTableUpdateMenu } from "../mods_table_update_menu/ModsTableUpdateMenu";
 
 /** Where the new Mods table's users tell us what they think of it, while it's in beta. */
 export const MODS_TABLE_FEEDBACK_URL =
@@ -67,9 +68,10 @@ interface IModsTableToolbarProps {
 /**
  * The new Mods table's views and actions, in its sticky head: its views in a
  * `ViewPicker`, the user's own with a menu to rename, edit or delete them. On the right,
- * the Status filter's chip while it narrows the mods, the feedback form, the filter menu, the view
- * options, the search, then the Properties panel's toggle. Below, while a built-in view's filters
- * are changed, the bar to reset them or save the view as a new one, as the picker's add does.
+ * the Status and Update status filters' chips while they narrow the mods, the feedback form, the
+ * filter menu, the view options, the search, then the Properties panel's toggle. Below, while a
+ * built-in view's filters are changed, the bar to reset them or save the view as a new one, as
+ * the picker's add does.
  */
 export const ModsTableToolbar = ({
   views,
@@ -114,6 +116,21 @@ export const ModsTableToolbar = ({
     />
   );
 
+  /** The Update status choices, with a reset only from the Filter menu, as for Status. */
+  const updateMenu = (onSelect: () => void, fromFilterMenu?: { onClose: () => void }) => (
+    <ModsTableUpdateMenu
+      update={filters.update}
+      onChange={(update) => onFiltersChange({ update })}
+      onClose={fromFilterMenu?.onClose}
+      onReset={
+        fromFilterMenu && changedFilters.includes("update")
+          ? () => onResetFilters("filter_menu", ["update"])
+          : undefined
+      }
+      onSelect={onSelect}
+    />
+  );
+
   const actions: IToolbarAction[] = [
     {
       id: "feedback",
@@ -138,6 +155,12 @@ export const ModsTableToolbar = ({
               label: t("modsTable::filters::status"),
               icon: "toggle_on",
               panel: ({ close, dismiss: dismissAll }) => statusMenu(dismissAll, { onClose: close }),
+            },
+            {
+              id: "update",
+              label: t("modsTable::filters::update::label"),
+              icon: "download",
+              panel: ({ close, dismiss: dismissAll }) => updateMenu(dismissAll, { onClose: close }),
             },
           ]}
           label={t("modsTable::filters::filter")}
@@ -232,15 +255,30 @@ export const ModsTableToolbar = ({
             onSelectView={onSelectView}
           />
 
-          {filters.status.length > 0 && (
-            <FilterChip
-              icon="toggle_on"
-              label={statusChipLabel}
-              panel={({ close }) => statusMenu(close)}
-              removeLabel={t("modsTable::filters::clearStatus")}
-              testId="mods-table-status-chip"
-              onRemove={() => onFiltersChange({ status: [] })}
-            />
+          {(filters.status.length > 0 || filters.update !== "all") && (
+            <div className="flex items-center gap-x-2">
+              {filters.status.length > 0 && (
+                <FilterChip
+                  icon="toggle_on"
+                  label={statusChipLabel}
+                  panel={({ close }) => statusMenu(close)}
+                  removeLabel={t("modsTable::filters::clearStatus")}
+                  testId="mods-table-status-chip"
+                  onRemove={() => onFiltersChange({ status: [] })}
+                />
+              )}
+
+              {filters.update !== "all" && (
+                <FilterChip
+                  icon="download"
+                  label={t(`modsTable::filters::update::chip::${filters.update}`)}
+                  panel={({ close }) => updateMenu(close)}
+                  removeLabel={t("modsTable::filters::update::clear")}
+                  testId="mods-table-update-chip"
+                  onRemove={() => onFiltersChange({ update: "all" })}
+                />
+              )}
+            </div>
           )}
 
           <Toolbar className="shrink-0 justify-end" tracking={tracking}>
