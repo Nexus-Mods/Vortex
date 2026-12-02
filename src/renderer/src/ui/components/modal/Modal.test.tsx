@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { describe, it, expect, vi } from "vitest";
 
 import { settleTransitions } from "@/test-utils/transitions";
@@ -92,5 +92,42 @@ describe("ModalWrapper without onClose", () => {
 
     expect(answer).toBeInTheDocument();
     expect(answer).toHaveFocus();
+  });
+
+  // The nested modal is a React child, so its keys bubble through this one's handler, though
+  // Headless UI renders it outside this one in the DOM.
+  const WithNestedModal = () => {
+    const [nestedOpen, setNestedOpen] = useState(false);
+
+    return (
+      <ModalWrapper isOpen>
+        <ModalPanel showCloseButton={false}>
+          <button data-testid="open-nested" onClick={() => setNestedOpen(true)}>
+            Open
+          </button>
+
+          <Modal isOpen={nestedOpen} title="Nested" onClose={() => setNestedOpen(false)}>
+            <button data-testid="nested">Nested</button>
+          </Modal>
+        </ModalPanel>
+      </ModalWrapper>
+    );
+  };
+
+  it("lets a closable modal opened inside it close on Escape", async () => {
+    const user = userEvent.setup();
+    render(<WithNestedModal />);
+    await user.click(screen.getByTestId("open-nested"));
+    const nested = await screen.findByTestId("nested");
+    await waitFor(() =>
+      expect(nested.closest("[role=dialog]")).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByTestId("nested")).not.toBeInTheDocument());
+    expect(screen.getByTestId("open-nested")).toBeInTheDocument();
   });
 });

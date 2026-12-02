@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import React, { type ComponentType, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { loadVortexLogs } from "@/extensions/diagnostics_files/util/loadVortexLogs";
 import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
 
 import DiagnosticsFilesDialog from "./DiagnosticsFilesDialog";
@@ -20,9 +21,9 @@ vi.mock("@/controls/ComponentEx", async (importOriginal) => {
 // The spinner's icon set would load after the test is torn down.
 vi.mock("@/controls/Spinner", () => ({ default: () => null }));
 
-// The logs can't be read, so the dialog shows an error over itself.
+// Unless a test says otherwise, the logs can't be read, so the dialog shows an error over itself.
 vi.mock("@/extensions/diagnostics_files/util/loadVortexLogs", () => ({
-  loadVortexLogs: () => Promise.reject(new Error("EACCES")),
+  loadVortexLogs: vi.fn(() => Promise.reject(new Error("EACCES"))),
 }));
 
 // Escape as Chromium sends it, keyCode included, which user-event leaves out. A react-bootstrap
@@ -106,5 +107,29 @@ describe("DiagnosticsFilesDialog", () => {
 
     expect(report).toBeInTheDocument();
     expect(onHide).not.toHaveBeenCalled();
+  });
+
+  it("shows the load error once the logs fail to load", async () => {
+    openDialog();
+
+    expect(await screen.findByText("An error occurred loading Vortex logs.")).toBeInTheDocument();
+  });
+
+  it("highlights the session the user picks", async () => {
+    const session = (day: number) => ({
+      from: new Date(2026, 0, day, 10),
+      to: new Date(2026, 0, day, 11),
+      logs: [{ lineno: 1, time: "10:00", text: `day ${day}`, type: "info" as const }],
+    });
+    vi.mocked(loadVortexLogs).mockResolvedValueOnce([session(1), session(2)]);
+    const user = userEvent.setup();
+    openDialog();
+
+    const sessions = await screen.findAllByText(/^From/, { selector: "span" });
+    const picked = sessions[1].closest(".list-group-item") as HTMLElement;
+    await user.click(picked);
+
+    expect(picked).toHaveClass("active");
+    expect(screen.getByText("day 1")).toBeInTheDocument();
   });
 });

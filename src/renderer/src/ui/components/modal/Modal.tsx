@@ -21,8 +21,10 @@ const ignoreClose = () => undefined;
 
 // Headless UI blurs the focused element on Escape before it calls onClose, so a modal that ignores
 // Escape would still lose its focus. It skips an Escape already marked as handled.
+// React bubbles keys up from portaled children too, so only mark Escapes from inside this dialog:
+// a modal opened within it renders elsewhere in the DOM and still closes on its own Escape.
 const keepFocusOnEscape = (event: KeyboardEvent<HTMLElement>) => {
-  if (event.key === "Escape") {
+  if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
     event.preventDefault();
   }
 };

@@ -8,20 +8,19 @@ import { Button as BSButton, Checkbox, Jumbotron, ListGroup, ListGroupItem } fro
 import type * as Redux from "redux";
 import type { ThunkDispatch } from "redux-thunk";
 
+import { ComponentEx, connect, translate } from "@/controls/ComponentEx";
+import FlexLayout from "@/controls/FlexLayout";
+import Spinner from "@/controls/Spinner";
+import type { ILog, ISession } from "@/extensions/diagnostics_files/types/ISession";
+import { loadVortexLogs } from "@/extensions/diagnostics_files/util/loadVortexLogs";
+import type { IState } from "@/types/IState";
 import { Button } from "@/ui/components/button/Button";
-import { Modal } from "@/ui/components/modal/Modal";
-
-import { ComponentEx, connect, translate } from "../../../controls/ComponentEx";
-import FlexLayout from "../../../controls/FlexLayout";
-import Spinner from "../../../controls/Spinner";
-import type { IState } from "../../../types/IState";
-import { UserCanceled } from "../../../util/CustomErrors";
-import { didIgnoreError, isOutdated } from "../../../util/errorHandling";
-import * as fs from "../../../util/fs";
-import getVortexPath from "../../../util/getVortexPath";
-import { showError } from "../../../util/message";
-import type { ILog, ISession } from "../types/ISession";
-import { loadVortexLogs } from "../util/loadVortexLogs";
+import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
+import { UserCanceled } from "@/util/CustomErrors";
+import { didIgnoreError, isOutdated } from "@/util/errorHandling";
+import * as fs from "@/util/fs";
+import getVortexPath from "@/util/getVortexPath";
+import { showError } from "@/util/message";
 
 export interface IBaseProps {
   visible: boolean;
@@ -119,19 +118,22 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
     }
 
     return (
-      <Modal isOpen={visible} size="xl" title={t("View Logs")} onClose={this.props.onHide}>
-        <div id="diagnostics-files">{body}</div>
+      <ModalWrapper isOpen={visible} size="xl" onClose={this.props.onHide}>
+        {/* A column, so the log list shrinks on a short window and the buttons stay in view. */}
+        <ModalPanel className="flex flex-col" title={t("View Logs")} onClose={this.props.onHide}>
+          <div id="diagnostics-files">{body}</div>
 
-        <div className="mt-4 flex justify-end gap-2">
-          <Button appearance="moderate" brand="neutral" id="close" onClick={this.props.onHide}>
-            {t("Close")}
-          </Button>
+          <div className="mt-4 flex shrink-0 justify-end gap-2">
+            <Button appearance="moderate" brand="neutral" id="close" onClick={this.props.onHide}>
+              {t("Close")}
+            </Button>
 
-          <Button id="open-log-folder" onClick={this.openLogFolder}>
-            {t("Open Log Folder")}
-          </Button>
-        </div>
-      </Modal>
+            <Button id="open-log-folder" onClick={this.openLogFolder}>
+              {t("Open Log Folder")}
+            </Button>
+          </div>
+        </ModalPanel>
+      </ModalWrapper>
     );
   }
 
@@ -273,6 +275,8 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
         );
       })
       .catch((err) => {
+        // No sessions: the dialog shows its load error instead of spinning forever.
+        this.setState(update(this.state, { logSessions: { $set: [] } }));
         onShowError("Failed to read Vortex logs", err);
       });
   }
@@ -284,7 +288,8 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
   };
 
   private selectSession = (evt) => {
-    const idx = evt.currentTarget.value;
+    // The item's value attribute reads back as a string; sessionIdx is compared as a number.
+    const idx = Number(evt.currentTarget.value);
     this.setState(update(this.state, { sessionIdx: { $set: idx } }));
   };
 
