@@ -92,18 +92,14 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
 
     if (visible) {
       if (logSessions === undefined) {
-        body = (
-          <div id="diagnostics-files">
-            <Spinner />
-          </div>
-        );
+        body = <Spinner />;
       } else if (logSessions.length > 0) {
         const sessionsSorted = logSessions.sort(
           (lhs, rhs) => rhs.from.getTime() - lhs.from.getTime(),
         );
 
         body = (
-          <div id="diagnostics-files">
+          <>
             <FlexLayout.Flex>
               <ListGroup className="diagnostics-files-sessions-panel">
                 {sessionsSorted.map(this.renderSession)}
@@ -111,15 +107,13 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
             </FlexLayout.Flex>
 
             <FlexLayout.Flex>{this.renderLog()}</FlexLayout.Flex>
-          </div>
+          </>
         );
       } else {
         body = (
-          <div id="diagnostics-files">
-            <Jumbotron className="diagnostics-files-error">
-              {t("An error occurred loading Vortex logs.")}
-            </Jumbotron>
-          </div>
+          <Jumbotron className="diagnostics-files-error">
+            {t("An error occurred loading Vortex logs.")}
+          </Jumbotron>
         );
       }
     }
@@ -127,20 +121,15 @@ class DiagnosticsFilesDialog extends ComponentEx<IProps, IComponentState> {
     return (
       <ModalWrapper isOpen={visible} size="xl" onClose={this.props.onHide}>
         <ModalPanel title={t("View Logs")} onClose={this.props.onHide}>
-          {body}
+          <div id="diagnostics-files">{body}</div>
 
           <div className="mt-4 flex justify-end gap-2">
-            <Button
-              appearance="moderate"
-              brand="neutral"
-              id="open-log-folder"
-              onClick={this.openLogFolder}
-            >
-              {t("Open Log Folder")}
+            <Button appearance="moderate" brand="neutral" id="close" onClick={this.props.onHide}>
+              {t("Close")}
             </Button>
 
-            <Button appearance="strong" brand="neutral" id="close" onClick={this.props.onHide}>
-              {t("Close")}
+            <Button id="open-log-folder" onClick={this.openLogFolder}>
+              {t("Open Log Folder")}
             </Button>
           </div>
         </ModalPanel>

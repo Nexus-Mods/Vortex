@@ -209,7 +209,6 @@ class Settings extends ComponentEx<IProps, IComponentState> {
                 {progressFile !== undefined && (
                   <Typography
                     appearance="subdued"
-                    as="p"
                     className="mb-3 truncate"
                     typographyType="body-sm"
                   >

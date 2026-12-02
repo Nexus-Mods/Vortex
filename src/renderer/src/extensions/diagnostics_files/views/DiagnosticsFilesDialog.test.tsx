@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import * as React from "react";
+import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
@@ -8,7 +8,7 @@ import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
 import DiagnosticsFilesDialog from "./DiagnosticsFilesDialog";
 
 // Render the bare dialog: no store or i18n instance to set up.
-vi.mock("../../../controls/ComponentEx", async (importOriginal) => {
+vi.mock("@/controls/ComponentEx", async (importOriginal) => {
   const identity = () => (component: unknown) => component;
   return {
     ...(await importOriginal<object>()),
@@ -18,10 +18,10 @@ vi.mock("../../../controls/ComponentEx", async (importOriginal) => {
 });
 
 // The spinner's icon set would load after the test is torn down.
-vi.mock("../../../controls/Spinner", () => ({ default: () => null }));
+vi.mock("@/controls/Spinner", () => ({ default: () => null }));
 
 // The logs can't be read, so the dialog shows an error over itself.
-vi.mock("../util/loadVortexLogs", () => ({
+vi.mock("@/extensions/diagnostics_files/util/loadVortexLogs", () => ({
   loadVortexLogs: () => Promise.reject(new Error("EACCES")),
 }));
 
@@ -39,7 +39,9 @@ const Dialog = DiagnosticsFilesDialog as unknown as React.ComponentType<{
   onShowError: (message: string) => void;
 }>;
 
-// The dialog, with the error it asks for drawn by the new modal, as the app's ModalLayer draws it.
+// The dialog, with the error it reports drawn over it by the new modal, as ModalLayer draws any
+// dialog. In the app this error waits behind a notification's "More", but a dialog raised in the
+// background while the logs are open stacks the same way.
 const DialogWithErrors = ({ visible, onHide }: { visible: boolean; onHide: () => void }) => {
   const [error, setError] = React.useState<string>();
 
