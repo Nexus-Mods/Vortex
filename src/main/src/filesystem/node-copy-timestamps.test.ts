@@ -35,8 +35,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
  *     the target first, then writing the data resets mtime. Result: atime of
  *     the source before the copy, mtime fresh.
  *   - Windows: libuv calls a bare `CopyFileW`. Result: mtime kept, atime fresh.
- * - The creation time (birthtime) of a copy is always fresh. It is not
- *   asserted here because the source's birthtime is also "now" in a test.
+ * - The creation time (birthtime) of a copy is not measured: the source's
+ *   birthtime is also "now" in a test, so a fresh and a preserved value look
+ *   the same.
  *
  * All comparisons are against a snapshot of the source taken BEFORE the copy,
  * never against the source afterwards: the copy itself can change the
