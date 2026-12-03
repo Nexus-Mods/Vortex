@@ -84,7 +84,7 @@ describe("useModPropertyEdits", () => {
       "category",
     );
 
-    expect(category).toMatchObject({ valueLabel: "Armour --> Heavy" });
+    expect(category).toMatchObject({ valueLabel: "Armour ➤ Heavy" });
   });
 
   it("names no category for a mod without one", () => {

@@ -89,14 +89,14 @@ describe("categoryChoicesBelowSoleTopLevel", () => {
     expect(categoryChoicesBelowSoleTopLevel(withCategories(UNDER_GAME))).toEqual([
       { value: "1", label: "Skyrim" },
       { value: "2", label: "Armour" },
-      { value: "3", label: "Armour --> Heavy" },
+      { value: "3", label: "Armour ➤ Heavy" },
     ]);
   });
 
   it("keeps whole paths once the user has top levels of their own", () => {
     expect(categoryChoicesBelowSoleTopLevel(state)).toContainEqual({
       value: "2",
-      label: "Armour --> Heavy",
+      label: "Armour ➤ Heavy",
     });
   });
 });

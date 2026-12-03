@@ -113,7 +113,7 @@ export type ModProperty = IModPropertyBase &
         kind: "category";
         /** The mods' category, "" for none or while they differ. */
         value: string;
-        /** Its path as the user reads it, e.g. "Skyrim --> Armour"; unset for none. */
+        /** Its path as the user reads it, e.g. "Skyrim ➤ Armour"; unset for none. */
         valueLabel?: string;
         /** Whether the selected mods differ. */
         isVarious: boolean;

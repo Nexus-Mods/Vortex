@@ -37,8 +37,8 @@ export const hidesSoleTopLevel = createSelector(
 
 /**
  * The active game's categories to pick from, as {@link categoryChoices} gives them but leaving the
- * top level out by {@link hidesSoleTopLevel}, not the setting. One whose parent is gone, as
- * deleting a category leaves its children, goes by its own name.
+ * top level out by {@link hidesSoleTopLevel}, not the setting, and parted by ➤. One whose parent
+ * is gone, as deleting a category leaves its children, goes by its own name.
  */
 export const categoryChoicesBelowSoleTopLevel = createSelector(
   [allCategories, hidesSoleTopLevel],
@@ -47,6 +47,6 @@ export const categoryChoicesBelowSoleTopLevel = createSelector(
       .sort(byCategoryOrder(categories))
       .map((id) => ({
         value: id,
-        label: categoryPathIn(categories, id, hideTopLevel) ?? categories[id].name,
+        label: categoryPathIn(categories, id, hideTopLevel, " ➤ ") ?? categories[id].name,
       })),
 );
