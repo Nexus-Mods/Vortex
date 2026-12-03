@@ -301,6 +301,67 @@ describe("ChaosFS", () => {
     expect(entries).toHaveLength(2);
   });
 
+  describe("watchers", () => {
+    const dir = QualifiedPath.fromNative("/dir");
+
+    const watched = (): InMemoryFS => memory((builder) => builder.dir(dir));
+
+    it("fails watchDirectory and watchFile when the call matches a rule", async () => {
+      const fs = new ChaosFS(watched(), [
+        { op: "watchDirectory", fault: { kind: "fs:no-permissions" } },
+        { op: "watchFile", fault: { kind: "os:generic", originalCode: "EMFILE" } },
+      ]);
+
+      const directoryError = await fsError(fs.watchDirectory(dir));
+      expect(directoryError.data.kind).toBe("fs:no-permissions");
+
+      const fileError = await fsError(fs.watchFile(dir.join("a.txt")));
+      expect(fileError.data.kind).toBe("os:generic");
+
+      // Each rule fired once: the next calls go through.
+      await fs.watchDirectory(dir);
+    });
+
+    it("delivers failAfter events, then fails and stops the watcher", async () => {
+      const inner = watched();
+      const fs = new ChaosFS(inner, [
+        { op: "watchDirectory", failAfter: 2, fault: { kind: "fs:no-permissions" } },
+      ]);
+      const watcher = await fs.watchDirectory(dir);
+
+      await inner.writeFile(dir.join("a.txt"), encode("1"));
+      await inner.writeFile(dir.join("b.txt"), encode("2"));
+      expect(await watcher.next()).toMatchObject({ done: false });
+      expect(await watcher.next()).toMatchObject({ done: false });
+
+      const error = await fsError(watcher.next());
+      expect(error.data.kind).toBe("fs:no-permissions");
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("fails a watcher that has not delivered anything when failAfter is 0", async () => {
+      const fs = new ChaosFS(watched(), [
+        { op: "watchFile", failAfter: 0, fault: { kind: "fs:no-permissions" } },
+      ]);
+      const watcher = await fs.watchFile(dir.join("a.txt"));
+
+      const error = await fsError(watcher.next());
+      expect(error.data.kind).toBe("fs:no-permissions");
+    });
+
+    it("passes events through untouched when no rule matches", async () => {
+      const inner = watched();
+      const fs = new ChaosFS(inner, [{ op: "readFile", fault: { kind: "fs:not-found" } }]);
+      const watcher = await fs.watchDirectory(dir);
+
+      await inner.writeFile(dir.join("a.txt"), encode("1"));
+
+      const step = await watcher.next();
+      assert(step.done !== true);
+      expect(step.value.map((event) => event.kind)).toEqual(["created"]);
+    });
+  });
+
   it("fails stream and iterator calls eagerly without failAfter", async () => {
     const fs = new ChaosFS(
       memory((builder) => {

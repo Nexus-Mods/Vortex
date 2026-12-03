@@ -4,11 +4,15 @@ import type { QualifiedPath } from "@nexusmods/paths";
 import { VortexError } from "../errors/base";
 import type {
   DirectoryStatus,
+  DirectoryWatchOptions,
   FileStatus,
   FileSystem,
+  FileWatcher,
+  FileWatchOptions,
   StatResult,
   Status,
   StatusTime,
+  WatchEvent,
 } from "./filesystem";
 import type { Node, DirNode, FileNode, SymlinkNode, WalkFailure } from "./in-memory-store";
 import { InMemoryStore, MAX_SYMLINK_DEPTH } from "./in-memory-store";
@@ -18,8 +22,12 @@ export type ClockChange =
   | { to: Temporal.Instant; by?: never }
   | { by: Temporal.DurationLike; to?: never };
 
+/** The reconcile interval of a watcher that is not given one, like the Node backend's. */
+const DEFAULT_RECONCILE_INTERVAL = Temporal.Duration.from({ minutes: 5 });
+
 export class InMemoryFS implements FileSystem {
   readonly #store: InMemoryStore;
+  readonly #watchers = new Set<InMemoryWatcher>();
 
   constructor(store: InMemoryStore) {
     this.#store = store;
@@ -39,6 +47,13 @@ export class InMemoryFS implements FileSystem {
    */
   changeClock(change: ClockChange): void {
     this.#store.setNow(change.to !== undefined ? change.to : this.#store.now.add(change.by));
+
+    // A watcher that has been quiet for its reconcile interval reports a rescan.
+    for (const watcher of this.#watchers) {
+      if (watcher.isDueForRescan(this.#store.now)) {
+        watcher.deliver([{ kind: "rescan", path: watcher.root }], this.#store.now);
+      }
+    }
   }
 
   /**
@@ -67,6 +82,8 @@ export class InMemoryFS implements FileSystem {
     const attached = this.#store.attach(target, clone, { overwrite: options?.overwrite });
     if (!attached.ok) return throwFsFailure(attached.failure);
     if (!intoDirectory) this.#touchDirectory(attached.parent);
+
+    this.#emit([{ kind: existing.ok ? "modified" : "created", path: target }]);
   }
 
   async move(
@@ -112,24 +129,41 @@ export class InMemoryFS implements FileSystem {
 
     // The entry itself only gets a new change time: a rename moves it, nothing in it is written.
     detached.node.times = { ...detached.node.times, changeTime: this.#store.now };
+
+    this.#emit([
+      { kind: "deleted", path: source },
+      { kind: "created", path: target },
+    ]);
   }
 
   async createDirectory(path: QualifiedPath): Promise<void> {
+    // The directories that are about to be created, outermost first.
+    const missing: QualifiedPath[] = [];
+    for (let current = path; current.path !== current.root; current = current.parent()) {
+      if (!this.#store.lookup(current).ok) missing.unshift(current);
+    }
+
     const ensured = this.#store.ensureDirectory(path);
     if (!ensured.ok) return throwFsFailure(ensured.failure);
     if (ensured.modified !== undefined) this.#touchDirectory(ensured.modified);
+
+    this.#emit(missing.map((created) => ({ kind: "created", path: created })));
   }
 
   async delete(path: QualifiedPath): Promise<void> {
     const removed = this.#store.removeEntry(path);
     if (!removed.ok) return throwFsFailure(removed.failure);
     this.#touchDirectory(removed.parent);
+
+    this.#emit([{ kind: "deleted", path }]);
   }
 
   async deleteRecursive(path: QualifiedPath): Promise<void> {
     const detached = this.#store.detach(path);
     if (!detached.ok) return throwFsFailure(detached.failure);
     this.#touchDirectory(detached.parent);
+
+    this.#emit([{ kind: "deleted", path }]);
   }
 
   async createLink(
@@ -148,6 +182,8 @@ export class InMemoryFS implements FileSystem {
 
       // The link count of the entry changed. Hardlinks share one node, so every path sees it.
       lookup.node.times = { ...lookup.node.times, changeTime: this.#store.now };
+
+      this.#emit([{ kind: "created", path: to }]);
       return;
     }
 
@@ -164,6 +200,8 @@ export class InMemoryFS implements FileSystem {
       const attached = this.#store.attach(to, node);
       if (!attached.ok) return throwFsFailure(attached.failure);
       this.#touchDirectory(attached.parent);
+
+      this.#emit([{ kind: "created", path: to }]);
       return;
     }
 
@@ -183,6 +221,9 @@ export class InMemoryFS implements FileSystem {
       modifiedTime: Temporal.Instant.fromEpochMilliseconds(modifiedTime.epochMilliseconds),
       changeTime: this.#store.now,
     };
+
+    // A directory's own times changing is not a change of the directory.
+    if (lookup.node.type !== "dir") this.#emit([{ kind: "modified", path }]);
   }
 
   async writeFile(path: QualifiedPath, contents: Uint8Array): Promise<void> {
@@ -203,6 +244,7 @@ export class InMemoryFS implements FileSystem {
         changeTime: this.#store.now,
       };
 
+      this.#emit([{ kind: "modified", path: target }]);
       return;
     }
 
@@ -217,6 +259,8 @@ export class InMemoryFS implements FileSystem {
     const attached = this.#store.attach(target, node);
     if (!attached.ok) return throwFsFailure(attached.failure);
     this.#touchDirectory(attached.parent);
+
+    this.#emit([{ kind: "created", path: target }]);
   }
 
   async readFile(path: QualifiedPath): Promise<Uint8Array> {
@@ -426,10 +470,13 @@ export class InMemoryFS implements FileSystem {
         this.#touchDirectory(attached.parent);
       }
 
+      this.#emit([{ kind: existing !== undefined ? "modified" : "created", path: target }]);
+
       let committed = new Uint8Array(options?.start ?? 0);
       node.contents = committed;
 
       const store = this.#store;
+      const emit = (events: WatchEvent[]) => this.#emit(events);
       return new WritableStream<Uint8Array>({
         write(chunk) {
           const merged = new Uint8Array(committed.length + chunk.length);
@@ -440,11 +487,102 @@ export class InMemoryFS implements FileSystem {
 
           // Every write changes the file, not just opening the stream.
           node.times = { ...node.times, modifiedTime: store.now, changeTime: store.now };
+          emit([{ kind: "modified", path: target }]);
         },
       });
     }
 
     throw new Error(`Cannot create stream for '${path.value}': unknown mode '${mode}'`);
+  }
+
+  async watchDirectory(path: QualifiedPath, options?: DirectoryWatchOptions): Promise<FileWatcher> {
+    const lookup = this.#store.lookup(path);
+    if (!lookup.ok) return throwFsFailure(lookup.failure);
+    if (lookup.node.type !== "dir") {
+      throw new VortexError(`Cannot watch '${path.value}': not a directory`, {
+        kind: "fs:not-a-directory",
+        path: path.value,
+      });
+    }
+
+    return this.#startWatcher(path, path, options, options?.include);
+  }
+
+  async watchFile(path: QualifiedPath, options?: FileWatchOptions): Promise<FileWatcher> {
+    const directory = path.parent();
+    const parent = this.#store.lookup(directory);
+    if (!parent.ok) return throwFsFailure(parent.failure);
+    if (parent.node.type !== "dir") {
+      throw new VortexError(`Cannot watch '${path.value}': parent is not a directory`, {
+        kind: "fs:not-a-directory",
+        path: directory.value,
+      });
+    }
+
+    const own = this.#store.lookup(path);
+    if (own.ok && own.node.type === "dir") {
+      throw new VortexError(`Cannot watch '${path.value}': not a file`, {
+        kind: "fs:not-a-file",
+        path: path.value,
+      });
+    }
+
+    return this.#startWatcher(directory, path, options, undefined);
+  }
+
+  #startWatcher(
+    directory: QualifiedPath,
+    root: QualifiedPath,
+    options: FileWatchOptions | undefined,
+    include: Pattern | undefined,
+  ): FileWatcher {
+    const reconcile =
+      options?.reconcileInterval === false
+        ? undefined
+        : (options?.reconcileInterval ?? DEFAULT_RECONCILE_INTERVAL);
+
+    const watcher = new InMemoryWatcher({
+      directory,
+      root,
+      isFile: root !== directory,
+      include,
+      reconcile,
+      now: this.#store.now,
+      onStop: (stopped) => this.#watchers.delete(stopped),
+    });
+    this.#watchers.add(watcher);
+
+    const signal = options?.signal;
+    if (signal?.aborted === true) {
+      void watcher.close();
+    } else {
+      signal?.addEventListener("abort", () => void watcher.close(), { once: true });
+    }
+
+    return watcher;
+  }
+
+  /**
+   * Tells every watcher what an operation changed, as one batch per watcher. A watcher whose
+   * directory was deleted, or is inside one that was, reports itself deleted and completes.
+   */
+  #emit(events: WatchEvent[]): void {
+    const now = this.#store.now;
+
+    for (const watcher of this.#watchers) {
+      if (events.some((event) => event.kind === "deleted" && watcher.isInside(event.path))) {
+        watcher.deliver([{ kind: "deleted", path: watcher.root }], now);
+        watcher.end();
+        continue;
+      }
+
+      // One event per path, the last one wins.
+      const reported = new Map<string, WatchEvent>();
+      for (const event of events) {
+        if (watcher.reports(event.path)) reported.set(event.path.value.toLowerCase(), event);
+      }
+      if (reported.size > 0) watcher.deliver([...reported.values()], now);
+    }
   }
 
   /**
@@ -526,6 +664,128 @@ export class InMemoryFS implements FileSystem {
       if (node.type !== "symlink") return { target: current, existing: node };
       current = node.target;
     }
+  }
+}
+
+/**
+ * What {@link InMemoryFS.watchDirectory} and {@link InMemoryFS.watchFile} return. It gets
+ * its events from the operations of the fake, one batch per operation, so there is nothing
+ * to settle and no timer: the reconcile interval follows the clock of the fake instead.
+ */
+class InMemoryWatcher implements FileWatcher {
+  /** What is reported for the watcher itself: the directory, or the one file. */
+  readonly root: QualifiedPath;
+
+  readonly #directory: QualifiedPath;
+  readonly #isFile: boolean;
+  readonly #include: Pattern | undefined;
+  readonly #reconcile: Temporal.Duration | undefined;
+  readonly #onStop: (watcher: InMemoryWatcher) => void;
+  #lastActivity: Temporal.Instant;
+
+  readonly #batches: (readonly WatchEvent[])[] = [];
+  readonly #readers: ((result: IteratorResult<readonly WatchEvent[], undefined>) => void)[] = [];
+  #stopped = false;
+
+  constructor(options: {
+    directory: QualifiedPath;
+    root: QualifiedPath;
+    isFile: boolean;
+    include: Pattern | undefined;
+    reconcile: Temporal.Duration | undefined;
+    now: Temporal.Instant;
+    onStop: (watcher: InMemoryWatcher) => void;
+  }) {
+    this.#directory = options.directory;
+    this.root = options.root;
+    this.#isFile = options.isFile;
+    this.#include = options.include;
+    this.#reconcile = options.reconcile;
+    this.#lastActivity = options.now;
+    this.#onStop = options.onStop;
+  }
+
+  /** Whether the watched directory is `path` or somewhere inside it. */
+  isInside(path: QualifiedPath): boolean {
+    const target = path.value.toLowerCase();
+    for (let current = this.#directory; ; current = current.parent()) {
+      if (current.value.toLowerCase() === target) return true;
+      if (current.path === current.root) return false;
+    }
+  }
+
+  /** Whether a change to `path` is something this watcher reports. */
+  reports(path: QualifiedPath): boolean {
+    if (path.path === path.root) return false;
+
+    if (this.#isFile) return path.value.toLowerCase() === this.root.value.toLowerCase();
+
+    return (
+      path.parent().value.toLowerCase() === this.#directory.value.toLowerCase() &&
+      (this.#include === undefined || matches(path.value, this.#include))
+    );
+  }
+
+  isDueForRescan(now: Temporal.Instant): boolean {
+    return (
+      !this.#stopped &&
+      this.#reconcile !== undefined &&
+      now.epochMilliseconds - this.#lastActivity.epochMilliseconds >=
+        this.#reconcile.total("milliseconds")
+    );
+  }
+
+  deliver(batch: readonly WatchEvent[], now: Temporal.Instant): void {
+    if (this.#stopped) return;
+    this.#lastActivity = now;
+
+    const reader = this.#readers.shift();
+    if (reader === undefined) {
+      this.#batches.push(batch);
+    } else {
+      reader({ done: false, value: batch });
+    }
+  }
+
+  /** Stops watching. What was delivered but not yet read can still be read. */
+  end(): void {
+    if (this.#stopped) return;
+    this.#stopped = true;
+    this.#onStop(this);
+
+    for (const reader of this.#readers.splice(0)) {
+      reader({ done: true, value: undefined });
+    }
+  }
+
+  next(): Promise<IteratorResult<readonly WatchEvent[], undefined>> {
+    const batch = this.#batches.shift();
+    if (batch !== undefined) return Promise.resolve({ done: false, value: batch });
+    if (this.#stopped) return Promise.resolve({ done: true, value: undefined });
+
+    return new Promise((resolve) => {
+      this.#readers.push(resolve);
+    });
+  }
+
+  async return(): Promise<IteratorResult<readonly WatchEvent[], undefined>> {
+    await this.close();
+    return { done: true, value: undefined };
+  }
+
+  /** Stops watching and drops what was not read yet. */
+  close(): Promise<void> {
+    this.#batches.length = 0;
+    this.end();
+    return Promise.resolve();
+  }
+
+  [Symbol.asyncIterator](): this {
+    return this;
+  }
+
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.close();
   }
 }
 

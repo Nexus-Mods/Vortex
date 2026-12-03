@@ -198,6 +198,39 @@ export interface FileSystem {
    * @throws {@link VortexError}
    * */
   setModifiedTime(path: QualifiedPath, modifiedTime: Temporal.Instant): Promise<void>;
+
+  /**
+   * Watches the entries directly inside a directory.
+   *
+   * Resolves once the watch is established: every change made after that is observed.
+   * Changes deeper in the tree are not reported, except that a subdirectory itself can
+   * be created or deleted. When the directory itself is deleted or moved, the watcher
+   * reports it as `deleted` and completes.
+   *
+   * Events are hints about the state of a path once it settled, see {@link WatchEvent}.
+   * The operating system's own events are neither complete nor consistent, see
+   * `docs/filesystem.md`.
+   *
+   * @param path - Directory to watch. Has to exist.
+   * @param options - Configures the watch.
+   *
+   * @throws {@link VortexError}
+   * */
+  watchDirectory(path: QualifiedPath, options?: DirectoryWatchOptions): Promise<FileWatcher>;
+
+  /**
+   * Watches a single file, which does not have to exist yet.
+   *
+   * Replacing the file (an atomic save writes a temporary file and renames it over the
+   * target) is an ordinary change. The directory the file is in has to exist. If it is
+   * deleted, the watcher reports the file as `deleted` and completes.
+   *
+   * @param path - File to watch.
+   * @param options - Configures the watch.
+   *
+   * @throws {@link VortexError}
+   * */
+  watchFile(path: QualifiedPath, options?: FileWatchOptions): Promise<FileWatcher>;
 }
 
 /** @public */
