@@ -8,11 +8,16 @@ import { EndorseButton } from "@/ui/components/endorse_button/EndorseButton";
 
 import { isLoggedIn } from "../../selectors";
 
+/** Why the user can't endorse: the author turned endorsements off, or the curator blocked them. */
+export type EndorseRestriction = "disabled" | "blocked";
+
 export interface IEndorseModButtonProps {
   gameId: VortexGameId;
   modId: string;
-  /** Nexus's answer, such as "Undecided", "Endorsed" or "Disabled"; "pending" while it's asked. */
+  /** Nexus's answer, such as "Undecided" or "Endorsed"; "pending" while it's asked. */
   endorsedStatus: string;
+  /** Turns it off, giving the reason, whatever Nexus answered. */
+  restriction?: EndorseRestriction;
   t: TFunction;
   /** Asks Nexus to endorse or withdraw. Without one, as for a collection, it only shows the answer. */
   onEndorseMod?: (gameId: VortexGameId, modId: string, endorsedStatus: string) => void;
@@ -23,8 +28,8 @@ export interface IEndorseModButtonProps {
  *
  * The store overwrites Nexus's answer with "pending" while it's asked, so this keeps the last
  * answer and, while pending, shows what was asked for: the opposite of it. Drawn while already
- * pending, it can't know which way it was asked, and shows a spinner. "Disabled" and "Blocked"
- * can't be pressed and give their reason, and neither can it while logged out, as Nexus would
+ * pending, it can't know which way it was asked, and shows a spinner. A restriction can't be
+ * pressed and gives its reason, and neither can it while logged out, as Nexus would
  * turn the request down. It reads the login itself, as a table cell isn't drawn again on login,
  * and an installed mod's endorsement too, as the Mods page passes changes on only after a delay
  * that a quick answer from Nexus falls within, so it would never see the request.
@@ -33,6 +38,7 @@ export const EndorseModButton = ({
   endorsedStatus,
   gameId,
   modId,
+  restriction,
   t,
   onEndorseMod,
 }: IEndorseModButtonProps) => {
@@ -54,7 +60,7 @@ export const EndorseModButton = ({
     {
       disabled: t("Endorsement disabled by author"),
       blocked: t("You have been blocked by the curator."),
-    }[status] ??
+    }[restriction] ??
     (onEndorseMod ? undefined : t("Endorse a collection from its page")) ??
     (isUserLoggedIn ? undefined : t("Log in to endorse"));
 

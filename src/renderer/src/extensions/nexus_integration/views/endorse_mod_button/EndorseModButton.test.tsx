@@ -151,14 +151,30 @@ describe("EndorseModButton", () => {
     expect(screen.queryByTestId("endorse-thumb")).toBeNull();
   });
 
-  it.each(["Disabled", "Blocked"])("can't be pressed when %s", async (status) => {
-    const { onEndorseMod } = renderButton(status);
+  it.each(["disabled", "blocked"] as const)(
+    "can't be pressed, and says why, when %s, whatever the store holds",
+    async (restriction) => {
+      const onEndorseMod = vi.fn();
+      render(
+        <Provider store={makeModStore("Undecided") as never}>
+          <EndorseModButton
+            endorsedStatus="Undecided"
+            gameId={GAME_ID}
+            modId="mod-1"
+            restriction={restriction}
+            t={t}
+            onEndorseMod={onEndorseMod}
+          />
+        </Provider>,
+      );
 
-    await userEvent.click(getButton());
+      await userEvent.click(getButton());
 
-    expect(getButton()).toHaveAttribute("aria-disabled", "true");
-    expect(onEndorseMod).not.toHaveBeenCalled();
-  });
+      expect(getButton()).toHaveAttribute("aria-disabled", "true");
+      expect(getButton()).toHaveAttribute("aria-description");
+      expect(onEndorseMod).not.toHaveBeenCalled();
+    },
+  );
 
   it("only shows the answer, with a reason, without a handler", async () => {
     render(<EndorseModButton endorsedStatus="Endorsed" gameId={GAME_ID} modId="mod-1" t={t} />, {
