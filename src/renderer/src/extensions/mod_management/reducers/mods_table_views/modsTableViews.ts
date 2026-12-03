@@ -2,7 +2,10 @@ import { actionsToReducerSpec } from "@/reducers/builder";
 import type { ITableSort } from "@/ui/components/table/Table.types";
 
 import * as actions from "../../actions/modsTableViews";
-import type { IModsTableFilters } from "../../util/mods_table_filters/modsTableFilters";
+import type {
+  IModsTableFilters,
+  ModsTableStoredFilters,
+} from "../../util/mods_table_filters/modsTableFilters";
 
 /** What a user changed about a view, over its defaults; unset, it's as its defaults have it. */
 export interface IModsTableViewChanges {
@@ -13,7 +16,7 @@ export interface IModsTableViewChanges {
   /** Whether each column the user toggled shows, by id. */
   columns?: { [columnId: string]: boolean };
   /** The filters the user set; unset ones are as the view's defaults have them. */
-  filters?: Partial<IModsTableFilters>;
+  filters?: Partial<ModsTableStoredFilters>;
   /** The width in px of each column the user resized, by id; a reset keeps them. */
   widths?: { [columnId: string]: number };
   /** The ids of the groups the user collapsed; a reset keeps them. */

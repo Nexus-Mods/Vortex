@@ -47,7 +47,10 @@ type ISplitItemProps = Omit<IPopoverMenuItemProps, "reservesChevron"> & {
  * Floating UI never flips it and a gap that depends on the side can't send it back and forth.
  */
 export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProps>(
-  ({ action, disabled, hasFocus, menu, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
+  (
+    { action, disabled, hasFocus, menu, reservesBox, setPosition, tabIndex, onTakeFocus, onSelect },
+    ref,
+  ) => {
     const rowRef = useRef<HTMLButtonElement | null>(null);
     const moreRef = useRef<HTMLButtonElement | null>(null);
     const {
@@ -106,6 +109,7 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
           <PopoverMenuItemContent
             action={action}
             hasFocus={hasFocus}
+            reservesBox={reservesBox}
             reservesChevron={false}
             onSelect={onSelect}
           />

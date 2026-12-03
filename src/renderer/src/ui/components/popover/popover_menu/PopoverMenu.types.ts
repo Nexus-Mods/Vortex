@@ -101,6 +101,8 @@ export interface IPopoverMenuItemProps {
   hasFocus: boolean;
   /** Keeps a chevron's room on a row without one, so its pin lines up with a submenu row's. */
   reservesChevron: boolean;
+  /** Keeps a checkbox's room on a row with no icon, so its label lines up with checkbox rows'. */
+  reservesBox: boolean;
   /** The row's place in the tab order: the menu keeps its tab stop on the first row. */
   tabIndex: number;
   /** Its place among all the menu's rows, for a menu that doesn't render them all at once. */

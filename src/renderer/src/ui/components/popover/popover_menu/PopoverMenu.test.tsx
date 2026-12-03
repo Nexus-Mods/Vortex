@@ -1035,6 +1035,40 @@ describe("PopoverMenu", () => {
       expect(row.querySelector(".nxm-dropdown-item-chevron-hidden")).toBeInTheDocument();
     });
 
+    // Beside checkbox rows, a row with no icon of its own keeps a box's room, so its label lines
+    // up with theirs rather than reading as a heading.
+    it("keeps a checkbox's room on a row with no icon beside checkbox rows", async () => {
+      await openMenu([
+        [
+          { label: "Armour", selected: false, onClick: () => {} },
+          { label: "Weapons", panelRole: "menu", panel: () => null },
+        ],
+      ]);
+      const row = screen.getByRole("menuitem", { name: "Weapons" });
+
+      expect(row.querySelector(".nxm-dropdown-item-box-room")).toBeInTheDocument();
+    });
+
+    it("leaves a checkbox's room out of a menu with no checkbox", async () => {
+      await openMenu([[{ label: "Weapons", panelRole: "menu", panel: () => null }]]);
+      const row = screen.getByRole("menuitem", { name: "Weapons" });
+
+      expect(row.querySelector(".nxm-dropdown-item-box-room")).not.toBeInTheDocument();
+    });
+
+    // A count takes the chevron's place at the row's end, as a row has one or the other.
+    it("ends a row with a count at its count, where the submenus' chevrons are", async () => {
+      await openMenu([
+        [
+          { label: "Armour", selected: false, count: 3, onClick: () => {} },
+          { label: "Weapons", panelRole: "menu", panel: () => null },
+        ],
+      ]);
+      const row = screen.getByRole("menuitemcheckbox", { name: /Armour/ });
+
+      expect(hasChevron(row)).toBe(false);
+    });
+
     it("leaves the chevron's space out of a menu with no submenu", async () => {
       await openMenu([[plainAction("Logout")]]);
       const row = screen.getByRole("menuitem", { name: "Logout" });

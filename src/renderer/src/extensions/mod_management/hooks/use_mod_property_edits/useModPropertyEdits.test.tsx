@@ -17,6 +17,7 @@ vi.mock("../../util/modSource", () => ({
   ],
 }));
 
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import type { IModWithState } from "../../types/IModProps";
@@ -26,13 +27,13 @@ import { useModPropertyEdits } from "./useModPropertyEdits.hook";
 const mod = (id: string, attributes: object = {}, state = "installed") =>
   ({ id, type: "", state, attributes }) as unknown as IModWithState;
 
-const renderEdits = (mods: IModWithState[]) => {
-  const store = makeModsTableStore({
-    categories: {
-      "1": { name: "Armour", parentCategory: undefined, order: 1 },
-      "2": { name: "Audio", parentCategory: undefined, order: 2 },
-    },
-  });
+const CATEGORIES: ICategoryDictionary = {
+  "1": { name: "Armour", parentCategory: undefined, order: 1 },
+  "2": { name: "Audio", parentCategory: undefined, order: 2 },
+};
+
+const renderEdits = (mods: IModWithState[], categories = CATEGORIES) => {
+  const store = makeModsTableStore({ categories });
   const dispatch = vi.spyOn(store, "dispatch");
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
@@ -49,7 +50,7 @@ describe("useModPropertyEdits", () => {
     emit.mockReset();
   });
 
-  it("offers the game's categories to pick from in menus, with the mod's own picked", () => {
+  it("offers the game's categories to pick from, with the mod's own picked", () => {
     const category = byId(renderEdits([mod("a", { category: "2" })]).edits.organise, "category");
 
     expect(category).toMatchObject({
@@ -60,6 +61,30 @@ describe("useModPropertyEdits", () => {
       hideTopLevel: false,
     });
     expect(category.kind === "category" && Object.keys(category.categories)).toEqual(["1", "2"]);
+  });
+
+  it("leaves the top level out of the label and the picker while it's the game's only one", () => {
+    const category = byId(
+      renderEdits([mod("a", { category: "3" })], {
+        "1": { name: "Skyrim", parentCategory: undefined, order: 1 },
+        "3": { name: "Heavy", parentCategory: "1", order: 3 },
+      }).edits.organise,
+      "category",
+    );
+
+    expect(category).toMatchObject({ valueLabel: "Heavy", hideTopLevel: true });
+  });
+
+  it("names the mod's category by its whole path once there are top levels of the user's own", () => {
+    const category = byId(
+      renderEdits([mod("a", { category: "3" })], {
+        ...CATEGORIES,
+        "3": { name: "Heavy", parentCategory: "1", order: 3 },
+      }).edits.organise,
+      "category",
+    );
+
+    expect(category).toMatchObject({ valueLabel: "Armour ➤ Heavy" });
   });
 
   it("names no category for a mod without one", () => {
@@ -115,7 +140,7 @@ describe("useModPropertyEdits", () => {
       }
     });
 
-    expect(category).toMatchObject({ action: { icon: "sell" } });
+    expect(category).toMatchObject({ action: { icon: "label" } });
     expect(dispatch.mock.calls.map(([action]) => action)).toMatchObject([
       { type: "SET_DIALOG_VISIBLE", payload: { dialogId: "categories" } },
     ]);

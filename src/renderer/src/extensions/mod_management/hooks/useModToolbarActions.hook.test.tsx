@@ -347,6 +347,25 @@ describe("useModToolbarActions auto-apply", () => {
   });
 });
 
+describe("useModToolbarActions categories icon", () => {
+  afterEach(() => {
+    state.settings.mods.betaTable = false;
+  });
+
+  const manageCategories = () =>
+    byLabel([{ ...plain("Manage categories"), icon: "categories" }], "Manage categories");
+
+  it("keeps the classic categories icon beside the classic table", () => {
+    expect(manageCategories()?.icon).toBe("sell");
+  });
+
+  it("shows the label icon beside the new table", () => {
+    state.settings.mods.betaTable = true;
+
+    expect(manageCategories()?.icon).toBe("label");
+  });
+});
+
 describe("useModToolbarActions beta table", () => {
   afterEach(() => {
     state.settings.mods.betaTable = false;

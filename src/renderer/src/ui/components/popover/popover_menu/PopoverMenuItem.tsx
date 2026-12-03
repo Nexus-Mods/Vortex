@@ -28,7 +28,19 @@ const roleOf = ({ checked, selected }: { checked?: boolean; selected?: boolean }
  * and has a "…" opening more actions.
  */
 export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemProps>(
-  ({ action, hasFocus, reservesChevron, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
+  (
+    {
+      action,
+      hasFocus,
+      reservesBox,
+      reservesChevron,
+      setPosition,
+      tabIndex,
+      onTakeFocus,
+      onSelect,
+    },
+    ref,
+  ) => {
     const disabled = !!action.disabled || !!action.isLoading;
     // A disabled row with a pin stays reachable, so it can still be pinned: only its action is off.
     const keepsPin = disabled && !!action.pin;
@@ -41,6 +53,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
           hasFocus={hasFocus}
           menu={action.menu}
           ref={ref}
+          reservesBox={reservesBox}
           setPosition={setPosition}
           tabIndex={tabIndex}
           onSelect={onSelect}
@@ -57,6 +70,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
           hasFocus={hasFocus}
           panel={action.panel}
           ref={ref}
+          reservesBox={reservesBox}
           setPosition={setPosition}
           tabIndex={tabIndex}
           onSelect={onSelect}
@@ -105,6 +119,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
         <PopoverMenuItemContent
           action={action}
           hasFocus={hasFocus}
+          reservesBox={reservesBox}
           reservesChevron={reservesChevron}
           onSelect={onSelect}
         />
