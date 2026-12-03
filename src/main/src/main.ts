@@ -73,6 +73,7 @@ import { getVortexPath } from "./getVortexPath";
 import { init as initIpcHandlers } from "./ipcHandlers";
 import { log } from "./logging";
 import StylesheetCompiler from "./stylesheetCompiler";
+import { beginCrashContextSession } from "./telemetry/crashContext";
 import { initTelemetryIpcHandler } from "./telemetry/ipcHandler";
 import { createMainTelemetryProvider } from "./telemetry/setup";
 import { init as initUploadIpc } from "./uploading/ipc";
@@ -342,6 +343,10 @@ async function main(): Promise<void> {
     app.quit();
     return;
   }
+
+  // This is the running instance: from here on the crash context file is this
+  // session's. Not awaited so it doesn't delay startup.
+  void beginCrashContextSession();
 
   // async code only allowed from here on out
 
