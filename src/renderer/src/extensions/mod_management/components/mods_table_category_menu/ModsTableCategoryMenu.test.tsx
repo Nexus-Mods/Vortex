@@ -140,6 +140,33 @@ describe("ModsTableCategoryMenu", () => {
     expect(rowIds()).toEqual(["1", "2-menu"]);
   });
 
+  it("says there are no categories in use under the game's sole top level when no mod has one", async () => {
+    await renderMenu({
+      categories: {
+        "1": { name: "Skyrim", parentCategory: undefined, order: 0 },
+        "2": { name: "Armour", parentCategory: "1", order: 1 },
+      },
+      mods: {},
+    });
+
+    expect(rowIds()).toEqual([]);
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("keeps a category whose parent is gone as its own submenu beside the sole top level", async () => {
+    await renderMenu({
+      categories: {
+        "1": { name: "Skyrim", parentCategory: undefined, order: 0 },
+        "2": { name: "Armour", parentCategory: "1", order: 1 },
+        "5": { name: "Weapons", parentCategory: "gone", order: 2 },
+        "6": { name: "Swords", parentCategory: "5", order: 3 },
+      },
+      mods: { armour: mod("armour", "2"), swords: mod("swords", "6") },
+    });
+
+    expect(rowIds()).toEqual(["1", "2", "5-menu"]);
+  });
+
   it("pins what was ticked when it opened by its own name, from inside the tree", async () => {
     await renderMenu({ category: ["2"] });
 

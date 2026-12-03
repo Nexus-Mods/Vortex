@@ -63,6 +63,7 @@ export const ModsTableCategoryMenu = ({
   const gameId = useSelector(activeGameId);
   const isFetching = useSelector((state: IState) => isFetchingCategories(state, gameId));
   const counts = useMemo(() => countModsByCategory(mods, categories), [categories, mods]);
+  const childIds = useMemo(() => categoryChildren(categories ?? {}), [categories]);
   const [tickedOnOpen] = useState(category);
   const kept = new Set([...tickedOnOpen, ...category]);
 
@@ -111,7 +112,6 @@ export const ModsTableCategoryMenu = ({
       ]
     : [];
 
-  const childIds = categoryChildren(categories);
   const isShown = (id: string): boolean =>
     counts.has(id) || kept.has(id) || (childIds.get(id) ?? []).some(isShown);
   const row = (id: string): IFilterChoice => ({
@@ -126,13 +126,17 @@ export const ModsTableCategoryMenu = ({
   };
 
   const rows: IFilterChoice[] = [
-    ...(childIds.get("") ?? []).flatMap((id) =>
-      hideTopLevel && childIds.has(id)
-        ? [row(id), ...(childIds.get(id) ?? []).filter(isShown).map(node)]
-        : isShown(id)
-          ? [node(id)]
-          : [],
-    ),
+    ...(childIds.get("") ?? []).flatMap((id) => {
+      if (!isShown(id)) {
+        return [];
+      }
+
+      if (hideTopLevel && !categories[id].parentCategory && childIds.has(id)) {
+        return [row(id), ...(childIds.get(id) ?? []).filter(isShown).map(node)];
+      }
+
+      return [node(id)];
+    }),
     ...gone,
   ];
 
