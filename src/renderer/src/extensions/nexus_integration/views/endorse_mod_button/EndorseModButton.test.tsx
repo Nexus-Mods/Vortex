@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VortexGameId } from "@vortex/shared";
 import type { TFunction } from "i18next";
-import React, { type ReactNode } from "react";
+import React, { act, type ReactNode } from "react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,6 +25,30 @@ const withLogin =
     };
     return <Provider store={store as never}>{children}</Provider>;
   };
+
+/** A store holding the mod's endorsement, which can change it without the table passing it on. */
+const makeModStore = (endorsed: string) => {
+  let state = {
+    confidential: { account: { nexus: { APIKey: "key" } } },
+    persistent: { mods: { [GAME_ID]: { "mod-1": { attributes: { endorsed } } } } },
+  };
+  const listeners = new Set<() => void>();
+  return {
+    getState: () => state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    dispatch: vi.fn(),
+    setEndorsed: (value: string) => {
+      state = {
+        ...state,
+        persistent: { mods: { [GAME_ID]: { "mod-1": { attributes: { endorsed: value } } } } },
+      };
+      listeners.forEach((listener) => listener());
+    },
+  };
+};
 
 const LoggedIn = withLogin(true);
 const LoggedOut = withLogin(false);
@@ -69,6 +93,26 @@ describe("EndorseModButton", () => {
 
     setStatus("Endorsed");
     expect(isThumbFilled()).toBe(true);
+  });
+
+  it("bursts as soon as the store has the request, before the table passes it on", () => {
+    const store = makeModStore("Undecided");
+    render(
+      <Provider store={store as never}>
+        <EndorseModButton
+          endorsedStatus="Undecided"
+          gameId={GAME_ID}
+          modId="mod-1"
+          t={t}
+          onEndorseMod={vi.fn()}
+        />
+      </Provider>,
+    );
+
+    act(() => store.setEndorsed("pending"));
+
+    expect(hasBurst()).toBe(true);
+    expect(getButton()).toHaveAttribute("aria-busy", "true");
   });
 
   it("empties the thumb if Nexus turns the endorsement down", () => {
