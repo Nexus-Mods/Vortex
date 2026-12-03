@@ -36,11 +36,30 @@ export class Builder {
   /**
    * Creates a directory at `path`, reusing any existing directory.
    *
+   * Without `status` the directory's timestamps are left alone. With it, only
+   * the fields that are set are overridden, the others keep their current value
+   * (the {@link TimeSeed} for a new directory). Only the directory at `path` is
+   * affected, missing parents keep the default times.
+   *
+   * Seeding doesn't move any timestamps by itself: adding entries to a
+   * directory leaves its modification time alone, unlike a real filesystem.
+   *
    * @throws {@link VortexError} when a path component blocks the tree.
    */
-  dir(path: QualifiedPath): Builder {
+  dir(path: QualifiedPath, status?: Partial<StatusTime>): Builder {
     const ensured = this.#store.ensureDirectory(path);
     if (!ensured.ok) throwSeedFailure(ensured.failure);
+
+    if (status !== undefined) {
+      // NOTE: replaced, not mutated: store-created directories share one `DEFAULT_TIMES` object.
+      ensured.dir.times = {
+        accessTime: status.accessTime ?? ensured.dir.times.accessTime,
+        modifiedTime: status.modifiedTime ?? ensured.dir.times.modifiedTime,
+        changeTime: status.changeTime ?? ensured.dir.times.changeTime,
+        creationTime: status.creationTime ?? ensured.dir.times.creationTime,
+      };
+    }
+
     return this;
   }
 

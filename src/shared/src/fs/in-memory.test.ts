@@ -620,22 +620,12 @@ describe("InMemoryFS.copy", () => {
     // Seeds /src/sub/data.txt with a distinctive modification time, and gives
     // the directories the same one so both entry types can be told apart from "fresh".
     function seed(): { builder: Builder; fs: InMemoryFS } {
+      const times = { modifiedTime: sourceTime, accessTime: sourceTime };
       const builder = new Builder();
-      builder.file(
-        QualifiedPath.fromNative("/src/sub/data.txt"),
-        { type: "text", data: "x" },
-        { modifiedTime: sourceTime, accessTime: sourceTime },
-      );
-
-      for (const path of ["/src", "/src/sub"]) {
-        const lookup = builder.store.lookup(QualifiedPath.fromNative(path));
-        assert(lookup.ok);
-        lookup.node.times = {
-          ...lookup.node.times,
-          modifiedTime: sourceTime,
-          accessTime: sourceTime,
-        };
-      }
+      builder
+        .dir(QualifiedPath.fromNative("/src"), times)
+        .dir(QualifiedPath.fromNative("/src/sub"), times)
+        .file(QualifiedPath.fromNative("/src/sub/data.txt"), { type: "text", data: "x" }, times);
 
       return { builder, fs: builder.build() };
     }
