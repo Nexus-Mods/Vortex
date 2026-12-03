@@ -2,7 +2,7 @@ import { access, constants } from "fs";
 import { mkdir, stat as fsStat } from "fs/promises";
 import * as path from "path";
 
-import { getErrorMessageOrDefault } from "@vortex/shared";
+import { getErrorMessageOrDefault, type VortexGameId } from "@vortex/shared";
 import { VortexError } from "@vortex/shared/errors";
 import Bluebird from "bluebird";
 import type I18next from "i18next";
@@ -81,6 +81,7 @@ import { handleSetPluginList } from "./util/onSetPluginList";
 import { makePluginConflictPrompt } from "./util/pluginFileConflict";
 import PluginHistory from "./util/PluginHistory";
 import { makeSetPluginLight } from "./util/pluginLight";
+import { makePluginListApplyWriter } from "./util/pluginListApplyWriter";
 import { pluginListContribution } from "./util/pluginListContribution";
 import PluginPersistor from "./util/PluginPersistor";
 import { copyIgnoringMissing, swapUserlistForProfile, userlistPaths } from "./util/profileUserlist";
@@ -268,12 +269,14 @@ function register(
   });
 
   for (const gameId of supportedGames()) {
-    context.registerProfileFile(gameId, () =>
-      Bluebird.resolve([path.join(pluginPath(gameId), "plugins.txt")]),
-    );
-    context.registerProfileFile(gameId, () =>
-      Bluebird.resolve([path.join(pluginPath(gameId), "loadorder.txt")]),
-    );
+    // a profile copies the plugin lists once every change made to them is written
+    context.registerProfileFile(gameId, async () => {
+      await pluginPersistor?.flush();
+      return [
+        path.join(pluginPath(gameId), "plugins.txt"),
+        path.join(pluginPath(gameId), "loadorder.txt"),
+      ];
+    });
   }
 
   context.registerProfileFeature(
@@ -467,6 +470,7 @@ function initPersistor(context: IExtensionContextExt) {
       () => context.api.store.getState().settings.plugins.autoSort,
     );
     pluginPersistor.setExternalChangeCallback(makePluginConflictPrompt(context.api));
+    pluginPersistor.setApplyWriter(makePluginListApplyWriter(context.api));
   }
   if (userlistPersistor === undefined) {
     userlistPersistor = new UserlistPersistor("userlist", onError);
@@ -1158,8 +1162,8 @@ function init(context: IExtensionContextExt) {
 
   initPersistor(context);
   context.optional.registerLockfileContribution(
-    (_state: IState, gameMode: string) => gameSupported(gameMode),
-    pluginListContribution,
+    (_state: IState, gameMode: VortexGameId) => gameSupported(gameMode),
+    pluginListContribution((gameMode) => pluginPersistor?.renderedFiles(gameMode)),
   );
   pluginSync = makePluginSync(context.api, {
     persistors: {

@@ -13,6 +13,16 @@ const RETRY_DELAY_MS = 100;
  */
 const TRANSIENT_CODES = new Set(["EPERM", "EBUSY", "EIO", "EBADF", "UNKNOWN"]);
 
+/** Whether another process holding the file explains the failure, from Node or Vortex's file system. */
+export function isHeldFileError(err: unknown): boolean {
+  const { data } = parseError(err);
+  return (
+    "originalCode" in data &&
+    typeof data.originalCode === "string" &&
+    TRANSIENT_CODES.has(data.originalCode)
+  );
+}
+
 /**
  * Runs a file operation, retrying while another process is holding the file. The game, another
  * mod manager or an antivirus scanner all touch these files, so a first failure says little.
@@ -25,12 +35,7 @@ export async function withFileRetry<T>(
     try {
       return await operation();
     } catch (err) {
-      const { data } = parseError(err);
-      const isHeldFile =
-        "originalCode" in data &&
-        typeof data.originalCode === "string" &&
-        TRANSIENT_CODES.has(data.originalCode);
-      if (attempt >= attempts || !isHeldFile) {
+      if (attempt >= attempts || !isHeldFileError(err)) {
         throw err;
       }
       await delayed(RETRY_DELAY_MS);

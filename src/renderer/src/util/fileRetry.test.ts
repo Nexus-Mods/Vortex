@@ -2,7 +2,7 @@ import { VortexError } from "@vortex/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import { makeNodeFileError } from "../test-utils/builders";
-import { withFileRetry } from "./fileRetry";
+import { isHeldFileError, withFileRetry } from "./fileRetry";
 
 // the game, another mod manager or an antivirus scanner can hold these files for a moment
 describe("withFileRetry", () => {
@@ -54,6 +54,20 @@ describe("withFileRetry", () => {
 
     await expect(withFileRetry(operation, 5)).resolves.toBe("written");
     expect(operation).toHaveBeenCalledTimes(5);
+  });
+
+  it("tells a file another process holds from a failure waiting cannot fix", () => {
+    expect(isHeldFileError(makeNodeFileError({ code: "EBUSY" }))).toBe(true);
+    expect(
+      isHeldFileError(
+        new VortexError("EPERM: operation not permitted", {
+          kind: "os:generic",
+          originalCode: "EPERM",
+        }),
+      ),
+    ).toBe(true);
+    expect(isHeldFileError(makeNodeFileError({ code: "ENOSPC" }))).toBe(false);
+    expect(isHeldFileError(new Error("no code"))).toBe(false);
   });
 
   // a read-only filesystem will not become writable by waiting

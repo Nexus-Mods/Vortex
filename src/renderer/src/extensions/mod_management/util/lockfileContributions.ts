@@ -4,7 +4,7 @@ import {
   pathKeyOf,
   type GeneratedFileSource,
 } from "@nexusmods/mod-pipeline";
-import { getErrorMessageOrDefault } from "@vortex/shared";
+import { getErrorMessageOrDefault, type VortexGameId, type VortexProfileId } from "@vortex/shared";
 
 import { log } from "../../../logging";
 import type { IRegisteredExtension } from "../../../types/extensions";
@@ -28,13 +28,13 @@ export interface GeneratedFiles {
 }
 
 /** Whether a contribution handles a game, by Vortex's game id. */
-export type LockfileContributionCondition = (state: IState, gameMode: string) => boolean;
+export type LockfileContributionCondition = (state: IState, gameMode: VortexGameId) => boolean;
 
 /** Declares the files a module or game extension generates for a game's deployment. */
 export type LockfileContribution = (
   state: IState,
-  gameMode: string,
-  profileId: string,
+  gameMode: VortexGameId,
+  profileId: VortexProfileId,
 ) => Promise<IGeneratedFile[]>;
 
 interface IRegisteredContribution {
@@ -67,8 +67,8 @@ export class LockfileContributions {
   /** Files the game's contributions declare; a failing one is skipped, a shared path rejects. */
   public async generatedFiles(
     state: IState,
-    gameMode: string,
-    profileId: string,
+    gameMode: VortexGameId,
+    profileId: VortexProfileId,
   ): Promise<GeneratedFiles> {
     const declared = await Promise.all(
       this.#contributions.map(async ({ contributor, condition, generate }) => {

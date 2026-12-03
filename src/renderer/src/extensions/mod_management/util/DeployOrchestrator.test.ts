@@ -53,7 +53,7 @@ import {
   registerDeployOrchestrator,
   type PlannedDeployment,
 } from "./DeployOrchestrator";
-import { lastPlanOf } from "./lastPlans";
+import { lastPlanOf, PlanRun } from "./lastPlans";
 import {
   LockfileContributions,
   contributorOf,
@@ -487,7 +487,7 @@ test("a dev build's plan run is kept as its game's last plan, with the destinati
   // the second run plans against the first run's lockfile, with nothing changed since
   await deploy();
 
-  expect(lastPlanOf(VortexGameId(game.gameId))?.destinations).toMatchObject([
+  expect(lastPlanOf(VortexGameId(game.gameId), PlanRun.Deployment)?.destinations).toMatchObject([
     {
       destinationPath: toPortablePath(deployedPath),
       state: DestinationState.DeployedUnhashed,

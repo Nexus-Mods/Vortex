@@ -1,4 +1,5 @@
 import { pathKeyOf } from "@nexusmods/mod-pipeline";
+import { VortexGameId, VortexProfileId } from "@vortex/shared";
 import { expect, test, vi } from "vitest";
 
 vi.mock("../../../logging", () => ({ log: vi.fn() }));
@@ -15,6 +16,8 @@ import {
 
 const state = makeApiHarness().getState();
 const always = () => true;
+const SKYRIM_SE = VortexGameId("skyrimse");
+const PROFILE_ID = VortexProfileId("profile-1");
 
 /** The lockfile entry and content one declared file becomes. */
 const generatedFrom = (declared: IGeneratedFile, destinationPath = declared.destinationPath) => ({
@@ -36,7 +39,7 @@ test("a contributed file comes back with its hash, its content and / separators"
   const contributions = new LockfileContributions();
   contributions.register("plugin-lists", always, () => Promise.resolve([declared]));
 
-  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual(
+  expect(await contributions.generatedFiles(state, SKYRIM_SE, PROFILE_ID)).toEqual(
     generatedFrom(declared, "C:/AppData/Skyrim Special Edition/plugins.txt"),
   );
 });
@@ -46,12 +49,12 @@ test("a contribution that fails is reported with its contributor and leaves the 
   contributions.register("broken-extension", always, () => Promise.reject(new Error("unreadable")));
   contributions.register("plugin-lists", always, () => Promise.resolve([makeDeclaredFile()]));
 
-  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual(
+  expect(await contributions.generatedFiles(state, SKYRIM_SE, PROFILE_ID)).toEqual(
     generatedFrom(makeDeclaredFile()),
   );
   expect(log).toHaveBeenCalledWith("warn", "lockfile contribution failed", {
     contributor: "broken-extension",
-    gameMode: "skyrimse",
+    gameMode: SKYRIM_SE,
     error: "unreadable",
   });
 });
@@ -61,17 +64,21 @@ test("a contribution is asked for the game and profile being resolved", async ()
   const contributions = new LockfileContributions();
   contributions.register("plugin-lists", always, generate);
 
-  await contributions.generatedFiles(state, "skyrimse", "profile-1");
+  await contributions.generatedFiles(state, SKYRIM_SE, PROFILE_ID);
 
-  expect(generate).toHaveBeenCalledWith(state, "skyrimse", "profile-1");
+  expect(generate).toHaveBeenCalledWith(state, SKYRIM_SE, PROFILE_ID);
 });
 
 test("a contribution whose condition does not match the game is not asked", async () => {
   const generate = vi.fn<LockfileContribution>(() => Promise.resolve([makeDeclaredFile()]));
   const contributions = new LockfileContributions();
-  contributions.register("plugin-lists", (_state, gameMode) => gameMode === "fallout4", generate);
+  contributions.register(
+    "plugin-lists",
+    (_state, gameMode) => gameMode === VortexGameId("fallout4"),
+    generate,
+  );
 
-  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual(
+  expect(await contributions.generatedFiles(state, SKYRIM_SE, PROFILE_ID)).toEqual(
     NOTHING_GENERATED,
   );
   expect(generate).not.toHaveBeenCalled();
@@ -88,12 +95,12 @@ test("a condition that throws is reported like a failing contribution", async ()
     generate,
   );
 
-  expect(await contributions.generatedFiles(state, "skyrimse", "profile-1")).toEqual(
+  expect(await contributions.generatedFiles(state, SKYRIM_SE, PROFILE_ID)).toEqual(
     NOTHING_GENERATED,
   );
   expect(log).toHaveBeenCalledWith("warn", "lockfile contribution failed", {
     contributor: "broken-extension",
-    gameMode: "skyrimse",
+    gameMode: SKYRIM_SE,
     error: "no game support",
   });
   expect(generate).not.toHaveBeenCalled();
@@ -104,7 +111,7 @@ test("a path two contributors declare is rejected, naming both of them", async (
   contributions.register("plugin-lists", always, () => Promise.resolve([makeDeclaredFile()]));
   contributions.register("game-extension", always, () => Promise.resolve([makeDeclaredFile()]));
 
-  await expect(contributions.generatedFiles(state, "skyrimse", "profile-1")).rejects.toThrow(
+  await expect(contributions.generatedFiles(state, SKYRIM_SE, PROFILE_ID)).rejects.toThrow(
     "declared by both plugin-lists and game-extension",
   );
 });

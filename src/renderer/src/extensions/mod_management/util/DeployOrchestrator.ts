@@ -1,6 +1,6 @@
 import * as path from "node:path";
 
-import { plan, type GeneratedFileSource } from "@nexusmods/mod-pipeline";
+import { planDestinations, type GeneratedFileSource } from "@nexusmods/mod-pipeline";
 import {
   getErrorMessageOrDefault,
   parseError,
@@ -15,8 +15,9 @@ import {
 import { FlagService } from "../../../FlagService";
 import { log } from "../../../logging";
 import type { IExtensionApi } from "../../../types/IExtensionContext";
+import type { IState } from "../../../types/IState";
 import { fileMD5 } from "../../../util/checksum";
-import { withFileRetry } from "../../../util/fileRetry";
+import { isHeldFileError, withFileRetry } from "../../../util/fileRetry";
 import getVortexPath from "../../../util/getVortexPath";
 import {
   emitPlannerPlanEvent,
@@ -50,6 +51,7 @@ import {
 import type { JournalPhase, JournalStorage } from "./apply/journal";
 import { saveDeployedGeneratedFiles } from "./deployedGeneratedFilesRecord";
 import { deploymentFailures } from "./deploymentFailures";
+import { getCurrentActivator } from "./deploymentMethods";
 import {
   backupPathOf,
   clearedDestinationsOf,
@@ -69,8 +71,9 @@ import {
   type StagedLockfile,
 } from "./deploymentPlan";
 import { replaceGeneratedFiles, sameGeneratedFiles } from "./generatedFiles";
+import { GeneratedFilesWriteStatus, type GeneratedFilesWriteOutcome } from "./generatedFilesWrite";
 import { journalStorageAt } from "./journalStorage";
-import { keepLastPlan } from "./lastPlans";
+import { keepLastPlan, PlanRun } from "./lastPlans";
 import { type LockfileContributions } from "./lockfileContributions";
 import { emptyLockfileOf, toPortablePath, type ManifestFiles } from "./resolverInput";
 import { compareWithManifests } from "./shadowComparison";
@@ -132,6 +135,23 @@ export const isDeployingThroughApply = (
   gameMode: VortexGameId,
   deploymentMethodId: VortexDeploymentMethodId,
 ) => deploymentPlanningFor(gameMode, deploymentMethodId) === DeploymentPlanning.ThroughApply;
+
+/** Whether the game's deployments run through Apply, by the deployment method it uses now. */
+export function isGameDeployingThroughApply(state: IState, gameMode: VortexGameId): boolean {
+  // cheap before the activator lookup, which checks the disk: only Apply's method deploys through it
+  return (
+    isDeployingThroughApply(gameMode, APPLY_DEPLOYMENT_METHOD) &&
+    getCurrentActivator(state, gameMode, false)?.id === APPLY_DEPLOYMENT_METHOD
+  );
+}
+
+/**
+ * Whether the game's deployments are set to run through Apply, by the deployment method selected
+ * for it; reads no disk, for checks made on every change.
+ */
+export const isGameSetToDeployThroughApply = (state: IState, gameMode: VortexGameId): boolean =>
+  state.settings.mods.activator[gameMode] === APPLY_DEPLOYMENT_METHOD &&
+  isDeployingThroughApply(gameMode, APPLY_DEPLOYMENT_METHOD);
 
 /** Where the journal of a game's Apply runs is kept, one per game. */
 export const applyJournalFilePath = (gameMode: VortexGameId) =>
@@ -312,6 +332,24 @@ export const keptPathOfFolder =
   (_destinationPath, runId, entryIndex) =>
     toPortablePath(path.join(keptFolder, runId, String(entryIndex)));
 
+/** What made a run that was refused or rolled back fail, when one step's failure did. */
+function stepFailureCauseOf(result: ApplyResult): unknown {
+  switch (result.status) {
+    case ApplyStatus.RolledBack:
+      return result.failedAt?.cause;
+    case ApplyStatus.Refused:
+      return result.cause;
+    case ApplyStatus.Applied:
+    case ApplyStatus.Unfinished:
+    case ApplyStatus.RollbackFailed:
+      return undefined;
+    default: {
+      const exhausted: never = result;
+      return exhausted;
+    }
+  }
+}
+
 /** Fails with the run's error unless it applied. */
 function throwUnlessApplied(
   result: ApplyResult,
@@ -438,7 +476,10 @@ export class DeployOrchestrator {
    */
   readonly #previousLockfiles = new Map<VortexGameId, StagedLockfile>();
   /** By game, the request to write its generated files that waits for the activation lock */
-  readonly #waitingGeneratedFileWrites = new Map<VortexGameId, { written?: Promise<void> }>();
+  readonly #waitingGeneratedFileWrites = new Map<
+    VortexGameId,
+    { written?: Promise<GeneratedFilesWriteOutcome> }
+  >();
 
   public constructor(
     api: IExtensionApi,
@@ -497,7 +538,10 @@ export class DeployOrchestrator {
       figures.operations = counts;
       // for the dev builds' Plan page
       if (process.env.NODE_ENV === "development") {
-        keepLastPlan(gameMode, { plannedAt: Temporal.Now.instant(), destinations });
+        keepLastPlan(gameMode, PlanRun.Deployment, {
+          plannedAt: Temporal.Now.instant(),
+          destinations,
+        });
       }
       return {
         gameMode,
@@ -740,24 +784,28 @@ export class DeployOrchestrator {
 
   /**
    * Writes the game's generated files through Apply outside a deployment, with the activation lock
-   * held. Requests made while one waits share its run; a failure is reported.
+   * held, and resolves how the write ended, for its caller to report. Requests made while one waits
+   * share its run.
    */
   public writeGeneratedFiles(
     gameMode: VortexGameId,
     options: WriteGeneratedFilesOptions = {},
-  ): Promise<void> {
+  ): Promise<GeneratedFilesWriteOutcome> {
     const waiting = this.#waitingGeneratedFileWrites.get(gameMode)?.written;
     if (waiting !== undefined) {
       return waiting;
     }
     // recorded before the lock is asked for, since a free lock starts the run at once
-    const request: { written?: Promise<void> } = {};
+    const request: { written?: Promise<GeneratedFilesWriteOutcome> } = {};
     this.#waitingGeneratedFileWrites.set(gameMode, request);
     request.written = (async () => {
-      await withActivationLock(() => {
+      // the lock runs the callback before it resolves
+      let outcome: GeneratedFilesWriteOutcome;
+      await withActivationLock(async () => {
         this.#waitingGeneratedFileWrites.delete(gameMode);
-        return this.#writeGeneratedFilesNow(gameMode, options);
+        outcome = await this.#writeGeneratedFilesNow(gameMode, options);
       });
+      return outcome;
     })();
     return request.written;
   }
@@ -769,7 +817,7 @@ export class DeployOrchestrator {
       journal = journalStorageAt(journalFile),
       keptFolder = keptFolderPath(installPathForGame(this.#api.getState(), gameMode), gameMode),
     }: WriteGeneratedFilesOptions,
-  ): Promise<void> {
+  ): Promise<GeneratedFilesWriteOutcome> {
     try {
       await settleLeftoverDeployment(this.#api, gameMode, { journalFile, journal });
       const state = this.#api.getState();
@@ -781,7 +829,15 @@ export class DeployOrchestrator {
       );
       const current = replaceGeneratedFiles(await emptyLockfileOf(state, gameMode), files);
       const diskScan = await scanGeneratedDestinations(files);
-      const operations = plan(current, undefined, diskScan, { backupPathOf });
+      const destinations = planDestinations(current, undefined, diskScan, { backupPathOf });
+      // for the dev builds' Plan page
+      if (process.env.NODE_ENV === "development") {
+        keepLastPlan(gameMode, PlanRun.GeneratedFiles, {
+          plannedAt: Temporal.Now.instant(),
+          destinations,
+        });
+      }
+      const operations = operationsInApplyOrder(destinations);
       const fs = window.api.fs;
       if (operations.length === 0) {
         await recordDeployedGeneratedFiles(this.#api, gameMode, fs, files);
@@ -811,13 +867,31 @@ export class DeployOrchestrator {
             return exhausted;
           }
         }
-        throwUnlessApplied(result, ApplyRunKind.GeneratedFiles, journalFile);
+        if (result.status !== ApplyStatus.Applied) {
+          const error = applyFailedError(
+            ApplyRunKind.GeneratedFiles,
+            failureMessageOf(result, journalFile, ApplyRunKind.GeneratedFiles),
+            result.status,
+          );
+          if (!isHeldFileError(stepFailureCauseOf(result))) {
+            throw error;
+          }
+          log("info", "another program holds a generated file, so it wasn't written", {
+            gameMode,
+            status: result.status,
+          });
+          return { status: GeneratedFilesWriteStatus.HeldFile, error };
+        }
       }
       this.#replaceCachedGeneratedFiles(gameMode, files);
+      return { status: GeneratedFilesWriteStatus.Written };
     } catch (err) {
-      this.#api.showErrorNotification?.("Failed to write generated files", err, {
-        allowReport: !APPLY_RUN_FAILURE_KINDS.has(parseError(err).data.kind),
-      });
+      const error = parseError(err);
+      return {
+        status: GeneratedFilesWriteStatus.Failed,
+        error,
+        allowReport: !APPLY_RUN_FAILURE_KINDS.has(error.data.kind),
+      };
     }
   }
 

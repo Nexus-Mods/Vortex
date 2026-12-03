@@ -1,5 +1,5 @@
 import {
-  OperationKind,
+  type OperationKind,
   sameOrigin,
   type NexusFileId,
   type PlannedDestination,
@@ -36,6 +36,8 @@ import { PlanModOrigin } from "./PlanModOrigin";
 
 interface IPlanViewProps {
   readonly destinations: readonly PlannedDestination[];
+  /** the operations this plan's run can plan */
+  readonly operationKinds: readonly OperationKind[];
   /** the mod each Nexus file belongs to */
   readonly modNames: ReadonlyMap<NexusFileId, string>;
 }
@@ -58,7 +60,7 @@ const CELL_LINES = [
 ].join(" ");
 
 /** One plan's destinations as a folder tree, with counts, filters and a selected destination. */
-export const PlanView = ({ destinations, modNames }: IPlanViewProps) => {
+export const PlanView = ({ destinations, operationKinds, modNames }: IPlanViewProps) => {
   const [filter, setFilter] = useState<IPlanFilter>(NO_PLAN_FILTER);
   const [selected, setSelected] = useState<PlannedDestination>();
 
@@ -144,7 +146,7 @@ export const PlanView = ({ destinations, modNames }: IPlanViewProps) => {
       width: "minmax(180px, 1fr)",
       cell: (row) =>
         row.kind === PlanRowKind.Folder
-          ? Object.values(OperationKind)
+          ? operationKinds
               .filter((kind) => row.folder.operationCounts[kind] > 0)
               .map((kind) => (
                 <Pill key={kind}>{`${kind} ${row.folder.operationCounts[kind]}`}</Pill>
@@ -194,6 +196,7 @@ export const PlanView = ({ destinations, modNames }: IPlanViewProps) => {
               destinations={destinations}
               filter={filter}
               modNames={modNames}
+              operationKinds={operationKinds}
               onFilterChange={setFilter}
             />
           }
