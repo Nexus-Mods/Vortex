@@ -313,6 +313,13 @@ try {
       createLink(from, to, type) {
         return betterIpcRenderer.invoke("fs:createLink", toWire(from), toWire(to), type);
       },
+      setModifiedTime(path, modifiedTime) {
+        return betterIpcRenderer.invoke(
+          "fs:setModifiedTime",
+          toWire(path),
+          modifiedTime.epochNanoseconds,
+        );
+      },
       delete(path) {
         return betterIpcRenderer.invoke("fs:delete", toWire(path));
       },

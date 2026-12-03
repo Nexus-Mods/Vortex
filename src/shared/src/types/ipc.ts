@@ -562,6 +562,10 @@ export interface InvokeChannels {
     to: QualifiedPathWire,
     type: Parameters<FileSystem["createLink"]>[2],
   ) => Promise<void>;
+  "fs:setModifiedTime": (
+    path: QualifiedPathWire,
+    modifiedTime: TemporalWire<Temporal.Instant>,
+  ) => Promise<void>;
   "fs:delete": (path: QualifiedPathWire) => Promise<void>;
   "fs:deleteRecursive": (path: QualifiedPathWire) => Promise<void>;
   "fs:readFile": (path: QualifiedPathWire) => Promise<Uint8Array>;

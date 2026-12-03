@@ -122,6 +122,18 @@ export class InMemoryFS implements FileSystem {
     );
   }
 
+  async setModifiedTime(path: QualifiedPath, modifiedTime: Temporal.Instant): Promise<void> {
+    const lookup = this.#store.lookup(path);
+    if (!lookup.ok) return throwFsFailure(lookup.failure);
+
+    // Like the real filesystem: millisecond precision, and the change time moves to "now".
+    lookup.node.times = {
+      ...lookup.node.times,
+      modifiedTime: Temporal.Instant.fromEpochMilliseconds(modifiedTime.epochMilliseconds),
+      changeTime: DEFAULT_TIMES.changeTime,
+    };
+  }
+
   async writeFile(path: QualifiedPath, contents: Uint8Array): Promise<void> {
     const { target, existing } = this.#writeTarget(path);
 

@@ -688,6 +688,59 @@ describe("InMemoryFS.copy", () => {
   });
 });
 
+describe("InMemoryFS.setModifiedTime", () => {
+  const newTime = Temporal.Instant.from("2010-10-10T10:10:10.789Z");
+
+  function seeded(): InMemoryFS {
+    return build((builder) =>
+      builder.file(QualifiedPath.fromNative("/dir/a.txt"), { type: "text", data: "x" }),
+    );
+  }
+
+  it("sets the modification time of a file and leaves its access time alone", async () => {
+    const fs = seeded();
+
+    await fs.setModifiedTime(QualifiedPath.fromNative("/dir/a.txt"), newTime);
+
+    expect(await timesByPath(fs, ["/dir/a.txt"])).toEqual({
+      "/dir/a.txt": { modified: newTime.toString(), accessed: TimeSeed.toString() },
+    });
+  });
+
+  it("sets the modification time of a directory", async () => {
+    const fs = seeded();
+
+    await fs.setModifiedTime(QualifiedPath.fromNative("/dir"), newTime);
+
+    expect(await timesByPath(fs, ["/dir"])).toEqual({
+      "/dir": { modified: newTime.toString(), accessed: TimeSeed.toString() },
+    });
+  });
+
+  it("drops anything finer than a millisecond", async () => {
+    const fs = seeded();
+
+    await fs.setModifiedTime(
+      QualifiedPath.fromNative("/dir/a.txt"),
+      Temporal.Instant.from("2010-10-10T10:10:10.789654321Z"),
+    );
+
+    expect((await timesByPath(fs, ["/dir/a.txt"]))["/dir/a.txt"]?.modified).toBe(
+      newTime.toString(),
+    );
+  });
+
+  it("rejects with fs:not-found for a missing path", async () => {
+    const fs = seeded();
+
+    const error = await fsError(
+      fs.setModifiedTime(QualifiedPath.fromNative("/dir/missing.txt"), newTime),
+    );
+
+    expect(error.data.kind).toBe("fs:not-found");
+  });
+});
+
 describe("InMemoryFS.move", () => {
   it("moves a file and renames it", async () => {
     const builder = new Builder();

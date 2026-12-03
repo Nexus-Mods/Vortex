@@ -11,6 +11,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { join, dirname } from "node:path";
@@ -451,6 +452,36 @@ export class NodeFileSystemBackendImpl implements NodeFileSystemBackend {
     throw new Error(
       `Cannot create link from '${from}' to '${to}': unknown type '${exhausted as string}'`,
     );
+  }
+
+  async setModifiedTime(path: ResolvedPath, modifiedTime: Temporal.Instant): Promise<void> {
+    // NOTE: `utimes` always sets both times, so the current access time is passed back
+    // to leave it alone. Another process can touch the file between the two calls, which
+    // is acceptable: the access time isn't promised, see docs/filesystem.md.
+    const status = await this.stat(path);
+    if (!status.exists) {
+      throw new VortexError(`Failed to set modification time of '${path}': path does not exist`, {
+        kind: "fs:not-found",
+        path,
+      });
+    }
+
+    try {
+      await utimes(
+        path,
+        new Date(status.accessTime.epochMilliseconds),
+        new Date(modifiedTime.epochMilliseconds),
+      );
+    } catch (err) {
+      throw parseError(err, { path }, ({ data }) => {
+        if (data.kind === "fs:no-permissions") {
+          return `Failed to set modification time of '${path}': insufficient permissions`;
+        } else if (data.kind === "fs:not-found") {
+          return `Failed to set modification time of '${path}': path does not exist`;
+        }
+        return undefined;
+      });
+    }
   }
 }
 
