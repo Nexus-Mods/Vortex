@@ -171,9 +171,8 @@ const demoMenuProps = (
     onExcludedChange: menu.onExcludedChange,
     excludeLabel: (choice) => `Exclude ${choice.label}`,
     search: menu.isSearchable
-      ? { label: `Filter ${name}`, placeholder: "Type to filter…" }
+      ? { label: `Filter ${name}`, placeholder: "Type to filter…", noMatchesLabel: "No matches" }
       : undefined,
-    noMatchesLabel: "No matches",
     reset: isOn
       ? {
           label: `Reset ${name} to default`,

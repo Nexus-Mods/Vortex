@@ -42,6 +42,8 @@ interface IFilterChoicesSearch {
   label: string;
   /** What the empty box says. */
   placeholder: string;
+  /** What it says when nothing matches what's typed. */
+  noMatchesLabel: string;
 }
 
 /** A filter menu's reset. */
@@ -71,8 +73,6 @@ interface IFilterChoicesMenuProps {
   excludeLabel?: (choice: IFilterChoice) => string;
   /** A search above the choices; unset, there's none. */
   search?: IFilterChoicesSearch;
-  /** What it says when nothing matches what's typed. */
-  noMatchesLabel: string;
   /** What it says when there are no choices at all, such as while they load; unset, nothing. */
   emptyLabel?: string;
   /** A reset below the choices; unset, there's none. */
@@ -113,7 +113,8 @@ const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((each) => each !== id) : [...list, id];
 
 /**
- * A multi-select filter's menu of choices, scrolling when they're long. What was on when it opened
+ * A multi-select filter's menu of choices, scrolling when they're long. Every multi-select filter
+ * uses it, so they all lay out and tick alike. What was on when it opened
  * sits in a group at the top; what's ticked while it's open stays where it is until it opens again,
  * so rows don't move under the pointer. Static choices sit above the scrolling list, outside it,
  * and keep their place. With a search, a box above them all narrows the scrolling choices to those
@@ -134,7 +135,6 @@ export const FilterChoicesMenu = ({
   onExcludedChange,
   excludeLabel,
   search,
-  noMatchesLabel,
   emptyLabel,
   reset,
   onClose,
@@ -238,7 +238,9 @@ export const FilterChoicesMenu = ({
         onSelect={onSelect}
       />
 
-      {!!query.trim() && !isEmpty && !matching.length && <FilterNoMatches label={noMatchesLabel} />}
+      {!!search && !!query.trim() && !isEmpty && !matching.length && (
+        <FilterNoMatches label={search.noMatchesLabel} />
+      )}
 
       {!!emptyLabel && isEmpty && <FilterNoMatches label={emptyLabel} />}
 

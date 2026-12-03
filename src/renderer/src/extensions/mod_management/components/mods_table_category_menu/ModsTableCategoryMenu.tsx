@@ -87,7 +87,6 @@ export const ModsTableCategoryMenu = ({
         <FilterChoicesMenu
           {...shared}
           choices={[]}
-          noMatchesLabel={t("modsTable::filters::category::noMatches")}
           emptyLabel={
             isFetching
               ? t("modsTable::filters::category::loading")
@@ -167,10 +166,10 @@ export const ModsTableCategoryMenu = ({
         }
         choices={rows}
         emptyLabel={t("modsTable::filters::category::noneInUse")}
-        noMatchesLabel={t("modsTable::filters::category::noMatches")}
         search={{
           label: t("modsTable::filters::category::search"),
           placeholder: t("modsTable::filters::category::searchPlaceholder"),
+          noMatchesLabel: t("modsTable::filters::category::noMatches"),
         }}
         staticChoices={staticRows}
       />

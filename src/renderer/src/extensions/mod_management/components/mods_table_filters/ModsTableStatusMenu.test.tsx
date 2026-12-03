@@ -19,26 +19,45 @@ const renderMenu = (status: ModsTableStatus[], onReset?: () => void) => {
   return onChange;
 };
 
-const rows = () => screen.getAllByRole("menuitemcheckbox");
+const ROW = "mods-table-status-";
+
+/** A status's row. */
+const row = (status: ModsTableStatus) => screen.getByTestId(`${ROW}${status}`);
+
+/** The rows' statuses, in order. */
+const rowStatuses = () =>
+  screen
+    .getAllByRole("menuitemcheckbox")
+    .map((each) => each.getAttribute("data-testid")?.slice(ROW.length));
 
 describe("ModsTableStatusMenu", () => {
   it("ticks the statuses filtered to", () => {
     renderMenu(["disabled"]);
 
-    expect(rows().map((row) => row.getAttribute("aria-checked"))).toEqual([
-      "false",
-      "true",
-      "false",
-    ]);
+    expect(row("disabled")).toHaveAttribute("aria-checked", "true");
+    expect(row("enabled")).toHaveAttribute("aria-checked", "false");
   });
 
-  it("toggles a status", async () => {
+  it("puts the statuses ticked when it opened at the top", () => {
+    renderMenu(["disabled"]);
+
+    expect(rowStatuses()).toEqual(["disabled", "enabled", "uninstalled"]);
+  });
+
+  it("shows the box of a status not ticked when it opened only on hover", () => {
+    renderMenu(["disabled"]);
+
+    expect(row("enabled")).toHaveAttribute("data-shows-box-on-hover");
+    expect(row("disabled")).not.toHaveAttribute("data-shows-box-on-hover");
+  });
+
+  it("toggles a status, keeping the statuses in their own order", async () => {
     const onChange = renderMenu(["disabled"]);
 
-    await userEvent.click(rows()[2]);
-    expect(onChange).toHaveBeenLastCalledWith(["disabled", "uninstalled"]);
+    await userEvent.click(row("enabled"));
+    expect(onChange).toHaveBeenLastCalledWith(["enabled", "disabled"]);
 
-    await userEvent.click(rows()[1]);
+    await userEvent.click(row("disabled"));
     expect(onChange).toHaveBeenLastCalledWith([]);
   });
 

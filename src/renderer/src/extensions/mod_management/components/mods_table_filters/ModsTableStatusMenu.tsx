@@ -1,8 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
-import { FilterReset } from "@/ui/components/filters/FilterReset";
-import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
+import { FilterChoicesMenu } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
 
 import {
   MODS_TABLE_STATUSES,
@@ -23,8 +22,9 @@ interface IModsTableStatusMenuProps {
 }
 
 /**
- * The Status filter's choices, any of them ticked, each toggling without closing the menu; with a
- * reset while it differs from the view's own.
+ * The Status filter's choices, any of them ticked, each toggling without closing the menu, as the
+ * shared filter menu lays them out; with a reset while it differs from the view's own. Statuses are
+ * passed on in their own order, whatever order they were ticked in.
  */
 export const ModsTableStatusMenu = ({
   status,
@@ -36,26 +36,18 @@ export const ModsTableStatusMenu = ({
   const { t } = useTranslation("mod_management");
 
   return (
-    <>
-      <PopoverMenu
-        actions={[
-          MODS_TABLE_STATUSES.map((value) => ({
-            label: t(`modsTable::filters::${value}`),
-            selected: status.includes(value),
-            onClick: () =>
-              onChange(
-                status.includes(value)
-                  ? status.filter((ticked) => ticked !== value)
-                  : MODS_TABLE_STATUSES.filter((each) => each === value || status.includes(each)),
-              ),
-          })),
-        ]}
-        label={t("modsTable::filters::status")}
-        onClose={onClose}
-        onSelect={onSelect}
-      />
-
-      {!!onReset && <FilterReset label={t("modsTable::filters::resetStatus")} onReset={onReset} />}
-    </>
+    <FilterChoicesMenu
+      choices={MODS_TABLE_STATUSES.map((value) => ({
+        id: value,
+        label: t(`modsTable::filters::${value}`),
+        testId: `mods-table-status-${value}`,
+      }))}
+      label={t("modsTable::filters::status")}
+      reset={onReset && { label: t("modsTable::filters::resetStatus"), onReset }}
+      ticked={status}
+      onChange={(ticked) => onChange(MODS_TABLE_STATUSES.filter((each) => ticked.includes(each)))}
+      onClose={onClose}
+      onSelect={onSelect}
+    />
   );
 };

@@ -22,7 +22,6 @@ const props = (change: Partial<IMenuProps> = {}): IMenuProps => ({
   choices,
   ticked: [],
   onChange: vi.fn<(ticked: string[]) => void>(),
-  noMatchesLabel: "No matches",
   onSelect: vi.fn<() => void>(),
   ...change,
 });
@@ -36,7 +35,11 @@ const rowNames = () =>
 /** Matches rows that start with these labels, in order. */
 const rowsLabelled = (labels: string[]) => labels.map((label) => expect.stringContaining(label));
 
-const search = { label: "Filter categories", placeholder: "Type to filter…" };
+const search = {
+  label: "Filter categories",
+  placeholder: "Type to filter…",
+  noMatchesLabel: "No matches",
+};
 
 describe("FilterChoicesMenu", () => {
   it("puts what was ticked when it opened at the top, and keeps rows in place while it's open", () => {
