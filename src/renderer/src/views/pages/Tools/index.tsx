@@ -128,7 +128,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
                     count: pinnedCount,
                     max: MAX_PINNED_TOOLS,
                   })}
-                  icon="keep"
+                  icon={{ name: "keep", filled: true }}
                   tooltip={t("Pin shortcuts to your most used tools in the left menu")}
                 >
                   {otherPinnedTools.length > 0 ? (

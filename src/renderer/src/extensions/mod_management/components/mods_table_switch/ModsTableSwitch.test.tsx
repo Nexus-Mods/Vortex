@@ -43,6 +43,7 @@ vi.mock("../../hooks/use_mod_properties/useModProperties.hook", async (importOri
 });
 
 import type { ITableRowAction } from "@/controls/Table";
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import { focusModsTableGroup } from "../../actions/session";
@@ -1311,12 +1312,12 @@ describe("ModsTableSwitch", () => {
       await tickStatus(0);
 
       expect(shownIds()).toEqual(["a"]);
-      expect(screen.getByTestId("mods-table-status-chip")).toBeInTheDocument();
+      expect(screen.getByTestId("filter-chip-status")).toBeInTheDocument();
 
       await userEvent.click(screen.getByTestId("edited-view-reset"));
 
       expect(shownIds()).toEqual(["a", "b"]);
-      expect(screen.queryByTestId("mods-table-status-chip")).toBeNull();
+      expect(screen.queryByTestId("filter-chip-status")).toBeNull();
     });
 
     it("deselects a selected mod the filter hides", async () => {
@@ -1362,7 +1363,7 @@ describe("ModsTableSwitch", () => {
       });
 
       expect(shownIds()).toEqual(["a", "b"]);
-      expect(screen.queryByTestId("mods-table-status-chip")).toBeNull();
+      expect(screen.queryByTestId("filter-chip-status")).toBeNull();
 
       await userEvent.click(viewButtons()[0]);
       await lastView();
@@ -1392,6 +1393,96 @@ describe("ModsTableSwitch", () => {
         "data-symbol",
         "search",
       );
+    });
+
+    describe("search chip", () => {
+      const chip = () => screen.queryByTestId("mods-table-search-chip");
+      const input = () => screen.queryByTestId("mods-table-search-input");
+
+      it("closes the search into a chip on Enter", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(input()).toBeNull();
+        expect(chip()).toBeInTheDocument();
+      });
+
+      it("puts focus on the search button once Enter closes the search", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(screen.getByTestId("mods-table-search")).toHaveFocus();
+      });
+
+      it("puts focus on the search button once the chip's × clears it from the keyboard", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+        act(() => screen.getByTestId("mods-table-search-chip-remove").focus());
+
+        await userEvent.keyboard("{Enter}");
+
+        expect(chip()).toBeNull();
+        expect(screen.getByTestId("mods-table-search")).toHaveFocus();
+      });
+
+      it("shows no chip for a search of only spaces", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("  {Enter}");
+
+        expect(chip()).toBeNull();
+      });
+
+      it("drops a search of only spaces once it closes", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("  {Enter}");
+
+        await userEvent.click(screen.getByTestId("mods-table-search"));
+
+        expect(input()).toHaveValue("");
+      });
+
+      it("closes the search into a chip on blur", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp");
+        await userEvent.tab();
+        await userEvent.tab();
+
+        expect(input()).toBeNull();
+        expect(chip()).toBeInTheDocument();
+      });
+
+      it("keeps the rows filtered once the search closes", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(shownIds()).toEqual(["a"]);
+      });
+
+      it("reopens the search from the chip", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+
+        await userEvent.click(chip()!);
+
+        expect(input()).toHaveValue("Alp");
+        expect(input()).toHaveFocus();
+        expect(chip()).toBeNull();
+      });
+
+      it("clears the search from the chip's ×", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+
+        await userEvent.click(screen.getByTestId("mods-table-search-chip-remove"));
+
+        expect(shownIds()).toEqual(["a", "b"]);
+        expect(chip()).toBeNull();
+      });
     });
   });
 
@@ -1694,6 +1785,95 @@ describe("ModsTableSwitch", () => {
 
       expect(openUrl).toHaveBeenCalledTimes(1);
       expect(openUrl).toHaveBeenCalledWith(MODS_TABLE_FEEDBACK_URL);
+    });
+  });
+
+  describe("Assign category", () => {
+    const CATEGORIES = {
+      "1": { name: "Gameplay", parentCategory: undefined, order: 0 },
+    } as unknown as ICategoryDictionary;
+    const MODS = { a: mod("a", "Alpha", true), b: mod("b", "Beta", true) };
+    const ROW_ACTIONS = [
+      { title: "Open in File Manager", action: vi.fn() },
+      { title: "Refresh Content", action: vi.fn() },
+    ];
+    const items = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
+    const rowNamed = (name: string) => screen.getByText(name).closest<HTMLElement>('[role="row"]')!;
+
+    it("sits with Properties in a row's menu, between its Open items and Refresh content", () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      expect(items()).toEqual([
+        "modsTable::actions::openInFileManager",
+        "modsTable::actions::assignCategory",
+        "modsTable::properties::open",
+        "modsTable::actions::refreshContent",
+      ]);
+    });
+
+    it("isn't offered while the game has no categories", () => {
+      renderSwitch(MODS, ROW_ACTIONS);
+
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      expect(items()).not.toContain("modsTable::actions::assignCategory");
+    });
+
+    it("opens the game's categories from a row's menu", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "modsTable::actions::assignCategory" }),
+      );
+
+      expect(await screen.findByRole("menuitemradio", { name: "Gameplay" })).toBeInTheDocument();
+    });
+
+    it("is in the selection bar's menu, off the bar until the user pins it", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      const user = userEvent.setup();
+      await user.click(rowNamed("Alpha"));
+      await user.keyboard("{Control>}");
+      await user.click(rowNamed("Beta"));
+      await user.keyboard("{/Control}");
+      const toolbar = within(screen.getByRole("region", { name: "{{count}} selected" })).getByRole(
+        "toolbar",
+      );
+
+      expect(
+        within(toolbar).queryByRole("button", { name: "modsTable::actions::assignCategory" }),
+      ).toBeNull();
+      await userEvent.click(within(toolbar).getByRole("button", { name: "More actions" }));
+      expect(
+        screen.getByRole("menuitem", { name: /^modsTable::actions::assignCategory\b/ }),
+      ).toBeInTheDocument();
+    });
+
+    it("pinned from one row's … menu, is a button on every row that opens the categories", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      await hoverRow(rowNamed("Alpha"));
+      await userEvent.click(
+        within(rowNamed("Alpha")).getByRole("button", { name: "More actions" }),
+      );
+      // reached through its menu row, as the test `t` leaves every pin's label alike
+      await userEvent.click(
+        within(
+          screen.getByRole("menuitem", { name: /^modsTable::actions::assignCategory\b/ }),
+        ).getByRole("button"),
+      );
+      await userEvent.keyboard("{Escape}");
+
+      await hoverRow(rowNamed("Beta"));
+      await userEvent.click(
+        within(rowNamed("Beta")).getByRole("button", {
+          name: "modsTable::actions::assignCategory",
+        }),
+      );
+
+      expect(await screen.findByRole("menuitemradio", { name: "Gameplay" })).toBeInTheDocument();
     });
   });
 

@@ -1,7 +1,14 @@
 import { act, renderHook } from "@testing-library/react";
 import React, { type ReactNode } from "react";
 import { Provider } from "react-redux";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { emit } = vi.hoisted(() => ({ emit: vi.fn() }));
+
+vi.mock("@/contexts", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useMainContext: () => ({ api: { events: { emit } } }),
+}));
 
 vi.mock("../../util/modSource", () => ({
   getModSources: () => [
@@ -38,14 +45,27 @@ const byId = (properties: ModProperty[], id: string) =>
   properties.find((property) => property.id === id)!;
 
 describe("useModPropertyEdits", () => {
-  it("offers the game's categories, with the mod's own picked", () => {
+  beforeEach(() => {
+    emit.mockReset();
+  });
+
+  it("offers the game's categories to pick from in menus, with the mod's own picked", () => {
     const category = byId(renderEdits([mod("a", { category: "2" })]).edits.organise, "category");
 
-    expect(category).toMatchObject({ kind: "select", value: "2", isVarious: false });
-    expect(category.kind === "select" && category.choices).toEqual([
-      { value: "1", label: "Armour" },
-      { value: "2", label: "Audio" },
-    ]);
+    expect(category).toMatchObject({
+      kind: "category",
+      value: "2",
+      valueLabel: "Audio",
+      isVarious: false,
+      hideTopLevel: false,
+    });
+    expect(category.kind === "category" && Object.keys(category.categories)).toEqual(["1", "2"]);
+  });
+
+  it("names no category for a mod without one", () => {
+    const category = byId(renderEdits([mod("a")]).edits.organise, "category");
+
+    expect(category).toMatchObject({ value: "", valueLabel: undefined });
   });
 
   it("reads a category kept as a number, or as several ids, by its first", () => {
@@ -67,7 +87,7 @@ describe("useModPropertyEdits", () => {
     const category = byId(edits.organise, "category");
 
     act(() => {
-      if (category.kind === "select") {
+      if (category.kind === "category") {
         category.onChange("2");
       }
     });
@@ -79,6 +99,10 @@ describe("useModPropertyEdits", () => {
       },
       { type: "SET_DOWNLOAD_MODINFO", payload: { id: "b", key: "custom.category", value: "2" } },
     ]);
+    expect(emit).toHaveBeenCalledExactlyOnceWith("analytics-track-mixpanel-event", {
+      eventName: "app_mods_table_category_assigned",
+      properties: { via: "properties", mod_count: 2 },
+    });
   });
 
   it("manages the categories from beside the category, in the categories dialog", () => {
@@ -86,7 +110,7 @@ describe("useModPropertyEdits", () => {
     const category = byId(edits.organise, "category");
 
     act(() => {
-      if (category.kind === "select") {
+      if (category.kind === "category") {
         category.action?.onClick();
       }
     });

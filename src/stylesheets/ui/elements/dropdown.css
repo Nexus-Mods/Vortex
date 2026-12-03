@@ -20,6 +20,14 @@
         background-color: var(--color-surface-mid);
     }
 
+    .nxm-dropdown-items-md {
+        width: calc(var(--spacing) * 60);
+    }
+
+    .nxm-dropdown-items-lg {
+        width: calc(var(--spacing) * 72);
+    }
+
     .nxm-dropdown-divider {
         width: 100%;
         height: 1px;
@@ -62,6 +70,115 @@
             outline: none;
             color: var(--color-neutral-strong);
             background-color: var(--color-surface-translucent-high);
+        }
+
+        > .nxm-icon {
+            width: calc(var(--spacing) * 4);
+            height: calc(var(--spacing) * 4);
+            font-size: calc(var(--spacing) * 4);
+        }
+    }
+
+    /* A row's checkbox, hidden but holding its place until the row is hovered or focused, unless
+       it's ticked. Include and exclude toggles always show. */
+    .nxm-dropdown-item[data-shows-box-on-hover]:not(.nxm-dropdown-item-focus, :hover)
+        .nxm-checkbox:not([data-checked]) {
+        visibility: hidden;
+    }
+
+    /* A row's include and exclude toggles, before its label. */
+    .nxm-dropdown-item-toggles {
+        display: flex;
+        flex-shrink: 0;
+        column-gap: calc(var(--spacing) * 1);
+        margin-right: calc(var(--spacing) * 0.5);
+    }
+
+    .nxm-dropdown-item-toggle {
+        display: flex;
+        flex-shrink: 0;
+        cursor: pointer;
+        align-items: center;
+        justify-content: center;
+        width: calc(var(--spacing) * 6);
+        height: calc(var(--spacing) * 6);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--color-stroke-weak);
+        color: var(--color-neutral-moderate);
+
+        transition-property: color, background-color, border-color, outline-color;
+        transition-timing-function: var(--default-transition-timing-function);
+        transition-duration: var(--default-transition-duration);
+
+        &:hover,
+        &:focus-visible {
+            outline: none;
+            border-color: var(--color-stroke-moderate);
+            color: var(--color-neutral-strong);
+        }
+
+        &[data-on],
+        &[aria-pressed="true"] {
+            border-color: transparent;
+            color: var(--color-primary-moderate);
+            background-color: var(--color-surface-translucent-mid);
+        }
+
+        > .nxm-icon {
+            width: calc(var(--spacing) * 4);
+            height: calc(var(--spacing) * 4);
+            font-size: calc(var(--spacing) * 4);
+        }
+    }
+
+    /* A row that runs its action, with a "…" at its end opening more actions. Its highlight is
+       drawn on the whole row: low while it's hovered or focused, or its "…" is, when the "…"
+       itself carries the mid one; mid with strong text while it's the row in use. */
+    .nxm-dropdown-item-split {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        margin-inline: calc(var(--spacing) * 1);
+        border-radius: var(--radius-sm);
+        color: var(--color-neutral-moderate);
+
+        > .nxm-dropdown-item {
+            flex: 1 1 auto;
+            min-width: 0;
+            margin-inline: 0;
+            color: inherit;
+            background-color: transparent;
+        }
+
+        &:has(> .nxm-dropdown-item-focus),
+        &:has(> .nxm-dropdown-item-more:hover),
+        &[data-open] {
+            background-color: var(--color-surface-translucent-low);
+        }
+
+        &:has(> .nxm-dropdown-item-current) {
+            color: var(--color-neutral-strong);
+            background-color: var(--color-surface-translucent-mid);
+        }
+    }
+
+    .nxm-dropdown-item-more {
+        display: flex;
+        flex-shrink: 0;
+        cursor: pointer;
+        align-items: center;
+        justify-content: center;
+        width: calc(var(--spacing) * 6);
+        height: calc(var(--spacing) * 6);
+        margin-right: calc(var(--spacing) * 1);
+        border-radius: var(--radius-sm);
+        color: var(--color-translucent-moderate);
+        outline: none;
+
+        &:hover,
+        &[data-open] {
+            color: var(--color-translucent-strong);
+            background-color: var(--color-surface-translucent-mid);
         }
 
         > .nxm-icon {
@@ -115,8 +232,7 @@
 
         &.nxm-dropdown-item-focus,
         &.nxm-dropdown-item-hoverable:enabled:hover {
-            color: var(--color-neutral-strong);
-            background-color: var(--color-surface-translucent-mid);
+            background-color: var(--color-surface-translucent-low);
         }
 
         &:focus-visible {
@@ -133,6 +249,29 @@
             font-size: var(--text-body-sm);
             line-height: var(--text-body-sm--line-height);
             letter-spacing: var(--text-body-sm--letter-spacing);
+        }
+
+        .nxm-dropdown-item-count {
+            flex-shrink: 0;
+            color: var(--color-neutral-subdued);
+            font-variant-numeric: tabular-nums;
+            font-size: var(--text-body-sm);
+            line-height: var(--text-body-sm--line-height);
+            letter-spacing: var(--text-body-sm--letter-spacing);
+        }
+
+        /* A label that wraps onto a second line, the row growing to fit it. */
+        &.nxm-dropdown-item-wraps {
+            height: auto;
+            min-height: calc(var(--spacing) * 8);
+            padding-block: calc(var(--spacing) * 1);
+
+            .nxm-dropdown-item-label {
+                display: -webkit-box;
+                white-space: normal;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+            }
         }
 
         .nxm-dropdown-item-icon {
@@ -172,5 +311,18 @@
                 color: var(--color-danger-strong);
             }
         }
+    }
+
+    /* The row in use, such as the open view: strong text on the mid translucent background, a step
+       up from a hovered or focused row's low one, and kept while it's hovered. */
+    .nxm-dropdown-item.nxm-dropdown-item-current {
+        color: var(--color-neutral-strong);
+        background-color: var(--color-surface-translucent-mid);
+    }
+
+    /* A split row's highlight is drawn once, on the whole row, not again on its button. */
+    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-focus,
+    .nxm-dropdown-item-split > .nxm-dropdown-item.nxm-dropdown-item-current {
+        background-color: transparent;
     }
 }

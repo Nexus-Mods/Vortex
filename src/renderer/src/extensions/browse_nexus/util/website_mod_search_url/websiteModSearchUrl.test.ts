@@ -41,6 +41,9 @@ describe("websiteModSearchUrl", () => {
     ["updated", "updatedAt"],
     ["endorsements", "endorsements"],
     ["downloads", "downloads"],
+    ["unique_downloads", "uniqueDownloads"],
+    ["size", "size"],
+    ["latest_comment", "lastComment"],
   ])("sorts %s as the site's %s", (field, sort) => {
     expect(paramsOf(searchWith({ sort: { field, direction: "desc" } })).sort).toBe(sort);
   });

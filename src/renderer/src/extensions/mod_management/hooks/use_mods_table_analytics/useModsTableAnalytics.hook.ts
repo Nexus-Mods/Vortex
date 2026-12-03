@@ -7,8 +7,12 @@ import type { ITableSort, TableMenuTarget } from "@/ui/components/table/Table.ty
 import type {
   IModsTableFilters,
   ModsTableStatus,
+  ModsTableUpdateStatus,
 } from "../../util/mods_table_filters/modsTableFilters";
 import type { IModsTableView, ModsTableGrouping } from "../../util/mods_table_views/modsTableViews";
+
+/** A filter's values as its event reports them: the statuses ticked, or the update status. */
+type ModsTableFilterValues = ModsTableStatus[] | [ModsTableUpdateStatus];
 
 /**
  * The new Mods table's toolbars, as they name themselves in the shared toolbar events: its
@@ -53,7 +57,7 @@ const viewChangedEvent = (
 
 const filterChangedEvent = (
   filter: keyof IModsTableFilters,
-  values: ModsTableStatus[],
+  values: ModsTableFilterValues,
 ): MixpanelEvent => ({
   eventName: "app_mods_table_filter_changed",
   properties: { filter, values },
@@ -92,6 +96,17 @@ const propertiesOpenedEvent = (via: PropertiesOpenedVia): MixpanelEvent => ({
   properties: { via },
 });
 
+/**
+ * Where a category was assigned from: a row (its menus or its pinned button), the selected mods
+ * (their menu or their bar), or the Properties panel.
+ */
+export type CategoryAssignedVia = "row" | "selection" | "properties";
+
+const categoryAssignedEvent = (via: CategoryAssignedVia, modCount: number): MixpanelEvent => ({
+  eventName: "app_mods_table_category_assigned",
+  properties: { via, mod_count: modCount },
+});
+
 /** Usage tracking for the new Mods table, as callbacks for where each happens. */
 export interface IModsTableAnalytics {
   /**
@@ -106,8 +121,8 @@ export interface IModsTableAnalytics {
   onGroupingChanged: (grouping: ModsTableGrouping) => void;
   /** The user sorted by a column, or turned its sort around. */
   onSortChanged: (sort: ITableSort) => void;
-  /** The user changed a filter; `values` is everything ticked after the change. */
-  onFilterChanged: (filter: keyof IModsTableFilters, values: ModsTableStatus[]) => void;
+  /** The user changed a filter; `values` is everything ticked after the change, or the one picked. */
+  onFilterChanged: (filter: keyof IModsTableFilters, values: ModsTableFilterValues) => void;
   /** The user showed or hid a column. */
   onColumnToggled: (column: string, visible: boolean) => void;
   /** The user started a search; what they searched for is never sent. */
@@ -119,6 +134,11 @@ export interface IModsTableAnalytics {
    * it wasn't open already.
    */
   onPropertiesOpened: (via: PropertiesOpenedVia) => void;
+  /**
+   * The user saved a category, "No category" among them, to `modCount` mods. Which category is
+   * never sent: a user's own categories are named by them.
+   */
+  onCategoryAssigned: (via: CategoryAssignedVia, modCount: number) => void;
 }
 
 /**
@@ -145,6 +165,7 @@ export const useModsTableAnalytics = (): IModsTableAnalytics => {
       onSearchStarted: () => send(searchedEvent()),
       onMenuOpen: (target, via) => send(menuOpenedEvent(target, via)),
       onPropertiesOpened: (via) => send(propertiesOpenedEvent(via)),
+      onCategoryAssigned: (via, modCount) => send(categoryAssignedEvent(via, modCount)),
     };
   }, [api]);
 };

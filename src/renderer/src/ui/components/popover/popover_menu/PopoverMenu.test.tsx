@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Popover } from "../Popover";
 import { PopoverButton } from "../PopoverButton";
@@ -414,6 +414,19 @@ describe("PopoverMenu", () => {
       ],
     ];
 
+    it("marks a row that shows its box only on hover, for the styles that hide it", async () => {
+      await openMenu([
+        [
+          { label: "Enabled", selected: false, onClick: () => {}, showsBoxOnHover: true },
+          { label: "Disabled", selected: false, onClick: () => {} },
+        ],
+      ]);
+
+      const [hoverOnly, always] = screen.getAllByRole("menuitemcheckbox");
+      expect(hoverOnly).toHaveAttribute("data-shows-box-on-hover");
+      expect(always).not.toHaveAttribute("data-shows-box-on-hover");
+    });
+
     it("makes a row with selected a checkbox, ticked as it says", async () => {
       await openMenu(checkboxes());
 
@@ -429,6 +442,519 @@ describe("PopoverMenu", () => {
 
       expect(onClick).toHaveBeenCalledOnce();
       expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+  });
+
+  describe("a submenu's size", () => {
+    it.each([
+      [undefined, false, false],
+      ["md" as const, true, false],
+      ["lg" as const, false, true],
+    ])("opens a %s dropdown", async (panelSize, isMedium, isLarge) => {
+      await openMenu([[{ ...submenuAction(helpRows), panelSize }]]);
+
+      await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+
+      const panel = screen.getByRole("menu", { name: "Help" }).closest(".nxm-popover-panel");
+      expect(panel).toHaveClass("nxm-popover-panel-dropdown");
+      expect(panel?.classList.contains("nxm-popover-panel-dropdown-md")).toBe(isMedium);
+      expect(panel?.classList.contains("nxm-popover-panel-dropdown-lg")).toBe(isLarge);
+    });
+  });
+
+  describe("include and exclude rows", () => {
+    const tag = (props: {
+      included?: boolean;
+      excluded?: boolean;
+      onClick?: () => void;
+      onToggle?: () => void;
+    }) => [
+      [
+        {
+          label: "AI Media",
+          selected: !!props.included,
+          onClick: props.onClick ?? (() => {}),
+          exclude: {
+            excluded: !!props.excluded,
+            label: "Exclude AI Media",
+            onToggle: props.onToggle ?? (() => {}),
+          },
+        },
+      ],
+    ];
+
+    it("makes the row the include toggle, checked while included", async () => {
+      await openMenu(tag({ included: true }));
+
+      expect(screen.getByRole("menuitemcheckbox")).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("includes on a click of the row, leaving the menu open", async () => {
+      const onClick = vi.fn<() => void>();
+      const onToggle = vi.fn<() => void>();
+      await openMenu(tag({ onClick, onToggle }));
+
+      await userEvent.click(screen.getByRole("menuitemcheckbox"));
+
+      expect(onClick).toHaveBeenCalledOnce();
+      expect(onToggle).not.toHaveBeenCalled();
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+
+    it("excludes from its own toggle, without including", async () => {
+      const onClick = vi.fn<() => void>();
+      const onToggle = vi.fn<() => void>();
+      await openMenu(tag({ onClick, onToggle }));
+
+      await userEvent.click(screen.getByRole("button", { name: "Exclude AI Media" }));
+
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(onClick).not.toHaveBeenCalled();
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+
+    it("shows the exclude toggle pressed while excluded", async () => {
+      await openMenu(tag({ excluded: true }));
+
+      expect(screen.getByRole("button", { name: "Exclude AI Media" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
+    it("lets its label wrap onto a second line", async () => {
+      await openMenu(tag({}));
+
+      expect(screen.getByRole("menuitemcheckbox")).toHaveClass("nxm-dropdown-item-wraps");
+    });
+  });
+
+  describe("counts", () => {
+    it("shows a row's count at its end, formatted, in its name", async () => {
+      await openMenu([[{ label: "Animation", count: 2973, selected: false, onClick: () => {} }]]);
+
+      const row = screen.getByRole("menuitemcheckbox");
+      expect(row.querySelector(".nxm-dropdown-item-count")).toHaveTextContent("2,973");
+      expect(row).toHaveAccessibleName(/^Animation\s*, 2,973$/);
+    });
+
+    it("shows a count of nothing", async () => {
+      await openMenu([[{ label: "Audio", count: 0, selected: false, onClick: () => {} }]]);
+
+      expect(
+        screen.getByRole("menuitemcheckbox").querySelector(".nxm-dropdown-item-count"),
+      ).toHaveTextContent("0");
+    });
+
+    it("shows no count on a row without one", async () => {
+      await openMenu([[{ label: "Audio", selected: false, onClick: () => {} }]]);
+
+      expect(
+        screen.getByRole("menuitemcheckbox").querySelector(".nxm-dropdown-item-count"),
+      ).toBeNull();
+    });
+  });
+
+  it("keeps the highlight on its row as the rows around it change", async () => {
+    const menu = (labels: string[]) => (
+      <Popover>
+        <PopoverButton>Account</PopoverButton>
+
+        <PopoverPanel className="nxm-popover-panel-dropdown">
+          {({ close }) => (
+            <PopoverMenu
+              actions={[labels.map((label) => plainAction(label))]}
+              label="Account"
+              onSelect={close}
+            />
+          )}
+        </PopoverPanel>
+      </Popover>
+    );
+    const { rerender } = render(menu(["Profile", "Settings", "Sign out"]));
+    await userEvent.click(screen.getByRole("button", { name: "Account" }));
+    await userEvent.hover(screen.getByRole("menuitem", { name: "Settings" }));
+
+    rerender(menu(["Settings", "Sign out"]));
+
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveClass(
+      "nxm-dropdown-item-focus",
+    );
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).not.toHaveClass(
+      "nxm-dropdown-item-focus",
+    );
+  });
+
+  it("keeps a row with an id focused as its label changes", async () => {
+    const menu = (label: string) => (
+      <Popover>
+        <PopoverButton>Account</PopoverButton>
+
+        <PopoverPanel className="nxm-popover-panel-dropdown">
+          {({ close }) => (
+            <PopoverMenu
+              actions={[[{ ...plainAction(label), id: "updates" }, plainAction("Sign out")]]}
+              label="Account"
+              onSelect={close}
+            />
+          )}
+        </PopoverPanel>
+      </Popover>
+    );
+    const { rerender } = render(menu("Updates (1)"));
+    await userEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getByRole("menuitem", { name: "Updates (1)" })).toHaveFocus();
+
+    rerender(menu("Updates (2)"));
+
+    expect(screen.getByRole("menuitem", { name: "Updates (2)" })).toHaveFocus();
+  });
+
+  describe("a split row", () => {
+    const splitRow = ({
+      onClick = vi.fn<() => void>(),
+      onRename = vi.fn<() => void>(),
+      isCurrent,
+    }: {
+      /** Runs from the row's label. */
+      onClick?: () => void;
+      /** Runs from the row's actions. */
+      onRename?: () => void;
+      /** Marks the row as the one in use. */
+      isCurrent?: boolean;
+    } = {}): IMenuAction => ({
+      label: "My view",
+      isCurrent,
+      onClick,
+      menu: {
+        label: "My view actions",
+        actions: [[{ label: "Rename view", onClick: onRename }]],
+      },
+    });
+
+    it("runs the row's action from its label, without opening its actions", async () => {
+      const onClick = vi.fn<() => void>();
+      await openMenu([[splitRow({ onClick })]]);
+
+      await userEvent.click(screen.getByRole("menuitem", { name: "My view" }));
+
+      expect(onClick).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("menu", { name: "My view actions" })).toBeNull();
+    });
+
+    it("opens its actions from the …", async () => {
+      const onRename = vi.fn<() => void>();
+      await openMenu([[splitRow({ onRename })]]);
+
+      await userEvent.click(screen.getByRole("button", { name: "My view actions" }));
+      await userEvent.click(
+        within(screen.getByRole("menu", { name: "My view actions" })).getByRole("menuitem", {
+          name: "Rename view",
+        }),
+      );
+
+      expect(onRename).toHaveBeenCalledOnce();
+    });
+
+    it("opens its actions on ArrowRight and goes back on ArrowLeft", async () => {
+      await openMenu([[splitRow()]]);
+      const row = screen.getByRole("menuitem", { name: "My view" });
+      expect(row).toHaveFocus();
+
+      await userEvent.keyboard("{ArrowRight}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Rename view" })).toHaveFocus(),
+      );
+
+      await userEvent.keyboard("{ArrowLeft}");
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(screen.queryByRole("menu", { name: "My view actions" })).toBeNull();
+    });
+
+    it("closes only its actions on Escape, with focus back on the row", async () => {
+      await openMenu([[plainAction("Above"), splitRow(), plainAction("Below")]]);
+      const row = screen.getByRole("menuitem", { name: "My view" });
+      act(() => row.focus());
+
+      await userEvent.keyboard("{ArrowRight}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Rename view" })).toHaveFocus(),
+      );
+      await userEvent.keyboard("{Escape}");
+
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(screen.getByRole("menu", { name: "Account" })).toBeInTheDocument();
+      await userEvent.keyboard("{ArrowDown}");
+      expect(screen.getByRole("menuitem", { name: "Below" })).toHaveFocus();
+    });
+
+    it("starts on the row in use as it opens, rather than the first", async () => {
+      await openMenu([[plainAction("Trending"), { ...plainAction("Installed"), isCurrent: true }]]);
+
+      const current = screen.getByRole("menuitem", { name: "Installed" });
+      await waitFor(() => expect(current).toHaveFocus());
+      expect(screen.getByRole("menuitem", { name: "Trending" })).not.toHaveClass(
+        "nxm-dropdown-item-focus",
+      );
+    });
+
+    it("marks the row in use as current, split or plain", async () => {
+      await openMenu([
+        [splitRow({ isCurrent: true }), { ...plainAction("Trending"), isCurrent: true }],
+      ]);
+
+      for (const name of ["My view", "Trending"]) {
+        const row = screen.getByRole("menuitem", { name });
+        expect(row).toHaveAttribute("aria-current", "true");
+        expect(row).toHaveClass("nxm-dropdown-item-current");
+      }
+    });
+  });
+
+  describe("wrapped groups", () => {
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+      <div data-testid="wrapper">{children}</div>
+    );
+
+    const openWrapped = async (from: number) => {
+      render(
+        <Popover>
+          <PopoverButton>Language</PopoverButton>
+
+          <PopoverPanel className="nxm-popover-panel-dropdown nxm-popover-panel-dropdown-md">
+            {({ close }) => (
+              <PopoverMenu
+                actions={[
+                  [{ label: "Hide translations", selected: false, onClick: () => {} }],
+                  [
+                    { label: "Arabic", selected: false, onClick: () => {} },
+                    { label: "Czech", selected: false, onClick: () => {} },
+                  ],
+                ]}
+                groupWrapper={{ from, Wrapper }}
+                label="Language"
+                onSelect={close}
+              />
+            )}
+          </PopoverPanel>
+        </Popover>,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Language" }));
+      return screen.getAllByRole("menuitemcheckbox");
+    };
+
+    it("wraps the groups from its index on, leaving those before outside", async () => {
+      const [hide, arabic, czech] = await openWrapped(1);
+      const wrapper = screen.getByTestId("wrapper");
+
+      expect(wrapper).not.toContainElement(hide);
+      expect(wrapper).toContainElement(arabic);
+      expect(wrapper).toContainElement(czech);
+    });
+
+    it("keeps one rule between the groups, outside the wrapper", async () => {
+      await openWrapped(1);
+
+      expect(screen.getByRole("menu").querySelectorAll(".nxm-dropdown-divider")).toHaveLength(1);
+      expect(screen.getByTestId("wrapper").querySelector(".nxm-dropdown-divider")).toBeNull();
+    });
+
+    it("keeps the rule under the groups outside the wrapper when the wrapped list is empty", async () => {
+      render(
+        <Popover>
+          <PopoverButton>Language</PopoverButton>
+
+          <PopoverPanel className="nxm-popover-panel-dropdown nxm-popover-panel-dropdown-md">
+            {({ close }) => (
+              <PopoverMenu
+                actions={[[{ label: "Hide translations", selected: false, onClick: () => {} }], []]}
+                groupWrapper={{ from: 1, Wrapper }}
+                label="Language"
+                onSelect={close}
+              />
+            )}
+          </PopoverPanel>
+        </Popover>,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Language" }));
+
+      expect(screen.getByRole("menu").querySelectorAll(".nxm-dropdown-divider")).toHaveLength(1);
+    });
+
+    it("arrows from a group outside the wrapper into the rows inside it", async () => {
+      const [hide, arabic] = await openWrapped(1);
+
+      expect(hide).toHaveFocus();
+      await userEvent.keyboard("{ArrowDown}");
+
+      expect(arabic).toHaveFocus();
+    });
+  });
+
+  describe("a long wrapped list in a scroller", () => {
+    const MANY: IMenuAction[] = Array.from({ length: 500 }, (_, index) => ({
+      label: `Tag ${index}`,
+      selected: false,
+      onClick: () => {},
+    }));
+
+    const Scroller = ({ children }: { children: React.ReactNode }) => (
+      <div data-testid="scroller" style={{ overflowY: "auto" }}>
+        {children}
+      </div>
+    );
+
+    // jsdom has no layout: give the scroller a height and content to scroll, and let scrolling it
+    // move it.
+    beforeEach(() => {
+      const ofScroller = (scroller: number) =>
+        function (this: HTMLElement) {
+          return this.dataset.testid === "scroller" && this.isConnected ? scroller : 0;
+        };
+      vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
+        ofScroller(MANY.length * 34),
+      );
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(ofScroller(340));
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+        function (this: HTMLElement) {
+          return this.dataset.testid === "scroller" && this.isConnected ? 340 : 0;
+        },
+      );
+      vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(function (
+        this: HTMLElement,
+        options?: ScrollToOptions | number,
+      ) {
+        const top = typeof options === "object" ? (options.top ?? 0) : 0;
+        Object.defineProperty(this, "scrollTop", { configurable: true, value: top });
+        this.dispatchEvent(new Event("scroll"));
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const openLong = async () => {
+      render(
+        <Popover>
+          <PopoverButton>Tags</PopoverButton>
+
+          <PopoverPanel className="nxm-popover-panel-dropdown nxm-popover-panel-dropdown-md">
+            {({ close }) => (
+              <PopoverMenu
+                actions={[
+                  [{ label: "Hide translations", selected: false, onClick: () => {} }],
+                  MANY,
+                ]}
+                groupWrapper={{ from: 1, Wrapper: Scroller }}
+                label="Tags"
+                onSelect={close}
+              />
+            )}
+          </PopoverPanel>
+        </Popover>,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Tags" }));
+    };
+
+    it("renders only the rows in view, counting them all", async () => {
+      await openLong();
+
+      const rows = within(screen.getByTestId("scroller")).getAllByRole("menuitemcheckbox");
+      expect(rows.length).toBeLessThan(40);
+      expect(rows[0]).toHaveAttribute("aria-posinset", "2");
+      expect(rows[0]).toHaveAttribute("aria-setsize", "501");
+    });
+
+    it("counts the rows outside the list among them", async () => {
+      await openLong();
+
+      expect(screen.getAllByRole("menuitemcheckbox")[0]).toHaveAttribute("aria-posinset", "1");
+    });
+
+    it("keeps the focused row rendered when it's scrolled out of view", async () => {
+      await openLong();
+      await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+      const focused = screen.getByRole("menuitemcheckbox", { name: "Tag 1" });
+      expect(focused).toHaveFocus();
+
+      act(() => screen.getByTestId("scroller").scrollTo({ top: 10000 }));
+
+      expect(screen.getByRole("menuitemcheckbox", { name: "Tag 1" })).toHaveFocus();
+      expect(screen.queryByRole("menuitemcheckbox", { name: "Tag 2" })).toBeNull();
+    });
+
+    it("renders the rows again once a list emptied by a filter fills up again", async () => {
+      const Filtered = () => {
+        const [query, setQuery] = React.useState("");
+
+        return (
+          <Popover>
+            <PopoverButton>Tags</PopoverButton>
+
+            <PopoverPanel className="nxm-popover-panel-dropdown nxm-popover-panel-dropdown-md">
+              {({ close }) => (
+                <>
+                  <input
+                    data-testid="query"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+
+                  <PopoverMenu
+                    actions={[[], MANY.filter((action) => action.label.includes(query))]}
+                    autoFocus={false}
+                    groupWrapper={{ from: 1, Wrapper: Scroller }}
+                    label="Tags"
+                    onSelect={close}
+                  />
+                </>
+              )}
+            </PopoverPanel>
+          </Popover>
+        );
+      };
+
+      render(<Filtered />);
+      await userEvent.click(screen.getByRole("button", { name: "Tags" }));
+
+      await userEvent.type(screen.getByTestId("query"), "nothing");
+      expect(screen.queryAllByRole("menuitemcheckbox")).toHaveLength(0);
+
+      await userEvent.clear(screen.getByTestId("query"));
+
+      await waitFor(() =>
+        expect(screen.getAllByRole("menuitemcheckbox").length).toBeGreaterThan(0),
+      );
+
+      act(() => screen.getByTestId("scroller").scrollTo({ top: 10000 }));
+
+      expect(screen.getByRole("menuitemcheckbox", { name: "Tag 300" })).toBeInTheDocument();
+    });
+
+    it("scrolls to the last row and focuses it on End", async () => {
+      await openLong();
+
+      await userEvent.keyboard("{End}");
+
+      await waitFor(() =>
+        expect(screen.getByRole("menuitemcheckbox", { name: "Tag 499" })).toHaveFocus(),
+      );
+    });
+
+    it("wraps from the last row to the first on ArrowDown", async () => {
+      await openLong();
+      await userEvent.keyboard("{End}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitemcheckbox", { name: "Tag 499" })).toHaveFocus(),
+      );
+
+      await userEvent.keyboard("{ArrowDown}");
+
+      expect(screen.getByRole("menuitemcheckbox", { name: "Hide translations" })).toHaveFocus();
     });
   });
 
@@ -519,6 +1045,71 @@ describe("PopoverMenu", () => {
     it("opens the submenu from its row", async () => {
       await userEvent.click(await openParent());
       expect(screen.getByRole("menuitem", { name: "Help centre" })).toBeInTheDocument();
+    });
+
+    // The panel holding the submenu, which says where it's anchored.
+    const submenuPanel = () => screen.getByRole("menu", { name: "Help" }).closest("[data-anchor]");
+
+    it("opens the submenu to the right of its row", async () => {
+      await userEvent.click(await openParent());
+
+      expect(submenuPanel()).toHaveAttribute("data-anchor", "right start");
+    });
+
+    // As a menu in a side panel by the window's right edge is, where opening right would zig-zag
+    // back left a submenu later.
+    it("opens the submenu to the left of a row with more room on its left", async () => {
+      const row = await openParent();
+      vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
+      vi.spyOn(row, "getBoundingClientRect").mockReturnValue(
+        DOMRect.fromRect({ x: 700, y: 0, width: 250, height: 32 }),
+      );
+
+      try {
+        await userEvent.click(row);
+
+        expect(submenuPanel()).toHaveAttribute("data-anchor", "left start");
+      } finally {
+        // Floating UI lays out against the window's width too, so the next test needs it back.
+        vi.restoreAllMocks();
+      }
+    });
+
+    describe("nested", () => {
+      const nestedRows: IMenuAction[][] = [
+        [
+          {
+            label: "More",
+            panelRole: "menu",
+            panel: ({ close, dismiss }) => (
+              <PopoverMenu actions={helpRows} label="More" onClose={close} onSelect={dismiss} />
+            ),
+          },
+        ],
+      ];
+      const nestedPanel = () => screen.getByRole("menu", { name: "More" }).closest("[data-anchor]");
+
+      it("opens a submenu's own to the right while it opened to the right", async () => {
+        await openMenu([[submenuAction(nestedRows)]]);
+        await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+
+        await userEvent.click(screen.getByRole("menuitem", { name: "More" }));
+
+        expect(nestedPanel()).toHaveAttribute("data-anchor", "right start");
+      });
+
+      // Preferring the right again, it would find room there: the space the menus it came from
+      // take up, so it would open over them.
+      it("opens a submenu's own to the left once it had to open to the left", async () => {
+        await openMenu([[submenuAction(nestedRows)]]);
+        await userEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+        // Floating UI flipping it for want of room on the right, which jsdom can't lay out.
+        submenuPanel()?.setAttribute("data-anchor", "left start");
+
+        await userEvent.click(screen.getByRole("menuitem", { name: "More" }));
+
+        expect(nestedPanel()).toHaveAttribute("data-anchor", "left start");
+      });
     });
 
     describe("on hover", () => {

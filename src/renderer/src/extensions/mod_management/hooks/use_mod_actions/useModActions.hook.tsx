@@ -57,6 +57,23 @@ const NO_TITLES = new Set<string>();
 const byPosition = (a: IActionDefinition, b: IActionDefinition) =>
   (a.position ?? 100) - (b.position ?? 100);
 
+const MAINTENANCE_SECTION = "maintenance";
+
+/** Where an action the design doesn't name goes: a section of its own, last. */
+const OTHER_SECTION = "other";
+
+/**
+ * The menus' section for managing what's known about mods (Assign category, Properties), which
+ * the Mods table adds itself rather than an extension registering them.
+ */
+export const DETAILS_SECTION = "details";
+
+/** The menus' sections that come after the details section: maintenance, then the rest. */
+export const SECTIONS_AFTER_DETAILS: ReadonlySet<string> = new Set([
+  MAINTENANCE_SECTION,
+  OTHER_SECTION,
+]);
+
 /** How the row menu shows an action, matched by its registered title. */
 interface IRowMenuItem {
   /** The title it was registered with, which matches it. */
@@ -149,8 +166,9 @@ const ROW_MENU: Array<{ section: string; items: IRowMenuItem[] }> = [
       },
     ],
   },
+  // The Mods table's details section (Assign category, Properties) goes here, before maintenance.
   {
-    section: "maintenance",
+    section: MAINTENANCE_SECTION,
     items: [
       {
         title: "Refresh Content",
@@ -187,8 +205,6 @@ const SELECTION_MENU = ROW_MENU.map(({ section, items }) => ({
       ? SELECTION_MANAGE_ORDER.flatMap((title) => items.filter((item) => item.title === title))
       : items,
 }));
-
-const OTHER_SECTION = "other";
 
 /** The mod-content extension's, which also works out the mods' sizes again here. */
 const REFRESH_CONTENT = "Refresh Content";

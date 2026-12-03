@@ -11,6 +11,7 @@ import { getGame } from "../../../../extensions/gamemode_management/util/getGame
 import type { IMod } from "../../../../extensions/mod_management/types/IMod";
 import renderModName from "../../../../extensions/mod_management/util/modName";
 import { isOptionalRule } from "../../../../extensions/mod_management/util/testModReference";
+import type { IProfile } from "../../../../extensions/profile_management/types/IProfile";
 import type { ICollectionModInstallInfo } from "../../../../types/collections/ICollectionInstallSession";
 import type { IExtensionApi } from "../../../../types/IExtensionContext";
 import type { IState } from "../../../../types/IState";
@@ -118,14 +119,26 @@ function InstallFinishedDialog(props: IInstallFinishedDialogProps) {
     driver.profile !== undefined ? state.persistent.mods[driver.profile?.gameId] : emptyObject,
   );
 
+  const modState = useSelector<IState, IProfile["modState"]>((state) =>
+    driver.profile !== undefined
+      ? state.persistent.profiles[driver.profile.id]?.modState
+      : emptyObject,
+  );
+
   // kept for the dialog's lifetime so each change of mods only retests the mods that changed
   const [resolveMods] = React.useState(makeCollectionModsResolver);
+  // An optional is on offer until it is installed AND enabled in this profile: one installed by
+  // another profile counts as installed but is still off here, and accepting it enables it.
   const optionals = React.useMemo(() => {
     const resolved = resolveMods(collection?.rules, mods);
-    return (collection?.rules ?? []).filter(
-      (rule) => isOptionalRule(rule) && !resolved.byRule.has(modRuleId(rule)),
-    );
-  }, [collection?.rules, mods, resolveMods]);
+    return (collection?.rules ?? []).filter((rule) => {
+      if (!isOptionalRule(rule)) {
+        return false;
+      }
+      const mod = resolved.byRule.get(modRuleId(rule));
+      return mod === undefined || modState?.[mod.id]?.enabled !== true;
+    });
+  }, [collection?.rules, mods, modState, resolveMods]);
 
   const game = driver.profile !== undefined ? getGame(driver.profile.gameId) : undefined;
 

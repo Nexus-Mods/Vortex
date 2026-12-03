@@ -1,6 +1,7 @@
 import React from "react";
 
 import type { ModProperty } from "../../hooks/use_mod_properties/useModProperties.hook";
+import { ModPropertyCategory } from "../mod_property_category/ModPropertyCategory";
 import { ModPropertyNotes } from "../mod_property_notes/ModPropertyNotes";
 import { ModPropertySelect } from "../mod_property_select/ModPropertySelect";
 import { ModPropertySwitch } from "../mod_property_switch/ModPropertySwitch";
@@ -24,6 +25,8 @@ export const ModPropertyField = ({ property }: IModPropertyFieldProps) => {
       return <RegisteredModProperty property={property} />;
     case "select":
       return <ModPropertySelect property={property} />;
+    case "category":
+      return <ModPropertyCategory property={property} />;
     case "notes":
       // Made again for other mods; typing unsaved then is saved on the way out, to the mods it
       // was typed for.

@@ -87,7 +87,7 @@ export const BrowseMods = ({ api, search, isShown }: IBrowseModsProps) => {
     () => ({ filters: filtersPanelRef, viewOptions: viewOptionsPanelRef }),
     [],
   );
-  const { viewPicker, editedViewStrip } = useBrowseModsViews(search, panelRefs);
+  const { renderViewPicker, editedViewStrip } = useBrowseModsViews(search, panelRefs);
   const { trackedView, sort, filters, status } = search;
   const changeFilters = useChangeModFilters(search);
   const gameName = useSelector(currentGame)?.name;
@@ -240,7 +240,7 @@ export const BrowseMods = ({ api, search, isShown }: IBrowseModsProps) => {
         feedback={{ hasGiven: feedback.hasGiven, onOpen: () => feedback.open("toolbar") }}
         panelRefs={panelRefs}
         search={search}
-        viewPicker={viewPicker}
+        renderViewPicker={renderViewPicker}
       />
 
       {editedViewStrip}

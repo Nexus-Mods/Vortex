@@ -4,6 +4,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { ContributesSchema } from "./contributes";
 
 const parse = (data: unknown) => ContributesSchema.safeParse(data);
+const name = "Test Game";
 
 describe("ContributesSchema", () => {
   it("parses a valid manifest into branded values", () => {
@@ -26,43 +27,47 @@ describe("ContributesSchema", () => {
 
   describe("game keys", () => {
     it("rejects an empty key", () => {
-      expect(parse({ games: { "": {} } }).success).toBe(false);
+      expect(parse({ games: { "": { nexusGameId: 1, name } } }).success).toBe(false);
     });
 
-    it("rejects the reserved tier-0- prefix", () => {
-      expect(parse({ games: { "tier-0-made-up": {} } }).success).toBe(false);
+    it("rejects the reserved vortex- prefix", () => {
+      expect(parse({ games: { "vortex-made-up": { nexusGameId: 1, name } } }).success).toBe(false);
     });
 
-    it("accepts keys that merely resemble the prefix", () => {
-      expect(parse({ games: { "tier-1-made-up": {}, "my-tier-0-game": {} } }).success).toBe(true);
+    it("accepts a tier-0- key", () => {
+      expect(parse({ games: { "tier-0-made-up": { nexusGameId: 1, name } } }).success).toBe(true);
+    });
+
+    it("accepts a key with vortex- not at the start", () => {
+      expect(parse({ games: { "myvortex-game": { nexusGameId: 1, name } } }).success).toBe(true);
     });
   });
 
   describe("nexusGameId", () => {
     it.each([0, -1, 1.5, "1", null])("rejects %j", (nexusGameId) => {
-      expect(parse({ games: { game: { nexusGameId } } }).success).toBe(false);
+      expect(parse({ games: { game: { nexusGameId, name } } }).success).toBe(false);
     });
 
     it("accepts a positive integer", () => {
-      expect(parse({ games: { game: { nexusGameId: 1 } } }).success).toBe(true);
+      expect(parse({ games: { game: { nexusGameId: 1, name } } }).success).toBe(true);
     });
   });
 
   describe("gameUid", () => {
     it("rejects an empty string", () => {
-      expect(parse({ games: { game: { gameUid: "" } } }).success).toBe(false);
+      expect(parse({ games: { game: { nexusGameId: 1, name, gameUid: "" } } }).success).toBe(false);
     });
 
     it("accepts any non-empty string, as catalogue ids are opaque", () => {
-      expect(parse({ games: { game: { gameUid: "not even a uuid!" } } }).success).toBe(true);
+      expect(parse({ games: { game: { gameUid: "not even a uuid!", name } } }).success).toBe(true);
     });
   });
 
   describe("gameUid case", () => {
     it("lowercases an uppercase uid in a declared game", () => {
-      const result = ContributesSchema.parse({ games: { game: { gameUid: "UID-ABC" } } });
+      const result = ContributesSchema.parse({ games: { game: { gameUid: "UID-ABC", name } } });
 
-      expect(result.games).toEqual({ game: { gameUid: "uid-abc" } });
+      expect(result.games).toEqual({ game: { gameUid: "uid-abc", name } });
     });
 
     it("lowercases an uppercase uid in an enhancement", () => {
@@ -72,8 +77,54 @@ describe("ContributesSchema", () => {
     });
   });
 
-  it("declares a game with an empty object", () => {
-    expect(ContributesSchema.parse({ games: { game: {} } }).games).toEqual({ game: {} });
+  describe("game identity", () => {
+    it("rejects a game with neither nexusGameId nor gameUid", () => {
+      expect(parse({ games: { game: {} } }).success).toBe(false);
+      expect(parse({ games: { game: { name: "Made Up" } } }).success).toBe(false);
+    });
+
+    it("accepts a game with only nexusGameId", () => {
+      expect(parse({ games: { game: { nexusGameId: 1, name } } }).success).toBe(true);
+    });
+
+    it("accepts a game with only gameUid", () => {
+      expect(parse({ games: { game: { gameUid: "uid-1", name } } }).success).toBe(true);
+    });
+
+    it("accepts a game with both", () => {
+      expect(parse({ games: { game: { nexusGameId: 1, gameUid: "uid-1", name } } }).success).toBe(
+        true,
+      );
+    });
+  });
+
+  describe("game name", () => {
+    it("rejects a game with a nexusGameId but no name", () => {
+      expect(parse({ games: { testgame: { nexusGameId: 1 } } }).success).toBe(false);
+    });
+
+    it("rejects a game with a gameUid but no name", () => {
+      expect(parse({ games: { testgame: { gameUid: "uid-1" } } }).success).toBe(false);
+    });
+
+    it("rejects an empty name", () => {
+      expect(parse({ games: { testgame: { nexusGameId: 1, name: "" } } }).success).toBe(false);
+    });
+
+    it("rejects a non-string name", () => {
+      expect(parse({ games: { testgame: { nexusGameId: 1, name: 1 } } }).success).toBe(false);
+    });
+
+    it("rejects the whole block when one game has no name", () => {
+      const result = parse({
+        games: {
+          testgame: { nexusGameId: 1, name },
+          othergame: { nexusGameId: 2 },
+        },
+      });
+
+      expect(result.success).toBe(false);
+    });
   });
 
   describe("game enhancements", () => {
@@ -96,12 +147,12 @@ describe("ContributesSchema", () => {
   it("drops unknown keys instead of rejecting them", () => {
     const result = ContributesSchema.parse({
       future: true,
-      games: { game: { nexusGameId: 1, future: true } },
+      games: { game: { nexusGameId: 1, name, future: true } },
       gameEnhancements: [{ gameUid: "uid-1", future: true }],
     });
 
     expect(result).toEqual({
-      games: { game: { nexusGameId: 1 } },
+      games: { game: { nexusGameId: 1, name } },
       gameEnhancements: [{ gameUid: "uid-1" }],
     });
   });

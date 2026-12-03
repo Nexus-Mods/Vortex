@@ -20,6 +20,9 @@ const WEBSITE_SORTS: Record<ModSortField, string> = {
   updated: "updatedAt",
   endorsements: "endorsements",
   downloads: "downloads",
+  unique_downloads: "uniqueDownloads",
+  size: "size",
+  latest_comment: "lastComment",
 };
 
 /**

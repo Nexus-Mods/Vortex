@@ -6,13 +6,14 @@ import {
   renameModsTableView,
   resetModsTableView,
   selectModsTableView,
+  setModsTableViewCollapsed,
   setModsTableViewColumn,
   setModsTableViewColumnWidths,
   resetModsTableViewFilters,
   setModsTableViewFilters,
   setModsTableViewGrouping,
   setModsTableViewSort,
-} from "../actions/modsTableViews";
+} from "../../actions/modsTableViews";
 import { type IModsTableViewsState, modsTableViewsReducer } from "./modsTableViews";
 
 const reduce = (state: IModsTableViewsState, action: { type: string; payload: unknown }) =>
@@ -43,6 +44,20 @@ describe("modsTableViewsReducer", () => {
     expect(state.changes).toEqual({ all: { sort } });
   });
 
+  it("keeps a view's collapsed groups to it", () => {
+    let state = reduce(
+      EMPTY,
+      setModsTableViewCollapsed({ viewId: "all", collapsed: ["author:a"] }),
+    );
+    state = reduce(state, setModsTableViewCollapsed({ viewId: "status", collapsed: ["status:x"] }));
+    state = reduce(state, setModsTableViewCollapsed({ viewId: "all", collapsed: [] }));
+
+    expect(state.changes).toEqual({
+      all: { collapsed: [] },
+      status: { collapsed: ["status:x"] },
+    });
+  });
+
   it("forgets what changed about a view on reset, and only that view", () => {
     let state = reduce(EMPTY, setModsTableViewGrouping("all", "author"));
     state = reduce(state, setModsTableViewGrouping("status", "category"));
@@ -62,15 +77,18 @@ describe("modsTableViewsReducer", () => {
     });
   });
 
-  it("keeps a view's sort and widths on reset, forgetting the rest", () => {
+  it("keeps a view's sort, widths and collapsed groups on reset, forgetting the rest", () => {
     const sort = { columnId: "version", direction: "descending" } as const;
     let state = reduce(EMPTY, setModsTableViewGrouping("all", "author"));
     state = reduce(state, setModsTableViewSort("all", sort));
     state = reduce(state, setModsTableViewColumn("all", "author", true));
     state = reduce(state, setModsTableViewColumnWidths("all", { author: 240 }));
+    state = reduce(state, setModsTableViewCollapsed({ viewId: "all", collapsed: ["author:a"] }));
     state = reduce(state, resetModsTableView("all", ["author"]));
 
-    expect(state.changes).toEqual({ all: { sort, widths: { author: 240 } } });
+    expect(state.changes).toEqual({
+      all: { sort, widths: { author: 240 }, collapsed: ["author:a"] },
+    });
   });
 
   it("forgets only the given columns' choices on reset, keeping those of columns not offered", () => {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
@@ -40,7 +41,15 @@ vi.mock("@opentelemetry/sdk-trace-base", () => ({
 
 import { sendPendingNativeCrashReport } from "./errorReporting";
 
-describe("native crash startup sweep", () => {
+const windowsRenderer = gunzipSync(
+  readFileSync(path.join(__dirname, "__fixtures__", "windows-renderer.dmp.gz")),
+);
+
+// Every test here makes a few dozen awaited file system calls. That is about
+// 150ms for the file on an idle machine, but each call waits for a CPU slice,
+// and with the whole suite in parallel the file has taken seconds, past the
+// 5s default.
+describe("native crash startup sweep", { timeout: 30_000 }, () => {
   const execPath = process.execPath;
   let root: string;
   let install: string;
@@ -63,9 +72,7 @@ describe("native crash startup sweep", () => {
   });
 
   async function dump(name: string, processType: string) {
-    let buffer = gunzipSync(
-      await readFile(path.join(__dirname, "__fixtures__", "windows-renderer.dmp.gz")),
-    );
+    let buffer = Buffer.from(windowsRenderer);
     // Append a length-prefixed annotation value and redirect only the
     // Crashpad annotation-object value RVAs for ptype/process_type.
     const value = Buffer.alloc(4 + Buffer.byteLength(processType));
@@ -230,8 +237,11 @@ describe("native crash startup sweep", () => {
   });
 
   it("limits startup reporting to the newest five dumps", async () => {
+    // unreadable dumps count toward the limit like parsed ones; real
+    // minidumps here make the test I/O-bound enough to time out under load
+    await mkdir(path.join(root, "reports"), { recursive: true });
     for (let i = 0; i < 7; i++) {
-      await dump(String(i), "renderer");
+      await writeFile(path.join(root, "reports", `${i}.dmp`), Buffer.alloc(32));
     }
     await sendPendingNativeCrashReport();
     expect(telemetry.startSpan).toHaveBeenCalledTimes(5);

@@ -1,4 +1,4 @@
-import React, { useState, type FC, useRef, useEffect } from "react";
+import React, { type FC } from "react";
 import { useTranslation } from "react-i18next";
 import { useDispatch } from "react-redux";
 
@@ -6,6 +6,7 @@ import { setOpenMainPage } from "@/actions";
 import { usePagesContext, useWindowContext } from "@/contexts";
 import { TooltipDelayGroup } from "@/ui/components/tooltip/TooltipDelayGroup";
 import { joinClasses } from "@/ui/utils/joinClasses";
+import { useScrollFade } from "@/ui/utils/scroll_fade/useScrollFade.hook";
 import { getIcon } from "@/views/components/icon_map/iconMap";
 import { useSpineContext } from "@/views/components/Spine/SpineContext";
 
@@ -27,24 +28,11 @@ const MenuContent: FC<React.PropsWithChildren<unknown>> = () => {
   const { menuIsCollapsed } = useWindowContext();
   const { selection, visiblePages } = useSpineContext();
   const dispatch = useDispatch();
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   const { mainPage } = usePagesContext();
   const { visibleTools } = useToolsContext();
   const toolCount = visibleTools.length;
-  const [canScrollUp, setCanScrollUp] = useState(false);
-
-  const onScroll = (event: Event) => setCanScrollUp((event.target as HTMLDivElement).scrollTop > 0);
-
-  useEffect(() => {
-    if (!scrollRef.current) {
-      return;
-    }
-
-    const element = scrollRef.current;
-    element.addEventListener("scroll", onScroll);
-    return () => element.removeEventListener("scroll", onScroll);
-  }, [scrollRef]);
+  const { ref: scrollRef, isScrolledDown } = useScrollFade<HTMLDivElement>();
 
   return (
     <TooltipDelayGroup
@@ -56,7 +44,7 @@ const MenuContent: FC<React.PropsWithChildren<unknown>> = () => {
     >
       <div
         className={joinClasses(["mr-1 min-h-0 w-full overflow-y-auto pl-3 scroll-fade"], {
-          "scroll-fade-top": canScrollUp,
+          "scroll-fade-top": isScrolledDown,
         })}
         ref={scrollRef}
       >

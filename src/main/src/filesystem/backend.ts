@@ -40,13 +40,16 @@ export class NodeFileSystemBackendImpl implements NodeFileSystemBackend {
   async copy(
     source: ResolvedPath,
     target: ResolvedPath,
-    options?: { overwrite: boolean },
+    options?: { overwrite: boolean; preserveModifiedTime?: boolean },
   ): Promise<void> {
     try {
       await cp(source, target, {
         recursive: true,
         force: options?.overwrite ?? false,
         errorOnExist: true,
+        // NOTE: `fs.cp` can't restore the mtime alone, so atime is copied too, but only the
+        // mtime is promised. Directory times need Node 24.22.0+, see docs/filesystem.md.
+        preserveTimestamps: options?.preserveModifiedTime ?? false,
       });
     } catch (err) {
       throw parseError(err, { path: source }, ({ data }) => {
@@ -112,7 +115,8 @@ export class NodeFileSystemBackendImpl implements NodeFileSystemBackend {
         // EXDEV: Invalid cross-device link (POSIX.1-2001).
         // NOTE(erri120): Can't rename between devices, need to do cp + rm here.
 
-        await this.copy(source, target, { overwrite });
+        // NOTE: `rename` keeps modification times, so the fallback has to as well.
+        await this.copy(source, target, { overwrite, preserveModifiedTime: true });
         await this.deleteRecursive(source);
         return;
       }

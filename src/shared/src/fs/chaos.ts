@@ -54,7 +54,7 @@ export class ChaosFS implements FileSystem {
   async copy(
     source: QualifiedPath,
     target: QualifiedPath,
-    options?: { overwrite: boolean },
+    options?: { overwrite: boolean; preserveModifiedTime?: boolean },
   ): Promise<void> {
     const rule = this.#match("copy", undefined, [source, target]);
     if (rule !== undefined) return throwFault(rule, [source, target]);

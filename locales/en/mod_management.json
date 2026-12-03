@@ -106,6 +106,8 @@
       "giveFeedback": "Give feedback",
       "viewOptions": "View options",
       "search": "Search",
+      "editSearch": "Edit search: {{term}}",
+      "clearSearch": "Clear search",
       "editViewOptions": "Edit view options"
     },
     "displayOptions": {
@@ -182,6 +184,7 @@
       "track": "Track",
       "untrack": "Untrack",
       "highlightMods": "Highlight mods",
+      "assignCategory": "Assign category",
       "refreshContent": "Refresh content",
       "fixMissingIds": "Fix missing IDs",
       "generateModReport": "Generate mod report"
@@ -209,6 +212,9 @@
       "createIntro": "Give your view a name. It keeps the filters, sort, grouping and columns showing now, and saves any you change after.",
       "renameIntro": "Give your view a new name. Your columns, grouping and filters won't change.",
       "placeholder": "e.g. Author view"
+    },
+    "categoryMenu": {
+      "none": "No category"
     },
     "properties": {
       "label": "Properties",
@@ -272,9 +278,25 @@
       "resetCount_plural": "Reset {{count}} filters to default",
       "resetStatus": "Reset status to default",
       "clearStatus": "Clear status filter",
+      "more": "+{{count}} more",
+      "moreMenu": "More filters",
+      "clearMore": "Clear {{count}} filter",
+      "clearMore_plural": "Clear {{count}} filters",
       "statusCount": "{{count}} status type",
       "statusCount_plural": "{{count}} status types",
-      "noResults": "No mods match your filters"
+      "noResults": "No mods match your filters",
+      "update": {
+        "label": "Update status",
+        "all": "All mods",
+        "available": "Mods with updates available",
+        "current": "Up-to-date mods",
+        "reset": "Reset update status to default",
+        "clear": "Clear update status filter",
+        "chip": {
+          "available": "Update available",
+          "current": "Up-to-date"
+        }
+      }
     },
     "editedView": {
       "resetHint": "Discards your changes and returns this view to its defaults.",

@@ -6,6 +6,7 @@ import type {
 } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 import { TooltipDelayGroup } from "@/ui/components/tooltip/TooltipDelayGroup";
 import { joinClasses } from "@/ui/utils/joinClasses";
+import { OVERFLOW_ITEM_ATTRIBUTE } from "@/ui/utils/use_overflow_items/useOverflowItems.hook";
 
 import type {
   IToolbarAnalytics,
@@ -16,7 +17,7 @@ import { identityOf, useToolbarContext } from "./Toolbar.context";
 import { ToolbarButton } from "./ToolbarButton";
 import { ToolbarOverflow } from "./ToolbarOverflow";
 import { type IToolbarPanelHandle, ToolbarPanelButton } from "./ToolbarPanelButton";
-import { TOOLBAR_CONTROL_ATTRIBUTE, useToolbarOverflow } from "./useToolbarOverflow.hook";
+import { useToolbarOverflow } from "./useToolbarOverflow.hook";
 import { type IToolbarPinning, useToolbarPinning } from "./useToolbarPinning.hook";
 
 export type IToolbarPanel = IPopoverPanel;
@@ -165,7 +166,7 @@ const panelClickReporter = (
 
 /**
  * A panel action marks itself, because there the group's child is the popover
- * wrapper rather than the button — see {@link TOOLBAR_CONTROL_ATTRIBUTE}.
+ * wrapper rather than the button — see {@link OVERFLOW_ITEM_ATTRIBUTE}.
  */
 const ToolbarControl = ({ action, onClick }: { action: IToolbarAction; onClick?: () => void }) =>
   action.panel ? (
@@ -174,12 +175,13 @@ const ToolbarControl = ({ action, onClick }: { action: IToolbarAction; onClick?:
       handle={action.panelHandle}
       panel={action.panel}
       panelRole={action.panelRole}
+      panelSize={action.panelSize}
       onClick={onClick}
     />
   ) : (
     <ToolbarButton
       {...controlProps(action)}
-      {...{ [TOOLBAR_CONTROL_ATTRIBUTE]: true }}
+      {...{ [OVERFLOW_ITEM_ATTRIBUTE]: true }}
       disabledReason={action.disabledReason}
       onClick={action.onClick}
     />

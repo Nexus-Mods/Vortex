@@ -46,6 +46,25 @@ const picker = () => screen.getByRole("button", { name: /Display as/ });
 // --- Tests ---
 
 describe("ToolbarPanelButton", () => {
+  it("opens a menu in the dropdown size it's given", async () => {
+    render(
+      <ToolbarPanelButton
+        label="Tags"
+        leftIcon="sell"
+        panel={() => <div data-testid="tags" />}
+        panelRole="menu"
+        panelSize="lg"
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Tags" }));
+
+    expect(screen.getByTestId("tags").closest(".nxm-popover-panel")).toHaveClass(
+      "nxm-popover-panel-dropdown",
+      "nxm-popover-panel-dropdown-lg",
+    );
+  });
+
   it("opens its panel", async () => {
     await openPanel();
 

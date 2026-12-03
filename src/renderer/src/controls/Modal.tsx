@@ -6,6 +6,7 @@ import { Modal } from "react-bootstrap";
 import { ComponentExProvider, MainContext } from "../contexts/main_context/MainContext";
 import type { IComponentContext } from "../types/IComponentContext";
 import { MutexWrapper } from "../util/MutexContext";
+import { BootstrapModal } from "./bootstrap_modal/BootstrapModal";
 
 class MyModal extends React.PureComponent<typeof Modal.prototype.props, {}> {
   public static Header: typeof ModalHeader = Modal.Header;
@@ -35,7 +36,7 @@ class MyModal extends React.PureComponent<typeof Modal.prototype.props, {}> {
     return (
       <div className="modal-container">
         <MutexWrapper show={this.props.show}>
-          <Modal {...this.props} container={this.getContainer()}>
+          <BootstrapModal {...this.props} container={this.getContainer()}>
             <div className="menu-layer" ref={this.setMenuLayer} />
             {this.mMenuLayer !== null ? (
               <MainContext.Provider
@@ -48,7 +49,7 @@ class MyModal extends React.PureComponent<typeof Modal.prototype.props, {}> {
                 <ComponentExProvider>{this.props.children}</ComponentExProvider>
               </MainContext.Provider>
             ) : null}
-          </Modal>
+          </BootstrapModal>
         </MutexWrapper>
       </div>
     );

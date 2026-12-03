@@ -300,18 +300,25 @@ describe("InstallDriver optional default-skip", () => {
     makeDriver: (state: Partial<IDriverHarnessState>) => IDriverHarness,
     collectionAttributes: Record<string, unknown> = {},
     extraMods: Record<string, IMod> = {},
+    enabledInProfile: string[] = [],
   ) => {
     const fixture = buildCollectionFixture("col-sel", [reqRule, selectedOpt]);
     const collection = {
       ...fixture.collection,
       attributes: { ...fixture.collection.attributes, ...collectionAttributes },
     };
+    const target = {
+      ...profile,
+      modState: Object.fromEntries(
+        enabledInProfile.map((id) => [id, { enabled: true, enabledTime: 0 }]),
+      ),
+    };
     const h = makeDriver({
       mods: { [GAME_ID]: { [collection.id]: collection, ...extraMods } },
       downloads: { [fixture.download.id]: fixture.download },
-      profiles: { [profile.id]: profile },
+      profiles: { [target.id]: target },
     });
-    await startWith(h, { ...fixture, collection });
+    await h.driver.start(target, collection);
     const rules = h.getState().persistent.mods[GAME_ID]["col-sel"].rules ?? [];
     const session = h.getState().session.collections.activeSession;
     return {
@@ -338,7 +345,27 @@ describe("InstallDriver optional default-skip", () => {
     expect(status).not.toBe("ignored");
   });
 
-  test("keeps the selection of an optional that is already installed", async ({ makeDriver }) => {
+  test("keeps the selection of an optional already installed and enabled in the profile", async ({
+    makeDriver,
+  }) => {
+    // updating in place: the optional is on in the profile being installed to
+    const installedOpt = makeMod({ id: "installed-opt", attributes: { referenceTag: "opt-sel" } });
+    const { ignored, status } = await startSelected(
+      makeDriver,
+      {},
+      { [installedOpt.id]: installedOpt },
+      [installedOpt.id],
+    );
+
+    expect(ignored).toBe(false);
+    expect(status).toBe("installed");
+  });
+
+  test("resets the selection of an optional installed but not enabled in the profile", async ({
+    makeDriver,
+  }) => {
+    // installed for another profile: the install enables installed selected optionals, so a kept
+    // "yes" would turn it on in this profile before the prompt, where a "no" can't undo it
     const installedOpt = makeMod({ id: "installed-opt", attributes: { referenceTag: "opt-sel" } });
     const { ignored, status } = await startSelected(
       makeDriver,
@@ -346,8 +373,8 @@ describe("InstallDriver optional default-skip", () => {
       { [installedOpt.id]: installedOpt },
     );
 
-    expect(ignored).toBe(false);
-    expect(status).toBe("installed");
+    expect(ignored).toBe(true);
+    expect(status).toBe("ignored");
   });
 
   // Gate to Sovngarde (revisions 109-118) carries two optionals from different mods whose Nexus

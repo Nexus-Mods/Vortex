@@ -68,7 +68,7 @@
         "src/extensions/collections/util/util.ts",
         "src/extensions/collections/views/CollectionPageView/index.tsx",
         "src/extensions/diagnostics_files/util/loadVortexLogs.ts",
-        "src/extensions/diagnostics_files/views/DiagnosticsFilesDialog.tsx",
+        "src/extensions/diagnostics_files/views/diagnostics_files_dialog/DiagnosticsFilesDialog.tsx",
         "src/extensions/download_management/downloadAttributes.tsx",
         "src/extensions/download_management/index.ts",
         "src/extensions/download_management/types/IChunk.ts",

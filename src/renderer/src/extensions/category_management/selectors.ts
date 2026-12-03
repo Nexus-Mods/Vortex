@@ -11,3 +11,7 @@ export function allCategories(state: IState): ICategoryDictionary {
   const gameMode = activeGameId(state);
   return state.persistent.categories[gameMode] ?? NO_CATEGORIES;
 }
+
+/** Whether the user hides the top-level categories, as the Interface setting says. */
+export const hideTopLevelCategory = (state: IState): boolean =>
+  state.settings.interface?.hideTopLevelCategory ?? false;

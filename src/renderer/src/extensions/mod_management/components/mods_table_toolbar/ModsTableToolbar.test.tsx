@@ -1,14 +1,18 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/contexts", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useMainContext: () => ({ api: { events: { emit: vi.fn() } } }),
 }));
 
-import type { ModsTableStatus } from "../../util/mods_table_filters/modsTableFilters";
+import {
+  changedFilterKeys,
+  type IModsTableFilters,
+  NO_MODS_TABLE_FILTERS,
+} from "../../util/mods_table_filters/modsTableFilters";
 import { NEW_VIEW_DEFAULTS, type IModsTableView } from "../../util/mods_table_views/modsTableViews";
 import { ModsTableToolbar } from "./ModsTableToolbar";
 
@@ -24,15 +28,20 @@ const MINE: IModsTableView = {
   isCustom: true,
 };
 
-const renderToolbar = (selectedView: string, isEdited: boolean, status: ModsTableStatus[] = []) => {
+const renderToolbar = (
+  selectedView: string,
+  isEdited: boolean,
+  overrides: Partial<IModsTableFilters> = {},
+) => {
+  const filters = { ...NO_MODS_TABLE_FILTERS, ...overrides };
   const onAddView = vi.fn<(name: string, source: string) => void>();
   const onResetFilters = vi.fn();
   const onFiltersChange = vi.fn();
   render(
     <ModsTableToolbar
-      changedFilters={isEdited ? ["status"] : []}
+      changedFilters={isEdited ? changedFilterKeys(filters, NO_MODS_TABLE_FILTERS) : []}
       displayOptions={{ id: "view-options", label: "View options", icon: "tune", onClick: vi.fn() }}
-      filters={{ status }}
+      filters={filters}
       isEdited={isEdited}
       propertiesOpen={false}
       search=""
@@ -97,29 +106,31 @@ describe("ModsTableToolbar", () => {
     it("shows no chip while nothing is ticked", () => {
       renderToolbar("all", false);
 
-      expect(screen.queryByTestId("mods-table-status-chip")).toBeNull();
+      expect(screen.queryByTestId("filter-chip-status")).toBeNull();
     });
 
     it("clears status from the chip's ×, as a change of filter", async () => {
-      const { onFiltersChange, onResetFilters } = renderToolbar("all", true, ["enabled"]);
+      const { onFiltersChange, onResetFilters } = renderToolbar("all", true, {
+        status: ["enabled"],
+      });
 
-      await userEvent.click(screen.getByTestId("mods-table-status-chip-remove"));
+      await userEvent.click(screen.getByTestId("filter-chip-status-remove"));
 
       expect(onFiltersChange).toHaveBeenCalledWith({ status: [] });
       expect(onResetFilters).not.toHaveBeenCalled();
     });
 
     it("opens the chip's choices without a reset, as Browse's chips do", async () => {
-      renderToolbar("all", true, ["enabled"]);
+      renderToolbar("all", true, { status: ["enabled"] });
 
-      await userEvent.click(screen.getByTestId("mods-table-status-chip"));
+      await userEvent.click(screen.getByTestId("filter-chip-status"));
 
       expect(await screen.findAllByRole("menuitemcheckbox")).toHaveLength(3);
       expect(screen.queryByTestId("filter-menu-reset")).toBeNull();
     });
 
     it("offers the menu's reset on an edited built-in view", async () => {
-      renderToolbar("all", true, ["enabled"]);
+      renderToolbar("all", true, { status: ["enabled"] });
 
       await userEvent.click(screen.getByTestId("mods-table-filter"));
 
@@ -127,15 +138,93 @@ describe("ModsTableToolbar", () => {
     });
 
     it("shows the chip on the user's own view, without the bar or the menu's reset", async () => {
-      renderToolbar("custom-1", false, ["enabled"]);
+      renderToolbar("custom-1", false, { status: ["enabled"] });
 
-      expect(screen.getByTestId("mods-table-status-chip")).toBeInTheDocument();
+      expect(screen.getByTestId("filter-chip-status")).toBeInTheDocument();
       expect(screen.queryByTestId("edited-view-reset")).toBeNull();
 
       await userEvent.click(screen.getByTestId("mods-table-filter"));
 
       expect(await screen.findByRole("menu")).toBeInTheDocument();
       expect(screen.queryByTestId("filter-menu-reset")).toBeNull();
+    });
+  });
+
+  describe("update filter", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("shows no chip while every update status shows", () => {
+      renderToolbar("all", false);
+
+      expect(screen.queryByTestId("filter-chip-update")).toBeNull();
+    });
+
+    it("clears the update status from the chip's ×, as a change of filter", async () => {
+      const { onFiltersChange, onResetFilters } = renderToolbar("all", true, {
+        update: "available",
+      });
+
+      await userEvent.click(screen.getByTestId("filter-chip-update-remove"));
+
+      expect(onFiltersChange).toHaveBeenCalledWith({ update: "all" });
+      expect(onResetFilters).not.toHaveBeenCalled();
+    });
+
+    it("opens the chip's choices without a reset", async () => {
+      renderToolbar("all", true, { update: "current" });
+
+      await userEvent.click(screen.getByTestId("filter-chip-update"));
+
+      expect(await screen.findAllByRole("menuitemradio")).toHaveLength(3);
+      expect(screen.queryByTestId("filter-menu-reset")).toBeNull();
+    });
+
+    it("shows both chips while both filters narrow the mods", () => {
+      renderToolbar("all", true, { status: ["enabled"], update: "available" });
+
+      expect(screen.getByTestId("filter-chip-status")).toBeInTheDocument();
+      expect(screen.getByTestId("filter-chip-update")).toBeInTheDocument();
+    });
+
+    it("clears both filters together from the +N more chip's ×", async () => {
+      // jsdom has no layout: every chip is 100 wide, in a row too narrow for one.
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(150);
+      const { onFiltersChange } = renderToolbar("all", true, {
+        status: ["enabled"],
+        update: "available",
+      });
+
+      await userEvent.click(screen.getByTestId("filter-chip-more-remove"));
+
+      expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ status: [], update: "all" });
+    });
+
+    it("picks an update status from the Filter menu, which offers no reset while unchanged", async () => {
+      const { onFiltersChange } = renderToolbar("all", false);
+
+      await userEvent.click(screen.getByTestId("mods-table-filter"));
+      await userEvent.click(await screen.findByTestId("mods-table-filter-update"));
+      const choices = await screen.findAllByRole("menuitemradio");
+
+      expect(screen.queryByTestId("filter-menu-reset")).toBeNull();
+
+      await userEvent.click(choices[2]);
+
+      expect(onFiltersChange).toHaveBeenCalledWith({ update: "current" });
+    });
+
+    it("resets a changed update status from the Filter menu", async () => {
+      const { onResetFilters } = renderToolbar("all", true, { update: "available" });
+
+      await userEvent.click(screen.getByTestId("mods-table-filter"));
+      await userEvent.click(await screen.findByTestId("mods-table-filter-update"));
+      const resets = await screen.findAllByTestId("filter-menu-reset");
+      await userEvent.click(resets[resets.length - 1]);
+
+      expect(onResetFilters).toHaveBeenCalledWith("filter_menu", ["update"]);
     });
   });
 });

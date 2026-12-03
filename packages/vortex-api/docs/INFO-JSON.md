@@ -61,13 +61,13 @@ The games your extension registers, keyed by the id you pass to `registerGame`. 
 
 The key `stardewvalley` is the `id` the extension passes to `registerGame`. `nexusGameId` is the game's id on Nexus Mods, and `name` is how listings that can't run the extension show it.
 
-Rules for the keys: each is a non-empty string and none starts with `tier-0-`, which Vortex reserves. Registering an id that isn't listed is an error. A game may be an empty object, which declares the game and nothing else.
+Rules for the keys: each is a non-empty string and none starts with `vortex-`, which Vortex reserves for the game ids it makes itself. A key that only contains `vortex-` elsewhere, such as `myvortex-game`, is fine. Registering an id that isn't listed is an error.
 
-Each game can set these fields:
+Each game must set `name`, and at least one of `nexusGameId` and `gameUid`, because a game with neither is one Vortex can never identify. A game with no `name`, an empty `name`, or neither id makes `contributes` invalid.
 
-- `nexusGameId`: the Nexus Mods game this game's mods are published on, as a positive integer. Leave it out if the game has no page on Nexus Mods. It can't be `null`. Several games can declare the same one, as Skyrim Special Edition and Skyrim VR both do with 1704.
+- `nexusGameId`: the Nexus Mods game this game's mods are published on, as a positive integer. Leave it out if the game has no page on Nexus Mods, and set `gameUid` instead. It can't be `null`. Several games can declare the same one, as Skyrim Special Edition and Skyrim VR both do with 1704.
 - `gameUid`: the game's id in the Nexus Mods game catalogue, a non-empty string. Vortex doesn't check its structure, because catalogue ids are opaque. Write it in any case, Vortex lowercases it.
-- `name`: a non-empty listing name, for places that can't run your extension. Vortex itself shows the name you pass to `registerGame`.
+- `name`: required, a non-empty listing name, for places that can't run your extension. Vortex itself shows the name you pass to `registerGame`.
 
 #### Supporting two games
 
@@ -88,7 +88,7 @@ An extension that registers several games lists each under the id it passes to `
 
 #### When `gameUid` is required
 
-A game resolves to the declared `gameUid` if there is one, otherwise to the game its `nexusGameId` belongs to, otherwise to nothing. So declare `gameUid` when your game is not the one its `nexusGameId` belongs to, or when it isn't on Nexus Mods at all.
+A game resolves to the declared `gameUid` if there is one, otherwise to the game its `nexusGameId` belongs to. So declare `gameUid` when your game is not the one its `nexusGameId` belongs to, or when it isn't on Nexus Mods at all.
 
 Skyrim VR is the first case: its mods are published on the Skyrim Special Edition page (1704), so `nexusGameId` alone would resolve to Skyrim Special Edition. Give it its own `gameUid`. Skyrim Special Edition is the game 1704 belongs to, so it doesn't need one:
 

@@ -23,4 +23,28 @@ describe("FilterChip", () => {
 
     expect(onRemove).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    [undefined, "md"],
+    ["lg" as const, "lg"],
+  ])("opens its choices in a %s dropdown", async (panelSize, sizeClass) => {
+    render(
+      <FilterChip
+        icon="sell"
+        label="3 tags"
+        panel={() => <div data-testid="choices" />}
+        panelSize={panelSize}
+        removeLabel="Clear"
+        onRemove={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "3 tags" }));
+
+    const panel = screen.getByTestId("choices").closest(".nxm-popover-panel");
+    expect(panel).toHaveClass(
+      "nxm-popover-panel-dropdown",
+      `nxm-popover-panel-dropdown-${sizeClass}`,
+    );
+  });
 });

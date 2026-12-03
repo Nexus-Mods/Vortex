@@ -37,6 +37,7 @@ import { TableHeader } from "./TableHeader";
 import { TableRow } from "./TableRow";
 import { TableSpacer } from "./TableSpacer";
 import { useScrollableRight } from "./use_scrollable_right/useScrollableRight.hook";
+import { useTableCollapse } from "./use_table_collapse/useTableCollapse.hook";
 import { useTableSelection } from "./useTableSelection.hook";
 import { useTableSort } from "./useTableSort.hook";
 import { useTableVirtualizer } from "./useTableVirtualizer.hook";
@@ -88,6 +89,8 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   defaultSort,
   sort: givenSort,
   onSortChange,
+  collapsed: givenCollapsed,
+  onCollapsedChange,
   columnWidths,
   onColumnWidthsChange,
   className,
@@ -119,16 +122,20 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     [getRowId, groups, rows],
   );
 
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const hasFocusGroup = !!focusGroupId && !!groups?.some((group) => group.id === focusGroupId);
 
-  const toggle = (groupId: string) =>
-    setCollapsed((previous) => {
-      const next = new Set(previous);
-      if (!next.delete(groupId)) {
-        next.add(groupId);
-      }
-      return next;
-    });
+  const focusRowGroup = focusRowId
+    ? groups?.find((group) => group.rows.some((row) => getRowId(row) === focusRowId))
+    : undefined;
+
+  const { collapsed, toggle, setAllExpanded } = useTableCollapse({
+    collapsed: givenCollapsed,
+    onCollapsedChange,
+    opening: useMemo(
+      () => [hasFocusGroup ? focusGroupId : undefined, focusRowGroup?.id],
+      [focusGroupId, focusRowGroup?.id, hasFocusGroup],
+    ),
+  });
 
   const [menu, setMenu] = useState<
     | { position: IContextMenuPosition; kind: "row"; rowId: string }
@@ -202,7 +209,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     onDeselectAll: selectable ? () => selection.remove(group.rows.map(getRowId)) : undefined,
     onSelectAll: selectable ? () => selection.add(group.rows.map(getRowId)) : undefined,
     onSetAllExpanded: (expanded: boolean) =>
-      setCollapsed(new Set(expanded ? [] : (groups ?? []).map((other) => other.id))),
+      setAllExpanded({ expanded, groupIds: (groups ?? []).map((other) => other.id) }),
     onToggle: () => toggle(group.id),
   });
 
@@ -230,24 +237,6 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     stickyIndexes,
   });
   useScrollableRight(virtual.scroller, virtual.tableRef);
-
-  const hasFocusGroup = !!focusGroupId && !!groups?.some((group) => group.id === focusGroupId);
-
-  if (hasFocusGroup && collapsed.has(focusGroupId)) {
-    const next = new Set(collapsed);
-    next.delete(focusGroupId);
-    setCollapsed(next);
-  }
-
-  const focusRowGroup = focusRowId
-    ? groups?.find((group) => group.rows.some((row) => getRowId(row) === focusRowId))
-    : undefined;
-
-  if (focusRowGroup && collapsed.has(focusRowGroup.id)) {
-    const next = new Set(collapsed);
-    next.delete(focusRowGroup.id);
-    setCollapsed(next);
-  }
 
   const { ready, scrollToIndex } = virtual;
 
