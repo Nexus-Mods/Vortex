@@ -303,6 +303,9 @@ export interface RendererChannels extends RendererCallbackChannels {
   // Telemetry: Forward a completed span from renderer to main for buffering/export
   "telemetry:forward-span": (span: SerializedSpan) => void;
 
+  // Telemetry: The renderer's error context changed (setErrorContext), for crash reports raised in main
+  "telemetry:set-error-context": (context: Record<string, string>) => void;
+
   // Feature flags: renderer reports evaluation metrics to main for forwarding to Unleash
   "flags:metrics": (bucket: FlagMetricsBucket) => void;
 

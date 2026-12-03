@@ -50,7 +50,8 @@ import {
   finalizeMainWrite,
 } from "./store/mainPersistence";
 import SubPersistor from "./store/SubPersistor";
-import { isTelemetryEnabled, setTelemetryEnabled, setTelemetryInstanceId } from "./telemetry/state";
+import { confirmTelemetryIdentity } from "./telemetry/crashContext";
+import { isTelemetryEnabled } from "./telemetry/state";
 import TrayIcon from "./TrayIcon";
 import { UnleashClient } from "./unleash/client";
 import { synchronizeFeatureFlags } from "./unleash/ipc";
@@ -1097,17 +1098,15 @@ class Application {
         log("debug", "startup instance", { instanceId });
         this.mAppMetadata.instanceId = instanceId;
       }
-      setTelemetryInstanceId(this.mAppMetadata.instanceId);
-
       // 8. Read initial analytics opt-in state for telemetry gating.
       // Subsequent changes are picked up via persist:diff listener in ipcHandler.
       const analyticsEnabled = await readPersistedValue<boolean>("settings", [
         "analytics",
         "enabled",
       ]);
-      if (analyticsEnabled === true) {
-        setTelemetryEnabled(true);
-      }
+      // set both even when consent is off: until now they hold the previous
+      // session's values, restored for early crash reports
+      confirmTelemetryIdentity(this.mAppMetadata.instanceId, analyticsEnabled === true);
 
       log("debug", "persistence setup complete");
     } catch (err) {
