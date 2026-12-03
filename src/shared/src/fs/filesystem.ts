@@ -273,6 +273,13 @@ export interface FileSystemBackend {
   createLink(from: ResolvedPath, to: ResolvedPath, type: "hardlink" | "symlink"): Promise<void>;
 
   setModifiedTime(path: ResolvedPath, modifiedTime: Temporal.Instant): Promise<void>;
+
+  watchDirectory(
+    path: ResolvedPath,
+    options?: DirectoryWatchOptions,
+  ): Promise<FileWatcher<ResolvedPath>>;
+
+  watchFile(path: ResolvedPath, options?: FileWatchOptions): Promise<FileWatcher<ResolvedPath>>;
 }
 
 /** @public */

@@ -2,14 +2,18 @@ import { isAbsolute, relative, sep as pathSep } from "node:path";
 
 import { VortexError } from "@vortex/shared";
 import type {
+  DirectoryWatchOptions,
   FileSystem as NodeFileSystem,
   FileSystemBackend as NodeFileSystemBackend,
+  FileWatcher,
+  FileWatchOptions,
   PathResolverRegistry,
   Pattern,
   QualifiedPath,
   ResolvedPath,
   StatResult,
   Status,
+  WatchEvent,
 } from "@vortex/shared/filesystem";
 
 /**
@@ -159,6 +163,58 @@ export class NodeFileSystemImpl implements NodeFileSystem {
   async setModifiedTime(path: QualifiedPath, modifiedTime: Temporal.Instant): Promise<void> {
     await this.#backend.setModifiedTime(await this.#resolvers.resolve(path), modifiedTime);
   }
+
+  async watchDirectory(
+    path: QualifiedPath,
+    options?: DirectoryWatchOptions,
+  ): Promise<FileWatcher<QualifiedPath>> {
+    const resolved = await this.#resolvers.resolve(path);
+    const inner = await this.#backend.watchDirectory(resolved, options);
+    return wrapWatcher(inner, path, resolved);
+  }
+
+  async watchFile(
+    path: QualifiedPath,
+    options?: FileWatchOptions,
+  ): Promise<FileWatcher<QualifiedPath>> {
+    const resolved = await this.#resolvers.resolve(path);
+    const inner = await this.#backend.watchFile(resolved, options);
+    return wrapWatcher(inner, path, resolved);
+  }
+}
+
+/**
+ * Re-tags the paths of every event as `QualifiedPath`s under `rootQP`. The root is the
+ * watched directory, or for a single file the file itself, whose events are all about
+ * that one path.
+ */
+function wrapWatcher(
+  inner: FileWatcher<ResolvedPath>,
+  rootQP: QualifiedPath,
+  rootResolved: ResolvedPath,
+): FileWatcher<QualifiedPath> {
+  const retag = (event: WatchEvent<ResolvedPath>): WatchEvent<QualifiedPath> => ({
+    kind: event.kind,
+    path: toQualifiedEntry(rootQP, rootResolved, event.path),
+  });
+
+  const watcher: FileWatcher<QualifiedPath> = {
+    [Symbol.asyncIterator]() {
+      return watcher;
+    },
+    async next() {
+      const step = await inner.next();
+      if (step.done === true) return { done: true, value: undefined };
+      return { done: false, value: step.value.map(retag) };
+    },
+    async return() {
+      await inner.close();
+      return { done: true, value: undefined };
+    },
+    close: () => inner.close(),
+    [Symbol.asyncDispose]: () => inner.close(),
+  };
+  return watcher;
 }
 
 function wrapIterator(
