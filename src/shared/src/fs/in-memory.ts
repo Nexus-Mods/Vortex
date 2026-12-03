@@ -144,6 +144,9 @@ export class InMemoryFS implements FileSystem {
       const attached = this.#store.attach(to, lookup.node);
       if (!attached.ok) return throwFsFailure(attached.failure);
       this.#touchDirectory(attached.parent);
+
+      // The link count of the entry changed. Hardlinks share one node, so every path sees it.
+      lookup.node.times = { ...lookup.node.times, changeTime: this.#store.now };
       return;
     }
 
@@ -425,6 +428,7 @@ export class InMemoryFS implements FileSystem {
       let committed = new Uint8Array(options?.start ?? 0);
       node.contents = committed;
 
+      const store = this.#store;
       return new WritableStream<Uint8Array>({
         write(chunk) {
           const merged = new Uint8Array(committed.length + chunk.length);
@@ -432,6 +436,9 @@ export class InMemoryFS implements FileSystem {
           merged.set(chunk, committed.length);
           committed = merged;
           node.contents = merged;
+
+          // Every write changes the file, not just opening the stream.
+          node.times = { ...node.times, modifiedTime: store.now, changeTime: store.now };
         },
       });
     }

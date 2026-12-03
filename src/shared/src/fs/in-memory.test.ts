@@ -1062,6 +1062,102 @@ describe("InMemoryFS parent directory times", () => {
   });
 });
 
+describe("InMemoryFS hardlink and write stream times", () => {
+  const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
+  const seedTimes = {
+    accessTime: TimeSeed,
+    modifiedTime: TimeSeed,
+    changeTime: TimeSeed,
+    creationTime: TimeSeed,
+  };
+
+  it("changes the change time of the source when a hardlink is created", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/f.txt"),
+      QualifiedPath.fromNative("/hard"),
+      "hardlink",
+    );
+
+    const expected = { ...seedTimes, changeTime: later };
+    expect(await allTimes(fs, "/f.txt")).toEqual(expected);
+    // both names are the same entry
+    expect(await allTimes(fs, "/hard")).toEqual(expected);
+  });
+
+  it("doesn't change the times of the source when a symlink is created", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/f.txt"),
+      QualifiedPath.fromNative("/soft"),
+      "symlink",
+    );
+
+    expect(await allTimes(fs, "/f.txt")).toEqual(seedTimes);
+  });
+
+  it("doesn't change the change time when a hardlink can't be created", async () => {
+    const fs = build((builder) =>
+      builder
+        .file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" })
+        .file(QualifiedPath.fromNative("/taken"), { type: "text", data: "y" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fsError(
+      fs.createLink(
+        QualifiedPath.fromNative("/f.txt"),
+        QualifiedPath.fromNative("/taken"),
+        "hardlink",
+      ),
+    );
+
+    expect(await allTimes(fs, "/f.txt")).toEqual(seedTimes);
+  });
+
+  it("stamps the file with the clock at every write, not only when the stream is opened", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" }),
+    );
+    const stream = await fs.createStream(QualifiedPath.fromNative("/f.txt"), "w");
+    const writer = stream.getWriter();
+    expect((await allTimes(fs, "/f.txt")).modifiedTime).toBe(TimeSeed);
+
+    fs.changeClock({ to: later });
+    await writer.write(new Uint8Array([1]));
+    expect(await allTimes(fs, "/f.txt")).toEqual({
+      ...seedTimes,
+      modifiedTime: later,
+      changeTime: later,
+    });
+
+    fs.changeClock({ by: { hours: 1 } });
+    await writer.write(new Uint8Array([2]));
+    expect((await allTimes(fs, "/f.txt")).modifiedTime).toEqual(later.add({ hours: 1 }));
+    await writer.close();
+  });
+
+  it("doesn't change the times of a file while no write happens on its stream", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" }),
+    );
+    const stream = await fs.createStream(QualifiedPath.fromNative("/f.txt"), "w");
+
+    fs.changeClock({ to: later });
+    await stream.getWriter().close();
+
+    expect((await allTimes(fs, "/f.txt")).modifiedTime).toBe(TimeSeed);
+  });
+});
+
 describe("InMemoryFS.move times", () => {
   const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
   const seedTimes = {
