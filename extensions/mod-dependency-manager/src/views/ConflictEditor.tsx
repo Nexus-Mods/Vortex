@@ -819,8 +819,7 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
                 })}
               </div>
               <OverlayTrigger
-                // In the dialog's root, not the panel: outside the dialog they'd be inert while it's
-                // open, and the panel scrolls, so it would cut them off.
+                // Outside the dialog it'd be inert; inside the panel it'd be clipped.
                 container={() => this.mDialogRef.current?.closest(".conflict-editor-modal")}
                 trigger="click"
                 rootClose

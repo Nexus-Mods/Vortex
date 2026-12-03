@@ -335,8 +335,7 @@
     min-width: 10em;
 }
 
-// The file popovers open in the dialog's root. One near the window's right edge is cut off there,
-// as it was in the page's body, rather than making the dialog scroll sideways.
+// Clip popovers at the window edge instead of scrolling the dialog sideways.
 .conflict-editor-modal {
     overflow-x: hidden;
 }

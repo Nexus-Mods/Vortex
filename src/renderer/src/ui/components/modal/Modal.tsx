@@ -1,5 +1,10 @@
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
-import React, { type KeyboardEvent, type PropsWithChildren, type RefObject } from "react";
+import React, {
+  type KeyboardEvent,
+  type MouseEvent,
+  type PropsWithChildren,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "@/ui/components/icon/Icon";
@@ -55,6 +60,14 @@ export const ModalWrapper = ({
   );
 };
 
+// Runs before DialogPanel's stopPropagation, so react-bootstrap's rootClose still sees the click.
+const letClickReachDocument = (event: MouseEvent<HTMLDivElement>) => {
+  const nativeEvent = event.nativeEvent;
+  nativeEvent.stopPropagation = () => {
+    Reflect.deleteProperty(nativeEvent, "stopPropagation");
+  };
+};
+
 type IModalPanelProps = {
   className?: string;
   showCloseButton?: boolean;
@@ -72,7 +85,10 @@ export const ModalPanel = ({
   const { t } = useTranslation();
 
   return (
-    <DialogPanel className={joinClasses(["nxm-modal-panel", className])}>
+    <DialogPanel
+      className={joinClasses(["nxm-modal-panel", className])}
+      onClick={letClickReachDocument}
+    >
       {!!title && (
         <DialogTitle
           as="div"
