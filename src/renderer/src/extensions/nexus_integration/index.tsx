@@ -394,118 +394,117 @@ const requestLog = {
   },
 };
 
+/** Fetches the active game's categories; only replacing them asks first, so a first fetch is marked at once. */
 function retrieveCategories(api: IExtensionApi, isUpdate: boolean) {
-  let askUser: PromiseBB<boolean>;
-  if (isUpdate) {
-    askUser = api.store
-      .dispatch(
-        showDialog(
-          "question",
-          "Retrieve Categories",
-          {
-            text: "Clicking RETRIEVE you will lose all your changes",
-          },
-          [{ label: "Cancel" }, { label: "Retrieve" }],
-        ),
-      )
-      .then((result: IDialogResult) => {
-        return result.action === "Retrieve";
-      });
-  } else {
-    askUser = PromiseBB.resolve(true);
+  if (!isUpdate) {
+    fetchCategories(api, isUpdate);
+    return;
   }
 
-  askUser.then((userContinue: boolean) => {
-    if (!userContinue) {
-      return;
-    }
+  api.store
+    .dispatch(
+      showDialog(
+        "question",
+        "Retrieve Categories",
+        {
+          text: "Clicking RETRIEVE you will lose all your changes",
+        },
+        [{ label: "Cancel" }, { label: "Retrieve" }],
+      ),
+    )
+    .then((result: IDialogResult) => {
+      if (result.action === "Retrieve") {
+        fetchCategories(api, isUpdate);
+      }
+    });
+}
 
-    // the server error message we get if we're not logged gives no indication that that's the problem
-    // so we have to check before
-    if (!sel.isLoggedIn(api.getState())) {
-      showError(
-        api.store.dispatch,
-        "An error occurred retrieving categories",
-        "You are not logged in to Nexus Mods!",
-        { allowReport: false },
-      );
-    } else {
-      let gameId;
-      const fetchingGameId = activeVortexGameId(api.getState());
-      api.store.dispatch(setCategoriesFetching(fetchingGameId, true));
-      return currentGame(api.store)
-        .then((game: IGameStored) => {
-          gameId = game.id;
-          const nexusId = nexusGameId(game);
-          if (nexusGames().find((ngame) => ngame.domain_name === nexusId) === undefined) {
-            // for all we know there could be another extension providing categories for this game
-            // so we can't really display an error message or anything
-            log("debug", "game unknown on nexus", { gameId: nexusId });
-            return PromiseBB.reject(new ProcessCanceled("unsupported game"));
-          }
-          log("info", "retrieve categories for game", gameId);
-          return retrieveCategoryList(nexusId, nexus);
-        })
-        .then((categories: ICategoryDictionary) => {
-          api.events.emit("update-categories", gameId, categories, isUpdate);
-        })
-        .catch(ProcessCanceled, () => null)
-        .catch(TimeoutError, () => {
+function fetchCategories(api: IExtensionApi, isUpdate: boolean) {
+  // the server error message we get if we're not logged gives no indication that that's the problem
+  // so we have to check before
+  if (!sel.isLoggedIn(api.getState())) {
+    showError(
+      api.store.dispatch,
+      "An error occurred retrieving categories",
+      "You are not logged in to Nexus Mods!",
+      { allowReport: false },
+    );
+  } else {
+    let gameId;
+    const fetchingGameId = activeVortexGameId(api.getState());
+    api.store.dispatch(setCategoriesFetching(fetchingGameId, true));
+    return currentGame(api.store)
+      .then((game: IGameStored) => {
+        gameId = game.id;
+        const nexusId = nexusGameId(game);
+        if (nexusGames().find((ngame) => ngame.domain_name === nexusId) === undefined) {
+          // for all we know there could be another extension providing categories for this game
+          // so we can't really display an error message or anything
+          log("debug", "game unknown on nexus", { gameId: nexusId });
+          return PromiseBB.reject(new ProcessCanceled("unsupported game"));
+        }
+        log("info", "retrieve categories for game", gameId);
+        return retrieveCategoryList(nexusId, nexus);
+      })
+      .then((categories: ICategoryDictionary) => {
+        api.events.emit("update-categories", gameId, categories, isUpdate);
+      })
+      .catch(ProcessCanceled, () => null)
+      .catch(TimeoutError, () => {
+        api.sendNotification({
+          type: "warning",
+          message: "Timeout retrieving categories from server, please try again later.",
+        });
+      })
+      .catch((err) => {
+        if (["ESOCKETTIMEDOUT", "ETIMEDOUT"].includes(err.code)) {
           api.sendNotification({
             type: "warning",
             message: "Timeout retrieving categories from server, please try again later.",
           });
-        })
-        .catch((err) => {
-          if (["ESOCKETTIMEDOUT", "ETIMEDOUT"].includes(err.code)) {
-            api.sendNotification({
-              type: "warning",
-              message: "Timeout retrieving categories from server, please try again later.",
-            });
-          } else if (err.syscall === "getaddrinfo") {
-            api.sendNotification({
-              type: "warning",
-              message:
-                "Failed to retrieve categories from server because network address " +
-                '"{{host}}" could not be resolved. This is often a temporary error, ' +
-                "please try again later.",
-              replace: { host: err.host || err.hostname },
-            });
-          } else if (["ENOTFOUND", "ENOENT"].includes(err.code)) {
-            api.sendNotification({
-              type: "warning",
-              message:
-                "Failed to resolve address of server. This is probably a temporary problem " +
-                "with your own internet connection.",
-            });
-          } else if (["ENETUNREACH"].includes(err.code)) {
-            api.sendNotification({
-              type: "warning",
-              message: "Server can't be reached, please check your internet connection.",
-            });
-          } else if (err.message.includes("OPENSSL_internal")) {
-            api.sendNotification({
-              type: "warning",
-              message: "Network connection failed, please try again later.",
-            });
-          } else if (["ECONNRESET", "ECONNREFUSED", "ECONNABORTED"].includes(err.code)) {
-            api.sendNotification({
-              type: "warning",
-              message: "The server refused the connection, please try again later.",
-            });
-          } else {
-            const detail = processErrorMessage(err);
-            let allowReport = detail.Servermessage === undefined;
-            if (detail.noReport) {
-              allowReport = false;
-              delete detail.noReport;
-            }
-            showError(api.store.dispatch, "Failed to retrieve categories", detail, { allowReport });
+        } else if (err.syscall === "getaddrinfo") {
+          api.sendNotification({
+            type: "warning",
+            message:
+              "Failed to retrieve categories from server because network address " +
+              '"{{host}}" could not be resolved. This is often a temporary error, ' +
+              "please try again later.",
+            replace: { host: err.host || err.hostname },
+          });
+        } else if (["ENOTFOUND", "ENOENT"].includes(err.code)) {
+          api.sendNotification({
+            type: "warning",
+            message:
+              "Failed to resolve address of server. This is probably a temporary problem " +
+              "with your own internet connection.",
+          });
+        } else if (["ENETUNREACH"].includes(err.code)) {
+          api.sendNotification({
+            type: "warning",
+            message: "Server can't be reached, please check your internet connection.",
+          });
+        } else if (err.message.includes("OPENSSL_internal")) {
+          api.sendNotification({
+            type: "warning",
+            message: "Network connection failed, please try again later.",
+          });
+        } else if (["ECONNRESET", "ECONNREFUSED", "ECONNABORTED"].includes(err.code)) {
+          api.sendNotification({
+            type: "warning",
+            message: "The server refused the connection, please try again later.",
+          });
+        } else {
+          const detail = processErrorMessage(err);
+          let allowReport = detail.Servermessage === undefined;
+          if (detail.noReport) {
+            allowReport = false;
+            delete detail.noReport;
           }
-        })
-        .finally(() => api.store.dispatch(setCategoriesFetching(fetchingGameId, false)));
-    }
-  });
+          showError(api.store.dispatch, "Failed to retrieve categories", detail, { allowReport });
+        }
+      })
+      .finally(() => api.store.dispatch(setCategoriesFetching(fetchingGameId, false)));
+  }
 }
 
 function openNexusPage(state: IState, gameIds: string[]) {
