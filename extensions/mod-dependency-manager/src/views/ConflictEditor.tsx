@@ -167,8 +167,6 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
   private getModEntriesMemo = memoizeOne(this.getModEntries);
   private getFilteredEntriesMemo = memoizeOne(this.getFilteredEntries);
   private mRef = React.createRef<HTMLDivElement>();
-  // Popovers open in here: outside the dialog, they'd be inert while it's open. It's positioned, so
-  // they're placed next to their link.
   private mDialogRef = React.createRef<HTMLDivElement>();
   private mBaselineRules: { [modId: string]: { [refId: string]: IRuleSpec } } = {};
 
@@ -267,7 +265,7 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
     return (
       // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
       // Save close it.
-      <ModalWrapper isOpen={modIds !== undefined} size="xl">
+      <ModalWrapper className="conflict-editor-modal" isOpen={modIds !== undefined} size="xl">
         <ModalPanel className="conflict-editor-panel" showCloseButton={false} title={modName}>
           <tooltip.Icon
             className="conflict-editor-info"
@@ -821,7 +819,9 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
                 })}
               </div>
               <OverlayTrigger
-                container={() => this.mDialogRef.current}
+                // In the dialog's root, not the panel: outside the dialog they'd be inert while it's
+                // open, and the panel scrolls, so it would cut them off.
+                container={() => this.mDialogRef.current?.closest(".conflict-editor-modal")}
                 trigger="click"
                 rootClose
                 placement="right"

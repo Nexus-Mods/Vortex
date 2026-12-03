@@ -335,6 +335,12 @@
     min-width: 10em;
 }
 
+// The file popovers open in the dialog's root. One near the window's right edge is cut off there,
+// as it was in the page's body, rather than making the dialog scroll sideways.
+.conflict-editor-modal {
+    overflow-x: hidden;
+}
+
 .conflict-editor-panel {
     // The title runs up to the info icon, which sits where ModalPanel's close button would.
     .nxm-modal-title {
@@ -349,9 +355,6 @@
 }
 
 #conflict-editor-dialog {
-    // Popovers open in here and are placed against it, so they sit next to their link.
-    position: relative;
-
     .conflict-editor-body {
         .mod-conflict-group-header {
             label {
