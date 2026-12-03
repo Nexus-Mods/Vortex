@@ -239,19 +239,30 @@
 }
 
 #file-override-dialog {
-    .modal-dialog {
-        width: 75vw;
+    display: flex;
+    flex-direction: column;
+    // Lets the panel's column shrink it on a short window, keeping the buttons below in view.
+    min-height: 0;
 
-        .modal-body {
-            .file-override-unsolved,
-            .file-override-sorting {
-                font-size: medium;
-                height: 60vh;
-                display: flex;
-                flex-direction: column;
-                justify-content: center;
-            }
+    .file-override-body {
+        min-height: 0;
+        overflow-y: auto;
+
+        .file-override-unsolved,
+        .file-override-sorting {
+            font-size: medium;
+            height: 60vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
         }
+    }
+
+    .file-override-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 4px;
+        margin-top: $gutter-width;
     }
 
     .ReactVirtualized__Grid__innerScrollContainer {

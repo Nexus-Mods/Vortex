@@ -4,6 +4,8 @@ import {
   DNDContainer,
   Icon,
   log,
+  ModalPanel,
+  ModalWrapper,
   selectors,
   Spinner,
   types,
@@ -12,7 +14,7 @@ import {
 } from "@nexusmods/vortex-api";
 import * as TreeT from "@nosferatu500/react-sortable-tree";
 import * as React from "react";
-import { Button, Dropdown, MenuItem, Modal } from "react-bootstrap";
+import { Button, Dropdown, MenuItem } from "react-bootstrap";
 import { Trans, withTranslation, WithTranslation } from "react-i18next";
 import { connect } from "react-redux";
 import { Action } from "redux-act";
@@ -82,10 +84,6 @@ interface IComponentState {
   modRules: IBiDirRule[];
   sorting: boolean;
   sortError: boolean;
-}
-
-function nop() {
-  // nop
 }
 
 class OverrideEditor extends ComponentEx<IProps, IComponentState> {
@@ -249,18 +247,21 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
     }
 
     return (
-      <Modal id="file-override-dialog" show={modId !== undefined} onHide={nop}>
-        <Modal.Header>
-          <Modal.Title>{modName}</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>{content}</Modal.Body>
-        <Modal.Footer>
-          <Button onClick={this.close}>{t("Cancel")}</Button>
-          <Button disabled={hasUnsolved || sorting || sortError} onClick={this.apply}>
-            {t("Save")}
-          </Button>
-        </Modal.Footer>
-      </Modal>
+      // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
+      // Save close it.
+      <ModalWrapper isOpen={modId !== undefined} size="xl">
+        <ModalPanel className="flex flex-col" showCloseButton={false} title={modName}>
+          <div id="file-override-dialog">
+            <div className="file-override-body">{content}</div>
+            <div className="file-override-footer">
+              <Button onClick={this.close}>{t("Cancel")}</Button>
+              <Button disabled={hasUnsolved || sorting || sortError} onClick={this.apply}>
+                {t("Save")}
+              </Button>
+            </div>
+          </div>
+        </ModalPanel>
+      </ModalWrapper>
     );
   }
 
