@@ -3,6 +3,10 @@ import userEvent from "@testing-library/user-event";
 import React, { type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { Popover } from "@/ui/components/popover/Popover";
+import { PopoverButton } from "@/ui/components/popover/PopoverButton";
+import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
+
 import { FilterChoicesMenu, type IFilterChoice } from "./FilterChoicesMenu";
 
 const choices: IFilterChoice[] = [
@@ -184,5 +188,91 @@ describe("FilterChoicesMenu", () => {
     render(<FilterChoicesMenu {...props()} />);
 
     expect(screen.queryByTestId("filter-search")).not.toBeInTheDocument();
+  });
+});
+
+const nested: IFilterChoice[] = [
+  {
+    id: "a",
+    label: "Armour",
+    count: 3,
+    children: [
+      { id: "h", label: "Heavy", count: 2 },
+      { id: "l", label: "Light", count: 1 },
+    ],
+  },
+  { id: "c", label: "Bug fixes", count: 1 },
+];
+
+/** Opens the menu in a popover, so its submenus can open. */
+const renderNested = async (change: Partial<IMenuProps> = {}) => {
+  const menuProps = props({ choices: nested, ...change });
+  render(
+    <Popover>
+      <PopoverButton>Open</PopoverButton>
+
+      <PopoverPanel>{() => <FilterChoicesMenu {...menuProps} />}</PopoverPanel>
+    </Popover>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Open" }));
+  return menuProps;
+};
+
+/** The rows of the menu with this name, by their text. */
+const rowsOf = (menu: string) =>
+  [...screen.getByRole("menu", { name: menu }).querySelectorAll('[role^="menuitem"]')].map(
+    (row) => row.textContent,
+  );
+
+/** Opens the submenu of the row with this name. */
+const openSubmenu = async (name: string) => {
+  await userEvent.click(screen.getByRole("menuitem", { name }));
+  return screen.findByRole("menu", { name });
+};
+
+describe("FilterChoicesMenu, nested", () => {
+  it("opens a choice with choices under it as a submenu, with no count, the choice itself first", async () => {
+    await renderNested();
+
+    const parent = screen.getByRole("menuitem", { name: "Armour" });
+    expect(parent).toHaveAttribute("aria-haspopup", "menu");
+    expect(parent.textContent).not.toMatch(/\d/);
+
+    await openSubmenu("Armour");
+
+    expect(rowsOf("Armour")).toEqual(rowsLabelled(["Armour", "Heavy", "Light"]));
+  });
+
+  it("ticks a choice in a submenu", async () => {
+    const { onChange } = await renderNested();
+
+    await openSubmenu("Armour");
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: /Heavy/ }));
+
+    expect(onChange).toHaveBeenLastCalledWith(["h"]);
+  });
+
+  it("keeps a parent while something under it matches, showing only the matches", async () => {
+    await renderNested({ search });
+
+    await userEvent.type(screen.getByTestId("filter-search"), "hea");
+    await openSubmenu("Armour");
+
+    expect(rowsOf("Armour")).toEqual(rowsLabelled(["Heavy"]));
+  });
+
+  it("makes a parent that matches with nothing under it matching a plain row", async () => {
+    await renderNested({ search });
+
+    await userEvent.type(screen.getByTestId("filter-search"), "arm");
+
+    expect(screen.queryByRole("menuitem", { name: "Armour" })).not.toBeInTheDocument();
+    expect(rowNames()).toEqual(rowsLabelled(["Armour"]));
+  });
+
+  it("pins what was ticked when it opened at the top, from anywhere under it", async () => {
+    await renderNested({ ticked: ["h"] });
+
+    expect(rowsOf("Category")).toEqual(rowsLabelled(["Heavy", "Armour", "Bug fixes"]));
   });
 });

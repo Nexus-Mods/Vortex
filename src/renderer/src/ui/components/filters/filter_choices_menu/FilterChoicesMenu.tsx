@@ -22,6 +22,18 @@ export interface IFilterChoice {
   count?: number;
   /** Its row's test id. */
   testId?: string;
+  /** Choices under it: its row then opens them as a submenu, headed by itself. */
+  children?: IFilterChoice[];
+}
+
+/** A choice as the search leaves it: whether its own row shows, and what's left under it. */
+interface IShownChoice {
+  /** The choice. */
+  choice: IFilterChoice;
+  /** Whether its own row shows, as it matches. */
+  showsSelf: boolean;
+  /** What's left under it; empty, it's a row of its own. */
+  children: IShownChoice[];
 }
 
 /** A filter menu's search box. */
@@ -78,6 +90,24 @@ interface IActionOptions {
   showsBoxOnHover?: boolean;
 }
 
+/**
+ * The choices matching what's typed, each kept while it or anything under it matches, with only
+ * what matches under it.
+ */
+const narrow = (choices: IFilterChoice[], query: string): IShownChoice[] =>
+  choices.flatMap((choice) => {
+    const showsSelf = choice.label.toLowerCase().includes(query);
+    const children = narrow(choice.children ?? [], query);
+    return showsSelf || children.length ? [{ choice, showsSelf, children }] : [];
+  });
+
+/** Every choice shown, whatever it's under. */
+const flatten = (shown: IShownChoice[]): IFilterChoice[] =>
+  shown.flatMap(({ choice, showsSelf, children }) => [
+    ...(showsSelf ? [choice] : []),
+    ...flatten(children),
+  ]);
+
 /** The list with the id added, or taken out if it's there. */
 const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((each) => each !== id) : [...list, id];
@@ -90,7 +120,9 @@ const toggle = (list: string[], id: string) =>
  * matching what's typed. Below the ones on when it opened, a row shows its checkbox only while
  * hovered or ticked. Given excluded choices, each row includes as it's clicked and has a toggle
  * beside it that excludes instead. With no list to scroll and nothing typed, as when only static
- * choices are left, there's no list, nor the rule above it.
+ * choices are left, there's no list, nor the rule above it. A choice with choices under it opens
+ * them as a submenu, headed by itself, with no count of its own; the search keeps it while it or
+ * anything under it matches, and those on when it opened are at the top wherever they sit.
  */
 export const FilterChoicesMenu = ({
   label,
@@ -113,9 +145,7 @@ export const FilterChoicesMenu = ({
   const menuHandleRef = useRef<IPopoverMenuHandle>(null);
 
   const isEmpty = !choices.length && !staticChoices?.length;
-  const matching = choices.filter((choice) =>
-    choice.label.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const matching = narrow(choices, query.trim().toLowerCase());
 
   const toAction = ({ choice, showsBoxOnHover }: IActionOptions): IMenuAction => ({
     id: choice.id,
@@ -145,6 +175,33 @@ export const FilterChoicesMenu = ({
         : undefined,
   });
 
+  const toRow = ({ choice, showsSelf, children }: IShownChoice): IMenuAction => {
+    if (!children.length) {
+      return toAction({ choice, showsBoxOnHover: true });
+    }
+
+    return {
+      id: `menu:${choice.id}`,
+      label: choice.label,
+      testId: choice.testId && `${choice.testId}-menu`,
+      panelRole: "menu",
+      panel: ({ close, dismiss }) => (
+        <PopoverMenu
+          actions={[
+            [
+              ...(showsSelf ? [toAction({ choice, showsBoxOnHover: true })] : []),
+              ...children.map(toRow),
+            ],
+          ]}
+          groupWrapper={{ from: 0, Wrapper: FilterScrollArea }}
+          label={choice.label}
+          onClose={close}
+          onSelect={dismiss}
+        />
+      ),
+    };
+  };
+
   return (
     <>
       {!!search && (
@@ -164,12 +221,12 @@ export const FilterChoicesMenu = ({
       <PopoverMenu
         actions={[
           (staticChoices ?? []).map((choice) => toAction({ choice })),
-          matching
+          flatten(matching)
             .filter((choice) => activeOnOpen.includes(choice.id))
             .map((choice) => toAction({ choice })),
           matching
-            .filter((choice) => !activeOnOpen.includes(choice.id))
-            .map((choice) => toAction({ choice, showsBoxOnHover: true })),
+            .filter((shown) => !!shown.children.length || !activeOnOpen.includes(shown.choice.id))
+            .map(toRow),
         ]}
         autoFocus={!search}
         handleRef={menuHandleRef}
