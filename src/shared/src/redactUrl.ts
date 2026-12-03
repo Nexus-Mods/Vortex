@@ -3,8 +3,12 @@ const REDACTED = "<redacted>";
 /** Query parameters whose value is kept: it tells when a signed link expires, and is never a secret. */
 const KEPT_PARAMS: ReadonlySet<string> = new Set(["expires"]);
 
-/** `user:password@` after the scheme, up to the last `@` before the path. */
-const USERINFO_RE = /^([a-z][a-z0-9+.-]*:\/\/)[^/]*@/i;
+/**
+ * `user:password@` after the scheme, up to the last `@` before the path, query or fragment. A
+ * raw `?` or `#` can't appear in userinfo, so stopping there keeps a query value containing `@`
+ * from being read as userinfo.
+ */
+const USERINFO_RE = /^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i;
 
 const redactParam = (pair: string): string => {
   const separator = pair.indexOf("=");

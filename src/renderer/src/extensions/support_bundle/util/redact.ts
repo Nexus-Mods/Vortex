@@ -38,6 +38,11 @@ export function redactUserPaths(text: string): string {
     .replace(POSIX_USER_HOME_RE, `$1${USER_PLACEHOLDER}`);
 }
 
+/**
+ * Not `redactUrlsInText` from `@vortex/shared`: that one redacts every query value as a line is
+ * logged, while this runs over whole files after the fact, including logs written before that
+ * existed and JSON-escaped `&amp;` separators, and keeps the non-secret values a diagnosis needs.
+ */
 export function redactSignedUrls(text: string): string {
   return text.replace(SIGNED_QUERY_PARAM_RE, `$1${SECRET_PLACEHOLDER}`);
 }

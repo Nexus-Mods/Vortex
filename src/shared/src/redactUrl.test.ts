@@ -34,13 +34,17 @@ describe("redactUrlForLog", () => {
     expect(redactUrlForLog(new URL("https://example.com/docs#"))).toBe("https://example.com/docs#");
   });
 
-  it("drops user:password@, even when the password contains ? or #", () => {
+  it("drops user:password@, even when the password contains @", () => {
     expect(redactUrlForLog("http://jane:p@ss@proxy.local:8080/x")).toBe(
       "http://<redacted>@proxy.local:8080/x",
     );
-    expect(redactUrlForLog("http://jane:pa?s#s@proxy.local:8080/x")).toBe(
-      "http://<redacted>@proxy.local:8080/x",
+  });
+
+  it("doesn't read an @ in the query or fragment of a pathless URL as userinfo", () => {
+    expect(redactUrlForLog("https://example.com?token=abc@tail")).toBe(
+      "https://example.com?token=<redacted>",
     );
+    expect(redactUrlForLog("https://example.com#abc@tail")).toBe("https://example.com#<redacted>");
   });
 
   it("keeps a URL without query or fragment and passes undefined through", () => {
