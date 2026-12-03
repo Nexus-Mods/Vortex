@@ -493,6 +493,25 @@ describe("InMemoryFS.deleteRecursive", () => {
   });
 });
 
+/** The modified and access time of every path, as ISO strings, keyed by path. */
+async function timesByPath(
+  fs: InMemoryFS,
+  paths: string[],
+): Promise<Record<string, { modified: string; accessed: string }>> {
+  const statuses = await Promise.all(paths.map((path) => fs.stat(QualifiedPath.fromNative(path))));
+
+  return Object.fromEntries(
+    paths.map((path, index) => {
+      const status = statuses[index];
+      assert(status?.exists === true, `${path} should exist`);
+      return [
+        path,
+        { modified: status.modifiedTime.toString(), accessed: status.accessTime.toString() },
+      ];
+    }),
+  );
+}
+
 describe("InMemoryFS.copy", () => {
   it("copies a file", async () => {
     const fs = build((builder) =>
@@ -593,6 +612,79 @@ describe("InMemoryFS.copy", () => {
     await fs.copy(QualifiedPath.fromNative("/link"), QualifiedPath.fromNative("/copy.txt"));
 
     expect(decode(await fs.readFile(QualifiedPath.fromNative("/copy.txt")))).toBe("hello");
+  });
+
+  describe("timestamps", () => {
+    const sourceTime = Temporal.Instant.from("2020-05-05T05:05:05.123Z");
+
+    // Seeds /src/sub/data.txt with a distinctive modification time, and gives
+    // the directories the same one so both entry types can be told apart from "fresh".
+    function seed(): { builder: Builder; fs: InMemoryFS } {
+      const builder = new Builder();
+      builder.file(
+        QualifiedPath.fromNative("/src/sub/data.txt"),
+        { type: "text", data: "x" },
+        { modifiedTime: sourceTime, accessTime: sourceTime },
+      );
+
+      for (const path of ["/src", "/src/sub"]) {
+        const lookup = builder.store.lookup(QualifiedPath.fromNative(path));
+        assert(lookup.ok);
+        lookup.node.times = {
+          ...lookup.node.times,
+          modifiedTime: sourceTime,
+          accessTime: sourceTime,
+        };
+      }
+
+      return { builder, fs: builder.build() };
+    }
+
+    const copied = ["/dst", "/dst/sub", "/dst/sub/data.txt"];
+
+    it("gives the copy fresh times when preserveModifiedTime is omitted", async () => {
+      const { fs } = seed();
+
+      await fs.copy(QualifiedPath.fromNative("/src"), QualifiedPath.fromNative("/dst"), {
+        overwrite: false,
+      });
+
+      const fresh = { modified: TimeSeed.toString(), accessed: TimeSeed.toString() };
+      expect(await timesByPath(fs, copied)).toEqual({
+        "/dst": fresh,
+        "/dst/sub": fresh,
+        "/dst/sub/data.txt": fresh,
+      });
+    });
+
+    it("keeps only the modification time of files and directories with preserveModifiedTime", async () => {
+      const { fs } = seed();
+
+      await fs.copy(QualifiedPath.fromNative("/src"), QualifiedPath.fromNative("/dst"), {
+        overwrite: false,
+        preserveModifiedTime: true,
+      });
+
+      const keptOnlyMtime = { modified: sourceTime.toString(), accessed: TimeSeed.toString() };
+      expect(await timesByPath(fs, copied)).toEqual({
+        "/dst": keptOnlyMtime,
+        "/dst/sub": keptOnlyMtime,
+        "/dst/sub/data.txt": keptOnlyMtime,
+      });
+    });
+
+    it("leaves the source untouched", async () => {
+      const { fs } = seed();
+
+      await fs.copy(QualifiedPath.fromNative("/src"), QualifiedPath.fromNative("/dst"), {
+        overwrite: false,
+        preserveModifiedTime: true,
+      });
+
+      expect(await timesByPath(fs, ["/src/sub/data.txt"])).toEqual({
+        "/src/sub/data.txt": { modified: sourceTime.toString(), accessed: sourceTime.toString() },
+      });
+    });
   });
 });
 

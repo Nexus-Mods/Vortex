@@ -33,7 +33,7 @@ export class NodeFileSystemImpl implements NodeFileSystem {
   async copy(
     source: QualifiedPath,
     target: QualifiedPath,
-    options?: { overwrite: boolean },
+    options?: { overwrite: boolean; preserveModifiedTime?: boolean },
   ): Promise<void> {
     const [s, t] = await Promise.all([
       this.#resolvers.resolve(source),

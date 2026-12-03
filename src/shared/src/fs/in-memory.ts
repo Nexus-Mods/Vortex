@@ -2,7 +2,14 @@ import { matches, type Pattern } from "@nexusmods/paths";
 import type { QualifiedPath } from "@nexusmods/paths";
 
 import { VortexError } from "../errors/base";
-import type { DirectoryStatus, FileStatus, FileSystem, StatResult, Status } from "./filesystem";
+import type {
+  DirectoryStatus,
+  FileStatus,
+  FileSystem,
+  StatResult,
+  Status,
+  StatusTime,
+} from "./filesystem";
 import type { Node, DirNode, FileNode, SymlinkNode, WalkFailure } from "./in-memory-store";
 import { DEFAULT_TIMES, InMemoryStore, MAX_SYMLINK_DEPTH } from "./in-memory-store";
 
@@ -16,12 +23,12 @@ export class InMemoryFS implements FileSystem {
   async copy(
     source: QualifiedPath,
     target: QualifiedPath,
-    options?: { overwrite: boolean },
+    options?: { overwrite: boolean; preserveModifiedTime?: boolean },
   ): Promise<void> {
     const lookup = this.#store.lookup(source);
     if (!lookup.ok) return throwFsFailure(lookup.failure);
 
-    const clone = this.#cloneSubtree(lookup.node);
+    const clone = this.#cloneSubtree(lookup.node, options?.preserveModifiedTime === true);
     const attached = this.#store.attach(target, clone, { overwrite: options?.overwrite });
     if (!attached.ok) return throwFsFailure(attached.failure);
   }
@@ -375,14 +382,23 @@ export class InMemoryFS implements FileSystem {
    * Deep-clones a node and its whole subtree with fresh ids. File contents
    * are copied by value; a hardlink inside the copied tree splits into
    * independent nodes, matching `cp` behavior.
+   *
+   * The times of a copy are unspecified unless `preserveModifiedTime` is set,
+   * so the fake picks fresh ones: a caller that forgot the option then shows
+   * up in tests. With the option only the modification time is carried over,
+   * which is all `FileSystem.copy` promises.
    */
-  #cloneSubtree(node: Node): Node {
+  #cloneSubtree(node: Node, preserveModifiedTime: boolean): Node {
+    const times: StatusTime = preserveModifiedTime
+      ? { ...DEFAULT_TIMES, modifiedTime: node.times.modifiedTime }
+      : { ...DEFAULT_TIMES };
+
     if (node.type === "file") {
       return {
         type: "file",
         id: this.#store.nextId(),
         name: node.name,
-        times: { ...node.times },
+        times,
         contents: node.contents.slice(),
       };
     }
@@ -392,21 +408,21 @@ export class InMemoryFS implements FileSystem {
         type: "symlink",
         id: this.#store.nextId(),
         name: node.name,
-        times: { ...node.times },
+        times,
         target: node.target,
       };
     }
 
     const children = new Map<string, Node>();
     for (const [key, child] of node.children) {
-      children.set(key, this.#cloneSubtree(child));
+      children.set(key, this.#cloneSubtree(child, preserveModifiedTime));
     }
 
     return {
       type: "dir",
       id: this.#store.nextId(),
       name: node.name,
-      times: { ...node.times },
+      times,
       children,
     };
   }
