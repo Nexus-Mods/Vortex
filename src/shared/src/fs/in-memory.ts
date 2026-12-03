@@ -41,6 +41,15 @@ export class InMemoryFS implements FileSystem {
     this.#store.setNow(change.to !== undefined ? change.to : this.#store.now.add(change.by));
   }
 
+  /**
+   * Adding, removing or renaming an entry changes the modification and change time of the
+   * directory it happens in, like on a real filesystem. The store never does this itself,
+   * so seeding through the builder leaves the times it was given alone.
+   */
+  #touchDirectory(dir: DirNode): void {
+    dir.times = { ...dir.times, modifiedTime: this.#store.now, changeTime: this.#store.now };
+  }
+
   async copy(
     source: QualifiedPath,
     target: QualifiedPath,
@@ -49,9 +58,14 @@ export class InMemoryFS implements FileSystem {
     const lookup = this.#store.lookup(source);
     if (!lookup.ok) return throwFsFailure(lookup.failure);
 
+    // Copying onto an existing entry replaces its contents in place, which leaves the
+    // parent directory alone.
+    const existed = this.#store.lookup(target, { parseSymLink: true }).ok;
+
     const clone = this.#cloneSubtree(lookup.node, options?.preserveModifiedTime === true);
     const attached = this.#store.attach(target, clone, { overwrite: options?.overwrite });
     if (!attached.ok) return throwFsFailure(attached.failure);
+    if (!existed) this.#touchDirectory(attached.parent);
   }
 
   async move(
@@ -90,21 +104,28 @@ export class InMemoryFS implements FileSystem {
       this.#store.attach(source, detached.node, { overwrite: true });
       return throwFsFailure(attached.failure);
     }
+
+    // Both parents change, and it's the same directory for a rename within one.
+    this.#touchDirectory(detached.parent);
+    this.#touchDirectory(attached.parent);
   }
 
   async createDirectory(path: QualifiedPath): Promise<void> {
     const ensured = this.#store.ensureDirectory(path);
     if (!ensured.ok) return throwFsFailure(ensured.failure);
+    if (ensured.modified !== undefined) this.#touchDirectory(ensured.modified);
   }
 
   async delete(path: QualifiedPath): Promise<void> {
     const removed = this.#store.removeEntry(path);
     if (!removed.ok) return throwFsFailure(removed.failure);
+    this.#touchDirectory(removed.parent);
   }
 
   async deleteRecursive(path: QualifiedPath): Promise<void> {
     const detached = this.#store.detach(path);
     if (!detached.ok) return throwFsFailure(detached.failure);
+    this.#touchDirectory(detached.parent);
   }
 
   async createLink(
@@ -119,6 +140,7 @@ export class InMemoryFS implements FileSystem {
 
       const attached = this.#store.attach(to, lookup.node);
       if (!attached.ok) return throwFsFailure(attached.failure);
+      this.#touchDirectory(attached.parent);
       return;
     }
 
@@ -134,6 +156,7 @@ export class InMemoryFS implements FileSystem {
 
       const attached = this.#store.attach(to, node);
       if (!attached.ok) return throwFsFailure(attached.failure);
+      this.#touchDirectory(attached.parent);
       return;
     }
 
@@ -186,6 +209,7 @@ export class InMemoryFS implements FileSystem {
 
     const attached = this.#store.attach(target, node);
     if (!attached.ok) return throwFsFailure(attached.failure);
+    this.#touchDirectory(attached.parent);
   }
 
   async readFile(path: QualifiedPath): Promise<Uint8Array> {
@@ -392,6 +416,7 @@ export class InMemoryFS implements FileSystem {
 
         const attached = this.#store.attach(target, node);
         if (!attached.ok) return throwFsFailure(attached.failure);
+        this.#touchDirectory(attached.parent);
       }
 
       let committed = new Uint8Array(options?.start ?? 0);

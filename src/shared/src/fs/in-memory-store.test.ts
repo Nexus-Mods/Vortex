@@ -458,6 +458,62 @@ describe("InMemoryStore.removeEntry", () => {
   });
 });
 
+describe("InMemoryStore results for changed directories", () => {
+  it("detach returns the directory the node was removed from", () => {
+    const store = new InMemoryStore();
+    const dir = seedDir(store, QualifiedPath.fromNative("/dir"));
+    seedFile(store, QualifiedPath.fromNative("/dir/data.txt"), "hello");
+
+    const result = store.detach(QualifiedPath.fromNative("/dir/data.txt"));
+
+    assert(result.ok);
+    expect(result.parent).toBe(dir);
+  });
+
+  it("removeEntry returns the directory the entry was removed from", () => {
+    const store = new InMemoryStore();
+    const dir = seedDir(store, QualifiedPath.fromNative("/dir"));
+    seedFile(store, QualifiedPath.fromNative("/dir/data.txt"), "hello");
+
+    const result = store.removeEntry(QualifiedPath.fromNative("/dir/data.txt"));
+
+    assert(result.ok);
+    expect(result.parent).toBe(dir);
+  });
+
+  it("ensureDirectory reports the existing directory that gained the first new one", () => {
+    const store = new InMemoryStore();
+    const existing = seedDir(store, QualifiedPath.fromNative("/dir"));
+
+    const result = store.ensureDirectory(QualifiedPath.fromNative("/dir/a/b"));
+
+    assert(result.ok);
+    expect(result.modified).toBe(existing);
+  });
+
+  it("ensureDirectory reports nothing modified when every directory exists", () => {
+    const store = new InMemoryStore();
+    seedDir(store, QualifiedPath.fromNative("/dir/a"));
+
+    const result = store.ensureDirectory(QualifiedPath.fromNative("/dir/a"));
+
+    assert(result.ok);
+    expect(result.modified).toBeUndefined();
+  });
+
+  it("never changes the times of an existing directory itself", () => {
+    const store = new InMemoryStore();
+    const existing = seedDir(store, QualifiedPath.fromNative("/dir"));
+    store.setNow(Temporal.Instant.from("2030-01-01T00:00:00Z"));
+    const before = existing.times;
+
+    store.ensureDirectory(QualifiedPath.fromNative("/dir/a"));
+    seedFile(store, QualifiedPath.fromNative("/dir/data.txt"), "hello");
+
+    expect(existing.times).toBe(before);
+  });
+});
+
 describe("InMemoryStore.ensureDirectory", () => {
   it("creates all missing parents in one call", () => {
     const store = new InMemoryStore();

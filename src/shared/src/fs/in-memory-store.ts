@@ -47,7 +47,12 @@ export type LookupSuccess = {
 export type LookupResult = LookupSuccess | { readonly ok: false; readonly failure: WalkFailure };
 
 export type EnsureDirectoryResult =
-  | { readonly ok: true; readonly dir: DirNode }
+  | {
+      readonly ok: true;
+      readonly dir: DirNode;
+      /** The existing directory that gained the first created directory, if any was created. */
+      readonly modified: DirNode | undefined;
+    }
   | { readonly ok: false; readonly failure: WalkFailure };
 
 export type AttachResult =
@@ -55,11 +60,11 @@ export type AttachResult =
   | { readonly ok: false; readonly failure: WalkFailure };
 
 export type DetachResult =
-  | { readonly ok: true; readonly node: Node }
+  | { readonly ok: true; readonly node: Node; readonly parent: DirNode }
   | { readonly ok: false; readonly failure: WalkFailure };
 
 export type RemoveEntryResult =
-  | { readonly ok: true; readonly node: Node }
+  | { readonly ok: true; readonly node: Node; readonly parent: DirNode }
   | { readonly ok: false; readonly failure: WalkFailure };
 
 export class InMemoryStore {
@@ -134,8 +139,10 @@ export class InMemoryStore {
    * symlink to a directory is followed and the walk continues inside the
    * target. Created directories are stamped with the store's current time.
    *
-   * Returns `{ ok: true, dir }` where `dir` is the created or existing
-   * directory at `path`.
+   * Returns `{ ok: true, dir, modified }` where `dir` is the created or
+   * existing directory at `path`, and `modified` is the existing directory that
+   * gained the first created directory (`undefined` when nothing was created).
+   * The store only reports this, it never changes any times itself.
    *
    * Returns `{ ok: false, failure }` when no directory can exist at `path`:
    *
@@ -225,8 +232,8 @@ export class InMemoryStore {
    * The final symlink component is not followed: detaching a path that holds
    * a symlink removes the link, not its target.
    *
-   * Returns `{ ok: true, node }` when the node was detached, where `node` is
-   * the removed entry.
+   * Returns `{ ok: true, node, parent }` when the node was detached, where
+   * `node` is the removed entry and `parent` the directory it was removed from.
    *
    * Returns `{ ok: false, failure }` when nothing was removed:
    *
@@ -248,7 +255,7 @@ export class InMemoryStore {
     }
 
     lookup.parent.children.delete(lookup.key);
-    return { ok: true, node: lookup.node };
+    return { ok: true, node: lookup.node, parent: lookup.parent };
   }
 
   /**
@@ -260,8 +267,8 @@ export class InMemoryStore {
    * The final symlink component is not followed: removing a path that holds
    * a symlink removes the link, not its target.
    *
-   * Returns `{ ok: true, node }` when the entry was removed, where `node` is
-   * the removed entry.
+   * Returns `{ ok: true, node, parent }` when the entry was removed, where
+   * `node` is the removed entry and `parent` the directory it was removed from.
    *
    * Returns `{ ok: false, failure }` when nothing was removed:
    *
@@ -289,7 +296,7 @@ export class InMemoryStore {
     }
 
     lookup.parent.children.delete(lookup.key);
-    return { ok: true, node };
+    return { ok: true, node, parent: lookup.parent };
   }
 
   nextId(): bigint {
@@ -307,6 +314,7 @@ export class InMemoryStore {
     }
 
     let node: Node = start;
+    let modified: DirNode | undefined;
     for (const [index, component] of components.entries()) {
       if (node.type !== "dir") {
         return { ok: false, failure: { type: "not-a-directory", path: failurePath } };
@@ -315,6 +323,8 @@ export class InMemoryStore {
       const key = component.toLowerCase();
       const child = node.children.get(key);
       if (child === undefined) {
+        // Everything below the first created directory is new, so only the first one counts.
+        modified ??= node;
         const dir: DirNode = {
           type: "dir",
           id: this.nextId(),
@@ -343,7 +353,7 @@ export class InMemoryStore {
       return { ok: false, failure: { type: "not-a-directory", path: failurePath } };
     }
 
-    return { ok: true, dir: node };
+    return { ok: true, dir: node, modified };
   }
 
   #resolve(

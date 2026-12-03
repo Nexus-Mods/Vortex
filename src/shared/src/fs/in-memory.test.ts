@@ -895,6 +895,173 @@ describe("InMemoryFS.changeClock", () => {
   });
 });
 
+describe("InMemoryFS parent directory times", () => {
+  const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
+  const seedTimes = {
+    accessTime: TimeSeed,
+    modifiedTime: TimeSeed,
+    changeTime: TimeSeed,
+    creationTime: TimeSeed,
+  };
+  // A directory whose entries changed: only the modification and change time move.
+  const touched = { ...seedTimes, modifiedTime: later, changeTime: later };
+
+  /** /a/f.txt, /a/sub and the empty /b, with the clock moved to `later` afterwards. */
+  function seeded(): InMemoryFS {
+    const fs = build((builder) =>
+      builder
+        .file(QualifiedPath.fromNative("/a/f.txt"), { type: "text", data: "x" })
+        .dir(QualifiedPath.fromNative("/a/sub"))
+        .dir(QualifiedPath.fromNative("/b")),
+    );
+    fs.changeClock({ to: later });
+    return fs;
+  }
+
+  it("isn't changed by seeding through the builder", async () => {
+    const fs = build((builder) =>
+      builder
+        .dir(QualifiedPath.fromNative("/a"), { modifiedTime: later })
+        .file(QualifiedPath.fromNative("/a/f.txt"), { type: "text", data: "x" })
+        .dir(QualifiedPath.fromNative("/a/sub")),
+    );
+
+    expect((await allTimes(fs, "/a")).modifiedTime).toBe(later);
+  });
+
+  it("changes when a file is created by writeFile, but not when it is overwritten", async () => {
+    const fs = seeded();
+
+    await fs.writeFile(QualifiedPath.fromNative("/a/f.txt"), new Uint8Array([1]));
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+
+    await fs.writeFile(QualifiedPath.fromNative("/a/new.txt"), new Uint8Array([1]));
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+  });
+
+  it("changes when a file is created by a write stream, but not when it is truncated", async () => {
+    const fs = seeded();
+
+    await fs.createStream(QualifiedPath.fromNative("/a/f.txt"), "w");
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+
+    await fs.createStream(QualifiedPath.fromNative("/a/new.txt"), "w");
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+  });
+
+  it("changes only the directory that gained the first new directory on createDirectory", async () => {
+    const fs = seeded();
+
+    await fs.createDirectory(QualifiedPath.fromNative("/a/sub"));
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+
+    await fs.createDirectory(QualifiedPath.fromNative("/b/x/y"));
+    expect(await allTimes(fs, "/b")).toEqual(touched);
+    // The new directories are created already holding their contents.
+    expect((await allTimes(fs, "/b/x")).modifiedTime).toBe(later);
+  });
+
+  it("changes when an entry is deleted", async () => {
+    const fs = seeded();
+
+    await fs.delete(QualifiedPath.fromNative("/a/f.txt"));
+
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+  });
+
+  it("changes when a directory is deleted recursively", async () => {
+    const fs = seeded();
+
+    await fs.deleteRecursive(QualifiedPath.fromNative("/a/sub"));
+
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+  });
+
+  it("changes when an entry is renamed within its directory", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/a/g.txt"));
+
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+    expect(await allTimes(fs, "/b")).toEqual(seedTimes);
+  });
+
+  it("changes both directories when an entry is moved to another one", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"));
+
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+    expect(await allTimes(fs, "/b")).toEqual(touched);
+  });
+
+  it("doesn't change anything when a move fails", async () => {
+    const fs = seeded();
+    await fs.writeFile(QualifiedPath.fromNative("/b/f.txt"), new Uint8Array([1]));
+    fs.changeClock({ by: { hours: 1 } });
+
+    await fsError(
+      fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"), {
+        overwrite: false,
+      }),
+    );
+
+    expect((await allTimes(fs, "/a")).modifiedTime).toBe(TimeSeed);
+    expect((await allTimes(fs, "/b")).modifiedTime).toBe(later);
+  });
+
+  it("changes the target's directory on copy, but not the source's", async () => {
+    const fs = seeded();
+
+    await fs.copy(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/copy.txt"));
+
+    expect(await allTimes(fs, "/b")).toEqual(touched);
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+  });
+
+  it("doesn't change the directory when copy replaces an existing entry", async () => {
+    const fs = seeded();
+    await fs.copy(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/copy.txt"));
+    fs.changeClock({ by: { hours: 1 } });
+
+    await fs.copy(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/copy.txt"), {
+      overwrite: true,
+    });
+
+    expect((await allTimes(fs, "/b")).modifiedTime).toBe(later);
+  });
+
+  it("changes the directory a symlink or hardlink is created in, not the source's", async () => {
+    const fs = seeded();
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/a/f.txt"),
+      QualifiedPath.fromNative("/b/hard"),
+      "hardlink",
+    );
+    fs.changeClock({ by: { hours: 1 } });
+    await fs.createLink(
+      QualifiedPath.fromNative("/a/f.txt"),
+      QualifiedPath.fromNative("/b/soft"),
+      "symlink",
+    );
+
+    expect((await allTimes(fs, "/b")).modifiedTime).toEqual(later.add({ hours: 1 }));
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+  });
+
+  it("isn't changed by setModifiedTime on an entry inside it", async () => {
+    const fs = seeded();
+
+    await fs.setModifiedTime(
+      QualifiedPath.fromNative("/a/f.txt"),
+      Temporal.Instant.from("2010-10-10T10:10:10Z"),
+    );
+
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+  });
+});
+
 describe("InMemoryFS.move", () => {
   it("moves a file and renames it", async () => {
     const builder = new Builder();
