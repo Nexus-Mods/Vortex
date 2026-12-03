@@ -2881,6 +2881,15 @@ importers:
       '@nosferatu500/theme-file-explorer':
         specifier: 'catalog:'
         version: 3.0.21(@nosferatu500/react-sortable-tree@4.4.0)(@types/hoist-non-react-statics@3.3.7)(@types/node@24.12.2)(@types/react@18.3.31)(react-dom@18.3.1)(react@18.3.1)
+      '@testing-library/dom':
+        specifier: 'catalog:'
+        version: 10.4.1
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.0(@testing-library/dom@10.4.1)(@types/react-dom@18.3.7)(@types/react@18.3.31)(react-dom@18.3.1)(react@18.3.1)
+      '@testing-library/user-event':
+        specifier: 'catalog:'
+        version: 14.6.1(@testing-library/dom@10.4.1)
       '@types/lodash':
         specifier: 'catalog:'
         version: 4.17.24

@@ -21,7 +21,7 @@ export default mergeConfig(
     test: {
       name: "mod-dependency-manager",
       setupFiles: [path.join(rendererRoot, "test-setup.mts")],
-      include: ["src/**/*.test.ts"],
+      include: ["src/**/*.test.{ts,tsx}"],
     },
   },
 );

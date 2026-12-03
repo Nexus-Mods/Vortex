@@ -1,5 +1,10 @@
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
-import React, { type KeyboardEvent, type PropsWithChildren, type RefObject } from "react";
+import React, {
+  type KeyboardEvent,
+  type MouseEvent,
+  type PropsWithChildren,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "@/ui/components/icon/Icon";
@@ -55,8 +60,20 @@ export const ModalWrapper = ({
   );
 };
 
+// Runs before DialogPanel's own onClick stops the click, so react-bootstrap's rootClose still sees
+// it. That order is Headless UI's, not ours to rely on: the popover cases in Modal.test guard it.
+const letClickReachDocument = (event: MouseEvent<HTMLDivElement>) => {
+  const nativeEvent = event.nativeEvent;
+  nativeEvent.stopPropagation = () => {
+    Reflect.deleteProperty(nativeEvent, "stopPropagation");
+  };
+};
+
 type IModalPanelProps = {
   className?: string;
+  // For a panel with legacy rootClose popovers inside. Off by default, as the click then also
+  // closes a rootClose popover the modal was opened from.
+  passClicksToDocument?: boolean;
   showCloseButton?: boolean;
   title?: string;
   onClose?: () => void;
@@ -65,6 +82,7 @@ type IModalPanelProps = {
 export const ModalPanel = ({
   className,
   children,
+  passClicksToDocument = false,
   showCloseButton = true,
   title,
   onClose,
@@ -72,7 +90,10 @@ export const ModalPanel = ({
   const { t } = useTranslation();
 
   return (
-    <DialogPanel className={joinClasses(["nxm-modal-panel", className])}>
+    <DialogPanel
+      className={joinClasses(["nxm-modal-panel", className])}
+      onClick={passClicksToDocument ? letClickReachDocument : undefined}
+    >
       {!!title && (
         <DialogTitle
           as="div"
