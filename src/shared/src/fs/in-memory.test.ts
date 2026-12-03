@@ -1062,6 +1062,100 @@ describe("InMemoryFS parent directory times", () => {
   });
 });
 
+describe("InMemoryFS.move times", () => {
+  const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
+  const seedTimes = {
+    accessTime: TimeSeed,
+    modifiedTime: TimeSeed,
+    changeTime: TimeSeed,
+    creationTime: TimeSeed,
+  };
+  // A moved entry only gets a new change time.
+  const moved = { ...seedTimes, changeTime: later };
+
+  /** /a/f.txt, /a/sub/inner.txt and the empty /b, with the clock moved to `later` afterwards. */
+  function seeded(): InMemoryFS {
+    const fs = build((builder) =>
+      builder
+        .file(QualifiedPath.fromNative("/a/f.txt"), { type: "text", data: "x" })
+        .file(QualifiedPath.fromNative("/a/sub/inner.txt"), { type: "text", data: "y" })
+        .dir(QualifiedPath.fromNative("/b")),
+    );
+    fs.changeClock({ to: later });
+    return fs;
+  }
+
+  it("only changes the change time of a file renamed within its directory", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/a/g.txt"));
+
+    expect(await allTimes(fs, "/a/g.txt")).toEqual(moved);
+  });
+
+  it("only changes the change time of a file moved to another directory", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"));
+
+    expect(await allTimes(fs, "/b/f.txt")).toEqual(moved);
+  });
+
+  it("changes the change time of a moved directory, but nothing inside it", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/sub"), QualifiedPath.fromNative("/b/sub"));
+
+    expect(await allTimes(fs, "/b/sub")).toEqual(moved);
+    expect(await allTimes(fs, "/b/sub/inner.txt")).toEqual(seedTimes);
+  });
+
+  it("changes the change time of a moved symlink", async () => {
+    const fs = seeded();
+    await fs.createLink(
+      QualifiedPath.fromNative("/a/f.txt"),
+      QualifiedPath.fromNative("/a/link"),
+      "symlink",
+    );
+    fs.changeClock({ by: { hours: 1 } });
+
+    await fs.move(QualifiedPath.fromNative("/a/link"), QualifiedPath.fromNative("/b/link"));
+
+    const status = await fs.stat(QualifiedPath.fromNative("/b/link"), { parseSymLink: true });
+    assert(status.exists && status.isSymLink);
+    expect(status.symLinkData.changeTime).toEqual(later.add({ hours: 1 }));
+    expect(status.symLinkData.modifiedTime).toBe(later);
+  });
+
+  it("changes the change time of the replaced target's new entry when overwriting", async () => {
+    const fs = seeded();
+    await fs.writeFile(QualifiedPath.fromNative("/b/f.txt"), new Uint8Array([1]));
+    fs.changeClock({ by: { hours: 1 } });
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"), {
+      overwrite: true,
+    });
+
+    expect(await allTimes(fs, "/b/f.txt")).toEqual({
+      ...seedTimes,
+      changeTime: later.add({ hours: 1 }),
+    });
+  });
+
+  it("doesn't change the change time when the move fails", async () => {
+    const fs = seeded();
+    await fs.writeFile(QualifiedPath.fromNative("/b/f.txt"), new Uint8Array([1]));
+
+    await fsError(
+      fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"), {
+        overwrite: false,
+      }),
+    );
+
+    expect(await allTimes(fs, "/a/f.txt")).toEqual(seedTimes);
+  });
+});
+
 describe("InMemoryFS.move", () => {
   it("moves a file and renames it", async () => {
     const builder = new Builder();

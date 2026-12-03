@@ -108,6 +108,9 @@ export class InMemoryFS implements FileSystem {
     // Both parents change, and it's the same directory for a rename within one.
     this.#touchDirectory(detached.parent);
     this.#touchDirectory(attached.parent);
+
+    // The entry itself only gets a new change time: a rename moves it, nothing in it is written.
+    detached.node.times = { ...detached.node.times, changeTime: this.#store.now };
   }
 
   async createDirectory(path: QualifiedPath): Promise<void> {
