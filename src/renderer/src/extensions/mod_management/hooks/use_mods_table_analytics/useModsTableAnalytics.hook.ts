@@ -64,9 +64,8 @@ const filterChangedEvent = (
 });
 
 const categoryFilterChangedEvent = (category: string[]): MixpanelEvent => ({
-  eventName: "app_mods_table_filter_changed",
+  eventName: "app_mods_table_category_filter_changed",
   properties: {
-    filter: "category",
     count: category.length,
     no_category: category.includes(NO_CATEGORY),
   },
@@ -133,8 +132,8 @@ export interface IModsTableAnalytics {
   /** The user changed a filter; `values` is everything ticked after the change, or the one picked. */
   onFilterChanged: (filter: "status" | "update", values: ModsTableFilterValues) => void;
   /**
-   * The user changed the categories ticked: how many, and whether No category is. Which are never
-   * sent, as a user's own categories are theirs.
+   * The user changed the categories ticked: how many, and whether No category is, as an event of
+   * its own, as it has no `values`. Which are never sent, as a user's own categories are theirs.
    */
   onCategoryFilterChanged: (category: string[]) => void;
   /** The user showed or hid a column. */

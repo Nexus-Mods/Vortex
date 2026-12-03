@@ -443,9 +443,9 @@ describe("useModsTableView", () => {
       act(() => result.current.setFilters({ category: ["1"] }));
       act(() => result.current.setFilters({ category: ["1", NO_CATEGORY] }));
 
-      expect(sent("app_mods_table_filter_changed")).toEqual([
-        { filter: "category", count: 1, no_category: false },
-        { filter: "category", count: 2, no_category: true },
+      expect(sent("app_mods_table_category_filter_changed")).toEqual([
+        { count: 1, no_category: false },
+        { count: 2, no_category: true },
       ]);
     });
 

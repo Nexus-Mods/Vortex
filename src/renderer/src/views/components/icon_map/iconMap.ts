@@ -25,7 +25,7 @@ const iconMap: Record<string, IIconSource> = {
   tune: "tune",
   // icon names used by toolbar actions registered through `registerAction`
   browse: "folder_open",
-  categories: "label",
+  categories: "sell",
   changelog: "article",
   delete: "delete",
   deploy: "rocket_launch",

@@ -274,7 +274,7 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
           grouping,
           columns,
           widths: columnWidths,
-          filters: { ...filters, category: { ...storedCategory, [gameId]: filters.category } },
+          filters: toStored(filters),
           collapsed,
         }),
       );
@@ -290,13 +290,12 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
       columnWidths,
       dispatch,
       filters,
-      gameId,
       grouping,
       isColumnShown,
       isEdited,
       resetStored,
       sort,
-      storedCategory,
+      toStored,
       view.id,
     ],
   );

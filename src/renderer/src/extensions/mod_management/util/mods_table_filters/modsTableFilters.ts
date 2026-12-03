@@ -45,20 +45,20 @@ export interface IModsTableFilters {
   category: string[];
 }
 
+/** Each game's ticked category ids. */
+export type CategoriesByGame = Partial<Record<VortexGameId, string[]>>;
+
 /**
  * The filters as a view saves them: its ticked categories per game, as each game numbers its own
  * categories and views are kept across games.
  */
 export type ModsTableStoredFilters = Omit<IModsTableFilters, "category"> & {
   /** Each game's ticked category ids. */
-  category: Partial<Record<VortexGameId, string[]>>;
+  category: CategoriesByGame;
 };
 
 /** Each game's ticked categories but one game's. */
-export const withoutGame = (
-  category: Partial<Record<VortexGameId, string[]>>,
-  gameId: VortexGameId,
-): Partial<Record<VortexGameId, string[]>> =>
+export const withoutGame = (category: CategoriesByGame, gameId: VortexGameId): CategoriesByGame =>
   Object.fromEntries(Object.entries(category).filter(([id]) => id !== gameId));
 
 /** No filter narrowing the mods: every view's default. */

@@ -42,7 +42,6 @@ import type { IGameStored } from "@/extensions/gamemode_management/types/IGameSt
 import { getGame } from "@/extensions/gamemode_management/util/getGame";
 import type { IMod, IModRepoId } from "@/extensions/mod_management/types/IMod";
 import { isDownloadIdValid, isIdValid } from "@/extensions/mod_management/util/modUpdateState";
-import { activeGameId as activeVortexGameId } from "@/extensions/profile_management/selectors";
 import { log } from "@/logging";
 import type { IComponentContext } from "@/types/IComponentContext";
 import type { IExtensionApi, IExtensionContext } from "@/types/IExtensionContext";
@@ -430,12 +429,14 @@ function fetchCategories(api: IExtensionApi, isUpdate: boolean) {
       { allowReport: false },
     );
   } else {
-    let gameId;
-    const fetchingGameId = activeVortexGameId(api.getState());
-    api.store.dispatch(setCategoriesFetching(fetchingGameId, true));
+    const gameId = activeGameId(api.getState());
+    if (!gameId) {
+      return;
+    }
+
+    api.store.dispatch(setCategoriesFetching(gameId, true));
     return currentGame(api.store)
       .then((game: IGameStored) => {
-        gameId = game.id;
         const nexusId = nexusGameId(game);
         if (nexusGames().find((ngame) => ngame.domain_name === nexusId) === undefined) {
           // for all we know there could be another extension providing categories for this game
@@ -503,7 +504,7 @@ function fetchCategories(api: IExtensionApi, isUpdate: boolean) {
           showError(api.store.dispatch, "Failed to retrieve categories", detail, { allowReport });
         }
       })
-      .finally(() => api.store.dispatch(setCategoriesFetching(fetchingGameId, false)));
+      .finally(() => api.store.dispatch(setCategoriesFetching(gameId, false)));
   }
 }
 

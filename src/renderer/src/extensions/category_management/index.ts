@@ -12,7 +12,6 @@ import { showError } from "../../util/message";
 import { activeGameId } from "../../util/selectors";
 import { getSafe } from "../../util/storeHelper";
 import type { IModWithState } from "../mod_management/types/IModProps";
-import { activeGameId as activeVortexGameId } from "../profile_management/selectors";
 import { loadCategories, updateCategories } from "./actions/category";
 import { categoriesSessionReducer } from "./reducers/categories_session/categoriesSession";
 import { categoryReducer } from "./reducers/category";
@@ -186,7 +185,7 @@ function init(context: IExtensionContext): boolean {
       // Fetched on activating a game only while logged in, so logging in fetches what was missed.
       onLoggingIn(context.api, () => {
         const state = context.api.getState();
-        const gameId = activeVortexGameId(state);
+        const gameId = activeGameId(state);
         if (gameId && shouldFetchCategories(state, gameId)) {
           context.api.events.emit("retrieve-category-list", false, {});
         }
