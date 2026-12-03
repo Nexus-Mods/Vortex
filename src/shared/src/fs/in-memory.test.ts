@@ -1019,7 +1019,7 @@ describe("InMemoryFS parent directory times", () => {
     expect(await allTimes(fs, "/a")).toEqual(seedTimes);
   });
 
-  it("doesn't change the directory when copy replaces an existing entry", async () => {
+  it("changes the directory when copy replaces an existing file", async () => {
     const fs = seeded();
     await fs.copy(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/copy.txt"));
     fs.changeClock({ by: { hours: 1 } });
@@ -1028,7 +1028,17 @@ describe("InMemoryFS parent directory times", () => {
       overwrite: true,
     });
 
-    expect((await allTimes(fs, "/b")).modifiedTime).toBe(later);
+    expect((await allTimes(fs, "/b")).modifiedTime).toEqual(later.add({ hours: 1 }));
+  });
+
+  it("doesn't change the parent when copy goes into an existing directory", async () => {
+    const fs = seeded();
+
+    await fs.copy(QualifiedPath.fromNative("/a/sub"), QualifiedPath.fromNative("/b"), {
+      overwrite: true,
+    });
+
+    expect(await allTimes(fs, "/")).toEqual(seedTimes);
   });
 
   it("changes the directory a symlink or hardlink is created in, not the source's", async () => {

@@ -58,14 +58,15 @@ export class InMemoryFS implements FileSystem {
     const lookup = this.#store.lookup(source);
     if (!lookup.ok) return throwFsFailure(lookup.failure);
 
-    // Copying onto an existing entry replaces its contents in place, which leaves the
-    // parent directory alone.
-    const existed = this.#store.lookup(target, { parseSymLink: true }).ok;
+    // Copying onto an existing file replaces it (Node removes it first), so its directory
+    // changes. Copying onto an existing directory goes into it, which leaves its parent alone.
+    const existing = this.#store.lookup(target, { parseSymLink: true });
+    const intoDirectory = existing.ok && existing.node.type === "dir";
 
     const clone = this.#cloneSubtree(lookup.node, options?.preserveModifiedTime === true);
     const attached = this.#store.attach(target, clone, { overwrite: options?.overwrite });
     if (!attached.ok) return throwFsFailure(attached.failure);
-    if (!existed) this.#touchDirectory(attached.parent);
+    if (!intoDirectory) this.#touchDirectory(attached.parent);
   }
 
   async move(
