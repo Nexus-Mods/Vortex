@@ -1,27 +1,38 @@
 import {
   DestinationState,
   DiskEntryKind,
+  folderKeyOf,
+  HashType,
   inApplyOrder,
+  isGeneratedFile,
   OperationKind,
   pathKeyOf,
   planDestinations,
   resolve,
   sameFile,
+  type DiskEntry,
   type DiskScan,
   type FileSource,
+  type GeneratedFileSource,
   type Lockfile,
   type PlannedDestination,
 } from "@nexusmods/mod-pipeline";
 import type { PlannerOperationCounts } from "@vortex/nexus-api-v3";
-import type { VortexGameId, VortexProfileId } from "@vortex/shared";
+import { getErrorMessageOrDefault, type VortexGameId, type VortexProfileId } from "@vortex/shared";
+import { QualifiedPath } from "@vortex/shared/filesystem";
+import { sortedIndexBy } from "lodash";
 
 import { log } from "../../../logging";
 import type { IExtensionApi } from "../../../types/IExtensionContext";
+import { checksum } from "../../../util/checksum";
 import { getGame } from "../../gamemode_management/util/getGame";
 import LinkingActivator, { BACKUP_TAG, FOLDER_TAG_CONTENTS } from "../LinkingDeployment";
+import { installPathForGame } from "../selectors";
 import type { DeployedOperation } from "./appliedManifests";
 import { type FolderTag, type StagedFiles } from "./apply/apply";
+import { readDeployedGeneratedFiles } from "./deployedGeneratedFilesRecord";
 import { scanDeploymentTargets } from "./diskScan";
+import { replaceGeneratedFiles } from "./generatedFiles";
 import { countByOperation } from "./planTree";
 import { gatherDeployedInput, gatherResolverInput } from "./resolverInput";
 
@@ -68,7 +79,7 @@ export function hashingOnce(hashFile: HashFile): HashFile {
   };
 }
 
-/** The lockfile the deployment manifests list, without generated files. */
+/** The lockfile the deployment manifests list, with the generated files last deployed. */
 export async function seededLockfile(
   api: IExtensionApi,
   gameMode: VortexGameId,
@@ -76,7 +87,12 @@ export async function seededLockfile(
 ): Promise<StagedLockfile> {
   const startedAt = Temporal.Now.instant();
   const { input, notes, stagedFiles } = await gatherDeployedInput(api, gameMode, hashFile);
-  const lockfile = resolve(input);
+  // TODO(MOD-432): reads the generated files from the deployed generated files record
+  const generatedFiles = await readDeployedGeneratedFiles(
+    window.api.fs,
+    installPathForGame(api.getState(), gameMode),
+  );
+  const lockfile = replaceGeneratedFiles(resolve(input), generatedFiles);
   log("info", "seeded previous lockfile from manifest", {
     gameMode,
     files: lockfile.files.length,
@@ -121,6 +137,7 @@ export function planAndLogOperations(
     backups: counts.backup,
     unlinks: counts.unlink,
     links: counts.link,
+    writes: countsByKind[OperationKind.Write],
     scanMs,
     planMs,
   });
@@ -138,9 +155,28 @@ export function planAndLogOperations(
   return { planMs, counts, destinations };
 }
 
+/** The lockfile without the mod files at a generated file's destination, each logged. */
+function withoutModFilesAt(
+  lockfile: Lockfile,
+  generatedFiles: readonly GeneratedFileSource[],
+): Lockfile {
+  const generatedKeys = new Set(
+    generatedFiles.map(({ destinationPath }) => pathKeyOf(destinationPath)),
+  );
+  const files = lockfile.files.filter(({ destinationPath }) => {
+    if (!generatedKeys.has(pathKeyOf(destinationPath))) {
+      return true;
+    }
+    log("info", "a generated file takes the place of a mod file", { destinationPath });
+    return false;
+  });
+  return { ...lockfile, files };
+}
+
 /**
  * Resolves the profile's lockfile while it scans the game's mod paths and the destinations
- * `previous` lists.
+ * `previous` lists. Generated files stay out: their content follows the deployment, so their own
+ * run writes them afterwards. A mod file where `previous` holds a generated file stays out too.
  */
 export async function resolveAndScan(
   api: IExtensionApi,
@@ -154,12 +190,10 @@ export async function resolveAndScan(
   diskScan: DiskScan;
   scanMs: number;
 }> {
-  // TODO(MOD-144): add Vortex-generated files (plugins.txt, loadorder.txt) to both lockfiles with
-  // withGeneratedFiles once Apply can write them; the plugin persistor writes them until then
   const [resolved, scanned] = await Promise.all([
     timed(async () => {
       const { input, stagedFilesFor } = await gatherResolverInput(api, profileId, hashFile);
-      const lockfile = resolve(input);
+      const lockfile = withoutModFilesAt(resolve(input), generatedFilesOf(previous));
       return { current: { lockfile, stagedFiles: stagedFilesFor(lockfile.files) } };
     }),
     scanDeployedDestinations(api, gameMode, previous),
@@ -167,7 +201,22 @@ export async function resolveAndScan(
   return { ...resolved.result, resolveMs: resolved.ms, ...scanned };
 }
 
-/** Scans the game's mod folders and the destinations `previous` deployed to. */
+export const generatedFilesOf = (lockfile: Lockfile): GeneratedFileSource[] =>
+  lockfile.files.filter(isGeneratedFile);
+
+/** `staged` with these generated files in place of its own. */
+export const withGeneratedFiles = (
+  staged: StagedLockfile,
+  generatedFiles: readonly GeneratedFileSource[],
+): StagedLockfile => ({
+  ...staged,
+  lockfile: replaceGeneratedFiles(staged.lockfile, generatedFiles),
+});
+
+/**
+ * Scans the game's mod folders and the destinations `previous` deployed mod files to; a deployment
+ * leaves generated files to their own run.
+ */
 export async function scanDeployedDestinations(
   api: IExtensionApi,
   gameMode: VortexGameId,
@@ -178,10 +227,87 @@ export async function scanDeployedDestinations(
   const { result, ms } = await timed(() =>
     scanDeploymentTargets(
       Object.values(game.getModPaths(gamePath)),
-      previous.files.map(({ destinationPath }) => destinationPath),
+      previous.files
+        .filter((file) => !isGeneratedFile(file))
+        .map(({ destinationPath }) => destinationPath),
     ),
   );
   return { diskScan: result, scanMs: ms };
+}
+
+/** Scans the folders of the generated files alone, hashing them. */
+export async function scanGeneratedDestinations(
+  generatedFiles: readonly GeneratedFileSource[],
+): Promise<DiskScan> {
+  return addGeneratedContentHashes(
+    await scanDeploymentTargets(
+      [],
+      generatedFiles.map(({ destinationPath }) => destinationPath),
+    ),
+    generatedFiles,
+  );
+}
+
+const entryPathOf = ({ path }: Pick<DiskEntry, "path">) => path;
+
+/**
+ * The index of the scan's entry at `destinationPath`, matched by path key within the range of
+ * entries under its root, which a binary search over the sorted paths finds.
+ */
+export function entryIndexAt(diskScan: DiskScan, destinationPath: string): number | undefined {
+  const destinationKey = pathKeyOf(destinationPath);
+  const root = diskScan.roots.find((candidate) =>
+    destinationKey.startsWith(folderKeyOf(candidate)),
+  );
+  if (root === undefined) {
+    return undefined;
+  }
+  const prefix = root.endsWith("/") ? root : `${root}/`;
+  const { entries } = diskScan;
+  const start = sortedIndexBy(entries, { path: prefix }, entryPathOf);
+  // "0" sorts right after "/", so no path under the root sorts at or after it
+  const end = sortedIndexBy(entries, { path: `${prefix.slice(0, -1)}0` }, entryPathOf);
+  for (let index = start; index < end; index++) {
+    if (pathKeyOf(entries[index].path) === destinationKey) {
+      return index;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Hashes each generated file on a fresh scan, in place, so one already holding its content plans
+ * nothing. One that can't be read stays unhashed, so it is written.
+ */
+async function addGeneratedContentHashes(
+  diskScan: DiskScan,
+  generatedFiles: readonly GeneratedFileSource[],
+): Promise<DiskScan> {
+  for (const { destinationPath } of generatedFiles) {
+    const index = entryIndexAt(diskScan, destinationPath);
+    if (index === undefined) {
+      continue;
+    }
+    const entry = diskScan.entries[index];
+    if (entry.kind !== DiskEntryKind.File) {
+      continue;
+    }
+    let content: Uint8Array;
+    try {
+      content = await window.api.fs.readFile(QualifiedPath.fromNative(entry.path));
+    } catch (err) {
+      log("warn", "couldn't read a generated file to compare it", {
+        path: entry.path,
+        error: getErrorMessageOrDefault(err),
+      });
+      continue;
+    }
+    diskScan.entries[index] = {
+      ...entry,
+      contentHash: { fileHash: checksum(Buffer.from(content)), hashType: HashType.Md5 },
+    };
+  }
+  return diskScan;
 }
 
 /**

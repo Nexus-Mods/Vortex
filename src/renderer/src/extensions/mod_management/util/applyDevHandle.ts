@@ -1,5 +1,3 @@
-import * as path from "node:path";
-
 import type { Operation } from "@nexusmods/mod-pipeline";
 import {
   getErrorMessageOrDefault,
@@ -13,9 +11,8 @@ import { gameIdOfProfile } from "../../profile_management/selectors";
 import { ApplyStatus, type ApplyResult, type FailedStep } from "./apply/apply";
 import { getCurrentActivator } from "./deploymentMethods";
 import { operationsInApplyOrder, type DeploymentPlan } from "./deploymentPlan";
-import type { DeployOrchestrator } from "./DeployOrchestrator";
+import { keptPathOfFolder, type DeployOrchestrator } from "./DeployOrchestrator";
 import { journalStorageAt, journalStorageKeeping } from "./journalStorage";
-import { toPortablePath } from "./resolverInput";
 
 /** An operation of a plan, as a tool sees it. */
 interface DevOperation {
@@ -160,8 +157,7 @@ export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrc
             journalCopyFile === undefined
               ? journalStorageAt(journalFile)
               : journalStorageKeeping(journalFile, journalCopyFile),
-          keptPathOf: (_destinationPath, runId, entryIndex) =>
-            toPortablePath(path.join(keptFolder, runId, String(entryIndex))),
+          keptPathOf: keptPathOfFolder(keptFolder),
         },
         VortexDeploymentMethodId(activatorId),
       );

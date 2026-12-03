@@ -12,7 +12,14 @@ export {
   SteamDepotId,
   SteamManifestId,
 } from "./ids";
-export { FileSourceKind, HashType, LockfileSchema, lockfileFiles } from "./lockfile";
+export {
+  FileSourceKind,
+  GeneratedFileSourceSchema,
+  HashType,
+  isGeneratedFile,
+  LockfileSchema,
+  lockfileFiles,
+} from "./lockfile";
 export type { FileOrigin, FileSource, GeneratedFileSource, Lockfile, FileEntry } from "./lockfile";
 export { AbsolutePathSchema, folderKeyOf, pathKeyOf } from "./pathKey";
 export {

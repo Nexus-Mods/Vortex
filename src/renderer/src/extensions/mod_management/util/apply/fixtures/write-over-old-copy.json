@@ -1,0 +1,35 @@
+{
+  "name": "a WRITE keeps the file it replaces in place of the copy an earlier WRITE kept",
+  "disk": {
+    "files": {
+      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp",
+      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_old": "*Older.esp"
+    }
+  },
+  "staged": {},
+  "newContents": {
+    "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp\r\n*Other.esp"
+  },
+  "operations": [
+    {
+      "kind": "WRITE",
+      "reason": "DBA",
+      "file": {
+        "source": "VORTEX_GENERATED",
+        "fileHash": "plugins-txt-v2-hash",
+        "hashType": "md5",
+        "destinationPath": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt"
+      }
+    }
+  ],
+  "expected": {
+    "status": "applied",
+    "kept": [],
+    "disk": {
+      "files": {
+        "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp\r\n*Other.esp",
+        "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt.vortex_old": "*SkyUI_SE.esp"
+      }
+    }
+  }
+}

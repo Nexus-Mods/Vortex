@@ -40,6 +40,15 @@ function makeFileSource(name: string): FileSource {
   };
 }
 
+function makeGeneratedFileSource(name: string, fileHash = `${name}-hash`): FileSource {
+  return {
+    source: FileSourceKind.VortexGenerated,
+    fileHash,
+    hashType: HashType.Md5,
+    destinationPath: `${GAME_DIR}/${name}`,
+  };
+}
+
 function diskEntry(name: string, kind: DiskEntryKind = DiskEntryKind.File): DiskEntry {
   return {
     path: `${GAME_DIR}/${name}`,
@@ -215,13 +224,14 @@ describe("planDestinations", () => {
   });
 });
 
+const operationsFor = (current: FileSource[], previous: FileSource[], disk: DiskScan) =>
+  planDestinations(lockfile(current), lockfile(previous), disk, options).flatMap(
+    ({ operations }) => operations,
+  );
+
 describe("BACKUP", () => {
   const added = makeFileSource("Data/a.esp");
   const backupOfAdded = diskEntry("Data/a.esp.backup");
-  const operationsFor = (current: FileSource[], previous: FileSource[], disk: DiskScan) =>
-    planDestinations(lockfile(current), lockfile(previous), disk, options).flatMap(
-      ({ operations }) => operations,
-    );
 
   test("backs up a file with one link into a free backup name", () => {
     expect(operationsFor([added], [], diskScan(diskEntry("Data/a.esp")))).toEqual([
@@ -286,13 +296,9 @@ describe("BACKUP", () => {
 describe("RESTORE", () => {
   const removed = makeFileSource("Data/a.esp");
   const backup = diskEntry("Data/a.esp.backup");
-  const operationsFor = (current: FileSource[], disk: DiskScan) =>
-    planDestinations(lockfile(current), lockfile([removed]), disk, options).flatMap(
-      ({ operations }) => operations,
-    );
 
   test("restores the original where it unlinks a removed file", () => {
-    expect(operationsFor([], diskScan(diskEntry("Data/a.esp"), backup))).toEqual([
+    expect(operationsFor([], [removed], diskScan(diskEntry("Data/a.esp"), backup))).toEqual([
       { kind: OperationKind.Unlink, file: removed, reason: DestinationState.RemovedUnhashed },
       {
         kind: OperationKind.Restore,
@@ -305,14 +311,87 @@ describe("RESTORE", () => {
   test("leaves the original backed up where a current file needs the path as a folder", () => {
     const inside = makeFileSource("Data/a.esp/b.esp");
 
-    expect(operationsFor([inside], diskScan(diskEntry("Data/a.esp"), backup))).toEqual([
+    expect(operationsFor([inside], [removed], diskScan(diskEntry("Data/a.esp"), backup))).toEqual([
       { kind: OperationKind.Unlink, file: removed, reason: DestinationState.RemovedUnhashed },
       { kind: OperationKind.Link, file: inside, reason: DestinationState.NewFile },
     ]);
   });
 
   test("leaves the original backed up where the removed file is already gone", () => {
-    expect(operationsFor([], diskScan(backup))).toEqual([]);
+    expect(operationsFor([], [removed], diskScan(backup))).toEqual([]);
+  });
+});
+
+describe("WRITE", () => {
+  const generated = makeGeneratedFileSource("plugins.txt");
+
+  test("writes a generated file at an empty destination", () => {
+    expect(operationsFor([generated], [], diskScan())).toEqual([
+      { kind: OperationKind.Write, file: generated, reason: DestinationState.NewFile },
+    ]);
+  });
+
+  test("writes a generated file over the file at its destination without backing it up", () => {
+    expect(operationsFor([generated], [], diskScan(diskEntry("plugins.txt")))).toEqual([
+      { kind: OperationKind.Write, file: generated, reason: DestinationState.NewOverUnhashed },
+    ]);
+  });
+
+  test("leaves a generated file whose content is on disk", () => {
+    const written: DiskEntry = {
+      ...diskEntry("plugins.txt"),
+      contentHash: { fileHash: generated.fileHash, hashType: HashType.Md5 },
+    };
+
+    expect(operationsFor([generated], [generated], diskScan(written))).toEqual([]);
+  });
+
+  test("writes an updated generated file over the older one", () => {
+    const older = makeGeneratedFileSource("plugins.txt", "older-hash");
+
+    expect(operationsFor([generated], [older], diskScan(diskEntry("plugins.txt")))).toEqual([
+      { kind: OperationKind.Write, file: generated, reason: DestinationState.UpdatedOverUnhashed },
+    ]);
+  });
+
+  test("writes a generated file over a mod file it took the destination from", () => {
+    const modFile = makeFileSource("plugins.txt");
+
+    expect(operationsFor([generated], [modFile], diskScan(diskEntry("plugins.txt")))).toEqual([
+      { kind: OperationKind.Write, file: generated, reason: DestinationState.UpdatedOverUnhashed },
+    ]);
+  });
+
+  test("leaves out a generated file the current lockfile no longer lists", () => {
+    expect(
+      planDestinations(
+        lockfile([]),
+        lockfile([generated]),
+        diskScan(diskEntry("plugins.txt")),
+        options,
+      ),
+    ).toEqual([]);
+  });
+
+  test("plans a mod file at a generated file's old destination as a new file", () => {
+    const modFile = makeFileSource("plugins.txt");
+
+    expect(operationsFor([modFile], [generated], diskScan(diskEntry("plugins.txt")))).toEqual([
+      {
+        kind: OperationKind.Backup,
+        destinationPath: modFile.destinationPath,
+        reason: DestinationState.NewOverUnhashed,
+      },
+      { kind: OperationKind.Link, file: modFile, reason: DestinationState.NewOverUnhashed },
+    ]);
+  });
+
+  test("writes generated files after every other operation", () => {
+    const added = makeFileSource("Data/a.esp");
+
+    expect(
+      plan(lockfile([generated, added]), undefined, diskScan(), options).map(({ kind }) => kind),
+    ).toEqual([OperationKind.Link, OperationKind.Write]);
   });
 });
 
@@ -333,6 +412,7 @@ describe("OperationKind", () => {
         destinationPath: file.destinationPath,
         reason,
       },
+      [OperationKind.Write]: { kind: OperationKind.Write, file, reason },
     };
 
     expect(inApplyOrder(Object.values(operationByKind)).map(({ kind }) => kind)).toEqual(

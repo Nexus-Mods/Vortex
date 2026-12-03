@@ -1,8 +1,9 @@
 import {
-  FileSourceKind,
+  isGeneratedFile,
   KeptReason,
   OperationKind,
   parentFolders,
+  pathKeyOf,
   type FileSource,
   type Operation,
 } from "@nexusmods/mod-pipeline";
@@ -14,15 +15,16 @@ import { entryIdOf } from "../diskScan";
 import {
   continueJournal,
   createJournal,
+  headerDetailsOf,
   JournalEntrySchema,
   JournalPhase,
   JournalReadStatus,
   readJournal,
   type Journal,
   type JournalEntry,
+  type JournalHeaderDetails,
   type JournalStorage,
   type JournalWriter,
-  type ManifestSaveDetails,
   type RemovedFolder,
 } from "./journal";
 
@@ -41,12 +43,12 @@ export interface RunOptions {
   fs: FileSystem;
   journal: JournalStorage;
   /**
-   * records what the run deployed, once every step ran and before its journal ends, with the
-   * manifest update its journal holds; a resumed run calls it again, so it is safe to repeat
+   * records what the run deployed, once every step ran and before its journal ends, with what its
+   * journal header holds; a resumed run calls it again, so it is safe to repeat
    */
   recordDeployment?: (
     entries: readonly JournalEntry[],
-    manifestSaveDetails: ManifestSaveDetails | undefined,
+    headerDetails: JournalHeaderDetails,
   ) => Promise<void>;
   /**
    * the tag the run gives the folders a LINK makes; without it they are untagged and no folder the
@@ -57,10 +59,11 @@ export interface RunOptions {
   onProgress?: (done: number, total: number, phase: JournalPhase) => void;
 }
 
-export interface ApplyOptions extends RunOptions {
+/** The header details are kept in the run's journal, for recordDeployment. */
+export interface ApplyOptions extends RunOptions, JournalHeaderDetails {
   stagedFiles: StagedFiles;
-  /** kept in its journal, for recordDeployment */
-  manifestSaveDetails?: ManifestSaveDetails;
+  /** the new content of each generated file a WRITE writes, by destination path key */
+  newContents?: ReadonlyMap<string, Uint8Array>;
   /**
    * where a BACKUP moves the game's original at `destinationPath` and a RESTORE finds it: absolute
    * and on the destination's drive
@@ -88,6 +91,7 @@ export const RefusalReason = {
   JournalUnavailable: "journal-unavailable",
   GeneratedFile: "generated-file",
   NoStagedFile: "no-staged-file",
+  NoNewFile: "no-new-file",
   InvalidPath: "invalid-path",
 } as const;
 export type RefusalReason = (typeof RefusalReason)[keyof typeof RefusalReason];
@@ -162,6 +166,18 @@ function backupPathIn({ operation, backupPath }: JournalEntry): string {
   }
   return backupPath;
 }
+
+/** Names the copy a WRITE keeps of the file it replaces, until a later WRITE replaces that one. */
+export const OLD_FILE_SUFFIX = ".vortex_old";
+
+/** Names the file a WRITE's new content waits in until it moves into place. */
+export const NEW_FILE_SUFFIX = ".vortex_new";
+
+/** Next to the destination, so the move stays on its drive. */
+const oldFilePathOf = (destinationPath: string) => `${destinationPath}${OLD_FILE_SUFFIX}`;
+
+/** Next to the destination, so the move stays on its drive. */
+const newFilePathOf = (destinationPath: string) => `${destinationPath}${NEW_FILE_SUFFIX}`;
 
 const qualified = (path: string) => QualifiedPath.fromNative(path);
 
@@ -250,7 +266,7 @@ const refused = (reason: RefusalReason, details: Partial<RefusedResult> = {}): R
 interface Run {
   fs: FileSystem;
   folderTag: FolderTag | undefined;
-  manifestSaveDetails: ManifestSaveDetails | undefined;
+  headerDetails: JournalHeaderDetails;
   recordDeployment: RunOptions["recordDeployment"];
   onProgress: RunOptions["onProgress"];
   writer: JournalWriter;
@@ -261,6 +277,8 @@ interface Run {
   done: Set<number>;
   /** the entries whose file the run set aside */
   kept: Set<number>;
+  /** the WRITEs that may have moved the file they replace to its old copy */
+  writesMovingReplacedFile: Set<number>;
   undone: ReadonlySet<number>;
   /** by entry, deepest first */
   createdFolders: Map<number, string[]>;
@@ -293,7 +311,10 @@ function entriesFor(
   const entries: JournalEntry[] = [];
   for (const operation of operations) {
     const destinationPath = destinationOf(operation);
-    if ("file" in operation && operation.file.source === FileSourceKind.VortexGenerated) {
+    if (
+      "file" in operation &&
+      (operation.kind === OperationKind.Write) !== isGeneratedFile(operation.file)
+    ) {
       return refused(RefusalReason.GeneratedFile, { path: destinationPath });
     }
     switch (operation.kind) {
@@ -321,6 +342,9 @@ function entriesFor(
           stagedPath: stagedFiles.pathOf(operation.file),
           keptPath: keptPathOf(destinationPath, runId, entries.length),
         });
+        break;
+      case OperationKind.Write:
+        entries.push({ operation });
         break;
       default: {
         const exhausted: never = operation;
@@ -489,6 +513,28 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
       }
       return;
     }
+    case OperationKind.Write: {
+      const newFilePath = newFilePathOf(destinationPath);
+      // already written by a run killed after the move
+      if ((await idAt(fs, newFilePath)) === undefined) {
+        return;
+      }
+      await markChanging(run, index);
+      if ((await idAt(fs, destinationPath)) !== undefined) {
+        const oldFilePath = oldFilePathOf(destinationPath);
+        // the copy an earlier WRITE kept
+        if ((await idAt(fs, oldFilePath)) !== undefined) {
+          await fs.delete(qualified(oldFilePath));
+        }
+        if (!run.writesMovingReplacedFile.has(index)) {
+          await run.writer.recordWriteMovingReplacedFile(index);
+          run.writesMovingReplacedFile.add(index);
+        }
+        await moveOnDrive(fs, destinationPath, oldFilePath);
+      }
+      await moveOnDrive(fs, newFilePath, destinationPath);
+      return;
+    }
     default: {
       const exhausted: never = operation;
       throw new Error(`unknown operation ${JSON.stringify(exhausted)}`);
@@ -549,6 +595,25 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
       await moveOnDrive(fs, movedTo, destinationPath);
       return;
     }
+    case OperationKind.Write: {
+      const newFilePath = newFilePathOf(destinationPath);
+      // moves the written file back
+      if (
+        (await idAt(fs, newFilePath)) === undefined &&
+        (await idAt(fs, destinationPath)) !== undefined
+      ) {
+        await moveOnDrive(fs, destinationPath, newFilePath);
+      }
+      const oldFilePath = oldFilePathOf(destinationPath);
+      if (
+        run.writesMovingReplacedFile.has(index) &&
+        (await idAt(fs, oldFilePath)) !== undefined &&
+        (await idAt(fs, destinationPath)) === undefined
+      ) {
+        await moveOnDrive(fs, oldFilePath, destinationPath);
+      }
+      return;
+    }
     default: {
       const exhausted: never = operation;
       throw new Error(`unknown operation ${JSON.stringify(exhausted)}`);
@@ -585,6 +650,50 @@ const keptFiles = (run: Run): KeptFile[] =>
           : KeptReason.NotOurs,
     }));
 
+/** Writes each WRITE's new content beside its destination; refuses, naming the file, when it can't. */
+async function writeNewFiles(
+  fs: FileSystem,
+  entries: readonly JournalEntry[],
+  newContents: ReadonlyMap<string, Uint8Array> | undefined,
+): Promise<RefusedResult | undefined> {
+  for (const { operation } of entries) {
+    if (operation.kind !== OperationKind.Write) {
+      continue;
+    }
+    const destinationPath = destinationOf(operation);
+    const content = newContents?.get(pathKeyOf(destinationPath));
+    if (content === undefined) {
+      return refused(RefusalReason.NoNewFile, { path: destinationPath });
+    }
+    try {
+      await fs.writeFile(qualified(newFilePathOf(destinationPath)), content);
+    } catch (cause) {
+      return refused(RefusalReason.NoNewFile, { path: destinationPath, cause });
+    }
+  }
+  return undefined;
+}
+
+/** Removes the new files of the run's WRITEs that didn't move into place; one that won't go is logged. */
+async function removeNewFiles(fs: FileSystem, entries: readonly JournalEntry[]): Promise<void> {
+  for (const { operation } of entries) {
+    if (operation.kind !== OperationKind.Write) {
+      continue;
+    }
+    const newFilePath = newFilePathOf(destinationOf(operation));
+    try {
+      if ((await idAt(fs, newFilePath)) !== undefined) {
+        await fs.delete(qualified(newFilePath));
+      }
+    } catch (err) {
+      log("warn", "couldn't remove a WRITE's new file", {
+        path: newFilePath,
+        error: getErrorMessageOrDefault(err),
+      });
+    }
+  }
+}
+
 /** Logs a folder the run leaves although its steps emptied it. */
 const warnFolderStays = (message: string, folder: string, err: unknown) =>
   log("warn", message, { folder, error: getErrorMessageOrDefault(err) });
@@ -616,7 +725,7 @@ async function removeEmptiedTaggedFolders(run: Run): Promise<void> {
         foldersAboveRemovedFiles.add(folder);
       }
     } else {
-      // a LINK or RESTORE leaves a file there
+      // a LINK, RESTORE or WRITE leaves a file there
       keepFoldersAbove(destinationPath);
     }
   }
@@ -726,6 +835,7 @@ async function rollBack(
   } catch (cause) {
     return stopped({ cause });
   }
+  await removeNewFiles(run.fs, run.entries);
   return { status: ApplyStatus.RolledBack, failedAt };
 }
 
@@ -745,7 +855,7 @@ async function runForward(run: Run): Promise<ApplyResult> {
     run.onProgress?.(run.done.size, run.entries.length, JournalPhase.Applying);
   }
   try {
-    await run.recordDeployment?.(run.entries, run.manifestSaveDetails);
+    await run.recordDeployment?.(run.entries, run.headerDetails);
     await removeEmptiedTaggedFolders(run);
     await run.writer.finish();
     return { status: ApplyStatus.Applied, kept: keptFiles(run) };
@@ -761,7 +871,7 @@ const runOf = (
 ): Run => ({
   fs,
   folderTag,
-  manifestSaveDetails: journal.manifestSaveDetails,
+  headerDetails: headerDetailsOf(journal),
   recordDeployment,
   onProgress,
   writer,
@@ -770,6 +880,7 @@ const runOf = (
   changing: new Set(journal.changing),
   done: new Set(journal.done),
   kept: new Set(journal.kept),
+  writesMovingReplacedFile: new Set(journal.writesMovingReplacedFile),
   undone: journal.undone,
   createdFolders: foldersByEntry(journal.createdFolders),
   removedFolders: [...journal.removedFolders],
@@ -782,6 +893,43 @@ async function closingAfter<T>(writer: JournalWriter, work: () => Promise<T>): P
   } finally {
     await writer.close().catch(() => undefined);
   }
+}
+
+/** The run's new journal, or why it can't have one. */
+async function openJournal(
+  journal: JournalStorage,
+  entries: readonly JournalEntry[],
+  runId: string,
+  headerDetails: JournalHeaderDetails,
+): Promise<JournalWriter | RefusedResult> {
+  try {
+    // another run can create its journal between the read in apply and this one
+    return (
+      (await createJournal(journal, entries, runId, headerDetails)) ??
+      refused(RefusalReason.JournalExists)
+    );
+  } catch (cause) {
+    return refused(RefusalReason.JournalUnavailable, { cause });
+  }
+}
+
+/**
+ * Writes the run's new files, then creates its journal, so a resumed run finds them; a refusal
+ * removes them again.
+ */
+async function startRun(
+  options: ApplyOptions,
+  entries: readonly JournalEntry[],
+  runId: string,
+  headerDetails: JournalHeaderDetails,
+): Promise<JournalWriter | RefusedResult> {
+  const started =
+    (await writeNewFiles(options.fs, entries, options.newContents)) ??
+    (await openJournal(options.journal, entries, runId, headerDetails));
+  if ("status" in started) {
+    await removeNewFiles(options.fs, entries);
+  }
+  return started;
 }
 
 /** Runs a plan. Refuses while a journal exists: {@link resumeApply} or {@link rollback} settle it. */
@@ -807,17 +955,10 @@ export async function apply(
   if (!Array.isArray(entries)) {
     return entries;
   }
-
-  const headerDetails = { manifestSaveDetails: options.manifestSaveDetails };
-  let writer: JournalWriter | undefined;
-  try {
-    writer = await createJournal(options.journal, entries, runId, headerDetails);
-  } catch (cause) {
-    return refused(RefusalReason.JournalUnavailable, { cause });
-  }
-  // another run can create its journal between the read above and this one
-  if (writer === undefined) {
-    return refused(RefusalReason.JournalExists);
+  const headerDetails = headerDetailsOf(options);
+  const writer = await startRun(options, entries, runId, headerDetails);
+  if ("status" in writer) {
+    return writer;
   }
   const run = runOf(options, writer, {
     ...headerDetails,
@@ -826,6 +967,7 @@ export async function apply(
     changing: new Set(),
     done: new Set(),
     kept: new Set(),
+    writesMovingReplacedFile: new Set(),
     undone: new Set(),
     createdFolders: [],
     removedFolders: [],
