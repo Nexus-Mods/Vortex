@@ -6,17 +6,17 @@
   "type": "commonjs",
   "packageManager": "pnpm@12.21.0",
   "engines": {
-    "node": "24.22.3",
+    "node": "24.23.0",
     "runtime": {
       "name": "node",
-      "version": "24.22.3",
+      "version": "24.23.0",
       "onFail": "download"
     }
   },
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "24.22.3",
+      "version": "24.23.0",
       "onFail": "download"
     }
   },
