@@ -250,7 +250,7 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
       // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
       // Save close it.
       <ModalWrapper isOpen={modId !== undefined} size="xl">
-        <ModalPanel className="flex flex-col" showCloseButton={false} title={modName}>
+        <ModalPanel className="file-override-panel" showCloseButton={false} title={modName}>
           <div id="file-override-dialog">
             <div className="file-override-body">{content}</div>
             <div className="file-override-footer">

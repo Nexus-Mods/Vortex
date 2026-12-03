@@ -1,4 +1,4 @@
-import { ModalPanel, ModalWrapper, type types } from "@nexusmods/vortex-api";
+import { ModalPanel, ModalWrapper, type types, VortexGameId } from "@nexusmods/vortex-api";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { type ComponentType } from "react";
@@ -34,16 +34,16 @@ const mods: { [modId: string]: types.IMod } = {
   },
 };
 
-type IEditorProps = {
+interface IEditorProps {
   modIds: string[] | undefined;
   onClose: () => void;
-};
+}
 
 // The bare class, with the props its store would pass. No mod conflicts with "a", so the editor
 // draws its frame and buttons without any rows.
 const Editor = ConflictEditor as unknown as ComponentType<
   IEditorProps & {
-    gameId: string;
+    gameId: VortexGameId;
     conflicts: object;
     mods: typeof mods;
     modRules: [];
@@ -57,7 +57,7 @@ const Editor = ConflictEditor as unknown as ComponentType<
 
 const renderEditor = ({ modIds, onClose }: IEditorProps) => (
   <Editor
-    gameId="skyrimse"
+    gameId={VortexGameId("skyrimse")}
     modIds={modIds}
     conflicts={{ a: [] }}
     mods={mods}

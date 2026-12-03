@@ -1,4 +1,4 @@
-import { type types } from "@nexusmods/vortex-api";
+import { type types, VortexGameId } from "@nexusmods/vortex-api";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { type ComponentType } from "react";
@@ -42,7 +42,7 @@ const conflict = { otherMod: { id: "b" }, files: ["shared.esp"], suggestion: nul
 
 // The bare classes, with the props their stores would pass.
 const BareConflictEditor = ConflictEditor as unknown as ComponentType<{
-  gameId: string;
+  gameId: VortexGameId;
   modIds: string[];
   conflicts: object;
   mods: typeof mods;
@@ -56,7 +56,7 @@ const BareConflictEditor = ConflictEditor as unknown as ComponentType<{
 }>;
 
 const BareOverrideEditor = OverrideEditor as unknown as ComponentType<{
-  gameId: string;
+  gameId: VortexGameId;
   modId: string;
   conflicts: (typeof conflict)[];
   mods: typeof mods;
@@ -73,7 +73,7 @@ const BareOverrideEditor = OverrideEditor as unknown as ComponentType<{
 
 const renderOverrideEditor = (onClose: () => void) => (
   <BareOverrideEditor
-    gameId="skyrimse"
+    gameId={VortexGameId("skyrimse")}
     modId="a"
     conflicts={[conflict]}
     mods={mods}
@@ -89,13 +89,15 @@ const renderOverrideEditor = (onClose: () => void) => (
   />
 );
 
-// The override editor, opened from the conflict editor, which stays open underneath it.
+// The override editor, opened from the conflict editor, which stays open underneath it. The
+// conflict editor is open for both mods, so it's named "Multiple" and the override editor is the
+// only dialog named "Mod A".
 const renderOverConflictEditor = (onCloseConflicts: () => void, onCloseOverrides: () => void) =>
   render(
     <>
       <BareConflictEditor
-        gameId="skyrimse"
-        modIds={["a"]}
+        gameId={VortexGameId("skyrimse")}
+        modIds={["a", "b"]}
         conflicts={{ a: [conflict] }}
         mods={mods}
         modRules={[]}
@@ -110,15 +112,8 @@ const renderOverConflictEditor = (onCloseConflicts: () => void, onCloseOverrides
     </>,
   );
 
-// The override editor is the dialog holding its "create mod rules" link.
-const overrideDialog = async () => {
-  const link = await screen.findByText("create mod rules");
-  const dialog = link.closest<HTMLElement>("[role=dialog]");
-  if (dialog === null) {
-    throw new Error("The link isn't in a dialog");
-  }
-  return dialog;
-};
+// While it's open over the conflict editor, the override editor is the only dialog that isn't inert.
+const overrideDialog = () => screen.findByRole("dialog", { name: "Mod A" });
 
 const hasFocus = (element: HTMLElement) => element.contains(document.activeElement);
 

@@ -238,16 +238,35 @@
     }
 }
 
+// The conflict and override editors: a column whose body scrolls, with the buttons kept below it.
+.conflict-editor-panel,
+.file-override-panel {
+    display: flex;
+    flex-direction: column;
+}
+
+#conflict-editor-dialog,
 #file-override-dialog {
     display: flex;
     flex-direction: column;
     // Lets the panel's column shrink it on a short window, keeping the buttons below in view.
     min-height: 0;
+}
 
+.conflict-editor-body,
+.file-override-body {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.conflict-editor-footer,
+.file-override-footer {
+    display: flex;
+    margin-top: $gutter-width;
+}
+
+#file-override-dialog {
     .file-override-body {
-        min-height: 0;
-        overflow-y: auto;
-
         .file-override-unsolved,
         .file-override-sorting {
             font-size: medium;
@@ -259,10 +278,8 @@
     }
 
     .file-override-footer {
-        display: flex;
         justify-content: flex-end;
         gap: 4px;
-        margin-top: $gutter-width;
     }
 
     .ReactVirtualized__Grid__innerScrollContainer {
@@ -318,26 +335,24 @@
     min-width: 10em;
 }
 
-// The title runs up to the info icon, which sits where a close button would.
-.conflict-editor-panel .nxm-modal-title {
-    margin-right: 28px;
-}
-
-#conflict-editor-dialog {
-    display: flex;
-    flex-direction: column;
-    // Lets the panel's column shrink it on a short window, keeping the buttons below in view.
-    min-height: 0;
+.conflict-editor-panel {
+    // The title runs up to the info icon, which sits where ModalPanel's close button would.
+    .nxm-modal-title {
+        margin-right: calc(var(--spacing) * 7);
+    }
 
     .conflict-editor-info {
         position: absolute;
         top: 12px;
         right: 12px;
     }
+}
+
+#conflict-editor-dialog {
+    // Popovers open in here and are placed against it, so they sit next to their link.
+    position: relative;
 
     .conflict-editor-body {
-        min-height: 0;
-        overflow-y: auto;
         .mod-conflict-group-header {
             label {
                 margin-top: 5px;
@@ -347,6 +362,8 @@
 
         table {
             table-layout: fixed;
+            // The table's own background matched react-bootstrap's modal; on the panel it stood out.
+            background-color: transparent;
         }
 
         td {
@@ -355,10 +372,8 @@
     }
 
     .conflict-editor-footer {
-        display: flex;
         justify-content: space-between;
         gap: 8px;
-        margin-top: $gutter-width;
         .conflict-editor-main-actions,
         .conflict-editor-secondary-actions {
             display: flex;
