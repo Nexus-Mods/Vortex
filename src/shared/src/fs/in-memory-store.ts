@@ -65,6 +65,29 @@ export type RemoveEntryResult =
 export class InMemoryStore {
   readonly #roots: Map<string, DirNode> = new Map();
   #nextId: bigint = 1n;
+  #now: Temporal.Instant = DEFAULT_INSTANT;
+
+  /**
+   * The instant "now" stamps use. Starts at {@link DEFAULT_INSTANT} and only
+   * moves through {@link setNow}, so tests stay deterministic.
+   */
+  get now(): Temporal.Instant {
+    return this.#now;
+  }
+
+  setNow(instant: Temporal.Instant): void {
+    this.#now = instant;
+  }
+
+  /** Times for an entry created now. A new object on every call, never shared. */
+  freshTimes(): StatusTime {
+    return {
+      accessTime: this.#now,
+      modifiedTime: this.#now,
+      changeTime: this.#now,
+      creationTime: this.#now,
+    };
+  }
 
   /**
    * Resolves a {@link QualifiedPath} to the node stored at it.
@@ -109,7 +132,7 @@ export class InMemoryStore {
    *
    * Existing entries along the walk are reused. A component that is a
    * symlink to a directory is followed and the walk continues inside the
-   * target. Created directories receive the store's default timestamps.
+   * target. Created directories are stamped with the store's current time.
    *
    * Returns `{ ok: true, dir }` where `dir` is the created or existing
    * directory at `path`.
@@ -133,7 +156,7 @@ export class InMemoryStore {
         type: "dir",
         id: this.nextId(),
         name: path.root,
-        times: DEFAULT_TIMES,
+        times: this.freshTimes(),
         children: new Map(),
       };
       this.#roots.set(rootKey, root);
@@ -296,7 +319,7 @@ export class InMemoryStore {
           type: "dir",
           id: this.nextId(),
           name: component,
-          times: DEFAULT_TIMES,
+          times: this.freshTimes(),
           children: new Map(),
         };
         node.children.set(key, dir);
@@ -371,17 +394,9 @@ export class InMemoryStore {
 /** Maximum number of symlinks followed while resolving one path. @public */
 export const MAX_SYMLINK_DEPTH: number = 32;
 
-/** Timestamp every store-created entry receives by default. @public */
+/** The instant a store's clock starts at. @public */
 export const DEFAULT_INSTANT: Temporal.Instant =
   Temporal.Instant.fromEpochMilliseconds(997792946000);
-
-/** StatusTime built from {@link DEFAULT_INSTANT}. @public */
-export const DEFAULT_TIMES: StatusTime = {
-  accessTime: DEFAULT_INSTANT,
-  modifiedTime: DEFAULT_INSTANT,
-  changeTime: DEFAULT_INSTANT,
-  creationTime: DEFAULT_INSTANT,
-};
 
 /**
  * Key of the root entry a path belongs to: the lowercased prefix of the path

@@ -1,7 +1,9 @@
 import { QualifiedPath } from "@nexusmods/paths";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 
 import { VortexError } from "../errors/base";
+import type { StatusTime } from "./filesystem";
+import type { ClockChange } from "./in-memory";
 import { InMemoryFS } from "./in-memory";
 import { Builder, TimeSeed } from "./in-memory-builder";
 
@@ -728,6 +730,168 @@ describe("InMemoryFS.setModifiedTime", () => {
     );
 
     expect(error.data.kind).toBe("fs:not-found");
+  });
+});
+
+/** All four times of the entry at `path`. */
+async function allTimes(fs: InMemoryFS, path: string): Promise<StatusTime> {
+  const status = await fs.stat(QualifiedPath.fromNative(path));
+  assert(status.exists, `${path} should exist`);
+  const { accessTime, modifiedTime, changeTime, creationTime } = status;
+  return { accessTime, modifiedTime, changeTime, creationTime };
+}
+
+describe("InMemoryFS.changeClock", () => {
+  const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
+
+  it("starts at the time seed", () => {
+    const fs = build(() => undefined);
+
+    expect(fs.now).toBe(TimeSeed);
+  });
+
+  it("moves relative to the current time with by", () => {
+    const fs = build(() => undefined);
+
+    fs.changeClock({ by: { seconds: 5 } });
+    fs.changeClock({ by: { seconds: 5 } });
+
+    expect(fs.now).toEqual(TimeSeed.add({ seconds: 10 }));
+  });
+
+  it("sets the clock to an instant with to", () => {
+    const fs = build(() => undefined);
+    fs.changeClock({ by: { seconds: 5 } });
+
+    fs.changeClock({ to: later });
+
+    expect(fs.now).toBe(later);
+  });
+
+  it("can move backwards", () => {
+    const fs = build(() => undefined);
+    fs.changeClock({ to: later });
+
+    fs.changeClock({ by: { hours: -1 } });
+    expect(fs.now).toEqual(later.subtract({ hours: 1 }));
+
+    fs.changeClock({ to: TimeSeed });
+    expect(fs.now).toBe(TimeSeed);
+  });
+
+  it("doesn't allow both to and by", () => {
+    expectTypeOf<{ to: Temporal.Instant; by: Temporal.DurationLike }>().not.toExtend<ClockChange>();
+  });
+
+  it("stamps a new file with the clock", async () => {
+    const fs = build((builder) => builder.dir(QualifiedPath.fromNative("/dir")));
+    fs.changeClock({ to: later });
+
+    await fs.writeFile(QualifiedPath.fromNative("/dir/a.txt"), new Uint8Array([1]));
+
+    expect(await allTimes(fs, "/dir/a.txt")).toEqual({
+      accessTime: later,
+      modifiedTime: later,
+      changeTime: later,
+      creationTime: later,
+    });
+  });
+
+  it("stamps a created directory, and its missing parents, with the clock", async () => {
+    const fs = build((builder) => builder.dir(QualifiedPath.fromNative("/existing")));
+    fs.changeClock({ to: later });
+
+    await fs.createDirectory(QualifiedPath.fromNative("/a/b"));
+
+    expect((await allTimes(fs, "/a")).creationTime).toBe(later);
+    expect((await allTimes(fs, "/a/b")).creationTime).toBe(later);
+    expect((await allTimes(fs, "/existing")).creationTime).toBe(TimeSeed);
+  });
+
+  it("moves only the modification and change time when a file is overwritten", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/a.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.writeFile(QualifiedPath.fromNative("/a.txt"), new Uint8Array([2]));
+
+    expect(await allTimes(fs, "/a.txt")).toEqual({
+      accessTime: TimeSeed,
+      modifiedTime: later,
+      changeTime: later,
+      creationTime: TimeSeed,
+    });
+  });
+
+  it("moves only the modification and change time when a write stream truncates a file", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/a.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.createStream(QualifiedPath.fromNative("/a.txt"), "w");
+
+    expect(await allTimes(fs, "/a.txt")).toEqual({
+      accessTime: TimeSeed,
+      modifiedTime: later,
+      changeTime: later,
+      creationTime: TimeSeed,
+    });
+  });
+
+  it("stamps a copy with the clock, keeping only the mtime with preserveModifiedTime", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/a.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.copy(QualifiedPath.fromNative("/a.txt"), QualifiedPath.fromNative("/plain.txt"));
+    await fs.copy(QualifiedPath.fromNative("/a.txt"), QualifiedPath.fromNative("/kept.txt"), {
+      overwrite: false,
+      preserveModifiedTime: true,
+    });
+
+    const fresh = { accessTime: later, changeTime: later, creationTime: later };
+    expect(await allTimes(fs, "/plain.txt")).toEqual({ ...fresh, modifiedTime: later });
+    expect(await allTimes(fs, "/kept.txt")).toEqual({ ...fresh, modifiedTime: TimeSeed });
+  });
+
+  it("stamps a created symlink with the clock", async () => {
+    const fs = build((builder) => builder.dir(QualifiedPath.fromNative("/existing")));
+    fs.changeClock({ to: later });
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/existing"),
+      QualifiedPath.fromNative("/link"),
+      "symlink",
+    );
+
+    const status = await fs.stat(QualifiedPath.fromNative("/link"), { parseSymLink: true });
+    assert(status.exists && status.isSymLink);
+    expect(status.symLinkData).toEqual({
+      accessTime: later,
+      modifiedTime: later,
+      changeTime: later,
+      creationTime: later,
+    });
+  });
+
+  it("moves the change time when the modification time is set", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/a.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+    const modified = Temporal.Instant.from("2010-10-10T10:10:10.789Z");
+
+    await fs.setModifiedTime(QualifiedPath.fromNative("/a.txt"), modified);
+
+    expect(await allTimes(fs, "/a.txt")).toEqual({
+      accessTime: TimeSeed,
+      modifiedTime: modified,
+      changeTime: later,
+      creationTime: TimeSeed,
+    });
   });
 });
 

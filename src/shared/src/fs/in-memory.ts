@@ -11,13 +11,34 @@ import type {
   StatusTime,
 } from "./filesystem";
 import type { Node, DirNode, FileNode, SymlinkNode, WalkFailure } from "./in-memory-store";
-import { DEFAULT_TIMES, InMemoryStore, MAX_SYMLINK_DEPTH } from "./in-memory-store";
+import { InMemoryStore, MAX_SYMLINK_DEPTH } from "./in-memory-store";
+
+/** How to move the fake's clock: to an instant, or relative to the current time. */
+export type ClockChange =
+  | { to: Temporal.Instant; by?: never }
+  | { by: Temporal.DurationLike; to?: never };
 
 export class InMemoryFS implements FileSystem {
   readonly #store: InMemoryStore;
 
   constructor(store: InMemoryStore) {
     this.#store = store;
+  }
+
+  /** The instant the next write will be stamped with. */
+  get now(): Temporal.Instant {
+    return this.#store.now;
+  }
+
+  /**
+   * Moves the fake's clock, which never moves on its own. It starts at `TimeSeed`, and entries
+   * are stamped with the clock at the time of the operation.
+   *
+   * `to` sets it to an instant, `by` moves it relative to the current time. Either can move it
+   * backwards.
+   */
+  changeClock(change: ClockChange): void {
+    this.#store.setNow(change.to !== undefined ? change.to : this.#store.now.add(change.by));
   }
 
   async copy(
@@ -107,7 +128,7 @@ export class InMemoryFS implements FileSystem {
         type: "symlink",
         id: this.#store.nextId(),
         name: to.basename,
-        times: { ...DEFAULT_TIMES },
+        times: this.#store.freshTimes(),
         target: from,
       } satisfies SymlinkNode;
 
@@ -130,7 +151,7 @@ export class InMemoryFS implements FileSystem {
     lookup.node.times = {
       ...lookup.node.times,
       modifiedTime: Temporal.Instant.fromEpochMilliseconds(modifiedTime.epochMilliseconds),
-      changeTime: DEFAULT_TIMES.changeTime,
+      changeTime: this.#store.now,
     };
   }
 
@@ -148,8 +169,8 @@ export class InMemoryFS implements FileSystem {
       existing.contents = contents;
       existing.times = {
         ...existing.times,
-        modifiedTime: DEFAULT_TIMES.modifiedTime,
-        changeTime: DEFAULT_TIMES.changeTime,
+        modifiedTime: this.#store.now,
+        changeTime: this.#store.now,
       };
 
       return;
@@ -159,7 +180,7 @@ export class InMemoryFS implements FileSystem {
       type: "file",
       id: this.#store.nextId(),
       name: target.basename,
-      times: { ...DEFAULT_TIMES },
+      times: this.#store.freshTimes(),
       contents,
     } satisfies FileNode;
 
@@ -357,15 +378,15 @@ export class InMemoryFS implements FileSystem {
         node.contents = new Uint8Array(0);
         node.times = {
           ...node.times,
-          modifiedTime: DEFAULT_TIMES.modifiedTime,
-          changeTime: DEFAULT_TIMES.changeTime,
+          modifiedTime: this.#store.now,
+          changeTime: this.#store.now,
         };
       } else {
         node = {
           type: "file",
           id: this.#store.nextId(),
           name: target.basename,
-          times: { ...DEFAULT_TIMES },
+          times: this.#store.freshTimes(),
           contents: new Uint8Array(0),
         } satisfies FileNode;
 
@@ -402,8 +423,8 @@ export class InMemoryFS implements FileSystem {
    */
   #cloneSubtree(node: Node, preserveModifiedTime: boolean): Node {
     const times: StatusTime = preserveModifiedTime
-      ? { ...DEFAULT_TIMES, modifiedTime: node.times.modifiedTime }
-      : { ...DEFAULT_TIMES };
+      ? { ...this.#store.freshTimes(), modifiedTime: node.times.modifiedTime }
+      : this.#store.freshTimes();
 
     if (node.type === "file") {
       return {
