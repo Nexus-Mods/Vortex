@@ -43,6 +43,7 @@ interface IConnectedProps {
   modRules: IBiDirRule[];
   mods: { [modId: string]: types.IMod };
   discovery: types.IDiscoveryResult;
+  overrideEditorOpen: boolean;
 }
 
 interface IActionProps {
@@ -961,7 +962,7 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
   }
 
   private openOverrideDialog = (evt: React.MouseEvent<any>) => {
-    const { gameId, onBatchDispatch, onOverrideDialog } = this.props;
+    const { gameId, onBatchDispatch, onOverrideDialog, overrideEditorOpen } = this.props;
     const modId = evt.currentTarget.getAttribute("data-modid");
     // The override editor only exposes file-level overrides once the conflict is
     // resolved by a saved mod rule, so commit this mod's pending rule edits before
@@ -972,6 +973,11 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
     }
     onOverrideDialog(gameId, modId);
     document.body.click();
+    // Opened from the override editor, which is still open underneath: go back to it, or it
+    // stays under this one and the click seems to do nothing.
+    if (overrideEditorOpen) {
+      this.close();
+    }
   };
 
   private buildRuleActions(onlyModId?: string): Redux.Action[] {
@@ -1038,6 +1044,7 @@ function mapStateToProps(state): IConnectedProps {
     mods: dialog.gameId !== undefined ? state.persistent.mods[dialog.gameId] : emptyObj,
     modRules: dialog.modRules,
     discovery,
+    overrideEditorOpen: state.session.dependencies.overrideDialog?.modId !== undefined,
   };
 }
 

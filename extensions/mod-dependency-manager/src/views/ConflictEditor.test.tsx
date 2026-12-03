@@ -12,6 +12,12 @@ vi.mock("react-redux", async (importOriginal) => ({
   connect: () => (component: unknown) => component,
 }));
 
+// It draws rows only once they scroll into view, which never happens in the test document.
+vi.mock("@nexusmods/vortex-api", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  VisibilityProxy: ({ content }: { content: () => React.ReactNode }) => content(),
+}));
+
 // The info icon loads its font set into an `#icon-sets` element the test document lacks.
 vi.mock("../../../../src/renderer/src/controls/Icon", () => ({ default: () => null }));
 
@@ -49,6 +55,7 @@ const Editor = ConflictEditor as unknown as ComponentType<
     modRules: [];
     discovery: object;
     pathTool: object;
+    overrideEditorOpen: boolean;
     onAddRule: () => void;
     onOverrideDialog: () => void;
     onBatchDispatch: () => void;
@@ -64,6 +71,7 @@ const renderEditor = ({ modIds, onClose }: IEditorProps) => (
     modRules={[]}
     discovery={{}}
     pathTool={{}}
+    overrideEditorOpen={false}
     onClose={onClose}
     onAddRule={() => undefined}
     onOverrideDialog={() => undefined}
@@ -94,6 +102,43 @@ const isSecondary = (button: HTMLElement) =>
 
 const isPrimary = (button: HTMLElement) =>
   button.classList.contains("nxm-button-strong") && button.classList.contains("nxm-button-primary");
+
+// "a" overwrites a file of "b", so the editor draws a row with a "1 conflicting file" popover.
+const renderWithConflict = (
+  overrideEditorOpen: boolean,
+  onClose: () => void,
+  onOverrideDialog: () => void,
+) => (
+  <Editor
+    gameId={VortexGameId("skyrimse")}
+    modIds={["a"]}
+    conflicts={{ a: [{ otherMod: { id: "b" }, files: ["/game/shared.esp"], suggestion: null }] }}
+    mods={{
+      ...mods,
+      b: {
+        id: "b",
+        state: "installed",
+        type: "",
+        installationPath: "b",
+        attributes: { name: "Mod B" },
+      },
+    }}
+    modRules={[]}
+    discovery={{ path: "/game" }}
+    pathTool={{ relative: () => "shared.esp" }}
+    overrideEditorOpen={overrideEditorOpen}
+    onClose={onClose}
+    onAddRule={() => undefined}
+    onOverrideDialog={onOverrideDialog}
+    onBatchDispatch={() => undefined}
+  />
+);
+
+const editIndividualFiles = async (user: ReturnType<typeof userEvent.setup>) => {
+  await screen.findByRole("dialog", { name: "Mod A" });
+  await user.click(screen.getByText(/conflicting file/));
+  await user.click(await screen.findByText("Edit individual files"));
+};
 
 describe("ConflictEditor", () => {
   it("names the dialog after the mod", async () => {
@@ -186,5 +231,29 @@ describe("ConflictEditor", () => {
     await user.hover(clearRules);
     expect((await screen.findByRole("tooltip")).isConnected).toBe(true);
     await user.click(clearRules);
+  });
+
+  it("stays open under the override editor it opens", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn<() => void>();
+    const onOverrideDialog = vi.fn<() => void>();
+    render(renderWithConflict(false, onClose, onOverrideDialog));
+
+    await editIndividualFiles(user);
+
+    expect(onOverrideDialog).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the override editor when that's open underneath", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn<() => void>();
+    const onOverrideDialog = vi.fn<() => void>();
+    render(renderWithConflict(true, onClose, onOverrideDialog));
+
+    await editIndividualFiles(user);
+
+    expect(onOverrideDialog).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

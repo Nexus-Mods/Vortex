@@ -63,6 +63,7 @@ const BareOverrideEditor = OverrideEditor as unknown as ComponentType<{
   profile: object;
   installPath: string;
   discovery: object;
+  conflictEditorOpen: boolean;
   localState: { modRules: [] };
   pathTool: object;
   onSetFileOverrides: () => void;
@@ -74,6 +75,7 @@ const BareOverrideEditor = OverrideEditor as unknown as ComponentType<{
 const renderOverrideEditor = (
   onClose: () => void,
   onConflictDialog: () => void = () => undefined,
+  conflictEditorOpen = false,
 ) => (
   <BareOverrideEditor
     gameId={VortexGameId("skyrimse")}
@@ -83,6 +85,7 @@ const renderOverrideEditor = (
     profile={{ modState: {} }}
     installPath="/mods"
     discovery={{ path: "/game" }}
+    conflictEditorOpen={conflictEditorOpen}
     localState={{ modRules: [] }}
     pathTool={{}}
     onSetFileOverrides={() => undefined}
@@ -111,7 +114,7 @@ const renderOverConflictEditor = (onCloseConflicts: () => void, onCloseOverrides
         onOverrideDialog={() => undefined}
         onBatchDispatch={() => undefined}
       />
-      {renderOverrideEditor(onCloseOverrides)}
+      {renderOverrideEditor(onCloseOverrides, () => undefined, true)}
     </>,
   );
 
@@ -133,9 +136,12 @@ describe("OverrideEditor", () => {
     const dialog = await overrideDialog();
     await waitFor(() => expect(hasFocus(dialog)).toBe(true));
 
-    // Past the link, Cancel and the disabled Save, and round again.
-    await user.keyboard("{Tab}{Tab}{Tab}{Tab}");
-    expect(hasFocus(dialog)).toBe(true);
+    // The link has no href and Save is disabled, so Cancel is the only tab stop.
+    const cancel = screen.getByTestId("override-editor-cancel");
+    await user.tab();
+    expect(document.activeElement).toBe(cancel);
+    await user.tab();
+    expect(document.activeElement).toBe(cancel);
   });
 
   it("leaves both editors open on Escape", async () => {
@@ -164,27 +170,29 @@ describe("OverrideEditor", () => {
     expect(cancel.classList.contains("nxm-button-moderate")).toBe(true);
   });
 
-  it("closes itself before opening the conflict editor", async () => {
+  it("stays open under the conflict editor it opens", async () => {
     const user = userEvent.setup();
-    const calls: string[] = [];
-    render(
-      renderOverrideEditor(
-        () => calls.push("close"),
-        () => calls.push("conflicts"),
-      ),
-    );
+    const onClose = vi.fn<() => void>();
+    const onConflictDialog = vi.fn<() => void>();
+    render(renderOverrideEditor(onClose, onConflictDialog));
     await screen.findByRole("dialog", { name: "Mod A" });
 
     await user.click(screen.getByText("create mod rules"));
 
-    expect(calls).toEqual(["close", "conflicts"]);
+    expect(onConflictDialog).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("uses a smaller dialog for the unresolved conflicts message", async () => {
-    render(renderOverrideEditor(vi.fn<() => void>()));
+  it("goes back to the conflict editor when that's open underneath", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn<() => void>();
+    const onConflictDialog = vi.fn<() => void>();
+    render(renderOverrideEditor(onClose, onConflictDialog, true));
+    await screen.findByRole("dialog", { name: "Mod A" });
 
-    const dialog = await screen.findByRole("dialog", { name: "Mod A" });
+    await user.click(screen.getByText("create mod rules"));
 
-    expect(dialog.classList.contains("nxm-modal-md")).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onConflictDialog).not.toHaveBeenCalled();
   });
 });

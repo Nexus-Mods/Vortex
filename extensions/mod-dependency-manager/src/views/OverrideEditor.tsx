@@ -66,6 +66,7 @@ interface IConnectedProps {
   profile: types.IProfile;
   installPath: string;
   discovery: types.IDiscoveryResult;
+  conflictEditorOpen: boolean;
 }
 
 interface IActionProps {
@@ -249,8 +250,8 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
 
     return (
       // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
-      // Save close it. A message without the file tree gets a smaller dialog.
-      <ModalWrapper isOpen={modId !== undefined} size={hasUnsolved || sortError ? "md" : "xl"}>
+      // Save close it.
+      <ModalWrapper isOpen={modId !== undefined} size="xl">
         <ModalPanel
           className="file-override-panel"
           passClicksToDocument
@@ -288,12 +289,14 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
   };
 
   private openConflictEditor = () => {
-    const { gameId, modId, onClose, onConflictDialog } = this.props;
+    const { conflictEditorOpen, gameId, modId, onClose, onConflictDialog } = this.props;
     const { modRules } = this.state;
 
-    // Left open, it would sit inert under the conflict editor, whose "Edit individual files" then
-    // seems to do nothing.
-    onClose();
+    // Already open underneath: go back to it, keeping its unsaved edits for other mods.
+    if (conflictEditorOpen) {
+      onClose();
+      return;
+    }
     onConflictDialog(gameId, [modId], modRules);
   };
 
@@ -656,6 +659,9 @@ function mapStateToProps(state: types.IState): IConnectedProps {
       ["session", "dependencies", "conflicts", dialog.modId],
       emptyArr,
     ),
+    conflictEditorOpen:
+      util.getSafe(state, ["session", "dependencies", "conflictDialog", "modIds"], undefined) !==
+      undefined,
   };
 }
 

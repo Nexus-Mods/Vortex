@@ -351,7 +351,8 @@
         margin-right: calc(var(--spacing) * 7);
     }
 
-    .conflict-editor-info {
+    // tooltip.Icon puts the class on the svg too, which would offset it a second time.
+    a.conflict-editor-info {
         position: absolute;
         top: 12px;
         right: 12px;
