@@ -75,6 +75,7 @@ import {
   genGameAttribute,
   genModIdAttribute,
 } from "./attributes";
+import { LoginDialog } from "./components/login_dialog/LoginDialog";
 import {
   NEXUS_API_SUBDOMAIN,
   NEXUS_BASE_URL,
@@ -122,7 +123,6 @@ import Tracking from "./util/tracking";
 import { makeFileUID } from "./util/UIDs";
 import FreeUserDLDialog from "./views/FreeUserDLDialog";
 import GoPremiumDashlet from "./views/GoPremiumDashlet";
-import LoginDialog from "./views/LoginDialog";
 import LoginIcon from "./views/LoginIcon";
 import {} from "./views/Settings";
 
