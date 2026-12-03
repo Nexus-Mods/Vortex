@@ -307,13 +307,25 @@
     min-width: 10em;
 }
 
+// The title runs up to the info icon, which sits where a close button would.
+.conflict-editor-panel .nxm-modal-title {
+    margin-right: 28px;
+}
+
 #conflict-editor-dialog {
-    .modal-dialog {
-        width: 60vw;
+    display: flex;
+    flex-direction: column;
+    // Lets the panel's column shrink it on a short window, keeping the buttons below in view.
+    min-height: 0;
+
+    .conflict-editor-info {
+        position: absolute;
+        top: 12px;
+        right: 12px;
     }
-    .modal-body {
-        padding: $gutter-width;
-        max-height: 80vh;
+
+    .conflict-editor-body {
+        min-height: 0;
         overflow-y: auto;
         .mod-conflict-group-header {
             label {
@@ -331,16 +343,19 @@
         }
     }
 
-    .modal-footer {
+    .conflict-editor-footer {
         display: flex;
         justify-content: space-between;
-        .conflict-editor-main-actions {
-            width: 100%;
-        }
+        gap: 8px;
+        margin-top: $gutter-width;
+        .conflict-editor-main-actions,
         .conflict-editor-secondary-actions {
             display: flex;
+            gap: 4px;
             width: 100%;
-            justify-self: left;
+        }
+        .conflict-editor-main-actions {
+            justify-content: flex-end;
         }
     }
 }

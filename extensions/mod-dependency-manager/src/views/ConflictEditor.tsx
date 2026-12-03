@@ -4,6 +4,8 @@ import {
   EmptyPlaceholder,
   FlexLayout,
   FormInput,
+  ModalPanel,
+  ModalWrapper,
   selectors,
   Spinner,
   tooltip,
@@ -13,7 +15,7 @@ import {
 } from "@nexusmods/vortex-api";
 import memoizeOne from "memoize-one";
 import * as React from "react";
-import { Button, FormControl, Modal, OverlayTrigger, Popover, Table } from "react-bootstrap";
+import { Button, FormControl, OverlayTrigger, Popover, Table } from "react-bootstrap";
 import { withTranslation, WithTranslation } from "react-i18next";
 import { connect } from "react-redux";
 import * as Redux from "redux";
@@ -102,10 +104,6 @@ function getRuleSpec(
   return res;
 }
 
-function nop() {
-  // nop
-}
-
 interface IVisibilityProxyWrapProps {
   entry: { id: string; name: string; numConflicts: number };
   content: (modId: string, name: string, ref: React.RefObject<HTMLDivElement>) => JSX.Element;
@@ -168,6 +166,8 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
   private getModEntriesMemo = memoizeOne(this.getModEntries);
   private getFilteredEntriesMemo = memoizeOne(this.getFilteredEntries);
   private mRef = React.createRef<HTMLDivElement>();
+  // Popovers open in here: outside the dialog, they'd be inert while it's open.
+  private mDialogRef = React.createRef<HTMLDivElement>();
   private mBaselineRules: { [modId: string]: { [refId: string]: IRuleSpec } } = {};
 
   constructor(props: IProps) {
@@ -252,33 +252,41 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
 
     const tips = <ConflictEditorTips />;
     return (
-      <Modal id="conflict-editor-dialog" show={modIds !== undefined} onHide={nop}>
-        <Modal.Header>
-          <FlexLayout type="column">
-            <FlexLayout.Fixed style={{ justifyContent: "space-between", display: "flex" }}>
-              <Modal.Title>{modName}</Modal.Title>
-              <tooltip.Icon id="dialog-info" name="dialog-info" tooltip={tips} />
-            </FlexLayout.Fixed>
-          </FlexLayout>
-        </Modal.Header>
-        <Modal.Body>
-          {filterInput}
-          {content}
-        </Modal.Body>
-        <Modal.Footer>
-          <FlexLayout.Fixed className="conflict-editor-secondary-actions">
-            {renderButton(this.clearRules, "Clear Rules")}
-            {renderButton(this.useSuggested, "Use Suggestions")}
-            <Button disabled={!hasConflicts} onClick={this.toggleHideResolved}>
-              {hideResolved ? t("Show Resolved") : t("Hide Resolved")}
-            </Button>
-          </FlexLayout.Fixed>
-          <FlexLayout.Fixed className="conflict-editor-main-actions">
-            <Button onClick={this.close}>{t("Cancel")}</Button>
-            <Button onClick={this.save}>{t("Save")}</Button>
-          </FlexLayout.Fixed>
-        </Modal.Footer>
-      </Modal>
+      // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
+      // Save close it.
+      <ModalWrapper isOpen={modIds !== undefined} size="xl">
+        <ModalPanel
+          className="conflict-editor-panel flex flex-col"
+          showCloseButton={false}
+          title={modName}
+        >
+          <div id="conflict-editor-dialog" ref={this.mDialogRef}>
+            <tooltip.Icon
+              className="conflict-editor-info"
+              id="dialog-info"
+              name="dialog-info"
+              tooltip={tips}
+            />
+            <div className="conflict-editor-body">
+              {filterInput}
+              {content}
+            </div>
+            <div className="conflict-editor-footer">
+              <FlexLayout.Fixed className="conflict-editor-secondary-actions">
+                {renderButton(this.clearRules, "Clear Rules")}
+                {renderButton(this.useSuggested, "Use Suggestions")}
+                <Button disabled={!hasConflicts} onClick={this.toggleHideResolved}>
+                  {hideResolved ? t("Show Resolved") : t("Hide Resolved")}
+                </Button>
+              </FlexLayout.Fixed>
+              <FlexLayout.Fixed className="conflict-editor-main-actions">
+                <Button onClick={this.close}>{t("Cancel")}</Button>
+                <Button onClick={this.save}>{t("Save")}</Button>
+              </FlexLayout.Fixed>
+            </div>
+          </div>
+        </ModalPanel>
+      </ModalWrapper>
     );
   }
 
@@ -784,7 +792,13 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
                   version: true,
                 })}
               </div>
-              <OverlayTrigger trigger="click" rootClose placement="right" overlay={popover}>
+              <OverlayTrigger
+                container={() => this.mDialogRef.current}
+                trigger="click"
+                rootClose
+                placement="right"
+                overlay={popover}
+              >
                 <a>
                   {t("{{ count }} conflicting file", {
                     count: conflict.files.length,
