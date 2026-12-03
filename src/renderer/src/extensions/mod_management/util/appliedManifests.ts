@@ -171,7 +171,7 @@ export const recordDeploymentSavingManifests =
     fs: FileSystem,
     onSaved: (savedManifestFiles: ManifestFiles) => void = () => undefined,
   ): NonNullable<RunOptions["recordDeployment"]> =>
-  async (entries, manifestSaveDetails) => {
+  async (entries, { manifestSaveDetails }) => {
     // a run that isn't a deployment, such as one writing only generated files, saves none
     if (manifestSaveDetails === undefined) {
       return;

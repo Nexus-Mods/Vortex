@@ -287,6 +287,17 @@ export function makeDeclaredFile(overrides: Partial<IGeneratedFile> = {}): IGene
   };
 }
 
+/** A failed file operation as Node's file system reports it: busy, unless `code` says otherwise. */
+export function makeNodeFileError(overrides: { code?: string; path?: string } = {}): Error {
+  const { code = "EBUSY", path = "/fixture-root/game/Data/vortex.deployment.json" } = overrides;
+  return Object.assign(new Error(`${code}: open '${path}'`), {
+    code,
+    errno: -4082,
+    syscall: "open",
+    path,
+  });
+}
+
 /** A mod staged in the folder Vortex names after its id. */
 export function makeStagedMod(modId: VortexModId, overrides: Partial<IMod> = {}): IMod {
   return makeMod({ id: modId, installationPath: VortexModStagingFolder(modId), ...overrides });

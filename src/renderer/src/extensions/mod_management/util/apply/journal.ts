@@ -1,4 +1,10 @@
-import { AbsolutePathSchema, OperationSchema, type Operation } from "@nexusmods/mod-pipeline";
+import {
+  AbsolutePathSchema,
+  GeneratedFileSourceSchema,
+  OperationSchema,
+  type GeneratedFileSource,
+  type Operation,
+} from "@nexusmods/mod-pipeline";
 import { VortexDeploymentMethodId } from "@vortex/shared";
 import { z } from "zod";
 
@@ -48,12 +54,20 @@ const manifestSaveDetailsSchema = z.object({
  * What saving a run's manifests needs besides its entries: the deployment method they record, and
  * the destinations whose entries the plan drops.
  */
-export type ManifestSaveDetails = z.infer<typeof manifestSaveDetailsSchema>;
+type ManifestSaveDetails = z.infer<typeof manifestSaveDetailsSchema>;
 
 /** What a run's journal header holds besides its id and entries. */
 export interface JournalHeaderDetails {
   manifestSaveDetails?: ManifestSaveDetails;
+  /** every generated file the run's plan declared, written or already on disk */
+  generatedFiles?: readonly GeneratedFileSource[];
 }
+
+/** The header details */
+export const headerDetailsOf = ({
+  manifestSaveDetails,
+  generatedFiles,
+}: JournalHeaderDetails): JournalHeaderDetails => ({ manifestSaveDetails, generatedFiles });
 
 /** A run as its journal records it. */
 export interface Journal extends JournalHeaderDetails {
@@ -132,6 +146,7 @@ const headerSchema = z.object({
   runId: z.string(),
   count: positionSchema,
   manifestSaveDetails: manifestSaveDetailsSchema.optional(),
+  generatedFiles: z.array(GeneratedFileSourceSchema).optional(),
 });
 
 const entrySchema = z.object({
@@ -239,7 +254,7 @@ function parseJournal(text: string): Journal | undefined {
   }
   return {
     runId: header.runId,
-    manifestSaveDetails: header.manifestSaveDetails,
+    ...headerDetailsOf(header),
     entries,
     phase,
     changing,

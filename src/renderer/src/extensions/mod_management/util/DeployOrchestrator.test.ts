@@ -73,6 +73,7 @@ async function orchestratorWithContribution(
   await mkdir(game.dataPath, { recursive: true });
   const disk = installInMemoryFS((builder) => {
     builder.dir(QualifiedPath.fromNative(game.dataPath));
+    builder.dir(QualifiedPath.fromNative(game.stagingPath));
   });
   onTestFinished(disk.restore);
   const contributions = new LockfileContributions();
@@ -110,6 +111,7 @@ test("writing the generated files asks a contribution for the game and its activ
 
   expect(condition).toHaveBeenCalledWith(expect.anything(), game.gameId);
   expect(generate).toHaveBeenCalledWith(expect.anything(), game.gameId, game.profileId);
+  expect(game.errorNotifications).toEqual([]);
 });
 
 test("a contribution is named after the extension that registered it", () => {

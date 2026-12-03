@@ -1,4 +1,4 @@
-import { getErrorCode } from "@vortex/shared";
+import { parseError } from "@vortex/shared";
 
 import { delayed } from "./util";
 
@@ -25,7 +25,12 @@ export async function withFileRetry<T>(
     try {
       return await operation();
     } catch (err) {
-      if (attempt >= attempts || !TRANSIENT_CODES.has(getErrorCode(err) ?? "")) {
+      const { data } = parseError(err);
+      const isHeldFile =
+        "originalCode" in data &&
+        typeof data.originalCode === "string" &&
+        TRANSIENT_CODES.has(data.originalCode);
+      if (attempt >= attempts || !isHeldFile) {
         throw err;
       }
       await delayed(RETRY_DELAY_MS);

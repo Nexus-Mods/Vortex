@@ -4,6 +4,7 @@ import {
   folderKeyOf,
   HashType,
   inApplyOrder,
+  isGeneratedFile,
   OperationKind,
   pathKeyOf,
   planDestinations,
@@ -26,9 +27,12 @@ import type { IExtensionApi } from "../../../types/IExtensionContext";
 import { checksum } from "../../../util/checksum";
 import { getGame } from "../../gamemode_management/util/getGame";
 import LinkingActivator, { BACKUP_TAG, FOLDER_TAG_CONTENTS } from "../LinkingDeployment";
+import { installPathForGame } from "../selectors";
 import type { DeployedOperation } from "./appliedManifests";
 import { type FolderTag, type StagedFiles } from "./apply/apply";
+import { readDeployedGeneratedFiles } from "./deployedGeneratedFilesRecord";
 import { scanDeploymentTargets } from "./diskScan";
+import { replaceGeneratedFiles } from "./generatedFiles";
 import { countByOperation } from "./planTree";
 import { gatherDeployedInput, gatherResolverInput } from "./resolverInput";
 
@@ -75,7 +79,7 @@ export function hashingOnce(hashFile: HashFile): HashFile {
   };
 }
 
-/** The lockfile the deployment manifests list, without generated files. */
+/** The lockfile the deployment manifests list, with the generated files last deployed. */
 export async function seededLockfile(
   api: IExtensionApi,
   gameMode: VortexGameId,
@@ -83,7 +87,12 @@ export async function seededLockfile(
 ): Promise<StagedLockfile> {
   const startedAt = Temporal.Now.instant();
   const { input, notes, stagedFiles } = await gatherDeployedInput(api, gameMode, hashFile);
-  const lockfile = resolve(input);
+  // TODO(MOD-432): reads the generated files from the deployed generated files record
+  const generatedFiles = await readDeployedGeneratedFiles(
+    window.api.fs,
+    installPathForGame(api.getState(), gameMode),
+  );
+  const lockfile = replaceGeneratedFiles(resolve(input), generatedFiles);
   log("info", "seeded previous lockfile from manifest", {
     gameMode,
     files: lockfile.files.length,
@@ -146,10 +155,28 @@ export function planAndLogOperations(
   return { planMs, counts, destinations };
 }
 
+/** The lockfile without the mod files at a generated file's destination, each logged. */
+function withoutModFilesAt(
+  lockfile: Lockfile,
+  generatedFiles: readonly GeneratedFileSource[],
+): Lockfile {
+  const generatedKeys = new Set(
+    generatedFiles.map(({ destinationPath }) => pathKeyOf(destinationPath)),
+  );
+  const files = lockfile.files.filter(({ destinationPath }) => {
+    if (!generatedKeys.has(pathKeyOf(destinationPath))) {
+      return true;
+    }
+    log("info", "a generated file takes the place of a mod file", { destinationPath });
+    return false;
+  });
+  return { ...lockfile, files };
+}
+
 /**
  * Resolves the profile's lockfile while it scans the game's mod paths and the destinations
  * `previous` lists. Generated files stay out: their content follows the deployment, so their own
- * run writes them afterwards.
+ * run writes them afterwards. A mod file where `previous` holds a generated file stays out too.
  */
 export async function resolveAndScan(
   api: IExtensionApi,
@@ -166,7 +193,7 @@ export async function resolveAndScan(
   const [resolved, scanned] = await Promise.all([
     timed(async () => {
       const { input, stagedFilesFor } = await gatherResolverInput(api, profileId, hashFile);
-      const lockfile = resolve(input);
+      const lockfile = withoutModFilesAt(resolve(input), generatedFilesOf(previous));
       return { current: { lockfile, stagedFiles: stagedFilesFor(lockfile.files) } };
     }),
     scanDeployedDestinations(api, gameMode, previous),
@@ -174,7 +201,22 @@ export async function resolveAndScan(
   return { ...resolved.result, resolveMs: resolved.ms, ...scanned };
 }
 
-/** Scans the game's mod folders and the destinations `previous` deployed to. */
+export const generatedFilesOf = (lockfile: Lockfile): GeneratedFileSource[] =>
+  lockfile.files.filter(isGeneratedFile);
+
+/** `staged` with these generated files in place of its own. */
+export const withGeneratedFiles = (
+  staged: StagedLockfile,
+  generatedFiles: readonly GeneratedFileSource[],
+): StagedLockfile => ({
+  ...staged,
+  lockfile: replaceGeneratedFiles(staged.lockfile, generatedFiles),
+});
+
+/**
+ * Scans the game's mod folders and the destinations `previous` deployed mod files to; a deployment
+ * leaves generated files to their own run.
+ */
 export async function scanDeployedDestinations(
   api: IExtensionApi,
   gameMode: VortexGameId,
@@ -185,7 +227,9 @@ export async function scanDeployedDestinations(
   const { result, ms } = await timed(() =>
     scanDeploymentTargets(
       Object.values(game.getModPaths(gamePath)),
-      previous.files.map(({ destinationPath }) => destinationPath),
+      previous.files
+        .filter((file) => !isGeneratedFile(file))
+        .map(({ destinationPath }) => destinationPath),
     ),
   );
   return { diskScan: result, scanMs: ms };

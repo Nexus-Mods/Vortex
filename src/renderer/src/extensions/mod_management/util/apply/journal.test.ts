@@ -13,6 +13,7 @@ import {
 import { VortexDeploymentMethodId } from "@vortex/shared";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
+import { makeGeneratedFileSource } from "../../../../test-utils/lockfileBuilders";
 import { journalStorageAt } from "../journalStorage";
 import {
   createJournal,
@@ -134,6 +135,15 @@ describe("readJournal", () => {
     await writer.close();
 
     expect((await foundJournal()).manifestSaveDetails).toEqual(manifestSaveDetails);
+  });
+
+  test("reads back the generated files its run records", async () => {
+    const generatedFiles = [makeGeneratedFileSource()];
+
+    const writer = await startJournal(makeEntries(), RUN_ID, { generatedFiles });
+    await writer.close();
+
+    expect((await foundJournal()).generatedFiles).toEqual(generatedFiles);
   });
 
   test("reads back what a run recorded, without it being closed", async () => {

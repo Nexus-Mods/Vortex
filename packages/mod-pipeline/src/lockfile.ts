@@ -43,6 +43,9 @@ export type GeneratedFileSource = Extract<
   { source: typeof FileSourceKind.VortexGenerated }
 >;
 
+export const isGeneratedFile = (file: FileSource | undefined): file is GeneratedFileSource =>
+  file?.source === FileSourceKind.VortexGenerated;
+
 /** The folder of `folderSource` with the file name of `nameSource`. */
 const inFolderOf = (folderSource: string, nameSource: string) =>
   QualifiedPath.fromNative(folderSource)
@@ -88,13 +91,25 @@ const fileFields = {
 
 export const FileEntrySchema: z.ZodType<FileEntry> = z.object(fileFields);
 
+const generatedFileSourceSchema = z.object({
+  source: z.literal(FileSourceKind.VortexGenerated),
+  ...fileFields,
+});
+
+// typecheck fails when the schema and its type drift apart
+type _GeneratedFileSourceMatches = Assert<
+  MutuallyAssignable<z.infer<typeof generatedFileSourceSchema>, GeneratedFileSource>
+>;
+
+export const GeneratedFileSourceSchema: z.ZodType<GeneratedFileSource> = generatedFileSourceSchema;
+
 const fileSourceSchema = z.discriminatedUnion("source", [
   z.object({
     source: z.literal(FileSourceKind.Nexus),
     nexusFileId: z.string().transform(NexusFileId),
     ...fileFields,
   }),
-  z.object({ source: z.literal(FileSourceKind.VortexGenerated), ...fileFields }),
+  generatedFileSourceSchema,
   z.object({ source: z.literal(FileSourceKind.UserGenerated), ...fileFields }),
 ]);
 

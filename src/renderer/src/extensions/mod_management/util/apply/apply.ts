@@ -1,5 +1,5 @@
 import {
-  FileSourceKind,
+  isGeneratedFile,
   KeptReason,
   OperationKind,
   parentFolders,
@@ -15,6 +15,7 @@ import { entryIdOf } from "../diskScan";
 import {
   continueJournal,
   createJournal,
+  headerDetailsOf,
   JournalEntrySchema,
   JournalPhase,
   JournalReadStatus,
@@ -24,7 +25,6 @@ import {
   type JournalHeaderDetails,
   type JournalStorage,
   type JournalWriter,
-  type ManifestSaveDetails,
   type RemovedFolder,
 } from "./journal";
 
@@ -43,12 +43,12 @@ export interface RunOptions {
   fs: FileSystem;
   journal: JournalStorage;
   /**
-   * records what the run deployed, once every step ran and before its journal ends, with the
-   * manifest update its journal holds; a resumed run calls it again, so it is safe to repeat
+   * records what the run deployed, once every step ran and before its journal ends, with what its
+   * journal header holds; a resumed run calls it again, so it is safe to repeat
    */
   recordDeployment?: (
     entries: readonly JournalEntry[],
-    manifestSaveDetails: ManifestSaveDetails | undefined,
+    headerDetails: JournalHeaderDetails,
   ) => Promise<void>;
   /**
    * the tag the run gives the folders a LINK makes; without it they are untagged and no folder the
@@ -59,12 +59,11 @@ export interface RunOptions {
   onProgress?: (done: number, total: number, phase: JournalPhase) => void;
 }
 
-export interface ApplyOptions extends RunOptions {
+/** The header details are kept in the run's journal, for recordDeployment. */
+export interface ApplyOptions extends RunOptions, JournalHeaderDetails {
   stagedFiles: StagedFiles;
   /** the new content of each generated file a WRITE writes, by destination path key */
   newContents?: ReadonlyMap<string, Uint8Array>;
-  /** kept in its journal, for recordDeployment */
-  manifestSaveDetails?: ManifestSaveDetails;
   /**
    * where a BACKUP moves the game's original at `destinationPath` and a RESTORE finds it: absolute
    * and on the destination's drive
@@ -267,7 +266,7 @@ const refused = (reason: RefusalReason, details: Partial<RefusedResult> = {}): R
 interface Run {
   fs: FileSystem;
   folderTag: FolderTag | undefined;
-  manifestSaveDetails: ManifestSaveDetails | undefined;
+  headerDetails: JournalHeaderDetails;
   recordDeployment: RunOptions["recordDeployment"];
   onProgress: RunOptions["onProgress"];
   writer: JournalWriter;
@@ -314,8 +313,7 @@ function entriesFor(
     const destinationPath = destinationOf(operation);
     if (
       "file" in operation &&
-      (operation.kind === OperationKind.Write) !==
-        (operation.file.source === FileSourceKind.VortexGenerated)
+      (operation.kind === OperationKind.Write) !== isGeneratedFile(operation.file)
     ) {
       return refused(RefusalReason.GeneratedFile, { path: destinationPath });
     }
@@ -857,7 +855,7 @@ async function runForward(run: Run): Promise<ApplyResult> {
     run.onProgress?.(run.done.size, run.entries.length, JournalPhase.Applying);
   }
   try {
-    await run.recordDeployment?.(run.entries, run.manifestSaveDetails);
+    await run.recordDeployment?.(run.entries, run.headerDetails);
     await removeEmptiedTaggedFolders(run);
     await run.writer.finish();
     return { status: ApplyStatus.Applied, kept: keptFiles(run) };
@@ -873,7 +871,7 @@ const runOf = (
 ): Run => ({
   fs,
   folderTag,
-  manifestSaveDetails: journal.manifestSaveDetails,
+  headerDetails: headerDetailsOf(journal),
   recordDeployment,
   onProgress,
   writer,
@@ -957,7 +955,7 @@ export async function apply(
   if (!Array.isArray(entries)) {
     return entries;
   }
-  const headerDetails = { manifestSaveDetails: options.manifestSaveDetails };
+  const headerDetails = headerDetailsOf(options);
   const writer = await startRun(options, entries, runId, headerDetails);
   if ("status" in writer) {
     return writer;

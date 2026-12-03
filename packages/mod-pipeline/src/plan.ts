@@ -4,6 +4,7 @@ import type { DiskEntry, DiskScan } from "./diskScan";
 import {
   FileSourceKind,
   FileSourceSchema,
+  isGeneratedFile,
   type FileOrigin,
   type FileSource,
   type Lockfile,
@@ -194,9 +195,6 @@ export function sameOrigin(lhs: FileOrigin, rhs: FileOrigin): boolean {
   const exhausted: never = lhs;
   return exhausted;
 }
-
-const isGenerated = (file: FileSource | undefined) =>
-  file?.source === FileSourceKind.VortexGenerated;
 
 // the same bytes from another mod still relink, so a symlink never points into a purged mod
 export const sameFile = (lhs: FileSource, rhs: FileSource): boolean =>
@@ -397,7 +395,7 @@ export function planDestinations(
   // a previous generated file is planned only where the current lockfile lists a generated file
   const previousByKey = new Map(
     [...filesByKey(previous?.files ?? [])].filter(
-      ([key, file]) => !isGenerated(file) || isGenerated(currentByKey.get(key)),
+      ([key, file]) => !isGeneratedFile(file) || isGeneratedFile(currentByKey.get(key)),
     ),
   );
   const filesByDestinationKey = new Map<string, LockfileFilesAt>();
@@ -424,7 +422,7 @@ export function planDestinations(
     const state = destinationStateOf(entry, files);
     const destinationPath = destinationPathOf(files);
     const kinds = (
-      isGenerated(files.current) ? GENERATED_OPERATIONS_BY_STATE : OPERATIONS_BY_STATE
+      isGeneratedFile(files.current) ? GENERATED_OPERATIONS_BY_STATE : OPERATIONS_BY_STATE
     )[state];
     const backsUp = kinds.some((kind) => kind === OperationKind.Backup);
     // the operations empty a destination no current file takes
