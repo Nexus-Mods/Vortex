@@ -12,11 +12,14 @@ import { PopoverMenuItemControl } from "./PopoverMenuItemControl";
 const PopoverMenuItemLead = ({
   action,
   hasFocus,
+  reservesBox,
 }: {
   /** The row's action, which says what its start shows. */
   action: IMenuAction;
   /** Whether it's the row the keyboard is on, which makes its exclude toggle tabbable. */
   hasFocus: boolean;
+  /** Keeps a checkbox's room where the row has no icon. */
+  reservesBox: boolean;
 }) => {
   if (action.exclude) {
     return (
@@ -49,18 +52,23 @@ const PopoverMenuItemLead = ({
     );
   }
 
+  if (!action.icon && reservesBox) {
+    return <span aria-hidden className="nxm-dropdown-item-icon nxm-dropdown-item-box-room" />;
+  }
+
   return <IconSlot className="nxm-dropdown-item-icon" hasPip={action.hasPip} icon={action.icon} />;
 };
 
 /**
  * What a row shows, either kind: its start (include and exclude toggles, a checkbox's box, or its
  * icon, with a pip when asked), and label, then its count, its control and pin, its check while
- * it's one of a choice, and its chevron, or the room for one.
+ * it's one of a choice, and its chevron, or the room for one unless a count ends the row.
  */
 export const PopoverMenuItemContent = ({
   action,
   hasPanel = false,
   hasFocus,
+  reservesBox,
   reservesChevron,
   onSelect,
 }: {
@@ -72,6 +80,8 @@ export const PopoverMenuItemContent = ({
   hasFocus: boolean;
   /** Keeps a chevron's room on a row without one, so its controls line up. */
   reservesChevron: boolean;
+  /** Keeps a checkbox's room on a row with no icon, so its label lines up with checkbox rows'. */
+  reservesBox: boolean;
   /** Dismisses the menu once a control's action has run. */
   onSelect: () => void;
 }) => {
@@ -79,7 +89,7 @@ export const PopoverMenuItemContent = ({
 
   return (
     <>
-      <PopoverMenuItemLead action={action} hasFocus={hasFocus} />
+      <PopoverMenuItemLead action={action} hasFocus={hasFocus} reservesBox={reservesBox} />
 
       <span className="nxm-dropdown-item-label">{action.label}</span>
 
@@ -123,7 +133,7 @@ export const PopoverMenuItemContent = ({
         />
       )}
 
-      {(hasPanel || reservesChevron) && (
+      {(hasPanel || (reservesChevron && action.count === undefined)) && (
         <Icon
           className={joinClasses("nxm-dropdown-item-icon", {
             "nxm-dropdown-item-chevron-hidden": !hasPanel,
