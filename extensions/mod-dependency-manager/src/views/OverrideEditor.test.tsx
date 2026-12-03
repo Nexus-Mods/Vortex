@@ -149,4 +149,15 @@ describe("OverrideEditor", () => {
     expect(onCloseConflicts).not.toHaveBeenCalled();
     expect(onCloseOverrides).not.toHaveBeenCalled();
   });
+
+  it("makes Save the primary action and Cancel secondary", async () => {
+    render(renderOverrideEditor(vi.fn<() => void>()));
+    await screen.findByRole("dialog", { name: "Mod A" });
+
+    const save = screen.getByTestId("override-editor-save");
+    const cancel = screen.getByTestId("override-editor-cancel");
+    expect(save.classList.contains("nxm-button-primary")).toBe(true);
+    expect(cancel.classList.contains("nxm-button-neutral")).toBe(true);
+    expect(cancel.classList.contains("nxm-button-moderate")).toBe(true);
+  });
 });

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `util.actionsToReducerSpec` and `util.actionsToPartialReducerSpec`, which build a reducer spec from your action creators with each handler's payload typed from its action, so a spec needs no `as any` keys - see the [reducer section of the migration guide](./docs/MIGRATION.md#vortex-2x-typed-registerreducer)
 - `util.setField`, which sets one field of a slice and keeps the same state when the value is unchanged
 - `ModalWrapper` and `ModalPanel`, the modal Vortex's own dialogs use. Unlike `Modal`, a dialog opened over one keeps keyboard focus. Leave out `onClose` for a modal that only its own buttons close: Escape and clicks outside then do nothing
+- `Button`, the button Vortex's own dialogs use. In a modal, the primary action is the default `Button` and a secondary one such as "Cancel" next to it is `appearance="moderate" brand="neutral"`
 - `IActionOptions`: `panel` property, for an action that opens a panel instead of running. It's given the ids the action is for, plus `close` and `dismiss` to put the panel (and the menu it opened from) away. Only the new Mods table's row menu and selection bar (`mods-action-icons`, `mods-multirow-actions`) support it, so set `isModernOnly` too
 
 ### Removed

@@ -1,5 +1,6 @@
 import {
   actions,
+  Button,
   ComponentEx,
   DNDContainer,
   Icon,
@@ -14,7 +15,7 @@ import {
 } from "@nexusmods/vortex-api";
 import * as TreeT from "@nosferatu500/react-sortable-tree";
 import * as React from "react";
-import { Button, Dropdown, MenuItem } from "react-bootstrap";
+import { Dropdown, MenuItem } from "react-bootstrap";
 import { Trans, withTranslation, WithTranslation } from "react-i18next";
 import { connect } from "react-redux";
 import { Action } from "redux-act";
@@ -254,8 +255,19 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
           <div id="file-override-dialog">
             <div className="file-override-body">{content}</div>
             <div className="file-override-footer">
-              <Button onClick={this.close}>{t("Cancel")}</Button>
-              <Button disabled={hasUnsolved || sorting || sortError} onClick={this.apply}>
+              <Button
+                appearance="moderate"
+                brand="neutral"
+                data-testid="override-editor-cancel"
+                onClick={this.close}
+              >
+                {t("Cancel")}
+              </Button>
+              <Button
+                data-testid="override-editor-save"
+                disabled={hasUnsolved || sorting || sortError}
+                onClick={this.apply}
+              >
                 {t("Save")}
               </Button>
             </div>

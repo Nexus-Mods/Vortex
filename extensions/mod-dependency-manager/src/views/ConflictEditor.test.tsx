@@ -87,6 +87,14 @@ const editorDialog = () => screen.getByRole("dialog", { name: "Mod A", hidden: t
 
 const hasFocus = (element: HTMLElement) => element.contains(document.activeElement);
 
+// A secondary action, next to the primary one, as docs/frontend.md's "Modal buttons" has it.
+const isSecondary = (button: HTMLElement) =>
+  button.classList.contains("nxm-button-moderate") &&
+  button.classList.contains("nxm-button-neutral");
+
+const isPrimary = (button: HTMLElement) =>
+  button.classList.contains("nxm-button-strong") && button.classList.contains("nxm-button-primary");
+
 describe("ConflictEditor", () => {
   it("names the dialog after the mod", async () => {
     render(renderEditor({ modIds: ["a"], onClose: vi.fn<() => void>() }));
@@ -149,5 +157,34 @@ describe("ConflictEditor", () => {
 
     rerender(renderEditor({ modIds: ["a"], onClose }));
     await waitFor(() => expect(hasFocus(editorDialog())).toBe(true));
+  });
+
+  it("makes Save the primary action and every other button secondary", async () => {
+    render(renderEditor({ modIds: ["a"], onClose: vi.fn<() => void>() }));
+    await screen.findByRole("dialog", { name: "Mod A" });
+
+    expect(isPrimary(screen.getByTestId("conflict-editor-save"))).toBe(true);
+    for (const id of ["cancel", "clear-rules", "use-suggestions", "hide-resolved"]) {
+      expect(isSecondary(screen.getByTestId(`conflict-editor-${id}`))).toBe(true);
+    }
+  });
+
+  it("turns off Clear Rules and Use Suggestions, saying why, while resolved rules are hidden", async () => {
+    const user = userEvent.setup();
+    render(renderEditor({ modIds: ["a"], onClose: vi.fn<() => void>() }));
+    await screen.findByRole("dialog", { name: "Mod A" });
+
+    await user.click(screen.getByTestId("conflict-editor-hide-resolved"));
+    const clearRules = screen.getByTestId("conflict-editor-clear-rules");
+    expect(clearRules.getAttribute("aria-disabled")).toBe("true");
+    expect(
+      screen.getByTestId("conflict-editor-use-suggestions").getAttribute("aria-disabled"),
+    ).toBe("true");
+
+    // Off, but still hoverable, so it can say why. A click would ask a question through the api,
+    // which this bare editor doesn't have, so it would throw.
+    await user.hover(clearRules);
+    expect((await screen.findByRole("tooltip")).isConnected).toBe(true);
+    await user.click(clearRules);
   });
 });

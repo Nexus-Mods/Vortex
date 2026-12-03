@@ -1,5 +1,6 @@
 import {
   actions as vortexActions,
+  Button as ModalButton,
   ComponentEx,
   EmptyPlaceholder,
   FlexLayout,
@@ -15,7 +16,7 @@ import {
 } from "@nexusmods/vortex-api";
 import memoizeOne from "memoize-one";
 import * as React from "react";
-import { Button, FormControl, OverlayTrigger, Popover, Table } from "react-bootstrap";
+import { Button, FormControl, OverlayTrigger, Popover, Table, Tooltip } from "react-bootstrap";
 import { withTranslation, WithTranslation } from "react-i18next";
 import { connect } from "react-redux";
 import * as Redux from "redux";
@@ -236,19 +237,30 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
         <EmptyPlaceholder icon="conflict" text={t("You have no file conflicts. Wow!")} />
       );
 
-    const renderButton = (clickFunc: () => void, text: string) =>
+    // While a filter is on, these act on rules the user can't see, so they're off. They stay
+    // hoverable (aria-disabled, not disabled) so the tooltip can say why.
+    const renderButton = (clickFunc: () => void, text: string, testId: string) =>
       hasAppliedFilters ? (
-        <tooltip.Button
-          disabled={true}
+        <OverlayTrigger
+          placement="top"
+          overlay={
+            <Tooltip id={`${testId}-tooltip`}>{t("Unavailable when filters are applied")}</Tooltip>
+          }
+        >
+          <ModalButton aria-disabled appearance="moderate" brand="neutral" data-testid={testId}>
+            {t(text)}
+          </ModalButton>
+        </OverlayTrigger>
+      ) : (
+        <ModalButton
+          appearance="moderate"
+          brand="neutral"
+          data-testid={testId}
+          disabled={!hasConflicts}
           onClick={clickFunc}
-          tooltip={t("Unavailable when filters are applied")}
         >
           {t(text)}
-        </tooltip.Button>
-      ) : (
-        <Button disabled={!hasConflicts} onClick={clickFunc}>
-          {t(text)}
-        </Button>
+        </ModalButton>
       );
 
     const tips = <ConflictEditorTips />;
@@ -270,15 +282,34 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
             </div>
             <div className="conflict-editor-footer">
               <FlexLayout.Fixed className="conflict-editor-secondary-actions">
-                {renderButton(this.clearRules, "Clear Rules")}
-                {renderButton(this.useSuggested, "Use Suggestions")}
-                <Button disabled={!hasConflicts} onClick={this.toggleHideResolved}>
+                {renderButton(this.clearRules, "Clear Rules", "conflict-editor-clear-rules")}
+                {renderButton(
+                  this.useSuggested,
+                  "Use Suggestions",
+                  "conflict-editor-use-suggestions",
+                )}
+                <ModalButton
+                  appearance="moderate"
+                  brand="neutral"
+                  data-testid="conflict-editor-hide-resolved"
+                  disabled={!hasConflicts}
+                  onClick={this.toggleHideResolved}
+                >
                   {hideResolved ? t("Show Resolved") : t("Hide Resolved")}
-                </Button>
+                </ModalButton>
               </FlexLayout.Fixed>
               <FlexLayout.Fixed className="conflict-editor-main-actions">
-                <Button onClick={this.close}>{t("Cancel")}</Button>
-                <Button onClick={this.save}>{t("Save")}</Button>
+                <ModalButton
+                  appearance="moderate"
+                  brand="neutral"
+                  data-testid="conflict-editor-cancel"
+                  onClick={this.close}
+                >
+                  {t("Cancel")}
+                </ModalButton>
+                <ModalButton data-testid="conflict-editor-save" onClick={this.save}>
+                  {t("Save")}
+                </ModalButton>
               </FlexLayout.Fixed>
             </div>
           </div>
