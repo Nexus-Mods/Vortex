@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
@@ -42,7 +42,8 @@ const rowTestId = (id: string) => `mods-table-category-${id}`;
  * The Category filter's choices: the categories the game's mods are in, and any ticked that none
  * are, each with its count, in the user's order, searchable, then one row for any ticked that the
  * game no longer has, which unticks them all; No category above them while a mod
- * has none, or one the game's categories don't have. Until the game's categories are known it
+ * has none, or one the game's categories don't have. A row ticked when it opened stays until it
+ * opens again, though it's unticked. Until the game's categories are known it
  * says they're loading, or that they aren't available, rather than counting every mod as having
  * none.
  */
@@ -60,6 +61,8 @@ export const ModsTableCategoryMenu = ({
   const gameId = useSelector(activeGameId);
   const isFetching = useSelector((state: IState) => isFetchingCategories(state, gameId));
   const counts = useMemo(() => countModsByCategory(mods, categories), [categories, mods]);
+  const [tickedOnOpen] = useState(category);
+  const kept = new Set([...tickedOnOpen, ...category]);
 
   const shared = {
     label: t("modsTable::filters::category::label"),
@@ -92,7 +95,9 @@ export const ModsTableCategoryMenu = ({
     );
   }
 
-  const goneIds = category.filter((id) => id !== NO_CATEGORY && !categories[id]);
+  const isGone = (id: string) => id !== NO_CATEGORY && !categories[id];
+  const goneIds = [...kept].filter(isGone);
+  const tickedGoneIds = category.filter(isGone);
   const gone: IFilterChoice[] = goneIds.length
     ? [
         {
@@ -106,7 +111,7 @@ export const ModsTableCategoryMenu = ({
 
   const rows: IFilterChoice[] = [
     ...choices
-      .filter(({ value }) => counts.has(value) || category.includes(value))
+      .filter(({ value }) => counts.has(value) || kept.has(value))
       .map(({ value, label }) => ({
         id: value,
         label,
@@ -116,10 +121,10 @@ export const ModsTableCategoryMenu = ({
     ...gone,
   ];
 
-  const withoutGone = category.filter((id) => !goneIds.includes(id));
+  const withoutGone = category.filter((id) => !isGone(id));
   const noCategoryCount = counts.get(NO_CATEGORY) ?? 0;
   const staticRows: IFilterChoice[] =
-    noCategoryCount || category.includes(NO_CATEGORY)
+    noCategoryCount || kept.has(NO_CATEGORY)
       ? [
           {
             id: NO_CATEGORY,
@@ -134,7 +139,7 @@ export const ModsTableCategoryMenu = ({
     <div className="contents" data-state="known" data-testid="mods-table-category-menu" key="known">
       <FilterChoicesMenu
         {...shared}
-        ticked={goneIds.length ? [...withoutGone, GONE] : category}
+        ticked={tickedGoneIds.length ? [...withoutGone, GONE] : category}
         onChange={(ticked) =>
           onChange([
             ...ticked.filter((id) => id !== GONE),

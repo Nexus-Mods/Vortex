@@ -51,18 +51,19 @@ const renderMenu = ({
 }: IRenderMenuOptions = {}) => {
   const onChange = vi.fn<(category: string[]) => void>();
   const store = makeModsTableStore({ categories, fetchingCategories });
-  render(
+  const menu = (ticked: string[]) => (
     <Provider store={store}>
       <ModsTableCategoryMenu
-        category={category}
+        category={ticked}
         mods={mods}
         onChange={onChange}
         onSelect={vi.fn<() => void>()}
       />
-    </Provider>,
+    </Provider>
   );
+  const { rerender } = render(menu(category));
 
-  return { onChange, store };
+  return { onChange, store, retick: (ticked: string[]) => rerender(menu(ticked)) };
 };
 
 const ROW = "mods-table-category-";
@@ -94,6 +95,17 @@ describe("ModsTableCategoryMenu", () => {
     renderMenu({ category: ["3"] });
 
     expect(rowIds()).toContain("3");
+  });
+
+  it("keeps the rows ticked when it opened once they're unticked", () => {
+    const { retick } = renderMenu({
+      mods: { parent: MODS.parent },
+      category: ["3", NO_CATEGORY, "12"],
+    });
+
+    retick([]);
+
+    expect(rowIds()).toEqual([NO_CATEGORY, "3", GONE_ROW, "1"]);
   });
 
   it("keeps ticked categories the game no longer has as one row, which unticks them all", async () => {
