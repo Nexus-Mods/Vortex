@@ -136,7 +136,7 @@ describe("ModalWrapper without onClose", () => {
 describe("ModalPanel clicks", () => {
   const WithPopover = () => (
     <ModalWrapper isOpen>
-      <ModalPanel showCloseButton={false}>
+      <ModalPanel passClicksToDocument showCloseButton={false}>
         <OverlayTrigger
           animation={false}
           overlay={<Popover id="files">a.esp</Popover>}
@@ -178,7 +178,7 @@ describe("ModalPanel clicks", () => {
     render(
       <div onClick={onParentClick}>
         <ModalWrapper isOpen>
-          <ModalPanel showCloseButton={false}>
+          <ModalPanel passClicksToDocument showCloseButton={false}>
             <button data-testid="inside">Inside</button>
           </ModalPanel>
         </ModalWrapper>
@@ -195,7 +195,7 @@ describe("ModalPanel clicks", () => {
     document.addEventListener("click", onDocumentClick);
     render(
       <ModalWrapper isOpen>
-        <ModalPanel showCloseButton={false}>
+        <ModalPanel passClicksToDocument showCloseButton={false}>
           <button data-testid="stops" onClick={(event) => event.stopPropagation()}>
             Stops
           </button>
@@ -204,6 +204,23 @@ describe("ModalPanel clicks", () => {
     );
 
     await userEvent.click(screen.getByTestId("stops"));
+    document.removeEventListener("click", onDocumentClick);
+
+    expect(onDocumentClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps clicks from the document unless the panel passes them on", async () => {
+    const onDocumentClick = vi.fn<() => void>();
+    document.addEventListener("click", onDocumentClick);
+    render(
+      <ModalWrapper isOpen>
+        <ModalPanel showCloseButton={false}>
+          <button data-testid="inside">Inside</button>
+        </ModalPanel>
+      </ModalWrapper>,
+    );
+
+    await userEvent.click(screen.getByTestId("inside"));
     document.removeEventListener("click", onDocumentClick);
 
     expect(onDocumentClick).not.toHaveBeenCalled();

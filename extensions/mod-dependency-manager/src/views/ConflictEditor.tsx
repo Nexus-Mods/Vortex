@@ -266,7 +266,12 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
       // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
       // Save close it.
       <ModalWrapper className="conflict-editor-modal" isOpen={modIds !== undefined} size="xl">
-        <ModalPanel className="conflict-editor-panel" showCloseButton={false} title={modName}>
+        <ModalPanel
+          className="conflict-editor-panel"
+          passClicksToDocument
+          showCloseButton={false}
+          title={modName}
+        >
           <tooltip.Icon
             className="conflict-editor-info"
             id="dialog-info"

@@ -268,6 +268,11 @@
 #file-override-dialog {
     .file-override-body {
         .file-override-unsolved,
+        .file-override-sort-error {
+            font-size: medium;
+        }
+
+        // Holds the tree's place while the mods are sorted.
         .file-override-sorting {
             font-size: medium;
             height: 60vh;

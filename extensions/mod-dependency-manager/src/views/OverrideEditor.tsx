@@ -178,7 +178,7 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
       );
     } else if (sortError) {
       content = (
-        <div className="file-override-sorting">
+        <div className="file-override-sort-error">
           <div>
             <Icon name="feedback-error" />
             <div style={{ marginLeft: 8, display: "inline" }}>
@@ -249,9 +249,14 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
 
     return (
       // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
-      // Save close it.
-      <ModalWrapper isOpen={modId !== undefined} size="xl">
-        <ModalPanel className="file-override-panel" showCloseButton={false} title={modName}>
+      // Save close it. A message without the file tree gets a smaller dialog.
+      <ModalWrapper isOpen={modId !== undefined} size={hasUnsolved || sortError ? "md" : "xl"}>
+        <ModalPanel
+          className="file-override-panel"
+          passClicksToDocument
+          showCloseButton={false}
+          title={modName}
+        >
           <div id="file-override-dialog">
             <div className="file-override-body">{content}</div>
             <div className="file-override-footer">
@@ -283,9 +288,12 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
   };
 
   private openConflictEditor = () => {
-    const { gameId, modId, onConflictDialog } = this.props;
+    const { gameId, modId, onClose, onConflictDialog } = this.props;
     const { modRules } = this.state;
 
+    // Left open, it would sit inert under the conflict editor, whose "Edit individual files" then
+    // seems to do nothing.
+    onClose();
     onConflictDialog(gameId, [modId], modRules);
   };
 

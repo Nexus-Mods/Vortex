@@ -71,7 +71,10 @@ const BareOverrideEditor = OverrideEditor as unknown as ComponentType<{
   onConflictDialog: () => void;
 }>;
 
-const renderOverrideEditor = (onClose: () => void) => (
+const renderOverrideEditor = (
+  onClose: () => void,
+  onConflictDialog: () => void = () => undefined,
+) => (
   <BareOverrideEditor
     gameId={VortexGameId("skyrimse")}
     modId="a"
@@ -85,7 +88,7 @@ const renderOverrideEditor = (onClose: () => void) => (
     onSetFileOverrides={() => undefined}
     toRelPath={() => ""}
     onClose={onClose}
-    onConflictDialog={() => undefined}
+    onConflictDialog={onConflictDialog}
   />
 );
 
@@ -159,5 +162,29 @@ describe("OverrideEditor", () => {
     expect(save.classList.contains("nxm-button-primary")).toBe(true);
     expect(cancel.classList.contains("nxm-button-neutral")).toBe(true);
     expect(cancel.classList.contains("nxm-button-moderate")).toBe(true);
+  });
+
+  it("closes itself before opening the conflict editor", async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
+    render(
+      renderOverrideEditor(
+        () => calls.push("close"),
+        () => calls.push("conflicts"),
+      ),
+    );
+    await screen.findByRole("dialog", { name: "Mod A" });
+
+    await user.click(screen.getByText("create mod rules"));
+
+    expect(calls).toEqual(["close", "conflicts"]);
+  });
+
+  it("uses a smaller dialog for the unresolved conflicts message", async () => {
+    render(renderOverrideEditor(vi.fn<() => void>()));
+
+    const dialog = await screen.findByRole("dialog", { name: "Mod A" });
+
+    expect(dialog.classList.contains("nxm-modal-md")).toBe(true);
   });
 });
