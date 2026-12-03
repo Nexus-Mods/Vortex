@@ -1,5 +1,12 @@
 {
   "_comment": "Nexus Mods integration strings - to be populated during migration",
+  "login_prompt": {
+    "title": "Log in for the full experience",
+    "description": "The button below will open the Nexus Mods website, please click “authorise” or log in / register if required.",
+    "login": "Log in to Vortex",
+    "no_thanks": "No, thanks",
+    "dont_show_again": "Don’t show this again"
+  },
   "login_dialog": {
     "address": "Login address",
     "progress": {
