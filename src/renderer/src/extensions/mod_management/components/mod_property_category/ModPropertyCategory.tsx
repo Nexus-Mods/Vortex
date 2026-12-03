@@ -20,9 +20,9 @@ interface IModPropertyCategoryProps {
 /**
  * The mods' category, under its label with its hint, as a button that opens the categories as
  * cascading menus, the ones the Mods table's Assign category opens. It says "Various" while the
- * mods differ, and the category's path otherwise, filling the row and cut short only where it's
- * too narrow. Picking the category the mods already have saves nothing, as the menus don't offer
- * it as a change. Its action, if it has one, is an icon button beside it.
+ * mods differ, and the category's path otherwise, as wide as what it says and cut short only where
+ * the row is too narrow. Picking the category the mods already have saves nothing, as the menus
+ * don't offer it as a change. Its action, if it has one, is an icon button beside it.
  */
 export const ModPropertyCategory = ({ property }: IModPropertyCategoryProps) => {
   const { t } = useTranslation("mod_management");
@@ -43,14 +43,14 @@ export const ModPropertyCategory = ({ property }: IModPropertyCategoryProps) => 
 
       {/* A field's control, as a select is, which spaces the label above it. */}
       <div className="nxm-field-control flex items-center gap-x-1">
-        <Popover className="min-w-0 grow">
+        <Popover className="min-w-0">
           <PopoverButton
             appearance="moderate"
             // Named by its label, then what it says, as the panel's dropdowns are.
             aria-labelledby={`${labelId} ${buttonId}`}
             aria-haspopup="menu"
             brand="neutral"
-            className="w-full justify-between [&>span]:truncate"
+            className="max-w-full justify-between [&>span]:truncate"
             data-testid={`mod-property-${property.id}-menu`}
             id={buttonId}
             rightIcon="unfold_more"

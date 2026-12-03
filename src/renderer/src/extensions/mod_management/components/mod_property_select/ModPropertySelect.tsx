@@ -20,8 +20,9 @@ interface IModPropertySelectProps {
 /**
  * A choice from a list, in the design system's dropdown, under its label with its hint. Its button
  * says "Various" while the mods differ, which isn't offered to pick back, and a value saved that
- * isn't one of the choices as it is, cut short at the design's 240px. Picking the choice it already
- * has saves nothing. Its action, if it has one, is an icon button beside it.
+ * isn't one of the choices as it is, as wide as what it says and cut short only where the row is
+ * too narrow. Picking the choice it already has saves nothing. Its action, if it has one, is an
+ * icon button beside it.
  */
 export const ModPropertySelect = ({ property }: IModPropertySelectProps) => {
   const { t } = useTranslation("mod_management");
@@ -59,7 +60,9 @@ export const ModPropertySelect = ({ property }: IModPropertySelectProps) => {
             }
           }}
         >
-          <ListboxButton className="w-60 justify-between [&>span]:truncate">{shown}</ListboxButton>
+          <ListboxButton className="min-w-0 justify-between [&>span]:truncate">
+            {shown}
+          </ListboxButton>
 
           <ListboxOptions anchor={{ gap: 4, to: "bottom start" }}>
             {options.map(({ value, label }) => (
