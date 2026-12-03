@@ -92,11 +92,13 @@ const CategoryMenuLevel = ({
   // submenu it would have opened lists them.
   const rows =
     hideTopLevel && parentId === undefined
-      ? levelIds.flatMap((id) =>
-          childIds.has(id)
-            ? [pick(id, categories[id].name), ...(childIds.get(id) ?? []).map(row)]
-            : [row(id)],
-        )
+      ? levelIds.flatMap((id) => {
+          if (categories[id].parentCategory || !childIds.has(id)) {
+            return [row(id)];
+          }
+
+          return [pick(id, categories[id].name), ...(childIds.get(id) ?? []).map(row)];
+        })
       : levelIds.map(row);
 
   return (
