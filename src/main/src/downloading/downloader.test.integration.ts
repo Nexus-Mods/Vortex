@@ -24,6 +24,7 @@ import {
   delayBeforeChunk,
   withHooks,
   serveDropConnection,
+  serveClosedEarly,
   serveTruncated,
   failFirst,
 } from "./test-server";
@@ -1251,6 +1252,33 @@ describe("download", () => {
 
       const result = await readFile(dest);
       expect(Buffer.compare(LARGE_FILE, result)).toBe(0);
+    });
+
+    it("retries a chunk whose response ends short of its Content-Length", async () => {
+      const inner = serveFile({ body: LARGE_FILE, acceptRanges: true });
+
+      let getFailures = 0;
+      const handler: RequestHandler = (ctx) => {
+        if (ctx.req.method === "GET" && getFailures < 1) {
+          getFailures++;
+          return serveClosedEarly(LARGE_FILE, 64 * 1024)(ctx);
+        }
+        return inner(ctx);
+      };
+
+      using route = server.route(handler);
+      await using tmp = await makeTmpDir();
+      const dest = path.join(tmp.dir, "output");
+
+      await download(route.url, dest, {
+        resolver: urlResolver,
+        chunker: staticChunker(),
+        retry: defaultRetryStrategy(3, 50, 200),
+      });
+
+      const result = await readFile(dest);
+      expect(Buffer.compare(LARGE_FILE, result)).toBe(0);
+      expect(getFailures).toBe(1);
     });
 
     it("resets chunk progress counters on each chunked retry attempt", async () => {
