@@ -323,3 +323,70 @@ export type DirectoryStatus = StatusTime & {
   readonly deviceId: bigint;
   readonly hardlinkCount: number;
 };
+
+/**
+ * A change reported by a {@link FileWatcher}.
+ *
+ * `created`, `modified` and `deleted` describe the state of `path` after the
+ * changes settled: `deleted` means it no longer exists, the other two mean it
+ * exists. `created` hints that a name appeared (a new file, a rename, an atomic
+ * save that swapped a temporary file in), `modified` that the contents changed.
+ * A rename is a `deleted` for the old path and a `created` for the new one, with
+ * no promise that they arrive together.
+ *
+ * `rescan` means the watcher cannot be sure it reported everything, or that
+ * `reconcileInterval` elapsed without a change. Read `path`, the watched path,
+ * again. A consumer that handles `rescan` is correct whatever else happens.
+ *
+ * @template P - The path type: {@link QualifiedPath} for a {@link FileSystem},
+ * {@link ResolvedPath} for a {@link FileSystemBackend}.
+ *
+ * @public */
+export type WatchEvent<P = QualifiedPath> = {
+  readonly kind: "created" | "modified" | "deleted" | "rescan";
+  readonly path: P;
+};
+
+/**
+ * Yields batches of changes, each with at most one event per path and in no
+ * particular order. The iterator is done once the watcher stops: it was closed,
+ * its `signal` aborted, or the watched path went away.
+ *
+ * Breaking out of a `for await`, {@link FileWatcher.close} and `await using` all
+ * stop the watcher, and stopping twice is fine. A pending `next()` resolves as
+ * done. A failure while watching makes `next()` throw a {@link VortexError}, after
+ * which the iterator is done.
+ *
+ * @public */
+export interface FileWatcher<P = QualifiedPath>
+  extends AsyncIterableIterator<readonly WatchEvent<P>[], undefined>, AsyncDisposable {
+  /** Stops the watcher. No events are delivered afterwards. Safe to call repeatedly. */
+  close(): Promise<void>;
+}
+
+/** @public */
+export interface FileWatchOptions {
+  /**
+   * How long a path has to be quiet before its events are delivered, so that a
+   * burst of notifications (a save is several) becomes one event. A path that
+   * never goes quiet is still delivered after a bounded wait.
+   */
+  settleTime?: Temporal.Duration;
+
+  /**
+   * An upper bound on how long a change the operating system never reported can
+   * stay unnoticed. Whenever the watcher has been quiet for this long it checks
+   * that the watched path still exists and emits a `rescan` event. The default is
+   * shorter on recognized network filesystems. `false` turns it off.
+   */
+  reconcileInterval?: Temporal.Duration | false;
+
+  /** Stops the watcher when aborted. The iterator completes, it does not throw. */
+  signal?: AbortSignal;
+}
+
+/** @public */
+export interface DirectoryWatchOptions extends FileWatchOptions {
+  /** Only report entries whose path matches. Same matching as `enumerateDirectory`. */
+  include?: Pattern;
+}
