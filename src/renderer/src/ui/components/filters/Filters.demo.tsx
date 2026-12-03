@@ -278,7 +278,7 @@ export const FiltersDemo = () => {
       several: "status types",
     },
     {
-      item: { id: "category", label: "Category", icon: "list" },
+      item: { id: "category", label: "Category", icon: "label" },
       menu: {
         choices: categories,
         isSearchable: true,

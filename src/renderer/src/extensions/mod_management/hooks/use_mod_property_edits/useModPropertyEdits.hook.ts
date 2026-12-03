@@ -85,7 +85,7 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
             analytics.onCategoryAssigned("properties", count);
           },
           action: {
-            icon: "sell",
+            icon: "label",
             label: t("modsTable::properties::manageCategories"),
             onClick: () => dispatch(setDialogVisible("categories")),
           },

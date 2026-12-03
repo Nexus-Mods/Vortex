@@ -207,7 +207,7 @@ export const ModsTableToolbar = ({
             {
               id: "category",
               label: t("modsTable::filters::category::label"),
-              icon: "category",
+              icon: "label",
               testId: "mods-table-filter-category",
               panel: ({ close, dismiss: dismissAll }) =>
                 categoryMenu(dismissAll, { onClose: close }),
@@ -346,7 +346,7 @@ export const ModsTableToolbar = ({
     filterChips.push({
       id: "category",
       name: t("modsTable::filters::category::label"),
-      icon: "category",
+      icon: "label",
       label: categoryChipLabel,
       removeLabel: t("modsTable::filters::category::clear"),
       panelSize: "md",

@@ -100,7 +100,7 @@ describe("useAssignCategoryAction", () => {
 
     expect(assignCategory([MODS.a], "row")).toMatchObject({
       label: "modsTable::actions::assignCategory",
-      icon: "sell",
+      icon: "label",
       section: DETAILS_SECTION,
       disabled: false,
       panelRole: "menu",

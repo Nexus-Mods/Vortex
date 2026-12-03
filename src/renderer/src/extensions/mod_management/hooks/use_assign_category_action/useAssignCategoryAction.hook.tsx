@@ -72,7 +72,7 @@ export const useAssignCategoryAction = () => {
         id: ASSIGN_CATEGORY,
         pinned: false,
         label: t("modsTable::actions::assignCategory"),
-        icon: "sell",
+        icon: "label",
         section: DETAILS_SECTION,
         disabled: !hasCategories,
         panelRole: "menu",

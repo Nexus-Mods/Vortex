@@ -115,7 +115,7 @@ describe("ModPropertyCategory", () => {
     const onClick = vi.fn();
     render(
       <ModPropertyCategory
-        property={category({ action: { icon: "sell", label: "Manage", onClick } })}
+        property={category({ action: { icon: "label", label: "Manage", onClick } })}
       />,
     );
 

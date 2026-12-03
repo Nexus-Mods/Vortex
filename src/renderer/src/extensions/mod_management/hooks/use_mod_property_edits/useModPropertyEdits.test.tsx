@@ -140,7 +140,7 @@ describe("useModPropertyEdits", () => {
       }
     });
 
-    expect(category).toMatchObject({ action: { icon: "sell" } });
+    expect(category).toMatchObject({ action: { icon: "label" } });
     expect(dispatch.mock.calls.map(([action]) => action)).toMatchObject([
       { type: "SET_DIALOG_VISIBLE", payload: { dialogId: "categories" } },
     ]);
