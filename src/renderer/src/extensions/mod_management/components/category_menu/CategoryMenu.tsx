@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
-import { byCategoryOrder } from "@/extensions/category_management/util/by_category_order/byCategoryOrder";
+import { categoryChildren } from "@/extensions/category_management/util/category_children/categoryChildren";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 
@@ -33,43 +33,6 @@ interface ILevelProps extends ICategoryMenuProps {
   /** The category this level is the submenu of; unset for the top level. */
   parentId?: string;
 }
-
-/**
- * Whether following a category's parents leads back to it: it's its own parent, or one of a loop
- * (A → B → A), as an extension's `setCategory` or older saved categories can leave it.
- */
-const isInParentLoop = (categories: ICategoryDictionary, id: string): boolean => {
-  const visited = new Set<string>();
-  let parent = categories[id].parentCategory;
-  while (parent !== undefined && categories[parent] !== undefined && !visited.has(parent)) {
-    if (parent === id) {
-      return true;
-    }
-    visited.add(parent);
-    parent = categories[parent].parentCategory;
-  }
-  return false;
-};
-
-/**
- * The categories under each category, in the order the user arranged them, "" holding the top
- * level's. One whose parent has gone, or one of a loop of parents, is at the top level, as
- * nothing would reach it from there otherwise, so it can still be picked.
- */
-const childrenOf = (categories: ICategoryDictionary): Map<string, string[]> => {
-  const children = new Map<string, string[]>();
-  Object.keys(categories)
-    .sort(byCategoryOrder(categories))
-    .forEach((id) => {
-      const parent = categories[id].parentCategory;
-      const key =
-        parent !== undefined && categories[parent] !== undefined && !isInParentLoop(categories, id)
-          ? parent
-          : "";
-      children.set(key, [...(children.get(key) ?? []), id]);
-    });
-  return children;
-};
 
 /** One level of the menu, each category with children opening the next as a submenu. */
 const CategoryMenuLevel = ({
@@ -156,6 +119,6 @@ const CategoryMenuLevel = ({
  * take their place.
  */
 export const CategoryMenu = ({ categories, ...props }: ICategoryMenuProps) => {
-  const childIds = useMemo(() => childrenOf(categories), [categories]);
+  const childIds = useMemo(() => categoryChildren(categories), [categories]);
   return <CategoryMenuLevel categories={categories} childIds={childIds} {...props} />;
 };

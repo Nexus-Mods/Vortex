@@ -267,6 +267,25 @@ describe("ModsTableToolbar", () => {
       expect(screen.getByTestId("filter-chip-category")).toBeInTheDocument();
     });
 
+    it("names one ticked category by its own name, not its path", () => {
+      renderToolbar(
+        "all",
+        true,
+        { category: ["2"] },
+        {
+          categories: {
+            "1": { name: "Armour", parentCategory: undefined, order: 0 },
+            "2": { name: "Heavy", parentCategory: "1", order: 1 },
+            "3": { name: "Audio", parentCategory: undefined, order: 2 },
+          },
+        },
+      );
+
+      const chip = screen.getByTestId("filter-chip-category").textContent;
+      expect(chip).toContain("Heavy");
+      expect(chip).not.toContain("Armour");
+    });
+
     it("doesn't name a ticked category the game no longer has by its id", () => {
       renderToolbar("all", true, { category: ["57"] });
 

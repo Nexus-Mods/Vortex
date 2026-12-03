@@ -9,6 +9,9 @@ import type { ICategoryDictionary } from "@/extensions/category_management/types
 import type { IModWithState } from "@/extensions/mod_management/types/IModProps";
 import { NO_CATEGORY } from "@/extensions/mod_management/util/mods_table_filters/modsTableFilters";
 import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
+import { Popover } from "@/ui/components/popover/Popover";
+import { PopoverButton } from "@/ui/components/popover/PopoverButton";
+import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 
 import { ModsTableCategoryMenu } from "./ModsTableCategoryMenu";
 
@@ -43,7 +46,8 @@ interface IRenderMenuOptions {
   mods?: { [id: string]: IModWithState };
 }
 
-const renderMenu = ({
+/** Opens the menu in a popover, so its submenus can open. */
+const renderMenu = async ({
   category = [],
   categories = CATEGORIES,
   fetchingCategories = false,
@@ -53,15 +57,24 @@ const renderMenu = ({
   const store = makeModsTableStore({ categories, fetchingCategories });
   const menu = (ticked: string[]) => (
     <Provider store={store}>
-      <ModsTableCategoryMenu
-        category={ticked}
-        mods={mods}
-        onChange={onChange}
-        onSelect={vi.fn<() => void>()}
-      />
+      <Popover>
+        <PopoverButton>Open</PopoverButton>
+
+        <PopoverPanel>
+          {() => (
+            <ModsTableCategoryMenu
+              category={ticked}
+              mods={mods}
+              onChange={onChange}
+              onSelect={vi.fn<() => void>()}
+            />
+          )}
+        </PopoverPanel>
+      </Popover>
     </Provider>
   );
   const { rerender } = render(menu(category));
+  await userEvent.click(screen.getByRole("button", { name: "Open" }));
 
   return { onChange, store, retick: (ticked: string[]) => rerender(menu(ticked)) };
 };
@@ -71,34 +84,77 @@ const ROW = "mods-table-category-";
 /** The id of the one row for ticked categories the game no longer has. */
 const GONE_ROW = ":gone";
 
-/** The rows' category ids, in order. */
+/** The rows' category ids, in order, a submenu's row's ending in "-menu". */
 const rowIds = () =>
-  screen
-    .queryAllByRole("menuitemcheckbox")
-    .map((row) => row.getAttribute("data-testid")?.slice(ROW.length));
+  [...document.querySelectorAll(`[role^="menuitem"][data-testid^="${ROW}"]`)].map((row) =>
+    row.getAttribute("data-testid")?.slice(ROW.length),
+  );
+
+/** Opens the submenu of the row with this name. */
+const openSubmenu = async (name: string) => {
+  await userEvent.click(screen.getByRole("menuitem", { name }));
+  return screen.findByRole("menu", { name });
+};
 
 describe("ModsTableCategoryMenu", () => {
-  it("lists the categories the mods use, with No category first", () => {
-    renderMenu();
+  it("lists the categories the mods use as nested menus, with No category first", async () => {
+    await renderMenu();
 
-    expect(rowIds()).toEqual([NO_CATEGORY, "1", "2"]);
+    expect(rowIds()).toEqual([NO_CATEGORY, "1-menu"]);
+
+    await openSubmenu("Characters");
+
+    expect(rowIds()).toEqual([NO_CATEGORY, "1-menu", "1", "2"]);
   });
 
-  it("counts the mods in each, unknown categories under No category", () => {
-    renderMenu();
+  it("counts the mods in each, unknown categories under No category", async () => {
+    await renderMenu();
 
     expect(screen.getByTestId(`${ROW}${NO_CATEGORY}`).textContent).toMatch(/2$/);
+
+    await openSubmenu("Characters");
+
     expect(screen.getByTestId(`${ROW}1`).textContent).toMatch(/1$/);
+    expect(screen.getByTestId(`${ROW}2`).textContent).toMatch(/1$/);
   });
 
-  it("keeps a ticked category no mod uses, so it can be unticked", () => {
-    renderMenu({ category: ["3"] });
+  it("keeps a parent no mod is in, to reach those under it, counting none for itself", async () => {
+    await renderMenu({ mods: { child: MODS.child } });
+
+    await openSubmenu("Characters");
+
+    expect(screen.getByTestId(`${ROW}1`).textContent).toMatch(/0$/);
+  });
+
+  it("puts the game's sole top level first, then what's under it in its place", async () => {
+    await renderMenu({
+      categories: {
+        "1": { name: "Skyrim", parentCategory: undefined, order: 0 },
+        "2": { name: "Armour", parentCategory: "1", order: 1 },
+        "3": { name: "Heavy", parentCategory: "2", order: 2 },
+        "4": { name: "Audio", parentCategory: "1", order: 3 },
+      },
+      mods: { armour: mod("armour", "2"), heavy: mod("heavy", "3") },
+    });
+
+    expect(rowIds()).toEqual(["1", "2-menu"]);
+  });
+
+  it("pins what was ticked when it opened by its own name, from inside the tree", async () => {
+    await renderMenu({ category: ["2"] });
+
+    expect(rowIds()).toEqual([NO_CATEGORY, "2", "1-menu"]);
+    expect(screen.getByTestId(`${ROW}2`).textContent).toMatch(/^New Characters/);
+  });
+
+  it("keeps a ticked category no mod uses, so it can be unticked", async () => {
+    await renderMenu({ category: ["3"] });
 
     expect(rowIds()).toContain("3");
   });
 
-  it("keeps the rows ticked when it opened once they're unticked", () => {
-    const { retick } = renderMenu({
+  it("keeps the rows ticked when it opened once they're unticked", async () => {
+    const { retick } = await renderMenu({
       mods: { parent: MODS.parent },
       category: ["3", NO_CATEGORY, "12"],
     });
@@ -109,7 +165,7 @@ describe("ModsTableCategoryMenu", () => {
   });
 
   it("keeps ticked categories the game no longer has as one row, which unticks them all", async () => {
-    const { onChange } = renderMenu({ category: ["1", "12", "57"] });
+    const { onChange } = await renderMenu({ category: ["1", "12", "57"] });
 
     expect(rowIds().filter((id) => id === GONE_ROW)).toHaveLength(1);
 
@@ -118,8 +174,12 @@ describe("ModsTableCategoryMenu", () => {
     expect(onChange).toHaveBeenLastCalledWith(["1"]);
   });
 
-  it("starts afresh once the categories arrive while it's open", () => {
-    const { store } = renderMenu({ categories: null, fetchingCategories: true, category: ["12"] });
+  it("starts afresh once the categories arrive while it's open", async () => {
+    const { store } = await renderMenu({
+      categories: null,
+      fetchingCategories: true,
+      category: ["12"],
+    });
 
     act(() => {
       store.dispatch(loadCategories(MODS_TABLE_TEST_GAME, CATEGORIES));
@@ -128,35 +188,35 @@ describe("ModsTableCategoryMenu", () => {
     expect(screen.getByTestId(`${ROW}${GONE_ROW}`)).not.toHaveAttribute("data-shows-box-on-hover");
   });
 
-  it("says there are no categories in use when no mod has one", () => {
-    renderMenu({ mods: {} });
+  it("says there are no categories in use when no mod has one", async () => {
+    await renderMenu({ mods: {} });
 
     expect(rowIds()).toEqual([]);
     expect(screen.getByRole("status")).toBeInTheDocument();
   });
 
-  it("leaves No category out while no mod counts under it", () => {
-    renderMenu({ mods: { parent: MODS.parent } });
+  it("leaves No category out while no mod counts under it", async () => {
+    await renderMenu({ mods: { parent: MODS.parent } });
 
     expect(rowIds()).not.toContain(NO_CATEGORY);
   });
 
-  it("keeps No category while it's ticked", () => {
-    renderMenu({ mods: { parent: MODS.parent }, category: [NO_CATEGORY] });
+  it("keeps No category while it's ticked", async () => {
+    await renderMenu({ mods: { parent: MODS.parent }, category: [NO_CATEGORY] });
 
     expect(rowIds()).toContain(NO_CATEGORY);
   });
 
-  it("shows loading while the game's categories are being fetched", () => {
-    renderMenu({ categories: null, fetchingCategories: true });
+  it("shows loading while the game's categories are being fetched", async () => {
+    await renderMenu({ categories: null, fetchingCategories: true });
 
     expect(screen.getByTestId("mods-table-category-menu")).toHaveAttribute("data-state", "loading");
     expect(rowIds()).toEqual([]);
     expect(screen.getByRole("status")).toBeInTheDocument();
   });
 
-  it("says categories aren't available when none are saved or coming", () => {
-    renderMenu({ categories: null });
+  it("says categories aren't available when none are saved or coming", async () => {
+    await renderMenu({ categories: null });
 
     expect(screen.getByTestId("mods-table-category-menu")).toHaveAttribute(
       "data-state",
@@ -167,8 +227,9 @@ describe("ModsTableCategoryMenu", () => {
   });
 
   it("ticks a category", async () => {
-    const { onChange } = renderMenu();
+    const { onChange } = await renderMenu();
 
+    await openSubmenu("Characters");
     await userEvent.click(screen.getByTestId(`${ROW}1`));
 
     expect(onChange).toHaveBeenLastCalledWith(["1"]);

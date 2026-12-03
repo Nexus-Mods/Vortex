@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
 import { isFetchingCategories, knownCategories } from "@/extensions/category_management/selectors";
-import { categoryChoicesBelowSoleTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
+import { categoryChildren } from "@/extensions/category_management/util/category_children/categoryChildren";
+import { hidesSoleTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import {
   countModsByCategory,
   NO_CATEGORY,
@@ -39,13 +40,14 @@ const GONE = ":gone";
 const rowTestId = (id: string) => `mods-table-category-${id}`;
 
 /**
- * The Category filter's choices: the categories the game's mods are in, and any ticked that none
- * are, each with its count, in the user's order, searchable, then one row for any ticked that the
- * game no longer has, which unticks them all; No category above them while a mod
- * has none, or one the game's categories don't have. A row ticked when it opened stays until it
- * opens again, though it's unticked. Until the game's categories are known it
- * says they're loading, or that they aren't available, rather than counting every mod as having
- * none.
+ * The Category filter's choices: No category while a mod has none, or one the game's categories
+ * don't have; then the categories the mods are in, and any ticked, as nested menus as deep as the
+ * user nested them, each parent heading its own submenu as a choice and kept, with no mods of its
+ * own, to reach what's under it; then one row for any ticked the game no longer has, which unticks
+ * them all. Where the game's own top level is the only one, it comes first and what's under it
+ * takes its place. Each choice has its count; a row ticked when it opened stays until it opens
+ * again. Until the game's categories are known it says they're loading, or that they aren't
+ * available, rather than counting every mod as having none.
  */
 export const ModsTableCategoryMenu = ({
   mods,
@@ -57,7 +59,7 @@ export const ModsTableCategoryMenu = ({
 }: IModsTableCategoryMenuProps) => {
   const { t } = useTranslation("mod_management");
   const categories = useSelector(knownCategories);
-  const choices = useSelector(categoryChoicesBelowSoleTopLevel);
+  const hideTopLevel = useSelector(hidesSoleTopLevel);
   const gameId = useSelector(activeGameId);
   const isFetching = useSelector((state: IState) => isFetchingCategories(state, gameId));
   const counts = useMemo(() => countModsByCategory(mods, categories), [categories, mods]);
@@ -109,15 +111,28 @@ export const ModsTableCategoryMenu = ({
       ]
     : [];
 
+  const childIds = categoryChildren(categories);
+  const isShown = (id: string): boolean =>
+    counts.has(id) || kept.has(id) || (childIds.get(id) ?? []).some(isShown);
+  const row = (id: string): IFilterChoice => ({
+    id,
+    label: categories[id].name,
+    count: counts.get(id) ?? 0,
+    testId: rowTestId(id),
+  });
+  const node = (id: string): IFilterChoice => {
+    const children = (childIds.get(id) ?? []).filter(isShown).map(node);
+    return { ...row(id), ...(!!children.length && { children }) };
+  };
+
   const rows: IFilterChoice[] = [
-    ...choices
-      .filter(({ value }) => counts.has(value) || kept.has(value))
-      .map(({ value, label }) => ({
-        id: value,
-        label,
-        count: counts.get(value) ?? 0,
-        testId: rowTestId(value),
-      })),
+    ...(childIds.get("") ?? []).flatMap((id) =>
+      hideTopLevel && childIds.has(id)
+        ? [row(id), ...(childIds.get(id) ?? []).filter(isShown).map(node)]
+        : isShown(id)
+          ? [node(id)]
+          : [],
+    ),
     ...gone,
   ];
 
