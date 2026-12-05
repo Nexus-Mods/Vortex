@@ -1746,7 +1746,10 @@ class InstallManager {
                           });
                         }
                         rules = existingMod.rules || [];
-                        overrides = existingMod.fileOverrides;
+                        // keeping both: the new copy starts with no file overrides. The existing
+                        // copy's were worked out against the mods it shared files with; copied over,
+                        // they can leave a file the two copies share deployed by neither.
+                        overrides = [];
                         fullInfo.previous = existingMod.attributes;
                         return Promise.resolve();
                       } else if (action === REPLACE_ACTION) {
