@@ -1,4 +1,6 @@
 {
+  "{{count}} mod could not be installed_plural": "{{count}} mods could not be installed",
+  "{{count}} optional mod could not be installed_plural": "{{count}} optional mods could not be installed",
   "browse": {
     "title": "Browse Collections ({{total}})",
     "selectGame": "Please select a game to browse collections.",
