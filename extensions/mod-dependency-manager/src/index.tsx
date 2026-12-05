@@ -256,7 +256,7 @@ async function updateOverrides(
   api: types.IExtensionApi,
   startTime: number,
   edits: FileOverridesByMod,
-): Promise<void> {
+): Promise<boolean> {
   // Make sure this never gets called before the rules had a chance to calculate.
   const state = api.store.getState();
   const gameMode = selectors.activeGameId(state);
@@ -265,7 +265,7 @@ async function updateOverrides(
     state?.session?.["dependencies"]?.conflicts ?? {};
   if (!gameMode || !mods) {
     // No active game/no mods.
-    return;
+    return false;
   }
 
   const { changes, purgeFirst } = planOverrideUpdate(
@@ -275,7 +275,7 @@ async function updateOverrides(
     edits,
   );
   if (Object.keys(changes).length === 0) {
-    return;
+    return false;
   }
 
   log("info", "starting purge activity to update overrides");
@@ -298,7 +298,7 @@ async function updateOverrides(
     const purgeEndTime = new Date().getTime();
     const elapsedPurgeTime = (purgeEndTime - startTime) / 1000;
     log("info", `finished purge activity in ${elapsedPurgeTime} seconds`);
-    return Promise.resolve();
+    return purgeFirst;
   });
 }
 
@@ -1234,10 +1234,18 @@ function once(api: types.IExtensionApi) {
           const startTime = new Date().getTime();
           addFileOverrides(api);
           return updateOverrides(api, startTime, edits ?? {})
-            .then(() => {
+            .then((purged) => {
               const endTime = new Date().getTime();
               const elapsedTime = (endTime - startTime) / 1000;
               log("info", "Updated file overrides in " + elapsedTime + " seconds");
+              // the purge took every mod out of the game folder: deploy again rather than leave
+              // it empty until the user applies
+              if (!purged) {
+                return undefined;
+              }
+              return util
+                .toPromise((cb) => api.events.emit("deploy-mods", cb))
+                .catch((err) => log("warn", "failed to apply after updating overrides", err));
             })
             .catch((err) => {
               // If the user canceled the update (probably during the purge), we don't want to
