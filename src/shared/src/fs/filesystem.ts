@@ -184,6 +184,20 @@ export interface FileSystem {
    * @throws {@link VortexError}
    * */
   createLink(from: QualifiedPath, to: QualifiedPath, type: "hardlink" | "symlink"): Promise<void>;
+
+  /**
+   * Sets the modification time of the file or directory at `path`.
+   *
+   * The time is stored to millisecond precision, finer parts of `modifiedTime` are dropped.
+   * No other timestamp is changed or promised, see `docs/filesystem.md`. If `path` is a
+   * symlink, the time of its target is set.
+   *
+   * Changing the contents of a directory changes its modification time, so set the time of a
+   * directory after its contents are final.
+   *
+   * @throws {@link VortexError}
+   * */
+  setModifiedTime(path: QualifiedPath, modifiedTime: Temporal.Instant): Promise<void>;
 }
 
 /** @public */
@@ -257,6 +271,8 @@ export interface FileSystemBackend {
   ): Promise<ReadableStream<Uint8Array> | WritableStream<Uint8Array>>;
 
   createLink(from: ResolvedPath, to: ResolvedPath, type: "hardlink" | "symlink"): Promise<void>;
+
+  setModifiedTime(path: ResolvedPath, modifiedTime: Temporal.Instant): Promise<void>;
 }
 
 /** @public */

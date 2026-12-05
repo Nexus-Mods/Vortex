@@ -193,6 +193,12 @@ export class ChaosFS implements FileSystem {
     return this.#inner.createLink(from, to, type);
   }
 
+  async setModifiedTime(path: QualifiedPath, modifiedTime: Temporal.Instant): Promise<void> {
+    const rule = this.#match("setModifiedTime", undefined, [path]);
+    if (rule !== undefined) return throwFault(rule, [path]);
+    return this.#inner.setModifiedTime(path, modifiedTime);
+  }
+
   #match(
     op: keyof FileSystem,
     mode: string | undefined,
