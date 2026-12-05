@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ModalWrapper` and `ModalPanel`, the modal Vortex's own dialogs use. Unlike `Modal`, a dialog opened over one keeps keyboard focus. Leave out `onClose` for a modal that only its own buttons close: Escape and clicks outside then do nothing
 - `Button`, the button Vortex's own dialogs use. In a modal, the primary action is the default `Button` and a secondary one such as "Cancel" next to it is `appearance="moderate" brand="neutral"`
 - `IActionOptions`: `panel` property, for an action that opens a panel instead of running. It's given the ids the action is for, plus `close` and `dismiss` to put the panel (and the menu it opened from) away. Only the new Mods table's row menu and selection bar (`mods-action-icons`, `mods-multirow-actions`) support it, so set `isModernOnly` too
+- `IExtensionApi.openUrl(url)` opens a URL in the default application for its scheme, and `IExtensionApi.openFile(path)` opens a file or folder in its default application. Both log and ignore a target they can't open, such as an empty path, or a filesystem path passed to `openUrl`. They will replace `util.opn`, whose deprecation will be announced here once they've reached a stable release
 
 ### Removed
 
