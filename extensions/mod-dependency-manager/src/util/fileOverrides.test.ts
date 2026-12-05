@@ -1,6 +1,7 @@
 import { VortexModId } from "@vortex/shared";
 import { describe, expect } from "vitest";
 
+import { enabledModIds } from "../selectors";
 import {
   DINPUT_MOD,
   ENB_MOD,
@@ -8,6 +9,7 @@ import {
   SHARED_FILE,
   test,
 } from "../test-utils/sharedFileTest";
+import { hasUnprovidedFiles } from "./fileOverrides";
 import notifyModTypeConflict from "./modTypeConflictNotification";
 
 describe("planOverrideUpdate", () => {
@@ -113,6 +115,44 @@ describe("planOverrideUpdate", () => {
       overrides: { [DINPUT_MOD]: [], [ENB_MOD]: [SHARED_FILE] },
       purgeFirst: false,
     });
+  });
+});
+
+function unprovided(shared: { getState: () => any; gameId: string }) {
+  const state = shared.getState();
+  return hasUnprovidedFiles(
+    state.persistent.mods[shared.gameId],
+    enabledModIds(state),
+    state.session.dependencies.conflicts,
+  );
+}
+
+describe("hasUnprovidedFiles", () => {
+  test("finds a shared file every mod that has it excludes", ({ makeSharedFile }) => {
+    const shared = makeSharedFile({
+      enbModType: "dinput",
+      dinputOverrides: [SHARED_FILE],
+      enbOverrides: [SHARED_FILE],
+    });
+
+    expect(unprovided(shared)).toBe(true);
+  });
+
+  test("is satisfied while one of the mods deploys the shared file", ({ makeSharedFile }) => {
+    const shared = makeSharedFile({ enbModType: "dinput", dinputOverrides: [SHARED_FILE] });
+
+    expect(unprovided(shared)).toBe(false);
+  });
+
+  test("an update leaves one mod deploying a file both excluded", ({ makeSharedFile }) => {
+    const shared = makeSharedFile({
+      enbModType: "dinput",
+      dinputOverrides: [SHARED_FILE],
+      enbOverrides: [SHARED_FILE],
+      dinputRules: [loadOrderRule("before", ENB_MOD)],
+    });
+
+    expect(shared.plan().overrides).toEqual({ [DINPUT_MOD]: [SHARED_FILE], [ENB_MOD]: [] });
   });
 });
 
