@@ -381,6 +381,7 @@ export interface IManagerInternals {
   mActiveInstalls: Map<string, IActiveInstallation>;
   // the install a queued dependency runs; stubbed to model its outcome
   installModAsync: (...args: unknown[]) => Promise<string>;
+  downloadDependencyAsync: (...args: unknown[]) => Promise<string>;
 }
 
 /** What a profile switch test arranges. */

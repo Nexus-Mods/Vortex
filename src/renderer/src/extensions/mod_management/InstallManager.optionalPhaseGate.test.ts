@@ -26,7 +26,10 @@ import type { IDriverHarnessState, IInstallManagerHarness } from "../../test-uti
 import { test as imTest } from "../../test-utils/installManagerTest";
 import { generateCollectionSessionId, modRuleId } from "../../util/collectionInstallSession";
 import { getCollectionInstallProgress } from "../../util/collectionInstallSessionSelectors";
+import { UserCanceled } from "../../util/CustomErrors";
 import { MOD_TYPE } from "../collections/constants";
+import type { IDependency } from "./types/IDependency";
+import * as dependencies from "./util/dependencies";
 import { OPTIONAL_PHASE } from "./util/rulePhase";
 
 vi.mock("../../util/log", () => {
@@ -303,6 +306,51 @@ describe("collection install completion with a selected, already-downloaded opti
       ).toBe("downloading");
     },
   );
+});
+
+describe("optional browser downloads", () => {
+  for (const skipped of [true, false]) {
+    imTest(
+      `handles browser cancellation with skipped=${skipped}`,
+      async ({ makeInstallManager }) => {
+        const { h } = makeParkedInstall(makeInstallManager, {
+          optional: "pending",
+          noDownloadRecord: true,
+        });
+        const gather = vi.spyOn(dependencies, "default").mockResolvedValue([
+          {
+            reference: taggedOptionalRule.reference,
+            download: undefined,
+            lookupResults: [{ value: { sourceURI: "https://example.invalid/mod" } }],
+          } as IDependency,
+        ]);
+        const mgr = internals(h.manager);
+        const download = vi
+          .spyOn(mgr, "downloadDependencyAsync")
+          .mockRejectedValue(new UserCanceled(skipped));
+        mgr.mDependencyInstalls[COLLECTION] = () => undefined;
+
+        try {
+          mgr.driveSelectedOptionals(h.api, COLLECTION);
+          await new Promise<void>((resolve) => setImmediate(resolve));
+
+          expect(download).toHaveBeenCalledOnce();
+          const state = h.getState();
+          const ruleId = modRuleId(taggedOptionalRule);
+          expect(state.session.collections.activeSession?.mods[ruleId]?.status).toBe(
+            skipped ? "ignored" : "downloading",
+          );
+          expect(
+            state.persistent.mods[GAME][COLLECTION].rules.find((rule) => modRuleId(rule) === ruleId)
+              ?.ignored,
+          ).toBe(skipped);
+        } finally {
+          gather.mockRestore();
+          download.mockRestore();
+        }
+      },
+    );
+  }
 });
 
 describe("stall recovery", () => {

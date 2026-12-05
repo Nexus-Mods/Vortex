@@ -62,6 +62,32 @@ const repoRule = (overrides: Partial<IModRule["reference"]> = {}): IModRule =>
     }),
   });
 
+test("settles only the explicit rule when two members share a reference", ({ makeApi }) => {
+  const reference = makeReference({ tag: "shared-tag" });
+  const required = makeRule({ type: "requires", reference });
+  const optional = makeRule({ type: "recommends", reference, ignored: false });
+  const h = makeApi({
+    mods: { [GAME_ID]: { [COLLECTION_ID]: makeMod({ rules: [required, optional] }) } },
+    session: makeInstallState({
+      activeSession: makeSession({
+        sessionId: SESSION_ID,
+        collectionId: COLLECTION_ID,
+        gameId: GAME_ID,
+        mods: {
+          [modRuleId(required)]: makeModInstallInfo({ rule: required, status: "pending" }),
+          [modRuleId(optional)]: makeModInstallInfo({ rule: optional, status: "downloading" }),
+        },
+      }),
+    }),
+  });
+
+  expect(markCollectionMemberSkipped(h.api, { ruleId: modRuleId(optional) })).toBe(true);
+  expect(statusOf(h, required)).toBe("pending");
+  expect(statusOf(h, optional)).toBe("ignored");
+  const rules = h.getState().persistent.mods[GAME_ID][COLLECTION_ID].rules;
+  expect(rules).toEqual([required, { ...optional, ignored: true }]);
+});
+
 describe("markCollectionMemberSkipped - automatic skip (mod reference)", () => {
   test("ignores the member whose reference matches the skipped dependency", ({ makeApi }) => {
     const rule = makeRule({ type: "requires", reference: makeReference({ tag: "mod-a" }) });
