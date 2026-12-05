@@ -84,6 +84,7 @@ import { genDefaultsAction } from "./util/defaults";
 import { addExtension } from "./util/extension";
 import InstallDriver from "./util/InstallDriver";
 import { canLinkProfile, findLinkedCollection, linkProfileToCollection } from "./util/profileLink";
+import { removeCollectionDownloads } from "./util/removeCollectionDownloads";
 import { makeCollectionModsResolver } from "./util/resolveCollectionMods/resolveCollectionMods";
 import { getActiveInstallSession } from "./util/selectors";
 import { makeCollectionId } from "./util/transformCollection";
@@ -464,9 +465,9 @@ async function removeCollection(
   const deleteArchives = result.input.delete_archives;
   const deleteMods = result.input.delete_mods;
 
-  modsBeingRemoved.add(makeModKey(gameId, modId));
-
-  await pauseCollection(api, gameId, modId, true, "remove");
+  const removalKey = makeModKey(gameId, modId);
+  if (modsBeingRemoved.has(removalKey)) return;
+  modsBeingRemoved.add(removalKey);
 
   let progress = 0;
   const notiId = shortid();
@@ -489,32 +490,56 @@ async function removeCollection(
   };
 
   try {
+    await pauseCollection(api, gameId, modId, true, "remove");
     doProgress("Removing downloads", 0);
-    const downloads = state.persistent.downloads.files;
+    const downloads = api.getState().persistent.downloads.files;
+    const reportBusy = (ids: string[]) => {
+      api.sendNotification({
+        type: "warning",
+        title: "Collection archives are in use",
+        message:
+          "Close any application using these files, then try removing {{name}} again with the same " +
+          "removal options.\n{{archives}}",
+        replace: {
+          name: modName,
+          archives: ids.map((id) => downloads[id]?.localPath ?? id).join("\n"),
+        },
+      });
+    };
 
     // either way, all running downloads are canceled. If selected, so are finished downloads
+    const memberDownloads = new Set<string>();
+    for (const rule of collection.rules ?? []) {
+      const id = findDownloadByRef(rule.reference, downloads);
+      if (id === undefined) continue;
+      const download = downloads[id];
+      if (download !== undefined && (deleteArchives || download.state !== "finished")) {
+        memberDownloads.add(id);
+      }
+    }
     let completed = 0;
-    await Promise.all(
-      (collection.rules ?? []).map(async (rule) => {
-        const dlId = findDownloadByRef(rule.reference, downloads);
+    const busyMembers = await removeCollectionDownloads(api, [...memberDownloads], {
+      shouldRemove: (id) => {
+        const download = api.getState().persistent.downloads.files[id];
+        return download !== undefined && (deleteArchives || download.state !== "finished");
+      },
+      onProcessed: () =>
+        doProgress("Removing downloads", 50 * (completed++ / memberDownloads.size)),
+    });
+    if (busyMembers.length > 0) {
+      reportBusy(busyMembers);
+      return;
+    }
 
-        if (dlId !== undefined) {
-          const download = state.persistent.downloads.files[dlId];
-          if (download !== undefined && (deleteArchives || download.state !== "finished")) {
-            await toPromise((cb) =>
-              api.events.emit("remove-download", dlId, cb, {
-                silent: true,
-                confirmed: true,
-              }),
-            );
-          }
-        }
-        doProgress("Removing downloads", 50 * (completed++ / collection.rules.length));
-      }),
-    );
+    if (collection.archiveId !== undefined && downloads[collection.archiveId] !== undefined) {
+      const busy = await removeCollectionDownloads(api, [collection.archiveId]);
+      if (busy.length > 0) {
+        reportBusy(busy);
+        return;
+      }
+    }
 
     doProgress("Removing mods", 50);
-    completed = 0;
     // if selected, remove mods
     if (deleteMods) {
       const removeMods: string[] = (collection.rules ?? [])
@@ -537,15 +562,6 @@ async function removeCollection(
     {
       // finally remove the collection itself
       doProgress("Removing collection", 0.99);
-      const download = state.persistent.downloads.files[collection.archiveId];
-      if (download !== undefined) {
-        await toPromise((cb) =>
-          api.events.emit("remove-download", collection.archiveId, cb, {
-            silent: true,
-            confirmed: true,
-          }),
-        );
-      }
       await toPromise((cb) =>
         api.events.emit("remove-mod", gameId, modId, cb, {
           silent: true,
@@ -565,7 +581,7 @@ async function removeCollection(
       });
     }
   } finally {
-    modsBeingRemoved.delete(makeModKey(gameId, modId));
+    modsBeingRemoved.delete(removalKey);
     api.dismissNotification(notiId);
   }
 }
