@@ -55,6 +55,7 @@ import {
   type PropertiesOpenedVia,
   useModsTableAnalytics,
 } from "../../hooks/use_mods_table_analytics/useModsTableAnalytics.hook";
+import { useModsTableCollectionRequest } from "../../hooks/use_mods_table_collection_request/useModsTableCollectionRequest.hook";
 import {
   type IModsTableColumn,
   useModsTableColumns,
@@ -562,6 +563,7 @@ export const ModsTableSwitch = ({
     clearFilters: suspendFilters,
   });
   useModsTableNameFilter(setSearch, newTable);
+  useModsTableCollectionRequest({ setFilters, setSearch });
 
   const displayOptions = useDisplayOptionsAction({
     label: t("modsTable::toolbar::viewOptions"),
