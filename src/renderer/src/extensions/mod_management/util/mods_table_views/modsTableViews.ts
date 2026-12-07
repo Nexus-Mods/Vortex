@@ -1,7 +1,6 @@
 import type { TFunction } from "i18next";
 
 import type { ITableGroup, ITableSort } from "@/ui/components/table/Table.types";
-import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 
 import { MOD_TYPE as COLLECTION_TYPE } from "../../../collections/constants";
 import type { IMod } from "../../types/IMod";
@@ -23,8 +22,6 @@ export interface IModRowState {
   changing: boolean;
   /** Its versions, the mod first and alone when it has only the one; unset without grouping. */
   alternatives: IModWithState[] | undefined;
-  /** Its own actions, for its row. */
-  actions: IToolbarAction[];
 }
 
 export interface IModRow extends IModRowState {
@@ -37,14 +34,13 @@ export interface IModRow extends IModRowState {
 /** Builds a mod's row from what the table shows for it. */
 export type ModRowFor = (mod: IModWithState) => IModRow;
 
-/** A row with nothing but the mod: on as the mod says, idle, with no other versions or actions. */
+/** A row with nothing but the mod: on as the mod says, idle, with no other versions. */
 const plainRow: ModRowFor = (mod) => ({
   mod,
   name: displayName(mod),
   enabled: !!mod.enabled,
   changing: false,
   alternatives: undefined,
-  actions: [],
 });
 
 /**
@@ -61,7 +57,6 @@ export const makeModRowCache = () => {
       kept?.mod === mod &&
       kept.enabled === state.enabled &&
       kept.changing === state.changing &&
-      kept.actions === state.actions &&
       sameItems(kept.alternatives, state.alternatives)
     ) {
       return kept;

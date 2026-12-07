@@ -86,7 +86,7 @@ import { CollectionRevision } from "../collection_revision/CollectionRevision";
 import { DisableSharedModsModal } from "../disable_shared_mods_modal/DisableSharedModsModal";
 import { ModHoverCard } from "../mod_hover_card/ModHoverCard";
 import { ModPropertiesPanel } from "../mod_properties_panel/ModPropertiesPanel";
-import { actionsWidth, ModRowActions, PINNED_ACTION_WIDTH } from "../mod_row_actions/ModRowActions";
+import { actionsWidth, PINNED_ACTION_WIDTH } from "../mod_row_actions/ModRowActions";
 import {
   MOD_VERSION_GROUPS,
   ModVersion,
@@ -96,6 +96,10 @@ import {
 } from "../mod_version/ModVersion";
 import { ModsTableColumnToggles } from "../mods_table_column_toggles/ModsTableColumnToggles";
 import { ModsTableGroupBy } from "../mods_table_group_by/ModsTableGroupBy";
+import {
+  ModsTableRowActions,
+  ModsTableRowActionsContext,
+} from "../mods_table_row_actions/ModsTableRowActions";
 import { ModsTableToolbar } from "../mods_table_toolbar/ModsTableToolbar";
 
 interface IModsTableSwitchProps {
@@ -386,13 +390,13 @@ export const ModsTableSwitch = ({
         },
         groupOrder: STATUS_GROUPS,
         groupValueLabel: groupNames.status,
-        cell: ({ mod, name, enabled, changing: isChanging, actions }) => (
-          <ModRowActions
-            actions={actions}
+        cell: ({ mod, name, enabled, changing: isChanging }) => (
+          <ModsTableRowActions
             enabled={enabled}
             installLabel={t("modsTable::rowActions::installMod", { name })}
             isLoading={isChanging}
             label={t("modsTable::rowActions::enabled", { name })}
+            mod={mod}
             modId={mod.id}
             modState={mod.state}
             switchOnly={multiSelected}
@@ -529,10 +533,10 @@ export const ModsTableSwitch = ({
         enabled: isEnabled(mod),
         changing: changing.has(mod.id),
         alternatives: alternatives[mod.id],
-        actions: rowActionsFor(mod),
       }),
-    [alternatives, changing, isEnabled, rowActionsFor, rowCache],
+    [alternatives, changing, isEnabled, rowCache],
   );
+  const rowActionsLookup = useMemo(() => ({ actionsFor: rowActionsFor }), [rowActionsFor]);
   const allRows = useMemo(() => allModRows(tableMods, rowFor), [tableMods, rowFor]);
   useEffect(() => rowCache.forget(tableMods), [rowCache, tableMods]);
   const isFiltering = isFilteringMods(filters);
@@ -736,43 +740,45 @@ export const ModsTableSwitch = ({
       >
         <RegisteredModsInputsProvider value={registered.inputs}>
           <LegacyTitleTooltips>
-            <Table
-              {...tableProps}
-              {...data}
-              aside={
-                <div
-                  className={joinClasses([
-                    "absolute top-(--properties-top) right-0 h-[calc(100cqb-var(--properties-top))]",
-                    "pointer-events-auto overflow-x-clip bg-surface-low transition-[width]",
-                    "before:absolute before:inset-y-0 before:left-0 before:w-px",
-                    "before:bg-[linear-gradient(to_bottom,transparent,var(--color-stroke-weak)_3rem)]",
-                    showProperties ? "w-(--properties-width)" : "w-0",
-                  ])}
-                  data-testid="mod-properties-slot"
-                  onTransitionEnd={(event) => {
-                    if (event.target === event.currentTarget && !showProperties) {
-                      setPanelMounted(false);
-                    }
-                  }}
-                >
-                  {(showProperties || panelMounted) && (
-                    <ErrorBoundary
-                      className="w-(--properties-width)"
-                      resetKey={selectedIds.join("\n")}
-                      visible
-                      onHide={() => setPropertiesOpen(false)}
-                    >
-                      <ModPropertiesPanel
-                        className="max-h-[calc(100%-0.5rem)] w-(--properties-width)"
-                        memberships={memberships}
-                        mods={selectedMods}
-                        registered={registeredDetails}
-                      />
-                    </ErrorBoundary>
-                  )}
-                </div>
-              }
-            />
+            <ModsTableRowActionsContext.Provider value={rowActionsLookup}>
+              <Table
+                {...tableProps}
+                {...data}
+                aside={
+                  <div
+                    className={joinClasses([
+                      "absolute top-(--properties-top) right-0 h-[calc(100cqb-var(--properties-top))]",
+                      "pointer-events-auto overflow-x-clip bg-surface-low transition-[width]",
+                      "before:absolute before:inset-y-0 before:left-0 before:w-px",
+                      "before:bg-[linear-gradient(to_bottom,transparent,var(--color-stroke-weak)_3rem)]",
+                      showProperties ? "w-(--properties-width)" : "w-0",
+                    ])}
+                    data-testid="mod-properties-slot"
+                    onTransitionEnd={(event) => {
+                      if (event.target === event.currentTarget && !showProperties) {
+                        setPanelMounted(false);
+                      }
+                    }}
+                  >
+                    {(showProperties || panelMounted) && (
+                      <ErrorBoundary
+                        className="w-(--properties-width)"
+                        resetKey={selectedIds.join("\n")}
+                        visible
+                        onHide={() => setPropertiesOpen(false)}
+                      >
+                        <ModPropertiesPanel
+                          className="max-h-[calc(100%-0.5rem)] w-(--properties-width)"
+                          memberships={memberships}
+                          mods={selectedMods}
+                          registered={registeredDetails}
+                        />
+                      </ErrorBoundary>
+                    )}
+                  </div>
+                }
+              />
+            </ModsTableRowActionsContext.Provider>
           </LegacyTitleTooltips>
         </RegisteredModsInputsProvider>
       </div>

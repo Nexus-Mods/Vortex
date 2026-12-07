@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { VortexModId } from "@vortex/shared";
+import { VortexGameId, VortexModId } from "@vortex/shared";
 import React from "react";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,8 +44,10 @@ vi.mock("../../hooks/use_mod_properties/useModProperties.hook", async (importOri
 
 import type { ITableRowAction } from "@/controls/Table";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
+import { makeMod } from "@/test-utils/builders";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
+import { addMod } from "../../actions/mods";
 import { focusModsTableGroup } from "../../actions/session";
 import type * as ModProperties from "../../hooks/use_mod_properties/useModProperties.hook";
 import { useModProperties } from "../../hooks/use_mod_properties/useModProperties.hook";
@@ -143,6 +145,123 @@ describe("ModsTableSwitch", () => {
     expect(
       within(first).getByRole("checkbox", { name: "modsTable::rowActions::enabled" }),
     ).toHaveAttribute("aria-checked", "true");
+  });
+
+  // Some conditions scan every mod, so asking them for every mod on each change is quadratic.
+  it("asks a row action's condition only about the mods whose rows it draws", () => {
+    // jsdom has no layout: give the page's scroller a height, so only some rows are drawn.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === "page" ? 400 : 0;
+      },
+    );
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const mods = Object.fromEntries(
+      Array.from({ length: 200 }, (_, index) => [
+        `m${index}`,
+        mod(`m${index}`, `Mod ${index}`, true),
+      ]),
+    );
+    render(
+      <Provider store={makeModsTableStore()}>
+        <div data-testid="page" style={{ overflowY: "auto" }}>
+          <ModsTableSwitch
+            legacy={null}
+            mods={mods}
+            rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+            onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+          />
+        </div>
+      </Provider>,
+    );
+
+    const drawn = new Set(bodyRows(screen.getByRole("grid")).map((row) => row.dataset.testid));
+    vi.restoreAllMocks();
+    // A row's actions are asked about its one mod; the selection's about none.
+    const asked = condition.mock.calls
+      .filter(([ids]) => ids.length === 1)
+      .map(([[id]]) => `table-row-${id}`);
+    expect(drawn.size).toBeLessThan(200);
+    expect(asked.filter((id) => !drawn.has(id))).toEqual([]);
+  });
+
+  // Its conditions read the store, so a shown row's actions follow it, though its mod is the same.
+  it("asks a shown row's actions again once the store changes", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    await hoverRow(bodyRows(screen.getByRole("grid"))[0]);
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+
+    expect(before).toBeGreaterThan(0);
+    expect(asked()).toBeGreaterThan(before);
+  });
+
+  it("stops asking a row's actions once the pointer has left it", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    const row = bodyRows(screen.getByRole("grid"))[0];
+    await hoverRow(row);
+    await userEvent.unhover(row);
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+
+    expect(asked()).toBe(before);
+  });
+
+  it("asks a row's actions again once it's pointed at again", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    const row = bodyRows(screen.getByRole("grid"))[0];
+    await hoverRow(row);
+    await userEvent.unhover(row);
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    await hoverRow(row);
+
+    expect(asked()).toBeGreaterThan(before);
   });
 
   it("leaves a collection's own row out of the flat list", () => {

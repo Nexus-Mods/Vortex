@@ -250,13 +250,10 @@ describe("allModRows", () => {
 });
 
 describe("makeModRowCache", () => {
-  // Kept per mod by the table, so the same array while the mod's actions are.
-  const actions: IModRowState["actions"] = [];
   const state = (extra: Partial<IModRowState> = {}): IModRowState => ({
     enabled: true,
     changing: false,
     alternatives: undefined,
-    actions,
     ...extra,
   });
 

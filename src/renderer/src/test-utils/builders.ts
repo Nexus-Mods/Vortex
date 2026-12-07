@@ -245,7 +245,6 @@ export function makeModRow(mod: IModRow["mod"], overrides: Partial<IModRow> = {}
     enabled: !!mod.enabled,
     changing: false,
     alternatives: undefined,
-    actions: [],
     ...overrides,
   };
 }

@@ -5,7 +5,7 @@ import { joinClasses } from "@/ui/utils/joinClasses";
 import type { ITableColumn, ITableGroup } from "./Table.types";
 import { TableCell } from "./TableCell";
 import { TableCheckbox } from "./TableCheckbox";
-import { TableRowEngagedContext } from "./TableRow.context";
+import { TableRowActiveContext, TableRowEngagedContext } from "./TableRow.context";
 import type { ITableRowClick } from "./useTableSelection.hook";
 
 interface ITableRowProps<T, G extends ITableGroup<T>> {
@@ -62,9 +62,10 @@ const isModified = (event: MouseEvent<HTMLDivElement>) =>
   event.ctrlKey || event.metaKey || event.shiftKey;
 
 /**
- * The row's element, which notes once it's pointed at or focused, and counts as engaged while
- * it's selected, so a selected row's actions show as a hovered one's do. Its cells come in as
- * `children`, made by {@link TableRow}, so noting it re-renders only the cells that read it.
+ * The row's element, which notes once it's pointed at or focused, and whether it is now, and
+ * counts as both while it's selected, so a selected row's actions show as a hovered one's do.
+ * Its cells come in as `children`, made by {@link TableRow}, so noting it re-renders only the
+ * cells that read it.
  */
 const EngagingRow = ({
   children,
@@ -72,12 +73,31 @@ const EngagingRow = ({
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode; selected: boolean }) => {
   const [engaged, setEngaged] = useState(false);
-  const engage = () => setEngaged(true);
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   return (
-    <div {...props} onFocus={engage} onPointerEnter={engage}>
+    <div
+      {...props}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setFocused(false);
+        }
+      }}
+      onFocus={() => {
+        setEngaged(true);
+        setFocused(true);
+      }}
+      onPointerEnter={() => {
+        setEngaged(true);
+        setPointed(true);
+      }}
+      onPointerLeave={() => setPointed(false)}
+    >
       <TableRowEngagedContext.Provider value={engaged || selected}>
-        {children}
+        <TableRowActiveContext.Provider value={pointed || focused || selected}>
+          {children}
+        </TableRowActiveContext.Provider>
       </TableRowEngagedContext.Provider>
     </div>
   );
@@ -160,7 +180,8 @@ const TableRowView = <T, G extends ITableGroup<T>>({
 
 /**
  * One item's row: a cell per column, each a subgrid track of the table. Tells its cells once
- * it's been pointed at or focused, through `useTableRowEngaged`. Draws again only when its
+ * it's been pointed at or focused, through `useTableRowEngaged`, and while it is, through
+ * `useTableRowActive`. Draws again only when its
  * props do, so a change to one row leaves the others as they were.
  */
 export const TableRow = memo(TableRowView) as typeof TableRowView;
