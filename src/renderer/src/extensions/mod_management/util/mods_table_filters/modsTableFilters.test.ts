@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { ICategoryDictionary } from "../../../category_management/types/ICategoryDictionary";
+import type { IMod } from "../../types/IMod";
 import type { IModWithState } from "../../types/IModProps";
 import {
   changedFilterKeys,
   countModsByCategory,
+  countModsByCollection,
   filterMods,
   type IModsTableFilters,
   NO_CATEGORY,
+  NO_COLLECTION,
   NO_MODS_TABLE_FILTERS,
 } from "./modsTableFilters";
 
@@ -39,6 +42,7 @@ const filtered = (filters: Partial<IModsTableFilters>) =>
       filters: { ...NO_MODS_TABLE_FILTERS, ...filters },
       isEnabled,
       categories: undefined,
+      memberships: {},
     }),
   );
 
@@ -79,13 +83,20 @@ const byCategory = ({ category, categories, others }: IByCategoryOptions) =>
       filters: { ...NO_MODS_TABLE_FILTERS, ...others, category },
       isEnabled,
       categories,
+      memberships: {},
     }),
   );
 
 describe("filterMods", () => {
   it("keeps the same mods while nothing narrows them", () => {
     expect(
-      filterMods({ mods: MODS, filters: NO_MODS_TABLE_FILTERS, isEnabled, categories: undefined }),
+      filterMods({
+        mods: MODS,
+        filters: NO_MODS_TABLE_FILTERS,
+        isEnabled,
+        categories: undefined,
+        memberships: {},
+      }),
     ).toBe(MODS);
   });
 
@@ -112,6 +123,7 @@ describe("filterMods", () => {
             filters: { ...NO_MODS_TABLE_FILTERS, category: ["2"] },
             isEnabled,
             categories: CATEGORIES,
+            memberships: {},
           }),
         ),
       ).toEqual(["several"]);
@@ -130,6 +142,7 @@ describe("filterMods", () => {
             filters: { ...NO_MODS_TABLE_FILTERS, category: [NO_CATEGORY] },
             isEnabled,
             categories: own,
+            memberships: {},
           }),
         ),
       ).toEqual([]);
@@ -214,12 +227,87 @@ describe("filterMods", () => {
   });
 });
 
+const SOVNGARDE = mod("sovngarde", { type: "collection" }) as IMod;
+const WORKSHOP = mod("workshop", { type: "collection" }) as IMod;
+
+const IN_COLLECTIONS = {
+  both: mod("both"),
+  sovngardeOnly: mod("sovngardeOnly"),
+  workshopOnly: mod("workshopOnly", { enabled: false }),
+  loose: mod("loose"),
+  looseOff: mod("looseOff", { enabled: false }),
+  sovngarde: SOVNGARDE as IModWithState,
+  busy: mod("busy", { state: "installing" }),
+};
+
+/** The collections each of {@link IN_COLLECTIONS} belongs to, by mod id. */
+const MEMBERSHIPS: { [modId: string]: IMod[] } = {
+  both: [SOVNGARDE, WORKSHOP],
+  sovngardeOnly: [SOVNGARDE],
+  workshopOnly: [WORKSHOP],
+};
+
+interface IByCollectionOptions {
+  /** The collection ids ticked. */
+  collection: string[];
+  /** Other filters to combine with. */
+  others?: Partial<IModsTableFilters>;
+}
+
+const byCollection = ({ collection, others }: IByCollectionOptions) =>
+  ids(
+    filterMods({
+      mods: IN_COLLECTIONS,
+      filters: { ...NO_MODS_TABLE_FILTERS, ...others, collection },
+      isEnabled,
+      categories: undefined,
+      memberships: MEMBERSHIPS,
+    }),
+  );
+
+describe("filterMods by collection", () => {
+  it("keeps the mods in any ticked collection", () => {
+    expect(byCollection({ collection: ["workshop"] })).toEqual([
+      "both",
+      "busy",
+      "sovngarde",
+      "workshopOnly",
+    ]);
+  });
+
+  it("keeps the mods in no collection for Not in a collection", () => {
+    expect(byCollection({ collection: [NO_COLLECTION] })).toEqual([
+      "busy",
+      "loose",
+      "looseOff",
+      "sovngarde",
+    ]);
+  });
+
+  it("keeps the mods either choice keeps", () => {
+    expect(byCollection({ collection: ["sovngarde", NO_COLLECTION] })).toEqual([
+      "both",
+      "busy",
+      "loose",
+      "looseOff",
+      "sovngarde",
+      "sovngardeOnly",
+    ]);
+  });
+
+  it("keeps only the mods the other filters keep too", () => {
+    expect(byCollection({ collection: [NO_COLLECTION], others: { status: ["disabled"] } })).toEqual(
+      ["busy", "looseOff", "sovngarde"],
+    );
+  });
+});
+
 describe("changedFilterKeys", () => {
   it("says which filters differ, ignoring order", () => {
     expect(
       changedFilterKeys(
-        { status: ["disabled", "enabled"], update: "all", category: [] },
-        { status: ["enabled", "disabled"], update: "all", category: [] },
+        { status: ["disabled", "enabled"], update: "all", category: [], collection: [] },
+        { status: ["enabled", "disabled"], update: "all", category: [], collection: [] },
       ),
     ).toEqual([]);
     expect(
@@ -242,6 +330,33 @@ describe("changedFilterKeys", () => {
     expect(changedFilterKeys(ticked, { ...NO_MODS_TABLE_FILTERS, category: ["1"] })).toEqual([
       "category",
     ]);
+  });
+
+  it("marks collection changed when its ids differ, in any order", () => {
+    const ticked = { ...NO_MODS_TABLE_FILTERS, collection: ["a", NO_COLLECTION] };
+
+    expect(
+      changedFilterKeys(ticked, { ...NO_MODS_TABLE_FILTERS, collection: [NO_COLLECTION, "a"] }),
+    ).toEqual([]);
+    expect(changedFilterKeys(ticked, NO_MODS_TABLE_FILTERS)).toEqual(["collection"]);
+  });
+});
+
+describe("countModsByCollection", () => {
+  it("counts each collection a mod is in, and mods in none as Not in a collection", () => {
+    expect(countModsByCollection(IN_COLLECTIONS, MEMBERSHIPS)).toEqual(
+      new Map([
+        ["sovngarde", 2],
+        ["workshop", 2],
+        [NO_COLLECTION, 2],
+      ]),
+    );
+  });
+
+  it("counts a mod once per collection, however many of its rules match it", () => {
+    expect(
+      countModsByCollection({ both: IN_COLLECTIONS.both }, { both: [SOVNGARDE, SOVNGARDE] }),
+    ).toEqual(new Map([["sovngarde", 1]]));
   });
 });
 
