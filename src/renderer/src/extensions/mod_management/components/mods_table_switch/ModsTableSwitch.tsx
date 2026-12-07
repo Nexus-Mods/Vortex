@@ -536,7 +536,11 @@ export const ModsTableSwitch = ({
     setSelected(new Set([...selected].filter((id) => !tableMods[id] || !!filteredMods[id])));
   }
 
-  const groups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t);
+  const allGroups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t);
+  const groups = useMemo(
+    () => (isFiltering ? allGroups?.filter((group) => !!group.rows.length) : allGroups),
+    [allGroups, isFiltering],
+  );
 
   const { search, setSearch, changeSearch, isSearching, shownRows, shownGroups } =
     useModsTableSearch({

@@ -44,7 +44,7 @@ vi.mock("../../hooks/use_mod_properties/useModProperties.hook", async (importOri
 
 import type { ITableRowAction } from "@/controls/Table";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
-import { makeModsTableStore } from "@/test-utils/modsTableStore";
+import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import { focusModsTableGroup } from "../../actions/session";
 import type * as ModProperties from "../../hooks/use_mod_properties/useModProperties.hook";
@@ -489,6 +489,29 @@ describe("ModsTableSwitch", () => {
       "Beta",
       "Gamma",
     ]);
+  });
+
+  it("leaves out the groups a filter empties, as a search does", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b"]),
+        y: collection("y", "Yttrium", ["c"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: { collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: ["x"] } } } },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map(cellText)).toEqual(["Xenon1", "Beta"]);
   });
 
   it("shows a collection's switch as part on while only some of its mods are", async () => {
