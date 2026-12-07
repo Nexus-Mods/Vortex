@@ -33,7 +33,11 @@ import {
   NO_CATEGORY,
   NO_COLLECTION,
 } from "../../util/mods_table_filters/modsTableFilters";
-import { displayName, type IModsTableView } from "../../util/mods_table_views/modsTableViews";
+import {
+  displayName,
+  hasCollections,
+  type IModsTableView,
+} from "../../util/mods_table_views/modsTableViews";
 import { ModsTableCategoryMenu } from "../mods_table_category_menu/ModsTableCategoryMenu";
 import { ModsTableCollectionMenu } from "../mods_table_collection_menu/ModsTableCollectionMenu";
 import { ModsTableStatusMenu } from "../mods_table_filters/ModsTableStatusMenu";
@@ -236,14 +240,18 @@ export const ModsTableToolbar = ({
               panel: ({ close, dismiss: dismissAll }) =>
                 categoryMenu(dismissAll, { onClose: close }),
             },
-            {
-              id: "collection",
-              label: t("modsTable::filters::collection::label"),
-              icon: { path: nxmCollectionOutline },
-              testId: "mods-table-filter-collection",
-              panel: ({ close, dismiss: dismissAll }) =>
-                collectionMenu(dismissAll, { onClose: close }),
-            },
+            ...(hasCollections(mods)
+              ? [
+                  {
+                    id: "collection",
+                    label: t("modsTable::filters::collection::label"),
+                    icon: { path: nxmCollectionOutline },
+                    testId: "mods-table-filter-collection",
+                    panel: ({ close, dismiss: dismissAll }) =>
+                      collectionMenu(dismissAll, { onClose: close }),
+                  },
+                ]
+              : []),
           ]}
           label={t("modsTable::filters::filter")}
           resetLabel={t("modsTable::filters::resetCount", { count: changedCount })}

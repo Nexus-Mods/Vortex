@@ -348,12 +348,21 @@ describe("ModsTableToolbar", () => {
       vi.restoreAllMocks();
     });
 
-    it("offers Collection in the Filter menu", async () => {
-      renderToolbar("all", false);
+    it("offers Collection in the Filter menu while the game has a collection", async () => {
+      renderToolbar("all", false, {}, { mods: { gate: GATE } });
 
       await userEvent.click(screen.getByTestId("mods-table-filter"));
 
       expect(await screen.findByTestId("mods-table-filter-collection")).toBeInTheDocument();
+    });
+
+    it("leaves Collection out of the Filter menu while the game has none", async () => {
+      renderToolbar("all", false);
+
+      await userEvent.click(screen.getByTestId("mods-table-filter"));
+
+      expect(await screen.findByTestId("mods-table-filter-category")).toBeInTheDocument();
+      expect(screen.queryByTestId("mods-table-filter-collection")).toBeNull();
     });
 
     it("names one ticked collection by its name", () => {
