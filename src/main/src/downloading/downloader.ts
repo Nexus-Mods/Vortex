@@ -8,6 +8,7 @@ import type {
   Chunk,
   Chunker,
   ChunkProgress,
+  Progress,
   ResolvedEndpoint,
   Resolver,
   RetryStrategy,
@@ -189,30 +190,26 @@ export async function download<T>(
       }
 
       await chunkQueue.addAll(
-        pendingChunks.map(
-          (chunk) => async () =>
-            withRetry(
-              () => {
-                // Reset chunk progress before each attempt so a failed
-                // partial download doesn't leave stale byte counts.
-                if (chunkProgress) {
-                  const progress = chunkProgress.get(chunk.index);
-                  if (progress) {
-                    progress.bytesReceived = 0;
-                    progress.bytesWritten = 0;
-                  }
-                }
+        pendingChunks.map((chunk) => async () => {
+          // Tracked even without a progress reporter: a retry resumes from what is on disk.
+          const progress = chunkProgress?.get(chunk.index) ?? { bytesReceived: 0, bytesWritten: 0 };
 
-                return downloadChunk(sessionGot, chunk, resolved, probe, handle, {
-                  abortSignal: options?.abortSignal,
-                  rateLimiter: strategy.rateLimiter,
-                  progress: chunkProgress ? chunkProgress.get(chunk.index) : undefined,
-                });
-              },
-              strategy.retry,
-              options?.abortSignal,
-            ),
-        ),
+          return withRetry(
+            () => {
+              // A failed attempt drops what it received but hadn't written yet, so the count of
+              // received bytes falls back to the written ones.
+              progress.bytesReceived = progress.bytesWritten;
+
+              return downloadChunk(sessionGot, chunk, resolved, probe, handle, {
+                abortSignal: options?.abortSignal,
+                rateLimiter: strategy.rateLimiter,
+                progress,
+              });
+            },
+            strategy.retry,
+            options?.abortSignal,
+          );
+        }),
       );
     } else {
       // Compute the checkpoint baseline: the contiguous byte position
@@ -462,6 +459,10 @@ async function downloadStream(
   }
 }
 
+/**
+ * Downloads the part of `chunk` not yet on disk: `progress.bytesWritten` bytes from the chunk's
+ * start are already written, so a retried chunk asks only for the rest.
+ */
 async function downloadChunk(
   got: Got,
   chunk: Chunk,
@@ -469,19 +470,23 @@ async function downloadChunk(
   probe: ProbeResult,
   handle: FileHandle,
   options: {
-    progress?: ChunkProgress;
+    progress: Progress;
     rateLimiter?: RateLimiter;
     abortSignal?: AbortSignal;
   },
 ): Promise<void> {
   options.abortSignal?.throwIfAborted();
 
-  const endpoint = await resource.chunkEndpoint(chunk);
-  const expectedRemainingBytes = chunk.range.end - chunk.range.start + 1;
+  const start = chunk.range.start + options.progress.bytesWritten;
+  if (start > chunk.range.end) return;
 
-  await downloadStream(got, endpoint, handle, chunk.range.start, {
-    chunk,
-    expectedRemainingBytes,
+  // the endpoint is chosen by the whole chunk; only the requested range shrinks
+  const endpoint = await resource.chunkEndpoint(chunk);
+  const remainder: Chunk = { index: chunk.index, range: { start, end: chunk.range.end } };
+
+  await downloadStream(got, endpoint, handle, start, {
+    chunk: remainder,
+    expectedRemainingBytes: chunk.range.end - start + 1,
     etag: probe.etag,
     progress: options.progress,
     rateLimiter: options.rateLimiter,
