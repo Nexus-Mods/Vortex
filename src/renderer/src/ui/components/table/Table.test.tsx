@@ -314,6 +314,43 @@ describe("Table sorted by a column", () => {
   });
 });
 
+describe("Table drawing its rows", () => {
+  // The handlers inline, as a caller's usually are, so a row can't rely on them staying the
+  // same; the columns kept, as a caller does, since new ones draw every row again.
+  const renderRows = (rows: IRow[], columns: Array<ITableColumn<IRow>>) => (
+    <Table
+      selectable
+      columns={columns}
+      getRowId={(row) => row.id}
+      label="Files"
+      rowMenu={() => null}
+      rows={rows}
+      onRowDoubleClick={() => undefined}
+    />
+  );
+
+  it("draws a row again only when its own item changes", () => {
+    const cell = vi.fn((row: IRow) => row.name);
+    const columns = [{ id: "name", header: "Name", cell }];
+    const { rerender } = render(renderRows(ROWS, columns));
+    cell.mockClear();
+
+    rerender(renderRows([ROWS[0], { ...ROWS[1], name: "Bravo" }], columns));
+
+    expect(cell.mock.calls.map(([row]) => row.id)).toEqual(["b"]);
+  });
+
+  it("still shows a row as selected once it's ticked", async () => {
+    render(renderRows(ROWS, [{ id: "name", header: "Name", cell: (row) => row.name }]));
+    const [, alpha, beta] = screen.getAllByRole("row");
+
+    await userEvent.click(within(alpha).getByRole("checkbox"));
+
+    expect(alpha).toHaveAttribute("aria-selected", "true");
+    expect(beta).toHaveAttribute("aria-selected", "false");
+  });
+});
+
 describe("Table with selectable rows", () => {
   const renderSelectable = () =>
     render(
