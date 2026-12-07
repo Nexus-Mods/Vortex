@@ -567,8 +567,7 @@ export const ModsTableSwitch = ({
       textChanges: registered.textChanges,
     });
 
-  const { focusGroupId, onGroupFocused, focusModId, onModFocused } = useModsTableFocusRequest({
-    groups,
+  const { focusModId, onModFocused } = useModsTableFocusRequest({
     rows: allRows,
     search,
     setSearch,
@@ -638,8 +637,6 @@ export const ModsTableSwitch = ({
   };
 
   const tableProps = {
-    focusGroupId,
-    onGroupFocused,
     focusRowId: focusModId,
     onRowFocused: onModFocused,
     className: "min-w-0 flex-1 [--nxm-table-end-padding:--spacing(2)]",
