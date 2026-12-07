@@ -7,7 +7,14 @@ vi.mock("../modSource", () => ({
 
 import { collectionsByMod } from "../../../collections/util/collectionsByMod";
 import type { IModWithState } from "../../types/IModProps";
-import { allModRows, availableViews, groupMods, sharedMods } from "./modsTableViews";
+import {
+  allModRows,
+  availableViews,
+  groupMods,
+  type IModRowState,
+  makeModRowCache,
+  sharedMods,
+} from "./modsTableViews";
 
 const t = ((key: string) => key) as Parameters<typeof groupMods>[2];
 
@@ -239,5 +246,66 @@ describe("allModRows", () => {
     const rows = allModRows({ n: mod("n", ""), a: mod("a", "Alpha") });
 
     expect(rows.map(({ name }) => name)).toEqual(["Alpha", "n"]);
+  });
+});
+
+describe("makeModRowCache", () => {
+  // Kept per mod by the table, so the same array while the mod's actions are.
+  const actions: IModRowState["actions"] = [];
+  const state = (extra: Partial<IModRowState> = {}): IModRowState => ({
+    enabled: true,
+    changing: false,
+    alternatives: undefined,
+    actions,
+    ...extra,
+  });
+
+  it("keeps a mod's row while the mod and what the table shows for it are the same", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state());
+
+    expect(rowFor(MODS.a, state())).toBe(first);
+  });
+
+  it("gives a mod a new row once it's switched off", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state());
+    const next = rowFor(MODS.a, state({ enabled: false }));
+
+    expect(next).not.toBe(first);
+    expect(next.enabled).toBe(false);
+  });
+
+  it("keeps a mod's row when its versions come in a new list of the same mods", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state({ alternatives: [MODS.a, MODS.b] }));
+
+    expect(rowFor(MODS.a, state({ alternatives: [MODS.a, MODS.b] }))).toBe(first);
+  });
+
+  it("gives a mod a new row, under its new name, once the mod changes", () => {
+    const rowFor = makeModRowCache();
+    rowFor(MODS.a, state());
+    const renamed = mod("a", "Aleph");
+
+    expect(rowFor(renamed, state())).toMatchObject({ mod: renamed, name: "Aleph" });
+  });
+
+  it("forgets the rows of mods no longer listed", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state());
+
+    rowFor.forget({});
+
+    expect(rowFor(MODS.a, state())).not.toBe(first);
+  });
+
+  it("keeps the rows of mods still listed", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state());
+
+    rowFor.forget({ a: MODS.a });
+
+    expect(rowFor(MODS.a, state())).toBe(first);
   });
 });

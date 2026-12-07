@@ -79,6 +79,7 @@ import {
   allModRows,
   type IModGroup,
   type IModRow,
+  makeModRowCache,
 } from "../../util/mods_table_views/modsTableViews";
 import { CollectionHoverCard } from "../collection_hover_card/CollectionHoverCard";
 import { CollectionRevision } from "../collection_revision/CollectionRevision";
@@ -374,23 +375,23 @@ export const ModsTableSwitch = ({
         resizable: false,
         revealWidth: shownPins ? `${PINNED_ACTION_WIDTH * shownPins}px` : undefined,
         sticky: "end",
-        groupBy: ({ mod }) => {
+        groupBy: ({ mod, enabled }) => {
           if (mod.state === "downloaded") {
             return mod.attributes?.wasInstalled ? "uninstalled" : "never-installed";
           }
           if (mod.state === "installing") {
             return "installing";
           }
-          return isEnabled(mod) ? "enabled" : "disabled";
+          return enabled ? "enabled" : "disabled";
         },
         groupOrder: STATUS_GROUPS,
         groupValueLabel: groupNames.status,
-        cell: ({ mod, name }) => (
+        cell: ({ mod, name, enabled, changing: isChanging, actions }) => (
           <ModRowActions
-            actions={rowActionsFor(mod)}
-            enabled={isEnabled(mod)}
+            actions={actions}
+            enabled={enabled}
             installLabel={t("modsTable::rowActions::installMod", { name })}
-            isLoading={changing.has(mod.id)}
+            isLoading={isChanging}
             label={t("modsTable::rowActions::enabled", { name })}
             modId={mod.id}
             modState={mod.state}
@@ -406,7 +407,7 @@ export const ModsTableSwitch = ({
          * switches.
          */
         groupCell: (group) => {
-          const enabled = group.rows.filter(({ mod }) => isEnabled(mod)).length;
+          const enabled = group.rows.filter((row) => row.enabled).length;
 
           return (
             <div className="flex min-w-0 flex-1 items-center justify-end">
@@ -414,7 +415,7 @@ export const ModsTableSwitch = ({
                 aria-label={t("modsTable::rowActions::enabled", { name: group.label })}
                 checked={group.rows.length > 0 && enabled === group.rows.length}
                 indeterminate={enabled > 0 && enabled < group.rows.length}
-                isLoading={group.rows.some(({ mod }) => changing.has(mod.id))}
+                isLoading={group.rows.some((row) => row.changing)}
                 onChange={(checked) => setGroupEnabled(group, checked)}
               />
             </div>
@@ -428,13 +429,13 @@ export const ModsTableSwitch = ({
         width: "160px",
         isToggleable: true,
         position: 40,
-        searchText: ({ mod }) => modVersionText(mod, alternatives[mod.id], t),
+        searchText: ({ mod, alternatives: versions }) => modVersionText(mod, versions, t),
         groupBy: ({ mod }) => modVersionGroup(mod),
         groupOrder: MOD_VERSION_GROUPS,
         groupValueLabel: groupNames.version,
-        cell: ({ mod }) => (
+        cell: ({ mod, alternatives: versions }) => (
           <ModVersion
-            alternatives={alternatives[mod.id]}
+            alternatives={versions}
             mod={mod}
             onRemove={removeVersion}
             onSelect={onSelectVersion}
@@ -447,16 +448,12 @@ export const ModsTableSwitch = ({
       ...dataColumns,
     ],
     [
-      alternatives,
-      changing,
       dataColumns,
       groupNames,
       install,
-      isEnabled,
       multiSelected,
       onSelectVersion,
       removeVersion,
-      rowActionsFor,
       setEnabled,
       setGroupEnabled,
       shownPins,
@@ -525,18 +522,30 @@ export const ModsTableSwitch = ({
     () => filterMods({ mods: tableMods, filters, isEnabled, categories }),
     [categories, filters, isEnabled, tableMods],
   );
-  const allRows = useMemo(() => allModRows(tableMods), [tableMods]);
+  const [rowCache] = useState(makeModRowCache);
+  const rowFor = useCallback(
+    (mod: IModWithState) =>
+      rowCache(mod, {
+        enabled: isEnabled(mod),
+        changing: changing.has(mod.id),
+        alternatives: alternatives[mod.id],
+        actions: rowActionsFor(mod),
+      }),
+    [alternatives, changing, isEnabled, rowActionsFor, rowCache],
+  );
+  const allRows = useMemo(() => allModRows(tableMods, rowFor), [tableMods, rowFor]);
+  useEffect(() => rowCache.forget(tableMods), [rowCache, tableMods]);
   const isFiltering = isFilteringMods(filters);
   const rows = useMemo(
-    () => (isFiltering ? allModRows(filteredMods) : allRows),
-    [allRows, filteredMods, isFiltering],
+    () => (isFiltering ? allModRows(filteredMods, rowFor) : allRows),
+    [allRows, filteredMods, isFiltering, rowFor],
   );
 
   if ([...selected].some((id) => !!tableMods[id] && !filteredMods[id])) {
     setSelected(new Set([...selected].filter((id) => !tableMods[id] || !!filteredMods[id])));
   }
 
-  const groups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t);
+  const groups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t, rowFor);
 
   const { search, setSearch, changeSearch, isSearching, shownRows, shownGroups } =
     useModsTableSearch({

@@ -7,6 +7,7 @@ import type { TableColumnWidth } from "@/ui/components/table/Table.types";
 import { getCurrentLanguage } from "@/util/i18n";
 import { userFriendlyTime } from "@/util/relativeTime";
 import { activeGameId } from "@/util/selectors";
+import { useRelativeTime } from "@/util/useRelativeTime";
 import { bytesToString } from "@/util/util";
 
 import { getModType } from "../../../gamemode_management/util/modTypeExtensions";
@@ -48,6 +49,19 @@ const textColumn = (
   cell: (row) => <ValueText>{text(row)}</ValueText>,
 });
 
+interface ITimeTextProps {
+  /** The time, as milliseconds since the epoch; unset when it isn't known. */
+  time: number | undefined;
+  /** What to show when it isn't known. */
+  missing: string;
+}
+
+/** A time relative to now, kept so while it's shown, as its row is drawn again only on a change. */
+const TimeText = ({ time, missing }: ITimeTextProps) => {
+  const { t } = useTranslation("mod_management");
+  return <ValueText>{useRelativeTime(time, t) ?? missing}</ValueText>;
+};
+
 /**
  * The toggleable columns that show a value of the mod's. Ids and positions are the legacy
  * table's, whose column choices and order these share. The columns other extensions register
@@ -82,7 +96,7 @@ export const useModsTableDataColumns = (memberships: {
         isToggleable: true,
         sort: (a, b) => (time(a) ?? 0) - (time(b) ?? 0),
         searchText: text,
-        cell: (row) => <ValueText>{text(row)}</ValueText>,
+        cell: (row) => <TimeText missing={missing} time={time(row)} />,
       };
     };
 

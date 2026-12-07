@@ -1,10 +1,12 @@
 import type { TFunction } from "i18next";
 
 import type { ITableGroup, ITableSort } from "@/ui/components/table/Table.types";
+import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 
 import { MOD_TYPE as COLLECTION_TYPE } from "../../../collections/constants";
 import type { IMod } from "../../types/IMod";
 import type { IModWithState } from "../../types/IModProps";
+import { sameItems } from "../keep_same_lists/keepSameLists";
 import { modHasUpdate } from "../mod_has_update/modHasUpdate";
 import modName from "../modName";
 import {
@@ -13,12 +15,72 @@ import {
 } from "../mods_table_filters/modsTableFilters";
 import { uploaderAvatar } from "../uploaderAvatar";
 
-export interface IModRow {
+/** What the table shows for a mod beyond the mod itself, which changes without it. */
+export interface IModRowState {
+  /** Whether it's on, as its switch shows it: at once, before the mod catches up. */
+  enabled: boolean;
+  /** Whether its switch is busy, turning it on or off. */
+  changing: boolean;
+  /** Its versions, the mod first and alone when it has only the one; unset without grouping. */
+  alternatives: IModWithState[] | undefined;
+  /** Its own actions, for its row. */
+  actions: IToolbarAction[];
+}
+
+export interface IModRow extends IModRowState {
   /** The mod the row shows. */
   mod: IModWithState;
   /** Its display name, which the rows sort by. */
   name: string;
 }
+
+/** Builds a mod's row from what the table shows for it. */
+export type ModRowFor = (mod: IModWithState) => IModRow;
+
+/** A row with nothing but the mod: on as the mod says, idle, with no other versions or actions. */
+const plainRow: ModRowFor = (mod) => ({
+  mod,
+  name: displayName(mod),
+  enabled: !!mod.enabled,
+  changing: false,
+  alternatives: undefined,
+  actions: [],
+});
+
+/**
+ * Each mod's row, kept as the same object while the mod and what's shown for it are, so a row
+ * draws again only when it changes. Its versions are compared item by item, as they come in a
+ * new list each time the mods are rebuilt. `forget` drops the rows of mods no longer listed.
+ */
+export const makeModRowCache = () => {
+  const rows = new Map<string, IModRow>();
+
+  const rowFor = (mod: IModWithState, state: IModRowState): IModRow => {
+    const kept = rows.get(mod.id);
+    if (
+      kept?.mod === mod &&
+      kept.enabled === state.enabled &&
+      kept.changing === state.changing &&
+      kept.actions === state.actions &&
+      sameItems(kept.alternatives, state.alternatives)
+    ) {
+      return kept;
+    }
+    const row = { ...state, mod, name: kept?.mod === mod ? kept.name : displayName(mod) };
+    rows.set(mod.id, row);
+    return row;
+  };
+
+  const forget = (listed: { [modId: string]: unknown }) => {
+    for (const id of rows.keys()) {
+      if (!listed[id]) {
+        rows.delete(id);
+      }
+    }
+  };
+
+  return Object.assign(rowFor, { forget });
+};
 
 export interface IModGroup extends ITableGroup<IModRow> {
   /** The collection the group is for, if it's one; its picture goes on the group's row. */
@@ -154,12 +216,15 @@ export const displayName = (mod: IMod): string => modName(mod) ?? mod.id;
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-const toRows = (mods: IModWithState[]): IModRow[] =>
-  mods.map((mod) => ({ mod, name: displayName(mod) })).sort(byName);
+const toRows = (mods: IModWithState[], rowFor: ModRowFor): IModRow[] =>
+  mods.map(rowFor).sort(byName);
 
 // Every view's rows; a collection heads its group instead, so it's never one.
-const installedMods = (mods: { [id: string]: IModWithState }) =>
-  toRows(Object.values(mods).filter((mod) => mod.type !== COLLECTION_TYPE));
+const installedMods = (mods: { [id: string]: IModWithState }, rowFor: ModRowFor) =>
+  toRows(
+    Object.values(mods).filter((mod) => mod.type !== COLLECTION_TYPE),
+    rowFor,
+  );
 
 // Pushes rather than copies, so a large group costs one pass, not a copy per row.
 const addRow = (groups: Map<string, IModRow[]>, key: string, row: IModRow) => {
@@ -185,11 +250,12 @@ const groupByCollection = (
   mods: { [id: string]: IModWithState },
   t: TFunction,
   memberships: { [modId: string]: IMod[] },
+  rowFor: ModRowFor,
 ): IModGroup[] | undefined => {
   const byCollection = new Map<string, IModRow[]>();
   const ungrouped: IModRow[] = [];
 
-  installedMods(mods).forEach((row) => {
+  installedMods(mods, rowFor).forEach((row) => {
     const members = memberships[row.mod.id] ?? [];
 
     if (members.length === 0) {
@@ -243,11 +309,15 @@ const authorAvatar = (author: string, rows: IModRow[]): string | undefined => {
 };
 
 /** The mods with no author, then the mods grouped by author, by name. */
-const groupByAuthor = (mods: { [id: string]: IModWithState }, t: TFunction): IModGroup[] => {
+const groupByAuthor = (
+  mods: { [id: string]: IModWithState },
+  t: TFunction,
+  rowFor: ModRowFor,
+): IModGroup[] => {
   const byAuthor = new Map<string, IModRow[]>();
   const unknown: IModRow[] = [];
 
-  installedMods(mods).forEach((row) => {
+  installedMods(mods, rowFor).forEach((row) => {
     const author = row.mod.attributes?.author?.trim();
 
     if (!author) {
@@ -282,11 +352,12 @@ const groupByColumn = (
   mods: { [id: string]: IModWithState },
   column: IModsTableGroupingColumn,
   t: TFunction,
+  rowFor: ModRowFor,
 ): IModGroup[] => {
   const byValue = new Map<string, IModRow[]>();
   const none: IModRow[] = [];
 
-  installedMods(mods).forEach((row) => {
+  installedMods(mods, rowFor).forEach((row) => {
     const value = column.groupBy(row).trim();
 
     if (!value) {
@@ -320,7 +391,8 @@ const groupByColumn = (
 /**
  * The groups for a grouping, or undefined for a flat list of every mod. Collections and
  * authors have groups of their own, with pictures; any other column groups by its values.
- * Collections group by `memberships`, from collectionsByMod, worked out once by the caller.
+ * Collections group by `memberships`, from collectionsByMod, worked out once by the caller;
+ * `rowFor` builds each row, from the cache the table keeps.
  */
 export const groupMods = (
   mods: { [id: string]: IModWithState },
@@ -328,24 +400,28 @@ export const groupMods = (
   t: TFunction,
   memberships: { [modId: string]: IMod[] },
   column?: IModsTableGroupingColumn,
+  rowFor: ModRowFor = plainRow,
 ): IModGroup[] | undefined => {
   if (grouping === "collection") {
-    return groupByCollection(mods, t, memberships);
+    return groupByCollection(mods, t, memberships, rowFor);
   }
 
   if (grouping === "author") {
-    return groupByAuthor(mods, t);
+    return groupByAuthor(mods, t, rowFor);
   }
 
   if (column !== undefined && column.id === grouping) {
-    return groupByColumn(mods, column, t);
+    return groupByColumn(mods, column, t, rowFor);
   }
 
   return undefined;
 };
 
 /** Every mod but the collections, which head groups rather than list as rows, by name. */
-export const allModRows = (mods: { [id: string]: IModWithState }): IModRow[] => installedMods(mods);
+export const allModRows = (
+  mods: { [id: string]: IModWithState },
+  rowFor: ModRowFor = plainRow,
+): IModRow[] => installedMods(mods, rowFor);
 
 export interface ISharedMods {
   /** The group's mods other collections have too. */
