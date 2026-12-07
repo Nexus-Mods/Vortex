@@ -19,7 +19,7 @@ import { useToolbarAnalytics } from "@/ui/components/toolbar/useToolbarAnalytics
 import { DeleteViewModal } from "@/ui/components/view_picker/delete_view_modal/DeleteViewModal";
 import { ViewNameModal } from "@/ui/components/view_picker/view_name_modal/ViewNameModal";
 import { type IViewPickerView, ViewPicker } from "@/ui/components/view_picker/ViewPicker";
-import { nxmCollection } from "@/ui/icon-paths";
+import { nxmCollectionOutline } from "@/ui/icon-paths";
 import { useSplitRoom } from "@/ui/utils/split_room/useSplitRoom.hook";
 
 import {
@@ -239,7 +239,7 @@ export const ModsTableToolbar = ({
             {
               id: "collection",
               label: t("modsTable::filters::collection::label"),
-              icon: { path: nxmCollection },
+              icon: { path: nxmCollectionOutline },
               testId: "mods-table-filter-collection",
               panel: ({ close, dismiss: dismissAll }) =>
                 collectionMenu(dismissAll, { onClose: close }),
@@ -411,7 +411,7 @@ export const ModsTableToolbar = ({
     filterChips.push({
       id: "collection",
       name: t("modsTable::filters::collection::label"),
-      icon: { path: nxmCollection },
+      icon: { path: nxmCollectionOutline },
       label: collectionChipLabel,
       removeLabel: t("modsTable::filters::collection::clear"),
       panelSize: "md",

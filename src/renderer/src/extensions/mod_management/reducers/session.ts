@@ -11,6 +11,7 @@ import {
   setExternalChangeAction,
   setExternalChanges,
   setUpdatingMods,
+  showModsTableCollection,
 } from "../actions/session";
 import { MAX_STORED_DEPLOYMENT_FAILURES } from "../constants";
 import type { IFileEntry } from "../types/IFileEntry";
@@ -28,6 +29,8 @@ export interface IModsSessionState {
   focusedGroupId?: string;
   /** a mod the new Mods table is to scroll to and select, until it has */
   focusedModId?: VortexModId;
+  /** a collection whose mods alone the new Mods table is to show, until it has */
+  shownCollectionId?: VortexModId;
 }
 
 declare module "@/types/IState" {
@@ -39,6 +42,7 @@ declare module "@/types/IState" {
 const sessionActions = {
   focusModsTableGroup,
   focusModsTableMod,
+  showModsTableCollection,
   setExternalChanges,
   setExternalChangeAction,
   setUpdatingMods,
@@ -61,6 +65,7 @@ export const sessionReducer = actionsToReducerSpec<IModsSessionState, typeof ses
   {
     focusModsTableGroup: (state, payload) => ({ ...state, focusedGroupId: payload }),
     focusModsTableMod: (state, payload) => ({ ...state, focusedModId: payload }),
+    showModsTableCollection: (state, payload) => ({ ...state, shownCollectionId: payload }),
     setExternalChanges: (state, payload) => ({ ...state, changes: payload }),
     setExternalChangeAction: (state, payload) => {
       const changeSet = new Set(payload.filePaths);

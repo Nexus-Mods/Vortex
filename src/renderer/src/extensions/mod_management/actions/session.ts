@@ -106,3 +106,12 @@ export const focusModsTableMod = safeCreateAction(
   "FOCUS_MODS_TABLE_MOD",
   (modId: VortexModId | undefined) => modId,
 );
+
+/**
+ * Asks the new Mods table to show only a collection's mods, by the collection's mod id, in the
+ * open view; undefined once it has.
+ */
+export const showModsTableCollection = safeCreateAction(
+  "SHOW_MODS_TABLE_COLLECTION",
+  (collectionId: VortexModId | undefined) => collectionId,
+);
