@@ -105,7 +105,7 @@
       "views": "Views",
       "giveFeedback": "Give feedback",
       "viewOptions": "View options",
-      "search": "Search",
+      "search": "Search columns…",
       "editSearch": "Edit search: {{term}}",
       "clearSearch": "Clear search",
       "editViewOptions": "Edit view options"
