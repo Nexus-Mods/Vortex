@@ -10,6 +10,8 @@ interface ContributedGameFields {
 /**
  * A game an extension registers, as its manifest declares it. It has a `name`, and at least one of
  * `nexusGameId` and `gameUid` is set, because a game with neither is one Vortex can never identify.
+ *
+ * @internal
  */
 export type ContributedGame = ContributedGameFields &
   (
@@ -33,7 +35,11 @@ export type ContributedGame = ContributedGameFields &
       }
   );
 
-/** A game an extension enhances without registering it. Exactly one target is set. */
+/**
+ * A game an extension enhances without registering it. Exactly one target is set.
+ *
+ * @internal
+ */
 export type GameEnhancement =
   | {
       /** One game exactly. */
@@ -46,7 +52,12 @@ export type GameEnhancement =
       gameUid?: undefined;
     };
 
-/** What an extension contributes to Vortex, declared in its info.json and readable without running it. */
+/**
+ * What an extension contributes to Vortex, declared in its info.json and readable without running
+ * it. This is the parser's result, not what extensions see: they get an `ExtensionDeclaration`.
+ *
+ * @internal
+ */
 export interface Contributes {
   /**
    * The games the extension registers, keyed by the id it registers them under. The static

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A JSON Schema for `info.json`, published as `@nexusmods/vortex-api/schemas/info.schema.json`, and an [`info.json` reference](./docs/INFO-JSON.md) covering every field, including `contributes`. Add `"$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json"` to your `info.json` for editor completion
 - `GameUid`, the id of a game in the Nexus Mods game catalogue, with its brander
+- `RecordedGameUid`, a `GameUid` as it was written in a manifest, which the catalogue may since have retired, with its brander
+- `ExtensionDeclaration`, `DeclaredGame` and `DeclaredGameEnhancement`, and a second argument to an extension's init function: the `contributes` from its own `info.json`, as Vortex parsed it. It is `undefined` for an extension without a valid `contributes`, and Vortex versions before this one don't pass it. See [reading `contributes` from your extension](./docs/INFO-JSON.md#reading-contributes-from-your-extension)
 - `IMainPageOptions`: `menuIcon` property, a Material Symbol by name (such as `"settings"`) or an SVG path as `{ path }`, for the page's icon in the menu. A misspelled symbol name fails the typecheck
 - Game info entries from `registerGameInfoProvider` accept `type: "path"`, shown as a link that opens the file or folder. The built-in `game-path` entry uses it
 - `IPartialReducerSpec<T>`, for a reducer that shares its state slice with other reducers at the same path: it supplies defaults only for the fields it owns, and is marked `partial: true`
