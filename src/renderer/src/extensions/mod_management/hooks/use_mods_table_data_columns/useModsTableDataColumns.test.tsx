@@ -30,7 +30,12 @@ const collection = (name: string) => ({ id: name, attributes: { name } }) as unk
 const renderColumns = (memberships: { [modId: string]: IMod[] } = {}) => {
   const store = makeModsTableStore({
     downloads: {
-      archive: { localPath: "alpha-1.0.zip", fileTime: Date.now() - 60_000, size: 3 * 1024 * 1024 },
+      archive: {
+        state: "finished",
+        localPath: "alpha-1.0.zip",
+        fileTime: Date.now() - 60_000,
+        size: 3 * 1024 * 1024,
+      },
     },
     categories: { "95": { name: "Armour", parentCategory: undefined, order: 0 } },
   });

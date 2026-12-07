@@ -1,5 +1,6 @@
 import path from "path";
 
+import type { VortexGameId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 import * as _ from "lodash";
 import * as React from "react";
@@ -80,6 +81,8 @@ import type { IModProps } from "../types/IModProps";
 import type { IModSource } from "../types/IModSource";
 import combineMods from "../util/combine";
 import filterModInfo from "../util/filterModInfo";
+import { finishedDownloads } from "../util/finished_downloads/finishedDownloads";
+import { finishedDownloadsChanged } from "../util/finished_downloads_changed/finishedDownloadsChanged";
 import groupMods from "../util/modGrouping";
 import modName from "../util/modName";
 import type { UpdateState } from "../util/modUpdateState";
@@ -148,7 +151,7 @@ interface IBaseProps {
 }
 
 interface IConnectedProps extends IModProps {
-  gameMode: string;
+  gameMode: VortexGameId;
   profileId: string;
   language: string;
   installPath: string;
@@ -156,6 +159,8 @@ interface IConnectedProps extends IModProps {
   showDropzone: boolean;
   autoInstall: boolean;
   useModernLayout: boolean;
+  /** Whether the Mods page shows the new table rather than the classic one. */
+  newTable: boolean;
   // some mod actions are not allowed while installing dependencies/collections
   //  e.g. combining a mod with other patch mods while the collection is still installing.
   suppressModActions: boolean;
@@ -375,11 +380,27 @@ class ModList extends ComponentEx<IProps, IComponentState> {
       prevProps.gameMode !== this.props.gameMode ||
       prevProps.mods !== this.props.mods ||
       prevProps.modState !== this.props.modState ||
-      prevProps.downloads !== this.props.downloads ||
+      this.downloadsChanged(prevProps) ||
       prevProps.showDropzone !== this.props.showDropzone
     ) {
       this.mUpdateDebouncer.schedule(undefined, this.props);
     }
+  }
+
+  /**
+   * Whether the downloads changed in a way the list shows. The new table skips progress on
+   * downloads still under way; the classic table rebuilds on any change, as it always has.
+   */
+  private downloadsChanged(prevProps: IProps): boolean {
+    const { downloads, gameMode, newTable, useModernLayout } = this.props;
+    if (!newTable || !useModernLayout) {
+      return prevProps.downloads !== downloads;
+    }
+    return finishedDownloadsChanged({
+      previous: prevProps.downloads,
+      current: downloads,
+      gameId: gameMode,
+    });
   }
 
   public render(): JSX.Element {
@@ -1891,10 +1912,15 @@ function mapStateToProps(state: IState): IConnectedProps {
   const profile = selectors.activeProfile(state);
   const gameMode = selectors.activeGameId(state);
   const suppressModActions = shouldSuppressModActions(state);
+  const useModernLayout = state.settings.window.useModernLayout ?? true;
+  const newTable = state.settings.mods?.betaTable === true;
   return {
     mods: getSafe(state, ["persistent", "mods", gameMode], empty),
     modState: getSafe(profile, ["modState"], empty),
-    downloads: getSafe(state, ["persistent", "downloads", "files"], empty),
+    downloads:
+      newTable && useModernLayout
+        ? finishedDownloads(state)
+        : getSafe(state, ["persistent", "downloads", "files"], empty),
     gameMode,
     profileId: getSafe(profile, ["id"], undefined),
     language: state.settings.interface.language,
@@ -1902,7 +1928,8 @@ function mapStateToProps(state: IState): IConnectedProps {
     downloadPath: selectors.downloadPath(state),
     showDropzone: state.settings.mods.showDropzone,
     autoInstall: state.settings.automation.install,
-    useModernLayout: state.settings.window.useModernLayout ?? true,
+    useModernLayout,
+    newTable,
     suppressModActions,
   };
 }
