@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: X4: Foundations",
+  "author": "Homonoia Studios Ltd.",
+  "version": "1.0.5",
+  "description": "Support for X4: Foundations",
+  "contributes": {
+    "games": {
+      "x4foundations": {
+        "name": "X4: Foundations",
+        "nexusGameId": 2659,
+        "gameUid": "06fc4a47-06ae-5ae9-9a68-da66832c88f7"
+      }
+    }
+  }
+}

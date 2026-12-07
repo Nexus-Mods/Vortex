@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Code Vein",
+  "author": "Daymarr",
+  "version": "1.0.0",
+  "description": "Support for Code Vein",
+  "contributes": {
+    "games": {
+      "codevein": {
+        "name": "Code Vein",
+        "nexusGameId": 2981,
+        "gameUid": "e1dbf0b0-99ae-586e-9502-1984019bfbac"
+      }
+    }
+  }
+}

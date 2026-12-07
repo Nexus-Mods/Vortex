@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Dragon Age: Origins",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for Dragon Age: Origins",
+  "contributes": {
+    "games": {
+      "dragonage": {
+        "name": "Dragon Age: Origins",
+        "nexusGameId": 140,
+        "gameUid": "fc5077a2-4eed-59ab-b780-f1c12b7a42f5"
+      }
+    }
+  }
+}
