@@ -135,7 +135,7 @@ jobs:
     name: Upload Installer to R2
     needs: build
     if: ${{ inputs.upload-to-r2 }}
-    runs-on: ubuntu-latest
+    runs-on: vortex-e2e-linux
     permissions:
       contents: read
     steps:
