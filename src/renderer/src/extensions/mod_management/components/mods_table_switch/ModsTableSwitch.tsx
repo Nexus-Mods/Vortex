@@ -630,6 +630,7 @@ export const ModsTableSwitch = ({
         displayOptions={displayOptions}
         filters={filters}
         isEdited={isEdited}
+        memberships={memberships}
         mods={tableMods}
         search={search}
         selectedView={view.id}

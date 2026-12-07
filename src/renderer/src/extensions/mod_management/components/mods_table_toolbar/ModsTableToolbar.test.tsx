@@ -12,6 +12,7 @@ vi.mock("@/contexts", async (importOriginal) => ({
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
+import type { IModWithState } from "../../types/IModProps";
 import {
   changedFilterKeys,
   type IModsTableFilters,
@@ -32,9 +33,11 @@ const MINE: IModsTableView = {
   isCustom: true,
 };
 
-/** The game's categories in the store; `null` while not fetched. */
 interface IToolbarStoreOptions {
+  /** The game's categories in the store; `null` while not fetched. */
   categories?: ICategoryDictionary | null;
+  /** The game's mods, its collections among them. */
+  mods?: { [id: string]: IModWithState };
 }
 
 const renderToolbar = (
@@ -43,6 +46,7 @@ const renderToolbar = (
   overrides: Partial<IModsTableFilters> = {},
   {
     categories = { "1": { name: "Characters", parentCategory: undefined, order: 0 } },
+    mods = {},
   }: IToolbarStoreOptions = {},
 ) => {
   const filters = { ...NO_MODS_TABLE_FILTERS, ...overrides };
@@ -53,7 +57,8 @@ const renderToolbar = (
     <Provider store={makeModsTableStore({ categories })}>
       <ModsTableToolbar
         changedFilters={isEdited ? changedFilterKeys(filters, NO_MODS_TABLE_FILTERS) : []}
-        mods={{}}
+        memberships={{}}
+        mods={mods}
         displayOptions={{
           id: "view-options",
           label: "View options",
@@ -328,6 +333,68 @@ describe("ModsTableToolbar", () => {
       await userEvent.click(screen.getByTestId("filter-chip-more-remove"));
 
       expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ status: [], category: [] });
+    });
+  });
+
+  describe("collection filter", () => {
+    const GATE = {
+      id: "gate",
+      type: "collection",
+      state: "installed",
+      attributes: { name: "Gate to Sovngarde" },
+    } as IModWithState;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("offers Collection in the Filter menu", async () => {
+      renderToolbar("all", false);
+
+      await userEvent.click(screen.getByTestId("mods-table-filter"));
+
+      expect(await screen.findByTestId("mods-table-filter-collection")).toBeInTheDocument();
+    });
+
+    it("names one ticked collection by its name", () => {
+      renderToolbar("all", true, { collection: ["gate"] }, { mods: { gate: GATE } });
+
+      expect(screen.getByTestId("filter-chip-collection").textContent).toContain(
+        "Gate to Sovngarde",
+      );
+    });
+
+    it("doesn't name a ticked collection that's no longer there by its id", () => {
+      renderToolbar("all", true, { collection: ["removed"] });
+
+      expect(screen.getByTestId("filter-chip-collection").textContent).not.toContain("removed");
+    });
+
+    it("shows no Collection chip while none is ticked", () => {
+      renderToolbar("all", false);
+
+      expect(screen.queryByTestId("filter-chip-collection")).toBeNull();
+    });
+
+    it("clears the collections from the chip's ×, as a change of filter", async () => {
+      const { onFiltersChange } = renderToolbar("all", true, { collection: ["gate"] });
+
+      await userEvent.click(screen.getByTestId("filter-chip-collection-remove"));
+
+      expect(onFiltersChange).toHaveBeenCalledWith({ collection: [] });
+    });
+
+    it("clears the collections with the other chips from the +N more chip's ×", async () => {
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(150);
+      const { onFiltersChange } = renderToolbar("all", true, {
+        status: ["enabled"],
+        collection: ["gate"],
+      });
+
+      await userEvent.click(screen.getByTestId("filter-chip-more-remove"));
+
+      expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ status: [], collection: [] });
     });
   });
 });

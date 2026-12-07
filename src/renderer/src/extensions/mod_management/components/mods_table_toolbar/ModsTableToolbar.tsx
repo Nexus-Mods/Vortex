@@ -27,11 +27,14 @@ import {
 } from "../../hooks/use_mods_table_analytics/useModsTableAnalytics.hook";
 import type { IModWithState } from "../../types/IModProps";
 import {
+  type CollectionMemberships,
   type IModsTableFilters,
   NO_CATEGORY,
+  NO_COLLECTION,
 } from "../../util/mods_table_filters/modsTableFilters";
-import type { IModsTableView } from "../../util/mods_table_views/modsTableViews";
+import { displayName, type IModsTableView } from "../../util/mods_table_views/modsTableViews";
 import { ModsTableCategoryMenu } from "../mods_table_category_menu/ModsTableCategoryMenu";
+import { ModsTableCollectionMenu } from "../mods_table_collection_menu/ModsTableCollectionMenu";
 import { ModsTableStatusMenu } from "../mods_table_filters/ModsTableStatusMenu";
 import { ModsTableUpdateMenu } from "../mods_table_update_menu/ModsTableUpdateMenu";
 
@@ -52,8 +55,10 @@ interface IModsTableToolbarProps {
   onRenameView: (viewId: string, name: string) => void;
   /** Deletes a view of the user's own, by id. */
   onRemoveView: (viewId: string) => void;
-  /** The game's mods before any filter, which the Category menu counts. */
+  /** The game's mods before any filter, which the Category and Collection menus count. */
   mods: { [id: string]: IModWithState };
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
   /** Which mods the open view shows. */
   filters: IModsTableFilters;
   /** Which of its filters differ from the view's defaults; none on the user's own. */
@@ -91,6 +96,7 @@ export const ModsTableToolbar = ({
   onRenameView,
   onRemoveView,
   mods,
+  memberships,
   filters,
   changedFilters,
   isEdited,
@@ -171,6 +177,23 @@ export const ModsTableToolbar = ({
     />
   );
 
+  /** The Collection choices, with a reset only from the Filter menu, as for Status. */
+  const collectionMenu = (onSelect: () => void, fromFilterMenu?: { onClose: () => void }) => (
+    <ModsTableCollectionMenu
+      collection={filters.collection}
+      memberships={memberships}
+      mods={mods}
+      onChange={(collection) => onFiltersChange({ collection })}
+      onClose={fromFilterMenu?.onClose}
+      onReset={
+        fromFilterMenu && changedFilters.includes("collection")
+          ? () => onResetFilters("filter_menu", ["collection"])
+          : undefined
+      }
+      onSelect={onSelect}
+    />
+  );
+
   const actions: IToolbarAction[] = [
     {
       id: "feedback",
@@ -211,6 +234,14 @@ export const ModsTableToolbar = ({
               testId: "mods-table-filter-category",
               panel: ({ close, dismiss: dismissAll }) =>
                 categoryMenu(dismissAll, { onClose: close }),
+            },
+            {
+              id: "collection",
+              label: t("modsTable::filters::collection::label"),
+              icon: "collections_bookmark",
+              testId: "mods-table-filter-collection",
+              panel: ({ close, dismiss: dismissAll }) =>
+                collectionMenu(dismissAll, { onClose: close }),
             },
           ]}
           label={t("modsTable::filters::filter")}
@@ -312,6 +343,26 @@ export const ModsTableToolbar = ({
     (filters.category.length === 1 && categoryLabel(filters.category[0])) ||
     t("modsTable::filters::category::count", { count: filters.category.length });
 
+  /** A ticked collection's name, or unknown once it's no longer there. */
+  const collectionLabel = (id: string) => {
+    if (id === NO_COLLECTION) {
+      return t("modsTable::filters::collection::noCollection");
+    }
+
+    const collection = mods[id];
+
+    if (!collection) {
+      return t("modsTable::filters::collection::unknown");
+    }
+
+    return displayName(collection);
+  };
+
+  const collectionChipLabel =
+    filters.collection.length === 1
+      ? collectionLabel(filters.collection[0])
+      : t("modsTable::filters::collection::count", { count: filters.collection.length });
+
   const hasSearchChip = !isSearchOpen && !!search.trim();
   const filterChips: IFilterChipsItem[] = [];
 
@@ -352,6 +403,19 @@ export const ModsTableToolbar = ({
       panelSize: "md",
       panel: ({ close }) => categoryMenu(close),
       onRemove: () => onFiltersChange({ category: [] }),
+    });
+  }
+
+  if (filters.collection.length) {
+    filterChips.push({
+      id: "collection",
+      name: t("modsTable::filters::collection::label"),
+      icon: "collections_bookmark",
+      label: collectionChipLabel,
+      removeLabel: t("modsTable::filters::collection::clear"),
+      panelSize: "md",
+      panel: ({ close }) => collectionMenu(close),
+      onRemove: () => onFiltersChange({ collection: [] }),
     });
   }
 
@@ -397,6 +461,7 @@ export const ModsTableToolbar = ({
                   ...(ids.includes("status") && { status: [] }),
                   ...(ids.includes("update") && { update: "all" }),
                   ...(ids.includes("category") && { category: [] }),
+                  ...(ids.includes("collection") && { collection: [] }),
                 })
               }
             />
