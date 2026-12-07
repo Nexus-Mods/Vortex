@@ -138,9 +138,13 @@ export const MODS_TABLE_VIEWS: IBuiltInModsTableView[] = [
       grouping: "collection",
       columns: ["version", "collection", "installTime"],
     },
-    isAvailable: (mods) => Object.values(mods).some((mod) => mod.type === COLLECTION_TYPE),
+    isAvailable: (mods) => hasCollections(mods),
   },
 ];
+
+/** Whether the game has a collection, installed or being made in the workshop. */
+export const hasCollections = (mods: { [id: string]: IModWithState }): boolean =>
+  Object.values(mods).some((mod) => mod.type === COLLECTION_TYPE);
 
 /** The built-in views to offer for these mods, in order. */
 export const availableViews = (mods: { [id: string]: IModWithState }): IModsTableView[] =>
