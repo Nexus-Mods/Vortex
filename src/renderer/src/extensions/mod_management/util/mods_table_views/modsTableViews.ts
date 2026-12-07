@@ -181,6 +181,9 @@ const addRow = (groups: Map<string, IModRow[]>, key: string, row: IModRow) => {
 const ungroupedFirst = (id: string, label: string, rows: IModRow[]): IModGroup[] =>
   rows.length > 0 ? [{ id, label, rows }] : [];
 
+/** The id of the Collection grouping's group of mods in no collection. */
+export const NO_COLLECTION_GROUP = "no-collection";
+
 /**
  * The mods from no collection, then the mods grouped by the collections they came from.
  * Without a collection there's nothing to group by, so that's undefined.
@@ -222,7 +225,7 @@ const groupByCollection = (
   }
 
   return [
-    ...ungroupedFirst("no-collection", t("modsTable::groups::noCollection"), ungrouped),
+    ...ungroupedFirst(NO_COLLECTION_GROUP, t("modsTable::groups::noCollection"), ungrouped),
     ...collectionGroups,
   ];
 };

@@ -49,6 +49,7 @@ import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTable
 import type * as ModProperties from "../../hooks/use_mod_properties/useModProperties.hook";
 import { useModProperties } from "../../hooks/use_mod_properties/useModProperties.hook";
 import type { IModWithState } from "../../types/IModProps";
+import { NO_COLLECTION } from "../../util/mods_table_filters/modsTableFilters";
 import { MODS_TABLE_FEEDBACK_URL } from "../mods_table_toolbar/ModsTableToolbar";
 import { ModsTableSwitch } from "./ModsTableSwitch";
 
@@ -511,6 +512,52 @@ describe("ModsTableSwitch", () => {
 
     const rows = bodyRows(screen.getByRole("treegrid"));
     expect(rows.map(cellText)).toEqual(["Xenon1", "Beta"]);
+  });
+
+  it("shows only the ticked collections' groups, not others sharing their mods", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+        y: collection("y", "Yttrium", ["c"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: { collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: ["x"] } } } },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map(cellText)).toEqual(["Xenon2", "Beta", "Gamma"]);
+  });
+
+  it("shows the group of mods in no collection while Not in a collection is ticked", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        x: collection("x", "Xenon", ["b"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: {
+            collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: [NO_COLLECTION] } } },
+          },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map(cellText)).toEqual(["modsTable::groups::noCollection1", "Alpha"]);
   });
 
   it("shows a collection's switch as part on while only some of its mods are", async () => {
