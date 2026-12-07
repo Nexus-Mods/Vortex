@@ -13,6 +13,7 @@ import { MOD_TYPE } from "./constants";
 import { createCollectionFromProfile } from "./util/createCollectionFromProfile";
 import { showQuickCollectionRestrictionsDialog } from "./util/showQuickCollectionRestrictionsDialog";
 import { uploadCollection } from "./util/uploadCollection";
+import { workshopCollectionRules } from "./util/workshop_collection_rules/workshopCollectionRules";
 
 export async function initFromProfile(api: IExtensionApi, profileId?: string) {
   try {
@@ -92,20 +93,13 @@ export async function initFromProfile(api: IExtensionApi, profileId?: string) {
   }
 }
 
-const collections = (mods: { [modId: string]: IMod }) => {
-  const isWorkshopCollection = (mod) => mod.type === MOD_TYPE && mod.attributes?.editable === true;
-  return Object.values(mods)
-    .filter(isWorkshopCollection)
-    .map((coll) => new Set((coll.rules ?? []).map((rule) => rule.reference.id)));
-};
-
 export function addCollectionCondition(api: IExtensionApi, instanceIds: string[]) {
   const state = api.getState();
   const gameId = selectors.activeGameId(state);
   const mods = state.persistent.mods[gameId];
 
   return (
-    collections(mods).find((ruleSet) => {
+    workshopCollectionRules(mods).find((ruleSet) => {
       // only offer the option if there is at least one mod not assigned to a collection
       return (
         instanceIds.find((modId) => mods[modId].type !== MOD_TYPE && !ruleSet.has(modId)) !==
@@ -120,7 +114,7 @@ export function removeCollectionCondition(api: IExtensionApi, instanceIds: strin
   const gameId = selectors.activeGameId(state);
   const mods = state.persistent.mods[gameId];
   return (
-    collections(mods).find((ruleSet) => {
+    workshopCollectionRules(mods).find((ruleSet) => {
       // only offer the option if there is at least one mod assigned to a collection
       return instanceIds.find((modId) => ruleSet.has(modId)) !== undefined;
     }) !== undefined
