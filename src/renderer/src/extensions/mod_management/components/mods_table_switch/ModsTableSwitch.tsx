@@ -523,8 +523,8 @@ export const ModsTableSwitch = ({
   const { visibleColumns, toggles, groupable } = useModsTableColumns(allColumns, isColumnShown);
 
   const filteredMods = useMemo(
-    () => filterMods({ mods: tableMods, filters, isEnabled, categories }),
-    [categories, filters, isEnabled, tableMods],
+    () => filterMods({ mods: tableMods, filters, isEnabled, categories, memberships }),
+    [categories, filters, isEnabled, memberships, tableMods],
   );
   const [rowCache] = useState(makeModRowCache);
   const rowFor = useCallback(

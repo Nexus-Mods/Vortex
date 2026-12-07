@@ -6,6 +6,7 @@ import type { ITableSort, TableMenuTarget } from "@/ui/components/table/Table.ty
 
 import {
   NO_CATEGORY,
+  NO_COLLECTION,
   type ModsTableStatus,
   type ModsTableUpdateStatus,
 } from "../../util/mods_table_filters/modsTableFilters";
@@ -68,6 +69,14 @@ const categoryFilterChangedEvent = (category: string[]): MixpanelEvent => ({
   properties: {
     count: category.length,
     no_category: category.includes(NO_CATEGORY),
+  },
+});
+
+const collectionFilterChangedEvent = (collection: string[]): MixpanelEvent => ({
+  eventName: "app_mods_table_collection_filter_changed",
+  properties: {
+    count: collection.length,
+    no_collection: collection.includes(NO_COLLECTION),
   },
 });
 
@@ -136,6 +145,8 @@ export interface IModsTableAnalytics {
    * its own, as it has no `values`. Which are never sent, as a user's own categories are theirs.
    */
   onCategoryFilterChanged: (category: string[]) => void;
+  /** The user changed the collections ticked: how many, and whether Not in a collection is. */
+  onCollectionFilterChanged: (collection: string[]) => void;
   /** The user showed or hid a column. */
   onColumnToggled: (column: string, visible: boolean) => void;
   /** The user started a search; what they searched for is never sent. */
@@ -174,6 +185,7 @@ export const useModsTableAnalytics = (): IModsTableAnalytics => {
       onGroupingChanged: (grouping) => send(groupingChangedEvent(grouping)),
       onFilterChanged: (filter, values) => send(filterChangedEvent(filter, values)),
       onCategoryFilterChanged: (category) => send(categoryFilterChangedEvent(category)),
+      onCollectionFilterChanged: (collection) => send(collectionFilterChangedEvent(collection)),
       onSortChanged: (sort) => send(sortChangedEvent(sort)),
       onColumnToggled: (column, visible) => send(columnToggledEvent(column, visible)),
       onSearchStarted: () => send(searchedEvent()),
