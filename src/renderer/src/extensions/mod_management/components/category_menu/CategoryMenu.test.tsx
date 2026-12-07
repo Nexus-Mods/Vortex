@@ -181,6 +181,26 @@ describe("CategoryMenu", () => {
     expect(rowsOf("Gameplay")).toEqual(["Gameplay", "Combat"]);
   });
 
+  it("keeps a category whose parent is gone as its own submenu where the top level is hidden", async () => {
+    await renderMenu("", {
+      hideTopLevel: true,
+      categories: {
+        ...CATEGORIES,
+        "6": { name: "Swords", parentCategory: "5", order: 4 },
+      } as unknown as ICategoryDictionary,
+    });
+
+    expect(rowsOf("modsTable::actions::assignCategory")).toEqual([
+      "modsTable::categoryMenu::none",
+      "Skyrim Special Edition",
+      "Buildings",
+      "Gameplay",
+      "Orphan",
+    ]);
+    expect(await openSubmenu("Orphan")).toBeInTheDocument();
+    expect(rowsOf("Orphan")).toEqual(["Orphan", "Swords"]);
+  });
+
   it("picks No category as no category", async () => {
     const { onPick } = await renderMenu("2");
 

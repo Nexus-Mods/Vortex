@@ -17,6 +17,11 @@ export { actions, PromiseBB as Promise, fs, log, selectors, types, util };
 
 export * from "./views/api";
 
+// The new modal. Unlike `Modal` from controls, a question opened over it keeps keyboard focus.
+export { ModalPanel, ModalWrapper } from "./ui/components/modal/Modal";
+// The new button, for the actions in that modal.
+export { Button } from "./ui/components/button/Button";
+
 export { VortexError } from "@vortex/shared";
 export type {
   VortexErrorKind,

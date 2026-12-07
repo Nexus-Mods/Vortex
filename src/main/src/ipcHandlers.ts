@@ -688,6 +688,10 @@ export function init(fs: FileSystem) {
     fs.createLink(fromWire(from), fromWire(to), type),
   );
 
+  betterIpcMain.handle("fs:setModifiedTime", (_event, inputPath, modifiedTime) =>
+    fs.setModifiedTime(fromWire(inputPath), Temporal.Instant.fromEpochNanoseconds(modifiedTime)),
+  );
+
   betterIpcMain.handle("fs:delete", (_event, inputPath) => fs.delete(fromWire(inputPath)));
 
   betterIpcMain.handle("fs:deleteRecursive", (_event, inputPath) =>

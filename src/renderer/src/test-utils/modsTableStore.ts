@@ -1,6 +1,7 @@
 import { VortexGameId, type VortexModId } from "@vortex/shared";
 import { type AnyAction, createStore } from "redux";
 
+import { categoryReducer } from "@/extensions/category_management/reducers/category";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
 import { modsReducer } from "@/extensions/mod_management/reducers/mods";
@@ -26,13 +27,15 @@ export const MODS_TABLE_TEST_GAME = VortexGameId("game");
  * A store with what the new Mods table reads: its views in `settings.modsTableViews`, the
  * rows' pins in `settings.toolbars` and the legacy table's columns in `settings.tables`, which
  * it changes, a request to show a group in `session.mods`, a game's mods in `persistent.mods`,
- * which can be installed and uninstalled, and its downloads and categories, which it only reads. The beta view is on unless `betaTable` says not, and the
+ * which can be installed and uninstalled, its categories, which can be loaded, and its downloads,
+ * which it only reads. The beta view is on unless `betaTable` says not, and the
  * Properties panel, kept in `settings.mods`, is closed unless `propertiesOpen` says not.
  */
 export const makeModsTableStore = ({
   tables = {},
   downloads = {},
   categories = {},
+  fetchingCategories = false,
   modState,
   mods = {},
   betaTable = true,
@@ -45,11 +48,19 @@ export const makeModsTableStore = ({
   focusedModId,
   gameId = MODS_TABLE_TEST_GAME,
 }: {
+  /** Each table's column choices and filters, as `settings.tables` keeps them. */
   tables?: IModsTableTestTables;
+  /** The downloads, by id, as `persistent.downloads.files` keeps them. */
   downloads?: { [id: string]: Partial<IDownload> };
-  categories?: ICategoryDictionary;
+  /** The game's categories; `null` while they haven't been fetched. */
+  categories?: ICategoryDictionary | null;
+  /** Whether the game's categories are being fetched, as `session.categories` says. */
+  fetchingCategories?: boolean;
+  /** Whether each mod is enabled in the active profile, as its `modState` keeps it. */
   modState?: { [modId: string]: { enabled: boolean } };
+  /** The game's mods, by id, as `persistent.mods` keeps them. */
   mods?: { [modId: string]: object };
+  /** Whether the new table is on, as `settings.mods.betaTable` keeps it. */
   betaTable?: boolean;
   /** Whether the Properties panel was left open, as `settings.mods.propertiesOpen` keeps it. */
   propertiesOpen?: boolean;
@@ -81,12 +92,13 @@ export const makeModsTableStore = ({
       base: { activity },
       gameMode: { known: knownGames },
       mods: { ...sessionReducer.defaults, focusedGroupId, focusedModId },
+      categories: { fetching: fetchingCategories ? { [gameId]: 1 } : {} },
     },
     persistent: {
       profiles: { profile: { gameId, modState } },
       downloads: { files: downloads },
       gameMode: { tier0: {} },
-      categories: { [gameId]: categories },
+      categories: categories === null ? {} : { [gameId]: categories },
       mods: { [gameId]: mods } as IModTable,
     },
   };
@@ -107,6 +119,16 @@ export const makeModsTableStore = ({
         persistent: {
           ...state.persistent,
           mods: reduceMods(state.persistent.mods, action.payload),
+        },
+      };
+    }
+    const reduceCategories = categoryReducer.reducers[action.type];
+    if (reduceCategories) {
+      return {
+        ...state,
+        persistent: {
+          ...state.persistent,
+          categories: reduceCategories(state.persistent.categories, action.payload),
         },
       };
     }

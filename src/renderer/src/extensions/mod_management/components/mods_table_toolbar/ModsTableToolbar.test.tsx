@@ -1,12 +1,16 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
+import { Provider } from "react-redux";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/contexts", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useMainContext: () => ({ api: { events: { emit: vi.fn() } } }),
 }));
+
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
+import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import {
   changedFilterKeys,
@@ -28,36 +32,52 @@ const MINE: IModsTableView = {
   isCustom: true,
 };
 
+/** The game's categories in the store; `null` while not fetched. */
+interface IToolbarStoreOptions {
+  categories?: ICategoryDictionary | null;
+}
+
 const renderToolbar = (
   selectedView: string,
   isEdited: boolean,
   overrides: Partial<IModsTableFilters> = {},
+  {
+    categories = { "1": { name: "Characters", parentCategory: undefined, order: 0 } },
+  }: IToolbarStoreOptions = {},
 ) => {
   const filters = { ...NO_MODS_TABLE_FILTERS, ...overrides };
   const onAddView = vi.fn<(name: string, source: string) => void>();
   const onResetFilters = vi.fn();
   const onFiltersChange = vi.fn();
-  render(
-    <ModsTableToolbar
-      changedFilters={isEdited ? changedFilterKeys(filters, NO_MODS_TABLE_FILTERS) : []}
-      displayOptions={{ id: "view-options", label: "View options", icon: "tune", onClick: vi.fn() }}
-      filters={filters}
-      isEdited={isEdited}
-      propertiesOpen={false}
-      search=""
-      selectedView={selectedView}
-      views={[BUILT_IN, MINE]}
-      onAddView={onAddView}
-      onFiltersChange={onFiltersChange}
-      onRemoveView={vi.fn()}
-      onRenameView={vi.fn()}
-      onResetFilters={onResetFilters}
-      onSearchChange={vi.fn()}
-      onSelectView={vi.fn()}
-      onToggleProperties={vi.fn()}
-    />,
+  const { unmount } = render(
+    <Provider store={makeModsTableStore({ categories })}>
+      <ModsTableToolbar
+        changedFilters={isEdited ? changedFilterKeys(filters, NO_MODS_TABLE_FILTERS) : []}
+        mods={{}}
+        displayOptions={{
+          id: "view-options",
+          label: "View options",
+          icon: "tune",
+          onClick: vi.fn(),
+        }}
+        filters={filters}
+        isEdited={isEdited}
+        propertiesOpen={false}
+        search=""
+        selectedView={selectedView}
+        views={[BUILT_IN, MINE]}
+        onAddView={onAddView}
+        onFiltersChange={onFiltersChange}
+        onRemoveView={vi.fn()}
+        onRenameView={vi.fn()}
+        onResetFilters={onResetFilters}
+        onSearchChange={vi.fn()}
+        onSelectView={vi.fn()}
+        onToggleProperties={vi.fn()}
+      />
+    </Provider>,
   );
-  return { onAddView, onFiltersChange, onResetFilters };
+  return { onAddView, onFiltersChange, onResetFilters, unmount };
 };
 
 /** Names a new view in the open naming modal and submits it. */
@@ -225,6 +245,89 @@ describe("ModsTableToolbar", () => {
       await userEvent.click(resets[resets.length - 1]);
 
       expect(onResetFilters).toHaveBeenCalledWith("filter_menu", ["update"]);
+    });
+  });
+
+  describe("category filter", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("offers Category in the Filter menu", async () => {
+      renderToolbar("all", false);
+
+      await userEvent.click(screen.getByTestId("mods-table-filter"));
+
+      expect(await screen.findByTestId("mods-table-filter-category")).toBeInTheDocument();
+    });
+
+    it("shows a Category chip while any category is ticked", () => {
+      renderToolbar("all", true, { category: ["1"] });
+
+      expect(screen.getByTestId("filter-chip-category")).toBeInTheDocument();
+    });
+
+    it("names one ticked category by its own name, not its path", () => {
+      renderToolbar(
+        "all",
+        true,
+        { category: ["2"] },
+        {
+          categories: {
+            "1": { name: "Armour", parentCategory: undefined, order: 0 },
+            "2": { name: "Heavy", parentCategory: "1", order: 1 },
+            "3": { name: "Audio", parentCategory: undefined, order: 2 },
+          },
+        },
+      );
+
+      const chip = screen.getByTestId("filter-chip-category").textContent;
+      expect(chip).toContain("Heavy");
+      expect(chip).not.toContain("Armour");
+    });
+
+    it("doesn't name a ticked category the game no longer has by its id", () => {
+      renderToolbar("all", true, { category: ["57"] });
+
+      expect(screen.getByTestId("filter-chip-category").textContent).not.toContain("57");
+    });
+
+    it("doesn't call a ticked category unknown before the game's categories are known", () => {
+      const chipText = (categories: ICategoryDictionary | null, category: string[]) => {
+        const { unmount } = renderToolbar("all", true, { category }, { categories });
+        const text = screen.getByTestId("filter-chip-category").textContent;
+        unmount();
+        return text;
+      };
+
+      expect(chipText(null, ["1"])).not.toEqual(chipText({}, ["57"]));
+    });
+
+    it("shows no Category chip while none is ticked", () => {
+      renderToolbar("all", false);
+
+      expect(screen.queryByTestId("filter-chip-category")).toBeNull();
+    });
+
+    it("clears the categories from the chip's ×, as a change of filter", async () => {
+      const { onFiltersChange } = renderToolbar("all", true, { category: ["1"] });
+
+      await userEvent.click(screen.getByTestId("filter-chip-category-remove"));
+
+      expect(onFiltersChange).toHaveBeenCalledWith({ category: [] });
+    });
+
+    it("clears the categories with the other chips from the +N more chip's ×", async () => {
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(150);
+      const { onFiltersChange } = renderToolbar("all", true, {
+        status: ["enabled"],
+        category: ["1"],
+      });
+
+      await userEvent.click(screen.getByTestId("filter-chip-more-remove"));
+
+      expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ status: [], category: [] });
     });
   });
 });

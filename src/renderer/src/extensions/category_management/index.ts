@@ -1,3 +1,4 @@
+import { VortexGameId } from "@vortex/shared";
 import type * as Redux from "redux";
 
 import { setDialogVisible } from "@/actions";
@@ -11,14 +12,16 @@ import { showError } from "../../util/message";
 import { activeGameId } from "../../util/selectors";
 import { getSafe } from "../../util/storeHelper";
 import type { IModWithState } from "../mod_management/types/IModProps";
-import { isLoggedIn } from "../nexus_integration/selectors";
 import { loadCategories, updateCategories } from "./actions/category";
+import { categoriesSessionReducer } from "./reducers/categories_session/categoriesSession";
 import { categoryReducer } from "./reducers/category";
 import type { ICategoryDictionary } from "./types/ICategoryDictionary";
 import { categoryChangeActions } from "./util/category_change_actions/categoryChangeActions";
 import { categoryChoices } from "./util/category_choices/categoryChoices";
 import CategoryFilter from "./util/CategoryFilter";
+import { onLoggingIn } from "./util/on_logging_in/onLoggingIn";
 import { resolveCategoryName, resolveCategoryPath } from "./util/retrieveCategoryPath";
+import { shouldFetchCategories } from "./util/should_fetch_categories/shouldFetchCategories";
 import CategoryDialog from "./views/CategoryDialog";
 
 // export for api
@@ -74,6 +77,7 @@ function init(context: IExtensionContext): boolean {
   };
 
   context.registerReducer(["persistent", "categories"], categoryReducer);
+  context.registerReducer(["session", "categories"], categoriesSessionReducer);
 
   context.registerDialog("categories", CategoryDialog);
   context.registerAction(
@@ -171,10 +175,19 @@ function init(context: IExtensionContext): boolean {
       context.api.events.on("gamemode-activated", (gameMode: string) => {
         const categories: ICategoryDictionary =
           context.api.getState().persistent.categories[gameMode];
-        if (categories === undefined && isLoggedIn(context.api.getState())) {
+        if (shouldFetchCategories(context.api.getState(), VortexGameId(gameMode))) {
           context.api.events.emit("retrieve-category-list", false, {});
         } else if (categories !== undefined && Object.values(categories).length === 0) {
           context.api.store.dispatch(updateCategories(gameMode, {}));
+        }
+      });
+
+      // Fetched on activating a game only while logged in, so logging in fetches what was missed.
+      onLoggingIn(context.api, () => {
+        const state = context.api.getState();
+        const gameId = activeGameId(state);
+        if (gameId && shouldFetchCategories(state, gameId)) {
+          context.api.events.emit("retrieve-category-list", false, {});
         }
       });
     } catch (err) {

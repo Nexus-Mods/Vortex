@@ -114,6 +114,61 @@ describe("NodeFileSystemBackendImpl modification times", () => {
     });
   });
 
+  describe("setModifiedTime", () => {
+    const newMtime = Temporal.Instant.from("2010-10-10T10:10:10.789Z");
+    const oldAtime = new Date("2001-01-01T00:00:00Z");
+
+    async function atimeNs(path: string): Promise<bigint> {
+      return (await nodeFs.stat(path, { bigint: true })).atimeNs;
+    }
+
+    /**
+     * Whether `ns` is `newMtime` to within a microsecond. libuv takes the time as a double
+     * of seconds, so the stored value can be off by tens of nanoseconds, but a sub-millisecond
+     * part that wasn't dropped would be hundreds of microseconds away.
+     */
+    function isNewMtime(ns: bigint): boolean {
+      const difference =
+        ns > newMtime.epochNanoseconds
+          ? ns - newMtime.epochNanoseconds
+          : newMtime.epochNanoseconds - ns;
+      return difference < 1_000n;
+    }
+
+    it("sets the mtime of a file and leaves its atime alone", async () => {
+      const file = join(src, "a.txt");
+      await nodeFs.utimes(file, oldAtime, fileMtime);
+      const atimeBefore = await atimeNs(file);
+
+      await backend.setModifiedTime(file, newMtime);
+
+      expect(isNewMtime(await mtimeNs(file))).toBe(true);
+      expect(sameToTheMillisecond(await atimeNs(file), atimeBefore)).toBe(true);
+    });
+
+    it("sets the mtime of a directory", async () => {
+      await backend.setModifiedTime(join(src, "sub"), newMtime);
+
+      expect(isNewMtime(await mtimeNs(join(src, "sub")))).toBe(true);
+    });
+
+    it("drops anything finer than a millisecond", async () => {
+      const file = join(src, "a.txt");
+
+      await backend.setModifiedTime(file, Temporal.Instant.from("2010-10-10T10:10:10.789654321Z"));
+
+      expect(isNewMtime(await mtimeNs(file))).toBe(true);
+    });
+
+    it("throws fs:not-found when the path does not exist", async () => {
+      const error = await backend
+        .setModifiedTime(join(src, "missing.txt"), newMtime)
+        .catch((err: unknown) => err);
+
+      expect(error).toMatchObject({ data: { kind: "fs:not-found" } });
+    });
+  });
+
   describe("move across devices", () => {
     it("keeps the mtime of every file and directory, like a rename", async () => {
       const expected = await snapshot();

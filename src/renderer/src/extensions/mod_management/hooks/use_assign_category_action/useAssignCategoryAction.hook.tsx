@@ -2,7 +2,8 @@ import React, { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
 
-import { allCategories, hideTopLevelCategory } from "@/extensions/category_management/selectors";
+import { allCategories } from "@/extensions/category_management/selectors";
+import { hidesSoleTopLevel } from "@/extensions/category_management/util/category_choices/categoryChoices";
 import type { IState } from "@/types/IState";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 import { activeGameId } from "@/util/selectors";
@@ -51,7 +52,7 @@ export const useAssignCategoryAction = () => {
   const dispatch = useDispatch();
   const gameId = useSelector(activeGameId);
   const categories = useSelector(allCategories);
-  const hideTopLevel = useSelector(hideTopLevelCategory);
+  const hideTopLevel = useSelector(hidesSoleTopLevel);
   const pinnedToBar = useSelector(isPinnedToBar);
   const pinnedToRows = useSelector(isAssignCategoryPinnedToRows);
   const analytics = useModsTableAnalytics();
@@ -71,7 +72,7 @@ export const useAssignCategoryAction = () => {
         id: ASSIGN_CATEGORY,
         pinned: false,
         label: t("modsTable::actions::assignCategory"),
-        icon: "sell",
+        icon: "label",
         section: DETAILS_SECTION,
         disabled: !hasCategories,
         panelRole: "menu",

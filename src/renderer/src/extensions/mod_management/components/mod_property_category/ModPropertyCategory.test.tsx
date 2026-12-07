@@ -21,7 +21,7 @@ const category = (overrides: Partial<CategoryProperty> = {}): CategoryProperty =
   id: "category",
   label: "Category",
   value: "2",
-  valueLabel: "Kenshi --> Gameplay",
+  valueLabel: "Kenshi ➤ Gameplay",
   isVarious: false,
   categories: CATEGORIES,
   hideTopLevel: false,
@@ -42,7 +42,7 @@ describe("ModPropertyCategory", () => {
     render(<ModPropertyCategory property={category({ hint: "For your mod list" })} />);
 
     expect(screen.getByText("Category")).toBeInTheDocument();
-    expect(trigger()).toHaveTextContent("Kenshi --> Gameplay");
+    expect(trigger()).toHaveTextContent("Kenshi ➤ Gameplay");
     expect(screen.getByText("For your mod list")).toBeInTheDocument();
   });
 
@@ -115,7 +115,7 @@ describe("ModPropertyCategory", () => {
     const onClick = vi.fn();
     render(
       <ModPropertyCategory
-        property={category({ action: { icon: "sell", label: "Manage", onClick } })}
+        property={category({ action: { icon: "label", label: "Manage", onClick } })}
       />,
     );
 

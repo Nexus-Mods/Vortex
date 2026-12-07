@@ -29,121 +29,137 @@ import { PanelSideContext, useSubmenu } from "./use_submenu/useSubmenu.hook";
 export const PopoverMenuPanelItem = forwardRef<
   HTMLButtonElement,
   Omit<IPopoverMenuItemProps, "reservesChevron"> & { disabled: boolean; panel: IPopoverPanel }
->(({ action, disabled, hasFocus, panel, setPosition, tabIndex, onTakeFocus, onSelect }, ref) => {
-  const isSubmenu = action.panelRole === "menu";
-  const keepsPin = disabled && !!action.pin;
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const {
-    hoverToggleRef,
-    isOpen,
-    cancelHover,
-    toggleByHover,
-    closeAfterHover,
-    preferredSide,
-    pickRootSide,
-    setPanelElement,
-    openedSide,
-  } = useSubmenu({ buttonRef });
+>(
+  (
+    {
+      action,
+      disabled,
+      hasFocus,
+      panel,
+      reservesBox,
+      setPosition,
+      tabIndex,
+      onTakeFocus,
+      onSelect,
+    },
+    ref,
+  ) => {
+    const isSubmenu = action.panelRole === "menu";
+    const keepsPin = disabled && !!action.pin;
+    const buttonRef = useRef<HTMLButtonElement | null>(null);
+    const {
+      hoverToggleRef,
+      isOpen,
+      cancelHover,
+      toggleByHover,
+      closeAfterHover,
+      preferredSide,
+      pickRootSide,
+      setPanelElement,
+      openedSide,
+    } = useSubmenu({ buttonRef });
 
-  return (
-    <Popover className="flex flex-col">
-      {({ open }) => (
-        <>
-          <HeadlessPopoverButton
-            aria-disabled={keepsPin || undefined}
-            aria-posinset={setPosition?.posInSet}
-            aria-setsize={setPosition?.setSize}
-            aria-haspopup={action.panelRole ?? "dialog"}
-            className={joinClasses(["nxm-dropdown-item", dropdownItemBrandClass(action.brand)], {
-              "nxm-dropdown-item-active": !!action.active,
-              "nxm-dropdown-item-focus": hasFocus || open,
-            })}
-            data-testid={action.testId}
-            disabled={disabled && !keepsPin}
-            ref={(element: HTMLButtonElement | null) => {
-              buttonRef.current = element;
+    return (
+      <Popover className="flex flex-col">
+        {({ open }) => (
+          <>
+            <HeadlessPopoverButton
+              aria-disabled={keepsPin || undefined}
+              aria-posinset={setPosition?.posInSet}
+              aria-setsize={setPosition?.setSize}
+              aria-haspopup={action.panelRole ?? "dialog"}
+              className={joinClasses(["nxm-dropdown-item", dropdownItemBrandClass(action.brand)], {
+                "nxm-dropdown-item-active": !!action.active,
+                "nxm-dropdown-item-focus": hasFocus || open,
+              })}
+              data-testid={action.testId}
+              disabled={disabled && !keepsPin}
+              ref={(element: HTMLButtonElement | null) => {
+                buttonRef.current = element;
 
-              if (typeof ref === "function") {
-                ref(element);
-              } else if (ref) {
-                ref.current = element;
-              }
-            }}
-            role="menuitem"
-            tabIndex={tabIndex}
-            onClick={(event) => {
-              // Every way of opening it clicks it, hover and the arrow key included.
-              pickRootSide(event.currentTarget);
+                if (typeof ref === "function") {
+                  ref(element);
+                } else if (ref) {
+                  ref.current = element;
+                }
+              }}
+              role="menuitem"
+              tabIndex={tabIndex}
+              onClick={(event) => {
+                // Every way of opening it clicks it, hover and the arrow key included.
+                pickRootSide(event.currentTarget);
 
-              // A real click would close what hover opened; hover's own must still pass.
-              if (keepsPin || (isOpen() && !hoverToggleRef.current)) {
+                // A real click would close what hover opened; hover's own must still pass.
+                if (keepsPin || (isOpen() && !hoverToggleRef.current)) {
+                  event.preventDefault();
+                }
+              }}
+              onFocus={onTakeFocus}
+              onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
+                if (event.key !== "ArrowRight") {
+                  return;
+                }
+
+                // Ahead of Headless UI's own handler, which is skipped once this is defaulted.
                 event.preventDefault();
-              }
-            }}
-            onFocus={onTakeFocus}
-            onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
-              if (event.key !== "ArrowRight") {
-                return;
-              }
+                event.currentTarget.click();
+              }}
+              onMouseEnter={(event) => {
+                cancelHover();
 
-              // Ahead of Headless UI's own handler, which is skipped once this is defaulted.
-              event.preventDefault();
-              event.currentTarget.click();
-            }}
-            onMouseEnter={(event) => {
-              cancelHover();
+                // The open panel owns the focus; pulling it back to the row dismisses it.
+                if (isOpen()) {
+                  return;
+                }
 
-              // The open panel owns the focus; pulling it back to the row dismisses it.
-              if (isOpen()) {
-                return;
-              }
+                takeFocus({ row: event.currentTarget, onTakeFocus });
 
-              takeFocus({ row: event.currentTarget, onTakeFocus });
+                if (!disabled) {
+                  toggleByHover();
+                }
+              }}
+              onMouseLeave={closeAfterHover}
+            >
+              <PopoverMenuItemContent
+                hasPanel
+                reservesChevron
+                action={action}
+                reservesBox={reservesBox}
+                hasFocus={hasFocus}
+                onSelect={onSelect}
+              />
+            </HeadlessPopoverButton>
 
-              if (!disabled) {
-                toggleByHover();
-              }
-            }}
-            onMouseLeave={closeAfterHover}
-          >
-            <PopoverMenuItemContent
-              hasPanel
-              reservesChevron
-              action={action}
-              hasFocus={hasFocus}
-              onSelect={onSelect}
-            />
-          </HeadlessPopoverButton>
+            <PopoverPanel
+              anchor={{ gap: 8, to: `${preferredSide} start` }}
+              className={popoverPanelClass({ role: action.panelRole, size: action.panelSize })}
+              focus={!isSubmenu}
+              ref={setPanelElement}
+              onMouseEnter={cancelHover}
+              onMouseLeave={closeAfterHover}
+            >
+              {({ close }) => {
+                // Inner before outer: each close focuses its own trigger before React
+                // flushes the unmount, so closing outwards leaves focus on the control
+                // that started the chain. The other order focuses a row that is about
+                // to go away, and focus falls to the body.
+                const dismiss = () => {
+                  close();
+                  onSelect();
+                };
 
-          <PopoverPanel
-            anchor={{ gap: 8, to: `${preferredSide} start` }}
-            className={popoverPanelClass({ role: action.panelRole, size: action.panelSize })}
-            focus={!isSubmenu}
-            ref={setPanelElement}
-            onMouseEnter={cancelHover}
-            onMouseLeave={closeAfterHover}
-          >
-            {({ close }) => {
-              // Inner before outer: each close focuses its own trigger before React
-              // flushes the unmount, so closing outwards leaves focus on the control
-              // that started the chain. The other order focuses a row that is about
-              // to go away, and focus falls to the body.
-              const dismiss = () => {
-                close();
-                onSelect();
-              };
-
-              return (
-                <PanelSideContext.Provider value={openedSide}>
-                  {panel({ close, dismiss })}
-                </PanelSideContext.Provider>
-              );
-            }}
-          </PopoverPanel>
-        </>
-      )}
-    </Popover>
-  );
-});
+                return (
+                  <PanelSideContext.Provider value={openedSide}>
+                    {panel({ close, dismiss })}
+                  </PanelSideContext.Provider>
+                );
+              }}
+            </PopoverPanel>
+          </>
+        )}
+      </Popover>
+    );
+  },
+);
 
 PopoverMenuPanelItem.displayName = "PopoverMenuPanelItem";

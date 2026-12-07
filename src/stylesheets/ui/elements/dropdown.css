@@ -251,8 +251,12 @@
             letter-spacing: var(--text-body-sm--letter-spacing);
         }
 
+        /* At least a chevron's width, so a row's count and a submenu row's chevron end alike. */
         .nxm-dropdown-item-count {
             flex-shrink: 0;
+            min-width: calc(var(--spacing) * 4);
+            padding-inline: calc(var(--spacing) * 0.5);
+            text-align: center;
             color: var(--color-neutral-subdued);
             font-variant-numeric: tabular-nums;
             font-size: var(--text-body-sm);

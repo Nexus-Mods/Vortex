@@ -2,8 +2,10 @@ import type { IModCategory } from "@nexusmods/nexus-api";
 import type NexusT from "@nexusmods/nexus-api";
 import { getErrorMessageOrDefault } from "@vortex/shared";
 
-import { log } from "../../../util/log";
-import type { ICategoryDictionary } from "../../category_management/types/ICategoryDictionary";
+import { ProcessCanceled } from "@/util/CustomErrors";
+
+import { log } from "../../../../util/log";
+import type { ICategoryDictionary } from "../../../category_management/types/ICategoryDictionary";
 
 interface IGameInfo {
   categories: IModCategory[];
@@ -34,7 +36,8 @@ function fixLoops(dict: ICategoryDictionary) {
 }
 
 /**
- * retrieve the categories by the server call
+ * retrieve the categories by the server call; canceled for a game whose info has none, so a
+ * caller waiting on it isn't left waiting
  *
  * @param {string} activeGameId
  * @param {NexusT} nexus
@@ -46,25 +49,27 @@ function retrieveCategoryList(activeGameId: string, nexus: NexusT): Promise<ICat
     nexus
       .getGameInfo(activeGameId)
       .then((gameInfo: IGameInfo) => {
-        if (gameInfo.categories !== undefined) {
-          const res: ICategoryDictionary = {};
-          let counter: number = 1;
-
-          gameInfo.categories.forEach((category: IModCategory) => {
-            const parent =
-              category.parent_category === false ? undefined : category.parent_category.toString();
-
-            res[category.category_id.toString()] = {
-              name: category.name,
-              parentCategory: parent,
-              order: counter,
-            };
-            ++counter;
-          });
-
-          fixLoops(res);
-          return resolve(res);
+        if (!gameInfo.categories) {
+          return reject(new ProcessCanceled("game has no categories"));
         }
+
+        const res: ICategoryDictionary = {};
+        let counter: number = 1;
+
+        gameInfo.categories.forEach((category: IModCategory) => {
+          const parent =
+            category.parent_category === false ? undefined : category.parent_category.toString();
+
+          res[category.category_id.toString()] = {
+            name: category.name,
+            parentCategory: parent,
+            order: counter,
+          };
+          ++counter;
+        });
+
+        fixLoops(res);
+        return resolve(res);
       })
       .catch((err) => {
         log("error", "Failed to retrieve game information", {

@@ -226,6 +226,7 @@ try {
     },
     telemetry: {
       forwardSpan: (span) => betterIpcRenderer.send("telemetry:forward-span", span),
+      setErrorContext: (context) => betterIpcRenderer.send("telemetry:set-error-context", context),
     },
 
     downloader: {
@@ -312,6 +313,13 @@ try {
       },
       createLink(from, to, type) {
         return betterIpcRenderer.invoke("fs:createLink", toWire(from), toWire(to), type);
+      },
+      setModifiedTime(path, modifiedTime) {
+        return betterIpcRenderer.invoke(
+          "fs:setModifiedTime",
+          toWire(path),
+          modifiedTime.epochNanoseconds,
+        );
       },
       delete(path) {
         return betterIpcRenderer.invoke("fs:delete", toWire(path));

@@ -12,6 +12,7 @@ import { useDispatch, useSelector } from "react-redux";
 
 import ErrorBoundary from "@/controls/ErrorBoundary";
 import type { ITableRowAction } from "@/controls/Table";
+import { knownCategories } from "@/extensions/category_management/selectors";
 import type { IState } from "@/types/IState";
 import { useDisplayOptionsAction } from "@/ui/components/display_options/useDisplayOptionsAction.hook";
 import { DropdownBlock } from "@/ui/components/dropdown/DropdownBlock";
@@ -193,6 +194,7 @@ export const ModsTableSwitch = ({
   const { t } = useTranslation("mod_management");
   const newTable = useSelector(betaTable);
   const showProperties = useSelector(propertiesOpen);
+  const categories = useSelector(knownCategories);
   // Whether the panel's content is drawn: while it's open, and as it slides shut.
   const [panelMounted, setPanelMounted] = useState(showProperties);
   useEffect(() => {
@@ -520,8 +522,8 @@ export const ModsTableSwitch = ({
   const { visibleColumns, toggles, groupable } = useModsTableColumns(allColumns, isColumnShown);
 
   const filteredMods = useMemo(
-    () => filterMods(tableMods, filters, isEnabled),
-    [filters, isEnabled, tableMods],
+    () => filterMods({ mods: tableMods, filters, isEnabled, categories }),
+    [categories, filters, isEnabled, tableMods],
   );
   const allRows = useMemo(() => allModRows(tableMods), [tableMods]);
   const isFiltering = isFilteringMods(filters);
@@ -628,6 +630,7 @@ export const ModsTableSwitch = ({
         displayOptions={displayOptions}
         filters={filters}
         isEdited={isEdited}
+        mods={tableMods}
         search={search}
         selectedView={view.id}
         views={views}

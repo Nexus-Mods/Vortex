@@ -309,6 +309,7 @@ export const PopoverMenu = ({
 
   // Without a submenu there's no chevron to line up with, so the pins sit against the end.
   const reservesChevron = allActions.some((action) => !!action.panel);
+  const reservesBox = allActions.some((action) => action.selected !== undefined);
 
   const renderRow = ({ action, index, key, setPosition }: IRenderRowOptions) => (
     <PopoverMenuItem
@@ -318,6 +319,7 @@ export const PopoverMenu = ({
       ref={(element) => {
         rowsRef.current[index] = element;
       }}
+      reservesBox={reservesBox}
       reservesChevron={reservesChevron}
       setPosition={setPosition ? { posInSet: index + 1, setSize: allActions.length } : undefined}
       tabIndex={index === 0 ? 0 : -1}
