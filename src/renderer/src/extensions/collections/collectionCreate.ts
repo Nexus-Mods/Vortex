@@ -102,8 +102,9 @@ export function addCollectionCondition(api: IExtensionApi, instanceIds: string[]
     workshopCollectionRules(mods).find((ruleSet) => {
       // only offer the option if there is at least one mod not assigned to a collection
       return (
-        instanceIds.find((modId) => mods[modId].type !== MOD_TYPE && !ruleSet.has(modId)) !==
-        undefined
+        instanceIds.find(
+          (modId) => !!mods[modId] && mods[modId].type !== MOD_TYPE && !ruleSet.has(modId),
+        ) !== undefined
       );
     }) !== undefined
   );
