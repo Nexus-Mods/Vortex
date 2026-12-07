@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { VortexModId } from "@vortex/shared";
 import React, { isValidElement, type ReactNode } from "react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
@@ -11,7 +12,7 @@ import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 import { nxmCollection, nxmHighlight } from "@/ui/icon-paths";
 
 import { addMod, removeMod } from "../../actions/mods";
-import { focusModsTableGroup } from "../../actions/session";
+import { focusModsTableMod } from "../../actions/session";
 import type { IMod } from "../../types/IMod";
 
 const { registered, uninstall, remove, calculateModSize } = vi.hoisted(() => ({
@@ -530,7 +531,7 @@ describe("useModSelectionActions", () => {
     const first = result.current;
 
     act(() => {
-      store.dispatch(focusModsTableGroup("group"));
+      store.dispatch(focusModsTableMod(VortexModId("elsewhere")));
     });
 
     expect(result.current).toBe(first);

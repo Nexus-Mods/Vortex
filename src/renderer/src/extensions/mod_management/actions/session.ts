@@ -95,12 +95,6 @@ export function confirmExternalChanges(changes: IFileEntry[], canceled: boolean)
   };
 }
 
-/** Asks the new Mods table to open and scroll to a group, by id; undefined once it has. */
-export const focusModsTableGroup = safeCreateAction(
-  "FOCUS_MODS_TABLE_GROUP",
-  (groupId: string | undefined) => groupId,
-);
-
 /** Asks the new Mods table to scroll to a mod and select it, by id; undefined once it has. */
 export const focusModsTableMod = safeCreateAction(
   "FOCUS_MODS_TABLE_MOD",

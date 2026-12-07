@@ -46,7 +46,6 @@ import type { ITableRowAction } from "@/controls/Table";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
 
-import { focusModsTableGroup } from "../../actions/session";
 import type * as ModProperties from "../../hooks/use_mod_properties/useModProperties.hook";
 import { useModProperties } from "../../hooks/use_mod_properties/useModProperties.hook";
 import type { IModWithState } from "../../types/IModProps";
@@ -2561,85 +2560,6 @@ describe("ModsTableSwitch", () => {
         }),
       );
       expect(menuItems()).toEqual(["Collapse", "Collapse all", "Select all in group"]);
-    });
-
-    describe("asked to show it", () => {
-      beforeEach(() => {
-        Element.prototype.scrollIntoView = vi.fn();
-      });
-
-      afterEach(() => {
-        delete (Element.prototype as Partial<Element>).scrollIntoView;
-      });
-
-      const renderAsked = () => {
-        const store = makeModsTableStore({
-          views: { selected: "collections", changes: {}, custom: [] },
-          focusedGroupId: "x",
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-        return store;
-      };
-
-      it("opens its group and drops the request", async () => {
-        const store = renderAsked();
-
-        expect(screen.getByRole("button", { name: "Xenon" })).toHaveAttribute(
-          "aria-expanded",
-          "true",
-        );
-        await waitFor(() => expect(store.getState().session.mods.focusedGroupId).toBeUndefined());
-      });
-
-      it("drops a request no group answers, leaving the table as it was", async () => {
-        const store = makeModsTableStore({
-          views: { selected: "all", changes: {}, custom: [] },
-          focusedGroupId: "x",
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-
-        await waitFor(() => expect(store.getState().session.mods.focusedGroupId).toBeUndefined());
-        expect(screen.queryByRole("button", { name: "Xenon" })).toBeNull();
-      });
-
-      it("lets the user search once the request is honoured", async () => {
-        renderAsked();
-        await userEvent.click(screen.getByRole("button", { name: "modsTable::toolbar::search" }));
-        await userEvent.keyboard("Alpha");
-
-        expect(screen.getByRole("textbox", { name: "modsTable::toolbar::search" })).toHaveValue(
-          "Alpha",
-        );
-      });
-
-      it("clears a search that would hide it", async () => {
-        const store = makeModsTableStore({
-          views: { selected: "collections", changes: {}, custom: [] },
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-        await userEvent.click(screen.getByRole("button", { name: "modsTable::toolbar::search" }));
-        await userEvent.keyboard("Alpha");
-        expect(screen.queryByRole("button", { name: "Xenon" })).toBeNull();
-
-        act(() => {
-          store.dispatch(focusModsTableGroup("x"));
-        });
-
-        expect(await screen.findByRole("button", { name: "Xenon" })).toBeInTheDocument();
-        expect(screen.getByRole("textbox", { name: "modsTable::toolbar::search" })).toHaveValue("");
-      });
     });
   });
 
