@@ -155,6 +155,10 @@ export class NodeFileSystemImpl implements NodeFileSystem {
     const [f, t] = await Promise.all([this.#resolvers.resolve(from), this.#resolvers.resolve(to)]);
     await this.#backend.createLink(f, t, type);
   }
+
+  async setModifiedTime(path: QualifiedPath, modifiedTime: Temporal.Instant): Promise<void> {
+    await this.#backend.setModifiedTime(await this.#resolvers.resolve(path), modifiedTime);
+  }
 }
 
 function wrapIterator(

@@ -11,13 +11,43 @@ import type {
   StatusTime,
 } from "./filesystem";
 import type { Node, DirNode, FileNode, SymlinkNode, WalkFailure } from "./in-memory-store";
-import { DEFAULT_TIMES, InMemoryStore, MAX_SYMLINK_DEPTH } from "./in-memory-store";
+import { InMemoryStore, MAX_SYMLINK_DEPTH } from "./in-memory-store";
+
+/** How to move the fake's clock: to an instant, or relative to the current time. */
+export type ClockChange =
+  | { to: Temporal.Instant; by?: never }
+  | { by: Temporal.DurationLike; to?: never };
 
 export class InMemoryFS implements FileSystem {
   readonly #store: InMemoryStore;
 
   constructor(store: InMemoryStore) {
     this.#store = store;
+  }
+
+  /** The instant the next write will be stamped with. */
+  get now(): Temporal.Instant {
+    return this.#store.now;
+  }
+
+  /**
+   * Moves the fake's clock, which never moves on its own. It starts at `TimeSeed`, and entries
+   * are stamped with the clock at the time of the operation.
+   *
+   * `to` sets it to an instant, `by` moves it relative to the current time. Either can move it
+   * backwards.
+   */
+  changeClock(change: ClockChange): void {
+    this.#store.setNow(change.to !== undefined ? change.to : this.#store.now.add(change.by));
+  }
+
+  /**
+   * Adding, removing or renaming an entry changes the modification and change time of the
+   * directory it happens in, like on a real filesystem. The store never does this itself,
+   * so seeding through the builder leaves the times it was given alone.
+   */
+  #touchDirectory(dir: DirNode): void {
+    dir.times = { ...dir.times, modifiedTime: this.#store.now, changeTime: this.#store.now };
   }
 
   async copy(
@@ -28,9 +58,15 @@ export class InMemoryFS implements FileSystem {
     const lookup = this.#store.lookup(source);
     if (!lookup.ok) return throwFsFailure(lookup.failure);
 
+    // Copying onto an existing file replaces it (Node removes it first), so its directory
+    // changes. Copying onto an existing directory goes into it, which leaves its parent alone.
+    const existing = this.#store.lookup(target, { parseSymLink: true });
+    const intoDirectory = existing.ok && existing.node.type === "dir";
+
     const clone = this.#cloneSubtree(lookup.node, options?.preserveModifiedTime === true);
     const attached = this.#store.attach(target, clone, { overwrite: options?.overwrite });
     if (!attached.ok) return throwFsFailure(attached.failure);
+    if (!intoDirectory) this.#touchDirectory(attached.parent);
   }
 
   async move(
@@ -69,21 +105,31 @@ export class InMemoryFS implements FileSystem {
       this.#store.attach(source, detached.node, { overwrite: true });
       return throwFsFailure(attached.failure);
     }
+
+    // Both parents change, and it's the same directory for a rename within one.
+    this.#touchDirectory(detached.parent);
+    this.#touchDirectory(attached.parent);
+
+    // The entry itself only gets a new change time: a rename moves it, nothing in it is written.
+    detached.node.times = { ...detached.node.times, changeTime: this.#store.now };
   }
 
   async createDirectory(path: QualifiedPath): Promise<void> {
     const ensured = this.#store.ensureDirectory(path);
     if (!ensured.ok) return throwFsFailure(ensured.failure);
+    if (ensured.modified !== undefined) this.#touchDirectory(ensured.modified);
   }
 
   async delete(path: QualifiedPath): Promise<void> {
     const removed = this.#store.removeEntry(path);
     if (!removed.ok) return throwFsFailure(removed.failure);
+    this.#touchDirectory(removed.parent);
   }
 
   async deleteRecursive(path: QualifiedPath): Promise<void> {
     const detached = this.#store.detach(path);
     if (!detached.ok) return throwFsFailure(detached.failure);
+    this.#touchDirectory(detached.parent);
   }
 
   async createLink(
@@ -98,6 +144,10 @@ export class InMemoryFS implements FileSystem {
 
       const attached = this.#store.attach(to, lookup.node);
       if (!attached.ok) return throwFsFailure(attached.failure);
+      this.#touchDirectory(attached.parent);
+
+      // The link count of the entry changed. Hardlinks share one node, so every path sees it.
+      lookup.node.times = { ...lookup.node.times, changeTime: this.#store.now };
       return;
     }
 
@@ -107,12 +157,13 @@ export class InMemoryFS implements FileSystem {
         type: "symlink",
         id: this.#store.nextId(),
         name: to.basename,
-        times: { ...DEFAULT_TIMES },
+        times: this.#store.freshTimes(),
         target: from,
       } satisfies SymlinkNode;
 
       const attached = this.#store.attach(to, node);
       if (!attached.ok) return throwFsFailure(attached.failure);
+      this.#touchDirectory(attached.parent);
       return;
     }
 
@@ -120,6 +171,18 @@ export class InMemoryFS implements FileSystem {
     throw new Error(
       `Cannot create link from '${from.value}' to '${to.value}': unknown type '${String(exhausted)}'`,
     );
+  }
+
+  async setModifiedTime(path: QualifiedPath, modifiedTime: Temporal.Instant): Promise<void> {
+    const lookup = this.#store.lookup(path);
+    if (!lookup.ok) return throwFsFailure(lookup.failure);
+
+    // Like the real filesystem: millisecond precision, and the change time moves to "now".
+    lookup.node.times = {
+      ...lookup.node.times,
+      modifiedTime: Temporal.Instant.fromEpochMilliseconds(modifiedTime.epochMilliseconds),
+      changeTime: this.#store.now,
+    };
   }
 
   async writeFile(path: QualifiedPath, contents: Uint8Array): Promise<void> {
@@ -136,8 +199,8 @@ export class InMemoryFS implements FileSystem {
       existing.contents = contents;
       existing.times = {
         ...existing.times,
-        modifiedTime: DEFAULT_TIMES.modifiedTime,
-        changeTime: DEFAULT_TIMES.changeTime,
+        modifiedTime: this.#store.now,
+        changeTime: this.#store.now,
       };
 
       return;
@@ -147,12 +210,13 @@ export class InMemoryFS implements FileSystem {
       type: "file",
       id: this.#store.nextId(),
       name: target.basename,
-      times: { ...DEFAULT_TIMES },
+      times: this.#store.freshTimes(),
       contents,
     } satisfies FileNode;
 
     const attached = this.#store.attach(target, node);
     if (!attached.ok) return throwFsFailure(attached.failure);
+    this.#touchDirectory(attached.parent);
   }
 
   async readFile(path: QualifiedPath): Promise<Uint8Array> {
@@ -345,25 +409,27 @@ export class InMemoryFS implements FileSystem {
         node.contents = new Uint8Array(0);
         node.times = {
           ...node.times,
-          modifiedTime: DEFAULT_TIMES.modifiedTime,
-          changeTime: DEFAULT_TIMES.changeTime,
+          modifiedTime: this.#store.now,
+          changeTime: this.#store.now,
         };
       } else {
         node = {
           type: "file",
           id: this.#store.nextId(),
           name: target.basename,
-          times: { ...DEFAULT_TIMES },
+          times: this.#store.freshTimes(),
           contents: new Uint8Array(0),
         } satisfies FileNode;
 
         const attached = this.#store.attach(target, node);
         if (!attached.ok) return throwFsFailure(attached.failure);
+        this.#touchDirectory(attached.parent);
       }
 
       let committed = new Uint8Array(options?.start ?? 0);
       node.contents = committed;
 
+      const store = this.#store;
       return new WritableStream<Uint8Array>({
         write(chunk) {
           const merged = new Uint8Array(committed.length + chunk.length);
@@ -371,6 +437,9 @@ export class InMemoryFS implements FileSystem {
           merged.set(chunk, committed.length);
           committed = merged;
           node.contents = merged;
+
+          // Every write changes the file, not just opening the stream.
+          node.times = { ...node.times, modifiedTime: store.now, changeTime: store.now };
         },
       });
     }
@@ -390,8 +459,8 @@ export class InMemoryFS implements FileSystem {
    */
   #cloneSubtree(node: Node, preserveModifiedTime: boolean): Node {
     const times: StatusTime = preserveModifiedTime
-      ? { ...DEFAULT_TIMES, modifiedTime: node.times.modifiedTime }
-      : { ...DEFAULT_TIMES };
+      ? { ...this.#store.freshTimes(), modifiedTime: node.times.modifiedTime }
+      : this.#store.freshTimes();
 
     if (node.type === "file") {
       return {
