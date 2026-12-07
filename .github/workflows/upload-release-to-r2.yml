@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   upload:
-    runs-on: ubuntu-latest
+    runs-on: vortex-e2e-linux
     steps:
       - name: Install tools
         run: |
