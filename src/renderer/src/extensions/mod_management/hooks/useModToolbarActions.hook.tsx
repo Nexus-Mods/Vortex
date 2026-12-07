@@ -562,7 +562,13 @@ const useCheckVersionsAction = (t: TFunction): IPositionedAction => {
  * in brackets after its title — see {@link IActionOptions.notice}.
  */
 const useRegisteredActions = (group: string): IPositionedAction[] => {
-  const objects = useExtensionObjects<IActionDefinition>(registerAction, undefined, group, true);
+  const objects = useExtensionObjects<IActionDefinition>(
+    "registerAction",
+    registerAction,
+    undefined,
+    group,
+    true,
+  );
 
   // Read through the store, so a notice and a brand can follow state rather than be
   // fixed at registration.

@@ -166,6 +166,7 @@ function registerAction(
 export { registerAction };
 
 export default extend(
+  "registerAction",
   registerAction,
   "group",
   true,

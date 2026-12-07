@@ -44,7 +44,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
 // What extensions registered, by group.
 vi.mock("@/ExtensionProvider", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useExtensionObjects: (_register: unknown, _static: unknown, group: string) =>
+  useExtensionObjects: (_apiName: unknown, _register: unknown, _static: unknown, group: string) =>
     registered.current[group] ?? [],
 }));
 

@@ -272,6 +272,7 @@ const SELECTION_SOURCE: IModActionsSource = {
 const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource) => {
   const { t } = useTranslation("mod_management");
   const registered = useExtensionObjects<IActionDefinition>(
+    "registerAction",
     registerAction,
     undefined,
     source.group,

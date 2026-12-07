@@ -2157,6 +2157,7 @@ export function makeGetSelection(tableId: string): GetSelection {
 
 export default translate(["common"])(
   extend(
+    "registerTableAttribute",
     registerTableAttribute,
     "tableId",
   )(connect(mapStateToProps, mapDispatchToProps)(SuperTable)),

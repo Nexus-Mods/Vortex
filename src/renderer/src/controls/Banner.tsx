@@ -126,6 +126,7 @@ function mapStateToProps(state: any, ownProps: IProps): IConnectedProps {
 }
 
 export default extend(
+  "registerBanner",
   registerBanner,
   "group",
 )(connect(mapStateToProps)(Banner) as any) as React.ComponentClass<ExportType>;
