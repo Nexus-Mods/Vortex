@@ -4,8 +4,6 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-<<<<<<< HEAD
-=======
 ## [2.12.0] - 2026-12-07
 
 _Stable 2.12 release. See the beta entries below for the full list of changes since 2.11._
@@ -27,7 +25,6 @@ _Stable 2.12 release. See the beta entries below for the full list of changes si
 - BG3: "No deployment method available" when the Script Extender folder didn't exist yet ([#25042](https://github.com/Nexus-Mods/Vortex/pull/25042))
 - Secrets left unredacted in more log lines ([#25018](https://github.com/Nexus-Mods/Vortex/pull/25018))
 
->>>>>>> a1de492ab (Merge pull request #25121 from Nexus-Mods/changelogs/v2.12.0)
 ## [2.12.0-beta.1] - 2026-11-23
 
 _First beta of the 2.12 release._
@@ -2834,11 +2831,8 @@ _Yanked due to critical issue found with file overrides_
 - When providing feedback, users are treated as logged out if using OAuth
 - Changelog dashlet was incorrectly displaying markdown
 
-<<<<<<< HEAD
-=======
 [2.12.0]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0
 [2.12.0-beta.2]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0-beta.2
->>>>>>> a1de492ab (Merge pull request #25121 from Nexus-Mods/changelogs/v2.12.0)
 [2.12.0-beta.1]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0-beta.1
 [2.11.0]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.11.0
 [2.11.0-beta.5]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.11.0-beta.5
