@@ -1,7 +1,7 @@
 import { watch } from "node:fs";
 import type { FSWatcher } from "node:fs";
 import { statfs } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { matches } from "@vortex/shared/filesystem";
 import type {
@@ -80,14 +80,18 @@ type Batch = readonly WatchEvent<ResolvedPath>[];
  */
 export class NodeWatcher implements FileWatcher<ResolvedPath> {
   readonly #options: NodeWatcherOptions;
-  readonly #fsWatcher: FSWatcher;
+  #fsWatcher: FSWatcher;
 
   /** What is reported for the watcher itself: the directory, or the one file. */
   readonly #rootPath: ResolvedPath;
 
-  // Names that changed since the last flush, and whether one of the events was a `rename`.
-  readonly #identity: Promise<{ id: bigint; deviceId: bigint } | undefined>;
+  #identity: Promise<{ id: bigint; deviceId: bigint } | undefined> = Promise.resolve(undefined);
 
+  // Set when the system reported a `rename` under the directory's own name, which is how the
+  // removal of the directory itself shows up. A file of that name inside it looks the same.
+  #selfRenamed = false;
+
+  // Names that changed since the last flush, and whether one of the events was a `rename`.
   #dirty = new Map<string, boolean>();
   #rescan = false;
   #overflowed = false;
@@ -112,17 +116,7 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
     this.#rootPath =
       options.file === undefined ? options.directory : join(options.directory, options.file);
 
-    this.#fsWatcher = watch(options.directory, { persistent: false }, (eventType, name) =>
-      this.#onEvent(eventType === "rename", name),
-    );
-    this.#fsWatcher.on("error", (error) => void this.#onWatchError(error));
-
-    // What the watch is on, to tell it from a directory of the same name created later.
-    this.#identity = options.stat(options.directory).then(
-      (status) =>
-        status.exists && "id" in status ? { id: status.id, deviceId: status.deviceId } : undefined,
-      () => undefined,
-    );
+    this.#fsWatcher = this.#startWatch();
 
     const { signal } = options;
     if (signal?.aborted === true) {
@@ -132,6 +126,39 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
     signal?.addEventListener("abort", this.#onAbort, { once: true });
 
     this.#armReconcile();
+  }
+
+  /** Arms `fs.watch` on the directory, and remembers which directory that is. */
+  #startWatch(): FSWatcher {
+    const { directory, stat } = this.#options;
+
+    const watcher = watch(directory, { persistent: false }, (eventType, name) =>
+      this.#onEvent(eventType === "rename", name),
+    );
+    watcher.on("error", (error) => {
+      // One that was replaced is of no interest anymore.
+      if (watcher === this.#fsWatcher) void this.#onWatchError(error);
+    });
+
+    // To tell this directory from one of the same name created later.
+    this.#identity = stat(directory).then(
+      (status) =>
+        status.exists && "id" in status ? { id: status.id, deviceId: status.deviceId } : undefined,
+      () => undefined,
+    );
+
+    return watcher;
+  }
+
+  /** Moves the watch to whatever directory is at the path now. */
+  #rearm(): void {
+    const old = this.#fsWatcher;
+    this.#fsWatcher = this.#startWatch();
+    try {
+      old.close();
+    } catch {
+      // already closed
+    }
   }
 
   next(): Promise<IteratorResult<Batch, undefined>> {
@@ -186,7 +213,11 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
     // would drop.
     if (name === null) {
       this.#rescan = true;
-    } else if (!this.#overflowed && this.#isReported(name)) {
+    } else if (isRename && this.#isOwnName(name)) {
+      this.#selfRenamed = true;
+    }
+
+    if (name !== null && !this.#overflowed && this.#isReported(name)) {
       // Always the name the file was asked for, not how the system spelled it.
       const key = this.#options.file ?? name;
       const renamed = this.#dirty.get(key);
@@ -213,6 +244,12 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
       Math.max(MAX_SETTLE_WAIT_MS, settleMs * 2),
     );
     this.#maxWaitTimer.unref();
+  }
+
+  /** Whether `name` is what the watched directory itself is called. */
+  #isOwnName(name: string): boolean {
+    const own = basename(this.#options.directory);
+    return process.platform === "linux" ? name === own : name.toLowerCase() === own.toLowerCase();
   }
 
   #isReported(name: string): boolean {
@@ -262,8 +299,21 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
     this.#dirty = new Map();
     this.#rescan = false;
     this.#overflowed = false;
+    const selfRenamed = this.#selfRenamed;
+    this.#selfRenamed = false;
 
-    if (!(await this.#directoryExists())) return;
+    const state = await this.#directoryState();
+    if (state === "gone") return;
+
+    if (state === "replaced" || selfRenamed) {
+      // The watch is on a directory that is gone, so what happened in the new one is unknown.
+      // That also makes whatever was reported under the directory's own name meaningless.
+      this.#rearm();
+      rescan = true;
+      for (const name of dirty.keys()) {
+        if (this.#isOwnName(name)) dirty.delete(name);
+      }
+    }
 
     const events: WatchEvent<ResolvedPath>[] = [];
     await Promise.all(
@@ -298,29 +348,28 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
   }
 
   /**
-   * Looks at the watched directory. If it is gone, reports the root as deleted and stops,
-   * and returns false.
+   * Looks at the watched directory. If it is gone, reports the root as deleted and stops.
+   * `replaced` is a different directory at the same path: `fs.watch` stays on the old one
+   * and would never report anything again. The caller has to {@link #rearm}.
    */
-  async #directoryExists(): Promise<boolean> {
+  async #directoryState(): Promise<"gone" | "same" | "replaced"> {
     const status = await this.#options.stat(this.#options.directory);
-    if (this.#stopped) return false;
+    if (this.#stopped) return "gone";
 
-    // A directory deleted and created again is a different one: `fs.watch` stays on the
-    // old, gone, directory and would never report anything again.
-    const identity = await this.#identity;
-    if (
-      status.exists &&
-      (identity === undefined ||
-        !("id" in status) ||
-        (status.id === identity.id && status.deviceId === identity.deviceId))
-    ) {
-      return true;
+    if (!status.exists) {
+      this.#deliver([{ kind: "deleted", path: this.#rootPath }]);
+      this.#stop();
+      return "gone";
     }
-    if (this.#stopped) return false;
 
-    this.#deliver([{ kind: "deleted", path: this.#rootPath }]);
-    this.#stop();
-    return false;
+    const identity = await this.#identity;
+    if (this.#stopped) return "gone";
+
+    const same =
+      identity === undefined ||
+      !("id" in status) ||
+      (status.id === identity.id && status.deviceId === identity.deviceId);
+    return same ? "same" : "replaced";
   }
 
   /** Called on every bit of activity: the watcher has to be quiet for the whole interval. */
@@ -341,7 +390,9 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
     }
 
     try {
-      if (!(await this.#directoryExists())) return;
+      const state = await this.#directoryState();
+      if (state === "gone") return;
+      if (state === "replaced") this.#rearm();
     } catch (error) {
       this.#fail(error);
       return;

@@ -184,7 +184,7 @@ describe("NodeFileSystemBackendImpl watching", () => {
       expect(await watcher.next()).toEqual({ done: true, value: undefined });
     });
 
-    it("reports itself as deleted when the directory is deleted and created again", async () => {
+    it("asks for a rescan and keeps watching when the directory is deleted and created again", async () => {
       const watched = join(root, "w");
       await nodeFs.mkdir(watched);
       const watcher = track(await backend.watchDirectory(watched));
@@ -192,10 +192,14 @@ describe("NodeFileSystemBackendImpl watching", () => {
       await nodeFs.rm(watched, { recursive: true });
       await nodeFs.mkdir(watched);
 
+      // Not a deletion of anything inside, in particular not of `w/w`.
       const state = await until(watcher, (s) => s.has(watched));
-      expect(state.get(watched)).toBe("deleted");
+      expect(state.get(watched)).toBe("rescan");
       expect([...state.keys()]).toEqual([watched]);
-      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+
+      const file = join(watched, "a.txt");
+      await nodeFs.writeFile(file, "x");
+      expect((await until(watcher, (s) => s.has(file))).get(file)).toBe("created");
     });
 
     it("applies a settle time longer than the default upper bound", async () => {
