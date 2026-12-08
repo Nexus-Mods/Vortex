@@ -66,6 +66,8 @@ interface IFilterChoicesMenuProps {
   ticked: string[];
   /** Takes the ids ticked after one's toggled. */
   onChange: (ticked: string[]) => void;
+  /** The ids at the top as it opens; unset, those ticked or excluded. */
+  pinned?: string[];
   /** The ids excluded, which gives the rows exclude toggles along with `onExcludedChange`. */
   excluded?: string[];
   /** Takes the ids excluded after one's toggled. */
@@ -135,6 +137,7 @@ export const FilterChoicesMenu = ({
   staticChoices,
   ticked,
   onChange,
+  pinned,
   excluded,
   onExcludedChange,
   excludeLabel,
@@ -145,7 +148,7 @@ export const FilterChoicesMenu = ({
   onClose,
   onSelect,
 }: IFilterChoicesMenuProps) => {
-  const [activeOnOpen] = useState(() => [...ticked, ...(excluded ?? [])]);
+  const [activeOnOpen] = useState(() => pinned ?? [...ticked, ...(excluded ?? [])]);
   const [query, setQuery] = useState("");
   const menuHandleRef = useRef<IPopoverMenuHandle>(null);
 

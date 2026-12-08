@@ -4,6 +4,7 @@ import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
+  type UseQueryResult,
 } from "@tanstack/react-query";
 import { V3ApiError } from "@vortex/nexus-api-v3";
 import type { NexusGameDomain } from "@vortex/shared";
@@ -149,6 +150,19 @@ export interface IModCategories {
 
 const NO_CATEGORIES: ModCategory[] = [];
 
+/** Where the categories are: once any came they stay, quietly, when a refetch fails. */
+const categoriesStatus = ({
+  data,
+  isFetching,
+  status,
+}: UseQueryResult<ModCategory[]>): IModCategories["status"] => {
+  if (data) {
+    return "success";
+  }
+
+  return isFetching ? "pending" : status;
+};
+
 /** The active game's mods by the open view, and the view itself, from `useModViews`. */
 export interface IModSearch extends ReturnType<typeof useModViews> {
   /** The text entered to search the mods' names for, whatever the view; empty for none. */
@@ -231,10 +245,10 @@ export const useModSearch = (api: IExtensionApi, { isEnabled }: IModSearchOption
     }
 
     const queryKey = modCategoryKeys.game(searchedGame);
-    if (queryClient.getQueryState(queryKey)?.status === "error") {
+    if (categoriesFor === searchedGame && queryClient.getQueryState(queryKey)?.status === "error") {
       void queryClient.refetchQueries({ queryKey });
     }
-  }, [queryClient, searchedGame]);
+  }, [categoriesFor, queryClient, searchedGame]);
 
   const pages = mods.isPlaceholderData ? undefined : mods.data?.pages;
   const loaded = useMemo(() => uniqueMods(mods.data?.pages), [mods.data?.pages]);
@@ -250,7 +264,7 @@ export const useModSearch = (api: IExtensionApi, { isEnabled }: IModSearchOption
     totalCount: mods.data?.pages[0]?.meta.total_count ?? 0,
     allModsTotal: allMods.data ?? 0,
     categories: {
-      status: categories.isFetching && !categories.data ? "pending" : categories.status,
+      status: categoriesStatus(categories),
       list: categories.data ?? NO_CATEGORIES,
       load: loadCategories,
     },

@@ -11,4 +11,9 @@ describe("sameValues", () => {
     expect(sameValues(["a", "b"], ["a", "c"])).toBe(false);
     expect(sameValues(["a"], ["a", "b"])).toBe(false);
   });
+
+  it("is false for the same values held a different number of times", () => {
+    expect(sameValues(["a", "a"], ["a", "b"])).toBe(false);
+    expect(sameValues(["a", "b", "b"], ["a", "a", "b"])).toBe(false);
+  });
 });

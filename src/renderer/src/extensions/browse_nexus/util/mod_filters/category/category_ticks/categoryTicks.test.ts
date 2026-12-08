@@ -61,6 +61,12 @@ describe("toggleCategory", () => {
     expect(toggle(["Armour"], "5")).toEqual(["Iron", "Light", "Shields"]);
   });
 
+  it("ticks a category whose parents loop, covering each under it once", () => {
+    const looped = [category("1", "Heavy", "2"), category("2", "Light", "1")];
+
+    expect(toggleCategory({ categories: looped, names: [], id: "1" })).toEqual(["Heavy"]);
+  });
+
   it("leaves the names be for a category the game doesn't have", () => {
     expect(toggle(["Armour"], "99")).toEqual(["Armour"]);
   });

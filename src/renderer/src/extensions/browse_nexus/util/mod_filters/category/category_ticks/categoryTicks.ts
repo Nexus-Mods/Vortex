@@ -31,11 +31,20 @@ const lineage = (byIds: Map<string, ModCategory>, id: string): ModCategory[] => 
   return chain;
 };
 
-/** Every category under one, however deep. */
-const descendants = (categories: readonly ModCategory[], id: string): ModCategory[] =>
-  categories
-    .filter((category) => category.parent_id === id)
-    .flatMap((child) => [child, ...descendants(categories, child.id)]);
+/** Every category under one, however deep, each once even where parents loop. */
+const descendants = (categories: readonly ModCategory[], id: string): ModCategory[] => {
+  const found = new Set<ModCategory>();
+  const visit = (parentId: string) =>
+    categories
+      .filter((category) => category.parent_id === parentId && !found.has(category))
+      .forEach((child) => {
+        found.add(child);
+        visit(child.id);
+      });
+
+  visit(id);
+  return [...found].filter((category) => category.id !== id);
+};
 
 /** The ids that show ticked: those whose name is ticked, and everything under them. */
 export const tickedCategoryIds = ({ categories, names }: ICategoryTicksOptions): string[] => {

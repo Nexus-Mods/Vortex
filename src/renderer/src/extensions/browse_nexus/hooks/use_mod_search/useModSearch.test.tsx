@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { components } from "@vortex/nexus-api-v3";
 import { V3ApiError } from "@vortex/nexus-api-v3";
+import type { NexusGameDomain } from "@vortex/shared";
 import React, { type ReactNode } from "react";
 import { Provider } from "react-redux";
 import { combineReducers, createStore, type Store } from "redux";
@@ -22,7 +23,7 @@ const mocks = vi.hoisted(() => ({
   gameDomainName: "skyrimspecialedition" as string | undefined,
   pending: [] as IPending[],
   requestCount: 0,
-  categoryRequests: [] as string[],
+  categoryRequests: [] as NexusGameDomain[],
   categoryResult: () => new Promise<unknown>(() => {}),
   canSeeAdult: true,
   hasUserInfo: true,
@@ -34,7 +35,7 @@ vi.mock("../use_game_domain_name/useGameDomainName.hook", () => ({
 }));
 vi.mock("@/extensions/nexus_integration/nexusV3Client", () => ({
   createVortexNexusV3Client: () => ({
-    getGameModCategories: (gameDomain: string) => {
+    getGameModCategories: (gameDomain: NexusGameDomain) => {
       mocks.categoryRequests.push(gameDomain);
       return mocks.categoryResult();
     },
@@ -45,6 +46,7 @@ vi.mock("@/extensions/nexus_integration/nexusV3Client", () => ({
   }),
 }));
 
+import { modCategoryKeys } from "@/extensions/nexus_integration/queries/mod_categories/modCategories.query";
 import type { IExtensionApi } from "@/types/IExtensionContext";
 import { queryClient } from "@/util/queryClient";
 
@@ -96,6 +98,9 @@ const idsOf = (mods: { id: string }[]) => mods.map((mod) => mod.id);
 /** Fails the oldest request still waiting. */
 const fail = (message: string) =>
   act(async () => mocks.pending.shift()!.reject(new Error(message)));
+
+/** Waits for the hook to render what the queries last told it, which they do a tick later. */
+const rendered = () => new Promise((resolve) => setTimeout(resolve));
 
 /** Answers the first two requests: the trending page showing, and the all-time one counted. */
 const respondToStart = async (trending: number, allTime: number) => {
@@ -160,13 +165,15 @@ const savedViews = (): IBrowseModsViewsState => store.getState().settings.browse
 const render = (isEnabled = true, views?: IBrowseModsViewsState) => {
   const client = new QueryClient({ defaultOptions: queryClient.getDefaultOptions() });
   store = makeStore(views);
-  return renderHook(() => useModSearch(api, { isEnabled }), {
+  const rendered = renderHook(() => useModSearch(api, { isEnabled }), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <Provider store={store}>
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       </Provider>
     ),
   });
+
+  return { ...rendered, client };
 };
 
 describe("useModSearch", () => {
@@ -329,6 +336,23 @@ describe("useModSearch", () => {
 
     await waitFor(() => expect(mocks.categoryRequests).toHaveLength(2));
     expect(result.current.categories.status).toBe("pending");
+  });
+
+  it("keeps the categories it has, saying nothing, when asking again fails", async () => {
+    const list = [{ id: "1", game_scoped_id: "1", name: "Armour", parent_id: null }];
+    mocks.categoryResult = () => Promise.resolve(list);
+    const { result, client } = render();
+    await respondToStart(45, 900);
+
+    act(() => result.current.categories.load());
+    await waitFor(() => expect(result.current.categories.status).toBe("success"));
+
+    mocks.categoryResult = () => Promise.reject(new Error("Not Found"));
+    await act(() => client.refetchQueries({ queryKey: modCategoryKeys.all }));
+    await act(rendered);
+
+    expect(mocks.categoryRequests).toHaveLength(2);
+    expect(result.current.categories).toMatchObject({ status: "success", list });
   });
 
   it("asks for mods in the categories ticked, and for every mod again once none are", async () => {
