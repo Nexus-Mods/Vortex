@@ -27,8 +27,22 @@ import type { ModsTableViewSource } from "../use_mods_table_analytics/useModsTab
 
 type FilterKey = keyof IModsTableFilters;
 
-/** Opens a filter's choices: `onSelect` dismisses them, and from the Filter menu they can go back and reset. */
-type FilterPanel = (onSelect: () => void, fromFilterMenu?: { onClose: () => void }) => ReactNode;
+/** How a filter's choices were opened. */
+interface IFilterPanelOptions {
+  /** Dismisses the choices. */
+  onSelect: () => void;
+  /** Goes back to the Filter menu; set only when opened from it, which alone offers a reset. */
+  onClose?: () => void;
+}
+
+/** A filter's choices' props, as they were opened. */
+interface IPanelPropsOptions extends IFilterPanelOptions {
+  /** The filter's key. */
+  key: FilterKey;
+}
+
+/** A filter's choices. */
+type FilterPanel = (options: IFilterPanelOptions) => ReactNode;
 
 /** One filter, as the Filter menu offers it and its chip shows it. */
 interface IFilterControl {
@@ -79,15 +93,11 @@ export const useModsTableFilterControls = ({
   const { t } = useTranslation("mod_management");
   const categories = useSelector(knownCategories);
 
-  /** A filter's choices' dismiss, and from the Filter menu, their way back and reset. */
-  const panelProps = (
-    key: FilterKey,
-    onSelect: () => void,
-    fromFilterMenu?: { onClose: () => void },
-  ) => ({
-    onClose: fromFilterMenu?.onClose,
+  /** A filter's choices' props: from the Filter menu, a way back and, while it's changed, a reset. */
+  const panelProps = ({ key, onSelect, onClose }: IPanelPropsOptions) => ({
+    onClose,
     onReset:
-      fromFilterMenu && changedFilters.includes(key)
+      onClose && changedFilters.includes(key)
         ? () => onResetFilters("filter_menu", [key])
         : undefined,
     onSelect,
@@ -138,11 +148,11 @@ export const useModsTableFilterControls = ({
             removeLabel: t("modsTable::filters::clearStatus"),
           }
         : undefined,
-      panel: (...args) => (
+      panel: (options) => (
         <ModsTableStatusMenu
           status={filters.status}
           onChange={(status) => onFiltersChange({ status })}
-          {...panelProps("status", ...args)}
+          {...panelProps({ key: "status", ...options })}
         />
       ),
     },
@@ -161,11 +171,11 @@ export const useModsTableFilterControls = ({
               removeLabel: t("modsTable::filters::update::clear"),
             }
           : undefined,
-      panel: (...args) => (
+      panel: (options) => (
         <ModsTableUpdateMenu
           update={filters.update}
           onChange={(update) => onFiltersChange({ update })}
-          {...panelProps("update", ...args)}
+          {...panelProps({ key: "update", ...options })}
         />
       ),
     },
@@ -183,12 +193,12 @@ export const useModsTableFilterControls = ({
           }
         : undefined,
       panelSize: "md",
-      panel: (...args) => (
+      panel: (options) => (
         <ModsTableCategoryMenu
           category={filters.category}
           mods={mods}
           onChange={(category) => onFiltersChange({ category })}
-          {...panelProps("category", ...args)}
+          {...panelProps({ key: "category", ...options })}
         />
       ),
     },
@@ -209,13 +219,13 @@ export const useModsTableFilterControls = ({
           }
         : undefined,
       panelSize: "md",
-      panel: (...args) => (
+      panel: (options) => (
         <ModsTableCollectionMenu
           collection={filters.collection}
           memberships={memberships}
           mods={mods}
           onChange={(collection) => onFiltersChange({ collection })}
-          {...panelProps("collection", ...args)}
+          {...panelProps({ key: "collection", ...options })}
         />
       ),
     },
@@ -238,7 +248,7 @@ export const useModsTableFilterControls = ({
       label,
       icon,
       testId: `mods-table-filter-${id}`,
-      panel: ({ close, dismiss }) => panel(dismiss, { onClose: close }),
+      panel: ({ close, dismiss }) => panel({ onSelect: dismiss, onClose: close }),
     }));
 
   const chips: IFilterChipsItem[] = controls.flatMap(
@@ -252,7 +262,7 @@ export const useModsTableFilterControls = ({
               label: chip.label,
               removeLabel: chip.removeLabel,
               panelSize,
-              panel: ({ close }) => panel(close),
+              panel: ({ close }) => panel({ onSelect: close }),
               onRemove: () => clearFilters([id]),
             },
           ]

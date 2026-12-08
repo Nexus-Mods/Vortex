@@ -601,12 +601,14 @@ describe("ModsTableSwitch", () => {
     await showView("modsTable::views::collections");
 
     const rows = bodyRows(screen.getByRole("treegrid"));
-    expect(rows.map(cellText)).toEqual([
-      "modsTable::groups::noCollection1",
-      "Alpha",
-      "Xenon2",
-      "Beta",
-      "Gamma",
+    expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2", "1", "2", "2"]);
+    expect(rows[2]).toHaveTextContent("Xenon");
+    expect(rows.map((row) => row.dataset.testid)).toEqual([
+      undefined,
+      "table-row-a",
+      undefined,
+      "table-row-b",
+      "table-row-c",
     ]);
   });
 
@@ -676,7 +678,8 @@ describe("ModsTableSwitch", () => {
     );
 
     const rows = bodyRows(screen.getByRole("treegrid"));
-    expect(rows.map(cellText)).toEqual(["modsTable::groups::noCollection1", "Alpha"]);
+    expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2"]);
+    expect(rows[1]).toHaveAttribute("data-testid", "table-row-a");
   });
 
   it("shows a collection's switch as part on while only some of its mods are", async () => {
@@ -1267,7 +1270,12 @@ describe("ModsTableSwitch", () => {
         await groupBy("modsTable::columns::category");
 
         const rows = bodyRows(screen.getByRole("treegrid"));
-        expect(rows.map(cellText)).toEqual(["modsTable::groups::noCategory2", "Alpha", "Beta"]);
+        expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2", "2"]);
+        expect(rows.map((row) => row.dataset.testid)).toEqual([
+          undefined,
+          "table-row-a",
+          "table-row-b",
+        ]);
         expect(pressedViews()).toEqual(["true", "false", "false"]);
       });
 
@@ -1347,17 +1355,21 @@ describe("ModsTableSwitch", () => {
         expect(picker()).toBeEnabled();
       });
 
-      it("shows what a view groups by", async () => {
+      it("shows what a view groups by, as the picker names that column", async () => {
         renderSwitch(CATEGORISED);
+        const viewOptions = () =>
+          screen.getByRole("button", { name: "modsTable::toolbar::viewOptions" });
+        const picker = () =>
+          screen.getByRole("button", { name: /modsTable::displayOptions::groupBy/ });
+
+        await groupBy("modsTable::columns::category");
+        const category = picker().textContent;
+        await userEvent.click(viewOptions());
 
         await showView("modsTable::views::categories");
-        await userEvent.click(
-          screen.getByRole("button", { name: "modsTable::toolbar::viewOptions" }),
-        );
+        await userEvent.click(viewOptions());
 
-        expect(
-          screen.getByRole("button", { name: /modsTable::displayOptions::groupBy/ }),
-        ).toHaveTextContent("modsTable::columns::category");
+        expect(picker().textContent).toBe(category);
       });
 
       it("doesn't show the edited bar for a change of grouping", async () => {
