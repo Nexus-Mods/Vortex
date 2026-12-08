@@ -344,7 +344,7 @@ describe("changedFilterKeys", () => {
 
 describe("countModsByCollection", () => {
   it("counts each collection a mod is in, and mods in none as Not in a collection", () => {
-    expect(countModsByCollection(IN_COLLECTIONS, MEMBERSHIPS)).toEqual(
+    expect(countModsByCollection({ mods: IN_COLLECTIONS, memberships: MEMBERSHIPS })).toEqual(
       new Map([
         ["sovngarde", 2],
         ["workshop", 2],
@@ -355,7 +355,10 @@ describe("countModsByCollection", () => {
 
   it("counts a mod once per collection, however many of its rules match it", () => {
     expect(
-      countModsByCollection({ both: IN_COLLECTIONS.both }, { both: [SOVNGARDE, SOVNGARDE] }),
+      countModsByCollection({
+        mods: { both: IN_COLLECTIONS.both },
+        memberships: { both: [SOVNGARDE, SOVNGARDE] },
+      }),
     ).toEqual(new Map([["sovngarde", 1]]));
   });
 });

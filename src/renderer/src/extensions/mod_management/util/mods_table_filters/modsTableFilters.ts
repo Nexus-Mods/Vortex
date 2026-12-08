@@ -144,15 +144,21 @@ export const categoryIdOf = (
 const isAlwaysKept = (mod: IModWithState): boolean =>
   mod.type === COLLECTION_TYPE || mod.state === "installing";
 
+/** A mod, and the collections to look for it in. */
+interface IIsInCollectionOptions {
+  /** The mod. */
+  mod: IModWithState;
+  /** The collection ids ticked, with {@link NO_COLLECTION}. */
+  collection: string[];
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
+}
+
 /**
  * Whether a mod is in any of the collection ids, or in none when they hold
  * {@link NO_COLLECTION}.
  */
-const isInCollection = (
-  mod: IModWithState,
-  collection: string[],
-  memberships: CollectionMemberships,
-): boolean => {
+const isInCollection = ({ mod, collection, memberships }: IIsInCollectionOptions): boolean => {
   const collections = memberships[mod.id] ?? [];
 
   if (!collections.length) {
@@ -203,7 +209,8 @@ export const filterMods = ({
         !filters.category.length || filters.category.includes(categoryIdOf(mod, categories));
 
       const keptByCollection =
-        !filters.collection.length || isInCollection(mod, filters.collection, memberships);
+        !filters.collection.length ||
+        isInCollection({ mod, collection: filters.collection, memberships });
 
       return (
         keptByStatus && keptByCategory && keptByCollection && showsUnderUpdate(mod, filters.update)
@@ -234,14 +241,22 @@ export const countModsByCategory = (
   return counts;
 };
 
+/** The mods to count, and the collections each belongs to. */
+export interface ICountModsByCollectionOptions {
+  /** The game's mods. */
+  mods: { [id: string]: IModWithState };
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
+}
+
 /**
  * How many of the mods count under each collection they're in, and {@link NO_COLLECTION} for
  * those in none. Collections and installing mods don't, as every filter keeps them.
  */
-export const countModsByCollection = (
-  mods: { [id: string]: IModWithState },
-  memberships: CollectionMemberships,
-): Map<string, number> => {
+export const countModsByCollection = ({
+  mods,
+  memberships,
+}: ICountModsByCollectionOptions): Map<string, number> => {
   const counts = new Map<string, number>();
   const add = (id: string) => counts.set(id, (counts.get(id) ?? 0) + 1);
 

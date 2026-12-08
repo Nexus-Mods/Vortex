@@ -56,7 +56,7 @@ export const ModsTableCollectionMenu = ({
   onSelect,
 }: IModsTableCollectionMenuProps) => {
   const { t } = useTranslation("mod_management");
-  const counts = useMemo(() => countModsByCollection(mods, memberships), [memberships, mods]);
+  const counts = useMemo(() => countModsByCollection({ mods, memberships }), [memberships, mods]);
   const {
     kept,
     gone,
