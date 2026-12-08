@@ -2,7 +2,7 @@ import { QualifiedPath } from "@nexusmods/paths";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 
 import { VortexError } from "../errors/base";
-import type { StatusTime } from "./filesystem";
+import type { StatusTime, WatchEvent } from "./filesystem";
 import type { ClockChange } from "./in-memory";
 import { InMemoryFS } from "./in-memory";
 import { Builder, TimeSeed } from "./in-memory-builder";
@@ -1929,5 +1929,421 @@ describe("InMemoryFS.createStream", () => {
     await expect(fs.createStream(QualifiedPath.fromNative("/file.txt"), "x")).rejects.toThrow(
       "unknown mode 'x'",
     );
+  });
+});
+
+/** Reads the next batch of a watcher as `"kind path"` lines, sorted. */
+async function batch(watcher: AsyncIterator<readonly WatchEvent[], undefined>): Promise<string[]> {
+  const step = await watcher.next();
+  assert(step.done !== true, "expected a batch, the watcher is done");
+  return step.value.map((event) => `${event.kind} ${event.path.value}`).toSorted();
+}
+
+const line = (kind: WatchEvent["kind"], path: QualifiedPath): string => `${kind} ${path.value}`;
+
+const text = (contents: string): { type: "text"; data: string } => ({
+  type: "text",
+  data: contents,
+});
+
+describe("InMemoryFS watching", () => {
+  const dir = QualifiedPath.fromNative("/dir");
+  const at = (name: string): QualifiedPath => dir.join(name);
+
+  const watchedDir = (seed?: (builder: Builder) => void): InMemoryFS =>
+    build((builder) => {
+      builder.dir(dir);
+      seed?.(builder);
+    });
+
+  describe("watchDirectory", () => {
+    it("rejects a directory that does not exist", async () => {
+      const fs = build(() => undefined);
+
+      const error = await fsError(fs.watchDirectory(dir));
+      expect(error.data.kind).toBe("fs:not-found");
+    });
+
+    it("rejects a file", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+
+      const error = await fsError(fs.watchDirectory(at("a.txt")));
+      expect(error.data.kind).toBe("fs:not-a-directory");
+    });
+
+    it("reports a new file as created and a rewritten one as modified", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.writeFile(at("a.txt"), encode("1"));
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+
+      await fs.writeFile(at("a.txt"), encode("2"));
+      expect(await batch(watcher)).toEqual([line("modified", at("a.txt"))]);
+    });
+
+    it("does not report the directory's own times changing", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.writeFile(at("a.txt"), encode("1"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports a move within the directory as one batch", async () => {
+      const fs = watchedDir((builder) => builder.file(at("old.txt"), text("x")));
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.move(at("old.txt"), at("new.txt"));
+
+      expect(await batch(watcher)).toEqual([
+        line("created", at("new.txt")),
+        line("deleted", at("old.txt")),
+      ]);
+    });
+
+    it("reports a move into the directory as created, and out of it as deleted", async () => {
+      const elsewhere = QualifiedPath.fromNative("/elsewhere");
+      const fs = watchedDir((builder) => {
+        builder.dir(elsewhere);
+        builder.file(elsewhere.join("in.txt"), text("x"));
+        builder.file(at("out.txt"), text("x"));
+      });
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.move(elsewhere.join("in.txt"), at("in.txt"));
+      expect(await batch(watcher)).toEqual([line("created", at("in.txt"))]);
+
+      await fs.move(at("out.txt"), elsewhere.join("out.txt"));
+      expect(await batch(watcher)).toEqual([line("deleted", at("out.txt"))]);
+    });
+
+    it("reports a deleted file", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.delete(at("a.txt"));
+
+      expect(await batch(watcher)).toEqual([line("deleted", at("a.txt"))]);
+    });
+
+    it("reports a deleted subdirectory but nothing inside it", async () => {
+      const fs = watchedDir((builder) => {
+        builder.dir(at("d"));
+        builder.file(at("d").join("a"), text("x"));
+        builder.file(at("d").join("b"), text("x"));
+      });
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.deleteRecursive(at("d"));
+
+      expect(await batch(watcher)).toEqual([line("deleted", at("d"))]);
+    });
+
+    it("does not report changes inside a subdirectory", async () => {
+      const fs = watchedDir((builder) => builder.dir(at("d")));
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.writeFile(at("d").join("a.txt"), encode("x"));
+      await fs.writeFile(at("b.txt"), encode("x"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("b.txt"))]);
+    });
+
+    it("reports only the outermost directory when a deep one is created", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.createDirectory(at("a").join("b").join("c"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a"))]);
+    });
+
+    it("reports a copy as created, or modified when it replaced a file", async () => {
+      const fs = watchedDir((builder) => {
+        builder.file(at("src.txt"), text("x"));
+        builder.file(at("taken.txt"), text("y"));
+      });
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.copy(at("src.txt"), at("copy.txt"));
+      expect(await batch(watcher)).toEqual([line("created", at("copy.txt"))]);
+
+      await fs.copy(at("src.txt"), at("taken.txt"), { overwrite: true });
+      expect(await batch(watcher)).toEqual([line("modified", at("taken.txt"))]);
+    });
+
+    it("reports hardlinks and symlinks as created", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.createLink(at("a.txt"), at("hard"), "hardlink");
+      expect(await batch(watcher)).toEqual([line("created", at("hard"))]);
+
+      await fs.createLink(at("a.txt"), at("soft"), "symlink");
+      expect(await batch(watcher)).toEqual([line("created", at("soft"))]);
+    });
+
+    it("reports a changed modification time of a file, but not of a directory", async () => {
+      const fs = watchedDir((builder) => {
+        builder.file(at("a.txt"), text("x"));
+        builder.dir(at("d"));
+      });
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.setModifiedTime(at("d"), TimeSeed.add({ hours: 1 }));
+      await fs.setModifiedTime(at("a.txt"), TimeSeed.add({ hours: 1 }));
+
+      expect(await batch(watcher)).toEqual([line("modified", at("a.txt"))]);
+    });
+
+    it("reports a write stream as created, then modified for every write", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      const stream = await fs.createStream(at("a.txt"), "w");
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+
+      const writer = stream.getWriter();
+      await writer.write(encode("1"));
+      expect(await batch(watcher)).toEqual([line("modified", at("a.txt"))]);
+      await writer.write(encode("2"));
+      expect(await batch(watcher)).toEqual([line("modified", at("a.txt"))]);
+    });
+
+    it("only reports what matches include", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir, { include: "**/*.txt" });
+
+      await fs.writeFile(at("a.log"), encode("x"));
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("tells every watcher of the directory", async () => {
+      const fs = watchedDir();
+      const first = await fs.watchDirectory(dir);
+      const second = await fs.watchDirectory(dir);
+
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await batch(first)).toEqual([line("created", at("a.txt"))]);
+      expect(await batch(second)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports itself as deleted and completes when the directory is deleted", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.deleteRecursive(dir);
+
+      expect(await batch(watcher)).toEqual([line("deleted", dir)]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("reports itself as deleted and completes when a parent directory is deleted", async () => {
+      const inner = at("inner");
+      const fs = watchedDir((builder) => builder.dir(inner));
+      const watcher = await fs.watchDirectory(inner);
+
+      await fs.deleteRecursive(dir);
+
+      expect(await batch(watcher)).toEqual([line("deleted", inner)]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("reports itself as deleted and completes when the directory is moved", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.move(dir, QualifiedPath.fromNative("/moved"));
+
+      expect(await batch(watcher)).toEqual([line("deleted", dir)]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+  });
+
+  describe("watchFile", () => {
+    it("rejects a directory", async () => {
+      const fs = watchedDir((builder) => builder.dir(at("d")));
+
+      const error = await fsError(fs.watchFile(at("d")));
+      expect(error.data.kind).toBe("fs:not-a-file");
+    });
+
+    it("rejects a file whose directory does not exist", async () => {
+      const fs = build(() => undefined);
+
+      const error = await fsError(fs.watchFile(at("a.txt")));
+      expect(error.data.kind).toBe("fs:not-found");
+    });
+
+    it("reports a file that does not exist yet when it appears", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports only that file, and keeps going when it is deleted and created again", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      await fs.writeFile(at("other.txt"), encode("x"));
+      await fs.delete(at("a.txt"));
+      expect(await batch(watcher)).toEqual([line("deleted", at("a.txt"))]);
+
+      await fs.writeFile(at("a.txt"), encode("x"));
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports a replaced file, like an atomic save", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      await fs.writeFile(at("a.tmp"), encode("new"));
+      await fs.move(at("a.tmp"), at("a.txt"), { overwrite: true });
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports the file as deleted and completes when its directory is deleted", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      await fs.deleteRecursive(dir);
+
+      expect(await batch(watcher)).toEqual([line("deleted", at("a.txt"))]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+  });
+
+  describe("reconciling", () => {
+    const FIVE_MINUTES = { minutes: 5 };
+
+    it("reports a rescan once the clock moved past the interval without activity", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      fs.changeClock({ by: { minutes: 4, seconds: 59 } });
+      fs.changeClock({ by: { seconds: 1 } });
+
+      expect(await batch(watcher)).toEqual([line("rescan", dir)]);
+    });
+
+    it("counts from the last activity", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      fs.changeClock({ by: { minutes: 4 } });
+      await fs.writeFile(at("a.txt"), encode("x"));
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+
+      fs.changeClock({ by: { minutes: 4 } });
+      fs.changeClock({ by: { minutes: 1 } });
+      expect(await batch(watcher)).toEqual([line("rescan", dir)]);
+    });
+
+    it("reports a rescan of the file, not of its directory, for a file watcher", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      fs.changeClock({ by: FIVE_MINUTES });
+
+      expect(await batch(watcher)).toEqual([line("rescan", at("a.txt"))]);
+    });
+
+    it("uses the interval it is given", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir, {
+        reconcileInterval: Temporal.Duration.from({ seconds: 30 }),
+      });
+
+      fs.changeClock({ by: { seconds: 30 } });
+
+      expect(await batch(watcher)).toEqual([line("rescan", dir)]);
+    });
+
+    it("can be turned off", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir, { reconcileInterval: false });
+
+      fs.changeClock({ by: { hours: 24 * 365 } });
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+  });
+
+  describe("stopping", () => {
+    it("close resolves a pending read as done and delivers nothing afterwards", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      const pending = watcher.next();
+      await watcher.close();
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await pending).toEqual({ done: true, value: undefined });
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("close drops what was not read yet and can be repeated", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      await watcher.close();
+      await watcher.close();
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("breaking out of a for await closes it", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      for await (const first of watcher) {
+        expect(first).toHaveLength(1);
+        break;
+      }
+      await fs.writeFile(at("b.txt"), encode("x"));
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("await using closes it", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await watcher[Symbol.asyncDispose]();
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("stops when the signal is aborted, without an error", async () => {
+      const fs = watchedDir();
+      const controller = new AbortController();
+      const watcher = await fs.watchDirectory(dir, { signal: controller.signal });
+
+      const pending = watcher.next();
+      controller.abort();
+
+      expect(await pending).toEqual({ done: true, value: undefined });
+    });
+
+    it("is stopped from the start when the signal is already aborted", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir, { signal: AbortSignal.abort() });
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
   });
 });

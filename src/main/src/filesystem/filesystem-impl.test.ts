@@ -118,6 +118,52 @@ describe("NodeFileSystemImpl", () => {
     expect(tail.done).toBe(true);
   });
 
+  describe("watching", () => {
+    it("reports changes in a directory as QualifiedPaths under it", async () => {
+      const watcher = await fs.watchDirectory(rootQP);
+
+      await fs.writeFile(rootQP.join("a.txt"), new Uint8Array([1]));
+
+      const step = await watcher.next();
+      assert(step.done !== true);
+      expect(step.value).toEqual([{ kind: "created", path: rootQP.join("a.txt") }]);
+      await watcher.close();
+    });
+
+    it("reports the directory itself as the QualifiedPath it was given", async () => {
+      const watched = rootQP.join("w");
+      await fs.createDirectory(watched);
+      const watcher = await fs.watchDirectory(watched);
+
+      await fs.deleteRecursive(watched);
+
+      const step = await watcher.next();
+      assert(step.done !== true);
+      expect(step.value).toEqual([{ kind: "deleted", path: watched }]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("reports a file as the QualifiedPath it was given", async () => {
+      const file = rootQP.join("a.txt");
+      const watcher = await fs.watchFile(file);
+
+      await fs.writeFile(file, new Uint8Array([1]));
+
+      const step = await watcher.next();
+      assert(step.done !== true);
+      expect(step.value).toEqual([{ kind: "created", path: file }]);
+      await watcher.close();
+    });
+
+    it("closes the backend watcher when return() is called", async () => {
+      const watcher = await fs.watchDirectory(rootQP);
+
+      await watcher.return?.(undefined);
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+  });
+
   it("rejects paths whose scheme has no registered resolver", async () => {
     const unknown = QualifiedPath.of({
       scheme: "steam",

@@ -1,8 +1,10 @@
-import { watch, type FSWatcher } from "node:fs";
-import { mkdir, readdir, readFile, stat, utimes } from "node:fs/promises";
-import * as path from "path";
-
-import { getErrorCode, getErrorMessageOrDefault, parseError, unknownToError } from "@vortex/shared";
+import {
+  getErrorMessageOrDefault,
+  parseError,
+  unknownToError,
+  VortexError,
+  VortexGameId,
+} from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 import update from "immutability-helper";
 
@@ -45,31 +47,25 @@ const FILE_ATTEMPTS = 5;
 /** How long to wait before the second attempt; each later wait doubles. */
 const RETRY_DELAY_MS = 100;
 
-/** How long writes are collected before they go to disk together. */
-const SERIALIZE_DELAY_MS = 200;
+/** The files Vortex writes and watches for foreign changes. */
+const PLUGIN_FILE_NAMES: ReadonlySet<string> = new Set(["loadorder.txt", "plugins.txt"]);
+
+/** How long writes are collected before they go to disk together, unless told otherwise. */
+const DEFAULT_SERIALIZE_DELAY_MS = 200;
+
+/** Whether another process may be holding the file: busy, or refusing access while it does. */
+function isHeld(err: unknown): boolean {
+  const parsed = parseError(err);
+  return parsed.isTransient || parsed.data.kind === "fs:no-permissions";
+}
 
 /**
- * Codes that mean the operation may work a moment later, rather than that it is wrong: another
- * process holds the file, or this one is briefly out of file handles (a deployment opens
- * thousands of files at once).
+ * Whether the operation may work a moment later, rather than being wrong: another process holds
+ * the file, this one is briefly out of file handles (a deployment opens thousands of files at
+ * once), or the OS failed in a way it has no name for.
  */
-const TRANSIENT_CODES = new Set(["EPERM", "EBUSY", "EIO", "EBADF", "EMFILE", "ENFILE", "UNKNOWN"]);
-
-/** Codes a rename gets when another process holds the file it would replace. */
-const HELD_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
-
-/**
- * The OS code behind a failed file operation. Node puts it on the error itself, the FileSystem
- * API keeps it in the data of the error it raises instead.
- */
-function fileErrorCode(err: unknown): string | undefined {
-  const code = getErrorCode(err);
-  if (code !== null) {
-    return code;
-  }
-  const { data } = parseError(err);
-  const originalCode: unknown = "originalCode" in data ? data.originalCode : undefined;
-  return typeof originalCode === "string" ? originalCode : undefined;
+function mayPass(err: unknown): boolean {
+  return isHeld(err) || parseError(err).data.kind === "os:generic";
 }
 
 /**
@@ -82,7 +78,7 @@ export async function withFileRetry<T>(operation: () => Promise<T>): Promise<T> 
     try {
       return await operation();
     } catch (err) {
-      if (attempt >= FILE_ATTEMPTS || !TRANSIENT_CODES.has(fileErrorCode(err) ?? "")) {
+      if (attempt >= FILE_ATTEMPTS || !mayPass(err)) {
         throw err;
       }
       await delayed(RETRY_DELAY_MS * 2 ** (attempt - 1));
@@ -96,13 +92,12 @@ export async function withFileRetry<T>(operation: () => Promise<T>): Promise<T> 
  * cannot even open its file, leaves the previous content where it was.
  */
 export async function replaceFile(
-  filePath: string,
+  target: QualifiedPath,
   content: string,
   encoding: BufferEncoding,
 ): Promise<void> {
   const fs = window.api.fs;
-  const target = QualifiedPath.fromNative(filePath);
-  const tmp = QualifiedPath.fromNative(`${filePath}.vortex-tmp`);
+  const tmp = target.with({ basename: `${target.basename}.vortex-tmp` });
   const bytes = Buffer.from(content, encoding);
   let moved = false;
   try {
@@ -111,7 +106,7 @@ export async function replaceFile(
       await fs.move(tmp, target, { overwrite: true });
       moved = true;
     } catch (err) {
-      if (!HELD_CODES.has(fileErrorCode(err) ?? "")) {
+      if (!isHeld(err)) {
         throw err;
       }
       // whoever holds the file may still let it be written in place
@@ -131,16 +126,16 @@ export async function replaceFile(
  * @implements {IPersistor}
  */
 class PluginPersistor implements IPersistor {
-  private mDataPath: string;
-  private mPluginPath: string;
+  private mDataPath: QualifiedPath | undefined;
+  private mPluginPath: QualifiedPath | undefined;
   private mPluginFormat: PluginFormat;
   private mNativePlugins: string[];
-  private mGameId: string;
+  private mGameId: VortexGameId | undefined;
   private mResetCallback: () => PromiseLike<void>;
 
-  private mWatch: FSWatcher;
+  private mWatch: AbortController | undefined;
   private mRefreshTimer: NodeJS.Timeout;
-  private mLastWriteTime: Date = new Date();
+  private mLastWriteTime: Temporal.Instant = Temporal.Now.instant();
   private mSerializing: boolean = false;
   private mSerializeScheduled: boolean = false;
   private mSerializeQueue: Promise<void> = Promise.resolve();
@@ -166,16 +161,24 @@ class PluginPersistor implements IPersistor {
   // the entries of each plugin file as this persistor last wrote them
   private mWritten: { loadorder: string[]; plugins: string[] } | undefined;
   private mRecord: typeof recordErrorSpan;
+  private mSerializeDelayMs: number;
 
+  /**
+   * @param serializeDelayMs How long writes are collected before they go to disk together. Writes
+   * requested in the same tick are always one write; 0 skips the wait, so a write lands as soon as
+   * the write queue gets to it.
+   */
   constructor(
     onError: (message: string, details: Error, options?: IErrorOptions) => void,
     controlLoadOrder: () => boolean,
     record: typeof recordErrorSpan = recordErrorSpan,
+    serializeDelayMs: number = DEFAULT_SERIALIZE_DELAY_MS,
   ) {
     this.mPlugins = {};
     this.mOnError = onError;
     this.mControlOrder = controlLoadOrder;
     this.mRecord = record;
+    this.mSerializeDelayMs = serializeDelayMs;
   }
 
   public disable(): Promise<void> {
@@ -210,19 +213,20 @@ class PluginPersistor implements IPersistor {
     );
   }
 
-  public loadFiles(gameMode: string): Promise<void> {
+  public loadFiles(gameMode: VortexGameId): Promise<void> {
     return this.enqueue(() => {
       if (!gameSupported(gameMode)) {
         return Promise.resolve();
       }
-      this.mDataPath = gameDataPath(gameMode);
-      this.mPluginPath = pluginPath(gameMode);
+      // the game support table hands out native paths; this is where they are qualified
+      this.mDataPath = QualifiedPath.fromNative(gameDataPath(gameMode));
+      this.mPluginPath = QualifiedPath.fromNative(pluginPath(gameMode));
       this.mPluginFormat = pluginFormat(gameMode);
       this.mNativePlugins = nativePlugins(gameMode);
       this.mGameId = gameMode;
       this.updateNative();
       // ensure that the native plugins are always included
-      log("debug", "synching plugins", { pluginsPath: this.mPluginPath });
+      log("debug", "synching plugins", { pluginsPath: this.mPluginPath.value });
       // read the files now and update the store
       return (
         this.deserialize()
@@ -289,7 +293,7 @@ class PluginPersistor implements IPersistor {
    * setItem. Errors are swallowed: a rejection would poison the serialize queue.
    */
   public syncFromState(
-    gameId: string,
+    gameId: VortexGameId,
     // keyed by plugin id (toPluginId form)
     loadOrder: Record<string, IPluginLoadOrderEntry>,
   ): Promise<void> {
@@ -428,7 +432,7 @@ class PluginPersistor implements IPersistor {
     this.mRecord(
       message,
       detail,
-      definedAttributes({ [SpanAttribute.ErrorCode]: fileErrorCode(detail) }),
+      definedAttributes({ [SpanAttribute.ErrorCode]: parseError(detail).data.kind }),
     );
   }
 
@@ -500,7 +504,9 @@ class PluginPersistor implements IPersistor {
       this.mSerializeScheduled = true;
       // ensure we don't try to concurrently write the files
       void this.enqueue(async () => {
-        await delayed(SERIALIZE_DELAY_MS);
+        if (this.mSerializeDelayMs > 0) {
+          await delayed(this.mSerializeDelayMs);
+        }
         try {
           await this.doSerialize();
         } catch (err) {
@@ -534,6 +540,7 @@ class PluginPersistor implements IPersistor {
       return Promise.resolve();
     }
     const destPath = this.mPluginPath;
+    const dataPath = this.mDataPath;
 
     this.mSerializing = true;
     this.mSerializeScheduled = false;
@@ -554,27 +561,25 @@ class PluginPersistor implements IPersistor {
       .filter((pluginId) => pluginId !== undefined)
       .map((pluginId) => this.mKnownPlugins[pluginId]);
 
-    const pluginsFile = path.join(destPath, "plugins.txt");
-    return this.writeFiles(destPath, sorted)
+    return this.writeFiles(destPath, dataPath, sorted)
       .then((writtenAt) => {
         this.mFailed = false;
         this.mLastWriteTime = writtenAt;
       })
       .catch((err: unknown) => {
-        const code = fileErrorCode(err);
-        if (code === "EBUSY") {
+        const parsed = parseError(err);
+        if (parsed.isTransient) {
           // the file is held by another process, quite possibly the game itself
           return;
         }
         // Disallow error reports for:
         //  - Permissions related issues
-        //  - Missing plugins.txt file as we're literally creating/writing
-        //    to it at the beginning of this chain; if it's missing that's
-        //    guaranteed to be due to an external application removing it (AV or something else).
-        const missingPluginsFile =
-          code === "ENOENT" && (err as { path?: string }).path === pluginsFile;
-        const allowReport = code !== "EPERM" && !missingPluginsFile;
-        this.reportError("failed to write plugin list", unknownToError(err), { allowReport });
+        //  - Missing files, as we're literally creating/writing them at the beginning of this
+        //    chain; if one is missing that's guaranteed to be due to an external application
+        //    removing it (AV or something else).
+        const allowReport =
+          parsed.data.kind !== "fs:no-permissions" && parsed.data.kind !== "fs:not-found";
+        this.reportError("failed to write plugin list", parsed, { allowReport });
       })
       .finally(() => {
         this.mSerializing = false;
@@ -585,11 +590,16 @@ class PluginPersistor implements IPersistor {
    * Writes both list files, then stamps the plugins so the game reads them in this order.
    * Resolves with the time plugins.txt was written.
    */
-  private async writeFiles(destPath: string, sorted: string[]): Promise<Date> {
-    const loadOrderFile = path.join(destPath, "loadorder.txt");
-    const pluginsFile = path.join(destPath, "plugins.txt");
-    // this mkdir should not be necessary
-    await mkdir(destPath, { recursive: true });
+  private async writeFiles(
+    destPath: QualifiedPath,
+    dataPath: QualifiedPath,
+    sorted: string[],
+  ): Promise<Temporal.Instant> {
+    const fs = window.api.fs;
+    const loadOrderFile = destPath.join("loadorder.txt");
+    const pluginsFile = destPath.join("plugins.txt");
+    // this createDirectory should not be necessary
+    await fs.createDirectory(destPath);
     await withFileRetry(() =>
       replaceFile(
         loadOrderFile,
@@ -611,19 +621,26 @@ class PluginPersistor implements IPersistor {
       const offset = 946684800;
       const oneDay = 24 * 60 * 60;
       for (const [idx, fileName] of sorted.entries()) {
-        const mtime = offset + oneDay * idx;
+        const mtime = Temporal.Instant.fromEpochMilliseconds((offset + oneDay * idx) * 1000);
         try {
-          await withFileRetry(() => utimes(path.join(this.mDataPath, fileName), mtime, mtime));
+          await withFileRetry(() => fs.setModifiedTime(dataPath.join(fileName), mtime));
         } catch (err) {
           // a plugin listed for a file that is no longer deployed
-          if (getErrorCode(err) !== "ENOENT") {
+          if (parseError(err).data.kind !== "fs:not-found") {
             throw err;
           }
         }
       }
     }
 
-    return (await withFileRetry(() => stat(pluginsFile))).mtime;
+    const written = await withFileRetry(() => fs.stat(pluginsFile));
+    if (!written.exists) {
+      throw new VortexError(`'${pluginsFile.value}' vanished right after it was written`, {
+        kind: "fs:not-found",
+        path: pluginsFile.value,
+      });
+    }
+    return written.modifiedTime;
   }
 
   /** Whether a file still holds exactly the entries this persistor last wrote into it. */
@@ -707,20 +724,30 @@ class PluginPersistor implements IPersistor {
    * times, so the plugins are ordered by when they were last written.
    */
   private async orderByFileTime(newPlugins: IPluginMap): Promise<void> {
-    if (this.mPluginFormat !== "original" || this.mControlOrder() || this.mGameId === "skyrim") {
+    const dataPath = this.mDataPath;
+    if (
+      dataPath === undefined ||
+      this.mPluginFormat !== "original" ||
+      this.mControlOrder() ||
+      this.mGameId === VortexGameId("skyrim")
+    ) {
       return;
     }
-    const deployed = (await withFileRetry(() => readdir(this.mDataPath))).filter(
-      (fileName) => newPlugins[toPluginId(fileName)] !== undefined,
-    );
-    const entries = await Promise.all(
-      deployed.map(async (fileName) => ({
-        fileName,
-        fileTime: (await stat(path.join(this.mDataPath, fileName))).mtimeMs,
-      })),
-    );
+    const entries: { fileName: string; fileTime: Temporal.Instant }[] = [];
+    await withFileRetry(async () => {
+      entries.length = 0;
+      const listing = await window.api.fs.enumerateDirectory(dataPath, {
+        includeStatus: true,
+        types: "files",
+      });
+      for await (const [file, status] of listing) {
+        if (newPlugins[toPluginId(file.basename)] !== undefined) {
+          entries.push({ fileName: file.basename, fileTime: status.modifiedTime });
+        }
+      }
+    });
     entries
-      .sort((lhs, rhs) => lhs.fileTime - rhs.fileTime)
+      .sort((lhs, rhs) => Temporal.Instant.compare(lhs.fileTime, rhs.fileTime))
       .forEach((entry, idx) => {
         newPlugins[toPluginId(entry.fileName)].loadOrder = idx;
       });
@@ -739,33 +766,39 @@ class PluginPersistor implements IPersistor {
 
     let offset = 0;
 
-    const pluginsFile = path.join(this.mPluginPath, "plugins.txt");
+    const pluginsFile = this.mPluginPath.join("plugins.txt");
 
     const newPlugins: IPluginMap = {};
 
-    let phaseOne: Promise<Buffer>;
+    const readFile = (file: QualifiedPath) => withFileRetry(() => window.api.fs.readFile(file));
+
+    let phaseOne: Promise<Uint8Array>;
     // for games with the old format we use the loadorder.txt file as reference for the
     // load order and only use the plugins.txt as "backup".
     // for newer games, since all plugins are listed, we don't really need the loadorder.txt
     // at all
     if (this.mPluginFormat === "original") {
-      const loadOrderFile = path.join(this.mPluginPath, "loadorder.txt");
+      const loadOrderFile = this.mPluginPath.join("loadorder.txt");
       log("debug", "deserialize", {
         format: this.mPluginFormat,
-        pluginsFile,
-        loadOrderFile,
+        pluginsFile: pluginsFile.value,
+        loadOrderFile: loadOrderFile.value,
       });
-      phaseOne = withFileRetry(() => readFile(loadOrderFile)).then((data: Buffer) => {
-        const keys: string[] = this.filterFileData(data.toString("utf-8"), false, foreign);
+      phaseOne = readFile(loadOrderFile).then((data) => {
+        const keys: string[] = this.filterFileData(
+          Buffer.from(data).toString("utf-8"),
+          false,
+          foreign,
+        );
         offset = this.initFromKeyList(newPlugins, keys, false, offset);
-        return withFileRetry(() => readFile(pluginsFile));
+        return readFile(pluginsFile);
       });
     } else {
       // log('debug', 'deserialize', { format: this.mPluginFormat, pluginsFile });
-      phaseOne = withFileRetry(() => readFile(pluginsFile));
+      phaseOne = readFile(pluginsFile);
     }
     return phaseOne
-      .then((data: Buffer) => {
+      .then((data) => {
         if (data.length === 0) {
           // not even a header? I don't trust this. Read once more, a moment later, in case we
           // caught a write mid-flight; an empty file is never the user's load order
@@ -774,7 +807,11 @@ class PluginPersistor implements IPersistor {
           }
           return delayed(RETRY_DELAY_MS).then(() => this.deserialize(true, adoptForeign));
         }
-        const keys: string[] = this.filterFileData(data.toString("latin1"), true, foreign);
+        const keys: string[] = this.filterFileData(
+          Buffer.from(data).toString("latin1"),
+          true,
+          foreign,
+        );
         this.initFromKeyList(newPlugins, keys, true, offset);
 
         return this.orderByFileTime(newPlugins).then(() => {
@@ -793,12 +830,12 @@ class PluginPersistor implements IPersistor {
         });
       })
       .catch((err: unknown) => {
-        if (getErrorCode(err) === "ENOENT") {
+        if (parseError(err).data.kind === "fs:not-found") {
           this.mLoaded = true;
           return;
         }
         log("warn", "failed to read plugin file", {
-          pluginPath: this.mPluginPath,
+          pluginPath: this.mPluginPath?.value,
           error: getErrorMessageOrDefault(err),
         });
         if (this.mRetryCounter > 0) {
@@ -846,9 +883,7 @@ class PluginPersistor implements IPersistor {
     if (this.mPluginFormat !== "original") {
       // the old format has read loadorder.txt already
       try {
-        const loadOrderFile = QualifiedPath.fromNative(
-          path.join(this.mPluginPath, "loadorder.txt"),
-        );
+        const loadOrderFile = this.mPluginPath.join("loadorder.txt");
         const data = await withFileRetry(() => window.api.fs.readFile(loadOrderFile));
         const keys = this.filterFileData(Buffer.from(data).toString("utf-8"), false);
         this.initFromKeyList(newPlugins, keys, false, 0);
@@ -883,65 +918,77 @@ class PluginPersistor implements IPersistor {
   }
 
   private startWatch() {
-    if (this.mWatch !== undefined) {
-      this.mWatch.close();
-    }
+    this.stopWatch();
 
     if (this.mPluginPath === undefined) {
       return;
     }
 
+    const watching = new AbortController();
+    this.mWatch = watching;
+    void this.watchPluginFiles(this.mPluginPath, watching.signal);
+  }
+
+  private async watchPluginFiles(directory: QualifiedPath, signal: AbortSignal) {
     try {
-      this.mWatch = watch(this.mPluginPath, {}, (_evt, fileName) => {
-        if (
-          !this.mSerializing &&
-          fileName !== null &&
-          ["loadorder.txt", "plugins.txt"].includes(fileName) &&
-          this.mPluginPath !== undefined
-        ) {
-          withFileRetry(() => stat(path.join(this.mPluginPath, fileName)))
-            .then((stats) => {
-              if (stats.mtime > this.mLastWriteTime) {
-                this.scheduleRefresh(500);
-              }
-            })
-            .catch((err: unknown) => {
-              const code = getErrorCode(err);
-              if (code === "ENOENT") {
-                return;
-              }
-              this.mOnError(`failed to read "${fileName}"`, unknownToError(err), {
-                allowReport: code !== "EPERM",
-              });
-            });
+      const watcher = await window.api.fs.watchDirectory(directory, {
+        signal,
+      });
+      for await (const events of watcher) {
+        for (const event of events) {
+          // a rescan or a change of either file: look at both
+          if (event.kind === "rescan" || PLUGIN_FILE_NAMES.has(event.path.basename)) {
+            await this.checkForExternalWrite(directory);
+            break;
+          }
         }
-      });
-      // the watched directory going away is the game being moved or uninstalled, not our doing
-      this.mWatch.on("error", (error: unknown) => {
-        log("warn", "failed to watch plugin directory", {
-          pluginPath: this.mPluginPath,
-          error: getErrorMessageOrDefault(error),
-        });
-      });
+      }
     } catch (err) {
-      log("error", "failed to look for plugin changes", {
-        pluginPath: this.mPluginPath,
+      if (signal.aborted) {
+        return;
+      }
+      // the watched directory going away is the game being moved or uninstalled, not our doing
+      log("warn", "failed to look for plugin changes", {
+        pluginPath: directory.value,
         error: getErrorMessageOrDefault(err),
       });
     }
   }
 
-  private stopWatch() {
-    if (this.mWatch !== undefined) {
-      this.mWatch.close();
-      this.mWatch = undefined;
+  /** Schedules a refresh if either plugin file was written by someone other than us. */
+  private async checkForExternalWrite(path: QualifiedPath) {
+    if (this.mSerializing) {
+      return;
     }
+    for (const fileName of PLUGIN_FILE_NAMES) {
+      try {
+        const status = await withFileRetry(() => window.api.fs.stat(path.join(fileName)));
+        if (
+          status.exists &&
+          Temporal.Instant.compare(status.modifiedTime, this.mLastWriteTime) > 0
+        ) {
+          this.scheduleRefresh(500);
+          return;
+        }
+      } catch (err) {
+        const parsed = parseError(err);
+        this.mOnError(`failed to read "${fileName}"`, parsed, {
+          allowReport: parsed.data.kind !== "fs:no-permissions",
+        });
+      }
+    }
+  }
+
+  private stopWatch() {
+    this.mWatch?.abort();
+    this.mWatch = undefined;
   }
 
   private reset(): Promise<void> {
     return Promise.resolve(this.mResetCallback())
       .then(() => {
         this.mRetryCounter = retryCount;
+        return Promise.resolve();
       })
       .catch((err: unknown) => {
         this.reportError("failed to reset load order info", unknownToError(err));
