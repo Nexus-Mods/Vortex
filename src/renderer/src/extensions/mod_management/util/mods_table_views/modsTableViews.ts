@@ -9,6 +9,8 @@ import { modHasUpdate } from "../mod_has_update/modHasUpdate";
 import modName from "../modName";
 import {
   type IModsTableFilters,
+  isFilteringMods,
+  NO_COLLECTION,
   NO_MODS_TABLE_FILTERS,
 } from "../mods_table_filters/modsTableFilters";
 import { uploaderAvatar } from "../uploaderAvatar";
@@ -380,4 +382,31 @@ export const sharedMods = (
   });
 
   return { rows, collections: Array.from(collections.values()).sort((a, b) => a.localeCompare(b)) };
+};
+
+/** The groups to filter, and what by. */
+export interface IFilterGroupsOptions {
+  /** The table's groups for the filtered mods; undefined for a flat list. */
+  groups: IModGroup[] | undefined;
+  /** What the table is grouped by. */
+  grouping: ModsTableGrouping;
+  /** The open view's filters. */
+  filters: IModsTableFilters;
+}
+
+/**
+ * The groups to show: while a filter narrows the mods, those it leaves rows in, and grouped by
+ * collection with collections ticked, only theirs, Not in a collection's being the no-collection
+ * group, as others list only the ticked collections' mods they share.
+ */
+export const filterGroups = ({ groups, grouping, filters }: IFilterGroupsOptions) => {
+  if (!groups || !isFilteringMods(filters)) {
+    return groups;
+  }
+
+  const byCollection = grouping === "collection" && !!filters.collection.length;
+  const isTicked = (id: string) =>
+    filters.collection.includes(id === NO_COLLECTION_GROUP ? NO_COLLECTION : id);
+
+  return groups.filter((group) => !!group.rows.length && (!byCollection || isTicked(group.id)));
 };

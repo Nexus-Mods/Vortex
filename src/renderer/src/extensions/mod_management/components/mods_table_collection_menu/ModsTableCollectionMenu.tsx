@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MOD_TYPE as COLLECTION_TYPE } from "@/extensions/collections/constants";
@@ -12,6 +12,10 @@ import {
   FilterChoicesMenu,
   type IFilterChoice,
 } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
+import {
+  GONE_CHOICE,
+  useGoneChoice,
+} from "@/ui/components/filters/use_gone_choice/useGoneChoice.hook";
 
 import type { IModWithState } from "../../types/IModProps";
 
@@ -31,9 +35,6 @@ interface IModsTableCollectionMenuProps {
   /** Dismisses the menu. */
   onSelect: () => void;
 }
-
-/** The id of the one row for ticked collections no longer there, which no mod's can be. */
-const GONE = ":gone";
 
 /** A collection row's test id. */
 const rowTestId = (id: string) => `mods-table-collection-${id}`;
@@ -56,8 +57,18 @@ export const ModsTableCollectionMenu = ({
 }: IModsTableCollectionMenuProps) => {
   const { t } = useTranslation("mod_management");
   const counts = useMemo(() => countModsByCollection(mods, memberships), [memberships, mods]);
-  const [tickedOnOpen] = useState(collection);
-  const kept = new Set([...tickedOnOpen, ...collection]);
+  const {
+    kept,
+    gone,
+    ticked,
+    onChange: onTickedChange,
+  } = useGoneChoice({
+    ticked: collection,
+    isGone: (id) => id !== NO_COLLECTION && !mods[id],
+    label: t("modsTable::filters::collection::unknown"),
+    testId: rowTestId(GONE_CHOICE),
+    onChange,
+  });
 
   const collections = useMemo(
     () =>
@@ -68,11 +79,6 @@ export const ModsTableCollectionMenu = ({
     [mods],
   );
 
-  const isGone = (id: string) => id !== NO_COLLECTION && !mods[id];
-  const goneIds = [...kept].filter(isGone);
-  const tickedGoneIds = collection.filter(isGone);
-  const withoutGone = collection.filter((id) => !isGone(id));
-
   const rows: IFilterChoice[] = [
     ...collections.map(({ id, name }) => ({
       id,
@@ -80,16 +86,7 @@ export const ModsTableCollectionMenu = ({
       count: counts.get(id) ?? 0,
       testId: rowTestId(id),
     })),
-    ...(goneIds.length
-      ? [
-          {
-            id: GONE,
-            label: t("modsTable::filters::collection::unknown"),
-            count: 0,
-            testId: rowTestId(GONE),
-          },
-        ]
-      : []),
+    ...gone,
   ];
 
   const noCollectionCount = counts.get(NO_COLLECTION) ?? 0;
@@ -118,13 +115,8 @@ export const ModsTableCollectionMenu = ({
           noMatchesLabel: t("modsTable::filters::collection::noMatches"),
         }}
         staticChoices={staticRows}
-        ticked={tickedGoneIds.length ? [...withoutGone, GONE] : collection}
-        onChange={(ticked) =>
-          onChange([
-            ...ticked.filter((id) => id !== GONE),
-            ...(ticked.includes(GONE) ? goneIds : []),
-          ])
-        }
+        ticked={ticked}
+        onChange={onTickedChange}
         onClose={onClose}
         onSelect={onSelect}
       />

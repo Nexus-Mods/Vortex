@@ -75,17 +75,11 @@ import {
 } from "../../hooks/use_registered_mods_columns/useRegisteredModsColumns.hook";
 import { useRemoveMods } from "../../hooks/use_remove_mods/useRemoveMods.hook";
 import type { IModWithState } from "../../types/IModProps";
-import {
-  filterMods,
-  type IModsTableFilters,
-  isFilteringMods,
-  NO_COLLECTION,
-} from "../../util/mods_table_filters/modsTableFilters";
+import { filterMods, isFilteringMods } from "../../util/mods_table_filters/modsTableFilters";
 import {
   allModRows,
+  filterGroups,
   type IModGroup,
-  type ModsTableGrouping,
-  NO_COLLECTION_GROUP,
   type IModRow,
 } from "../../util/mods_table_views/modsTableViews";
 import { CollectionHoverCard } from "../collection_hover_card/CollectionHoverCard";
@@ -179,33 +173,6 @@ const NO_ROW_ACTIONS: ITableRowAction[] = [];
 const NO_ALTERNATIVES: { [modId: string]: IModWithState[] } = {};
 const NO_MODS: { [id: string]: IModWithState } = {};
 const nop = () => undefined;
-
-/** The groups to filter, and what by. */
-interface IFilterGroupsOptions {
-  /** The table's groups for the filtered mods; undefined for a flat list. */
-  groups: IModGroup[] | undefined;
-  /** What the table is grouped by. */
-  grouping: ModsTableGrouping;
-  /** The open view's filters. */
-  filters: IModsTableFilters;
-}
-
-/**
- * The groups to show: while a filter narrows the mods, those it leaves rows in, and grouped by
- * collection with collections ticked, only theirs, Not in a collection's being the no-collection
- * group, as others list only the ticked collections' mods they share.
- */
-const filterGroups = ({ groups, grouping, filters }: IFilterGroupsOptions) => {
-  if (!groups || !isFilteringMods(filters)) {
-    return groups;
-  }
-
-  const byCollection = grouping === "collection" && !!filters.collection.length;
-  const isTicked = (id: string) =>
-    filters.collection.includes(id === NO_COLLECTION_GROUP ? NO_COLLECTION : id);
-
-  return groups.filter((group) => !!group.rows.length && (!byCollection || isTicked(group.id)));
-};
 
 /**
  * The Mods page's table: the classic one, or the new one while the user has the beta view on.
