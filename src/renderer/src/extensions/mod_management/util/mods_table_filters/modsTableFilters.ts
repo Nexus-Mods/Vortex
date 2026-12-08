@@ -140,6 +140,10 @@ export const categoryIdOf = (
   return id;
 };
 
+/** Whether every filter keeps a mod: collections, whose groups head their members, and installing mods. */
+const isAlwaysKept = (mod: IModWithState): boolean =>
+  mod.type === COLLECTION_TYPE || mod.state === "installing";
+
 /**
  * Whether a mod is in any of the collection ids, or in none when they hold
  * {@link NO_COLLECTION}.
@@ -189,7 +193,7 @@ export const filterMods = ({
 
   return Object.fromEntries(
     Object.entries(mods).filter(([, mod]) => {
-      if (mod.type === COLLECTION_TYPE || mod.state === "installing") {
+      if (isAlwaysKept(mod)) {
         return true;
       }
 
@@ -219,7 +223,7 @@ export const countModsByCategory = (
   const counts = new Map<string, number>();
 
   Object.values(mods).forEach((mod) => {
-    if (mod.type === COLLECTION_TYPE || mod.state === "installing") {
+    if (isAlwaysKept(mod)) {
       return;
     }
 
@@ -242,7 +246,7 @@ export const countModsByCollection = (
   const add = (id: string) => counts.set(id, (counts.get(id) ?? 0) + 1);
 
   Object.values(mods).forEach((mod) => {
-    if (mod.type === COLLECTION_TYPE || mod.state === "installing") {
+    if (isAlwaysKept(mod)) {
       return;
     }
 
