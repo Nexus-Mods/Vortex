@@ -541,6 +541,23 @@ describe("useModsTableView", () => {
         { count: 2, no_collection: true },
       ]);
     });
+
+    it("reports only the filters it's told the user chose, not others the change clears", () => {
+      const { result } = renderInGame({ gameId: STARDEW });
+      act(() => result.current.setFilters({ status: ["enabled"], category: ["1"] }));
+      act(() =>
+        result.current.setFilters(
+          { status: [], category: [], collection: ["sovngarde"] },
+          { track: ["collection"] },
+        ),
+      );
+
+      expect(sent("app_mods_table_filter_changed")).toHaveLength(1);
+      expect(sent("app_mods_table_category_filter_changed")).toHaveLength(1);
+      expect(sent("app_mods_table_collection_filter_changed")).toEqual([
+        { count: 1, no_collection: false },
+      ]);
+    });
   });
 
   describe("filters suspended for a visit", () => {

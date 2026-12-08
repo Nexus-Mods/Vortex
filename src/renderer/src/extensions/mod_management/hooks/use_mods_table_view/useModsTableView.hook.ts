@@ -55,6 +55,12 @@ const viewsState = (state: IState) => state.settings.modsTableViews;
 /** No game's ids ticked, shared so it's stable between renders. */
 const NO_STORED_IDS: IdsByGame = {};
 
+/** How a change to the filters is reported. */
+export interface ISetFiltersOptions {
+  /** The filters the user chose to change, which alone send analytics; unset, every one changed. */
+  track?: Array<keyof IModsTableFilters>;
+}
+
 interface IUseModsTableViewOptions {
   /** The game's mods, which decide which built-in views are offered. */
   mods: { [id: string]: IModWithState };
@@ -213,9 +219,13 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
   );
 
   const setFilters = useCallback(
-    (change: Partial<IModsTableFilters>) => {
+    (change: Partial<IModsTableFilters>, options?: ISetFiltersOptions) => {
       const next = { ...filters, ...change };
-      changedFilterKeys(next, filters).forEach((key) => {
+      const changed = changedFilterKeys(next, filters);
+      const tracked = options?.track
+        ? changed.filter((key) => options.track?.includes(key))
+        : changed;
+      tracked.forEach((key) => {
         if (key === "category") {
           analytics.onCategoryFilterChanged(next.category);
           return;
