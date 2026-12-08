@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
+import type { IFilterChoicesReset } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
 import { FilterReset } from "@/ui/components/filters/FilterReset";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import { Typography } from "@/ui/components/typography/Typography";
@@ -19,8 +20,8 @@ interface IModFilterMenuProps extends IAdultContentAccess {
   onSelect: () => void;
   /** Goes back to the menu this one opened from, for a submenu. */
   onClose?: () => void;
-  /** Puts the filter back as the view has it, offered while it differs. */
-  onReset?: () => void;
+  /** Puts the filter back as the view has it, and what that says; offered while it differs. */
+  reset?: IFilterChoicesReset;
 }
 
 /**
@@ -36,7 +37,7 @@ export const ModFilterMenu = ({
   onChange,
   onSelect,
   onClose,
-  onReset,
+  reset,
 }: IModFilterMenuProps) => {
   const { t } = useTranslation();
   const locked = filter.lockedReason?.(t, { canSeeAdult, isLoggedIn });
@@ -63,7 +64,7 @@ export const ModFilterMenu = ({
         </Typography>
       )}
 
-      {!!onReset && <FilterReset label={filter.resetLabel(t)} onReset={onReset} />}
+      {!!reset && <FilterReset label={reset.label} onReset={reset.onReset} />}
     </>
   );
 };

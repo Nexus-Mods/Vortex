@@ -1,7 +1,10 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
-import { FilterChoicesMenu } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
+import {
+  FilterChoicesMenu,
+  type IFilterChoicesReset,
+} from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
 
 import {
   MODS_TABLE_STATUSES,
@@ -13,8 +16,8 @@ interface IModsTableStatusMenuProps {
   status: ModsTableStatus[];
   /** Takes the statuses ticked after one's toggled. */
   onChange: (status: ModsTableStatus[]) => void;
-  /** Puts Status back as the view has it; unset, there's no reset. */
-  onReset?: () => void;
+  /** Puts Status back as the view has it, and what that says; unset, there's no reset. */
+  reset?: IFilterChoicesReset;
   /** Goes back to the menu this one opened from, for a submenu. */
   onClose?: () => void;
   /** Dismisses the menu. */
@@ -29,7 +32,7 @@ interface IModsTableStatusMenuProps {
 export const ModsTableStatusMenu = ({
   status,
   onChange,
-  onReset,
+  reset,
   onClose,
   onSelect,
 }: IModsTableStatusMenuProps) => {
@@ -43,7 +46,7 @@ export const ModsTableStatusMenu = ({
         testId: `mods-table-status-${value}`,
       }))}
       label={t("modsTable::filters::status")}
-      reset={onReset && { label: t("modsTable::filters::resetStatus"), onReset }}
+      reset={reset}
       ticked={status}
       onChange={(ticked) => onChange(MODS_TABLE_STATUSES.filter((each) => ticked.includes(each)))}
       onClose={onClose}

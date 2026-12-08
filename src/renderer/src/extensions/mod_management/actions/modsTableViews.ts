@@ -52,6 +52,34 @@ export const resetModsTableViewFilters = createAction(
   (viewId: string, keys: Array<keyof IModsTableFilters> | undefined) => ({ viewId, keys }),
 );
 
+/** What `setModsTableViewUnsaved` keeps. */
+interface ISetModsTableViewUnsaved {
+  /** The view of the user's own the filters are shown in. */
+  viewId: string;
+  /** The filters it shows but hasn't saved, merged over any it had. */
+  filters: Partial<ModsTableStoredFilters>;
+}
+
+/** Changes some of the filters a view of the user's own shows but hasn't saved. */
+export const setModsTableViewUnsaved = createAction(
+  "SET_MODS_TABLE_VIEW_UNSAVED",
+  ({ viewId, filters }: ISetModsTableViewUnsaved) => ({ viewId, filters }),
+);
+
+/** What `resetModsTableViewUnsaved` drops. */
+interface IResetModsTableViewUnsaved {
+  /** The view of the user's own. */
+  viewId: string;
+  /** The filters to drop; `undefined`, all of them. */
+  keys: Array<keyof IModsTableFilters> | undefined;
+}
+
+/** Drops a view of the user's own's unsaved filters, so it shows them as it saved them. */
+export const resetModsTableViewUnsaved = createAction(
+  "RESET_MODS_TABLE_VIEW_UNSAVED",
+  ({ viewId, keys }: IResetModsTableViewUnsaved) => ({ viewId, keys }),
+);
+
 /** Shows or hides a column in a view. */
 export const setModsTableViewColumn = createAction(
   "SET_MODS_TABLE_VIEW_COLUMN",

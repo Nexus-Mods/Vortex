@@ -15,8 +15,10 @@ export interface IModsTableViewChanges {
   grouping?: string;
   /** Whether each column the user toggled shows, by id. */
   columns?: { [columnId: string]: boolean };
-  /** The filters the user set; unset ones are as the view's defaults have them. */
+  /** The filters the user set; unset ones are as the view's defaults have them. A view of the user's own saves its filters here. */
   filters?: Partial<ModsTableStoredFilters>;
+  /** A view of the user's own: the filters it shows but hasn't saved; unset ones are as it saved them. */
+  unsaved?: Partial<ModsTableStoredFilters>;
   /** The width in px of each column the user resized, by id; a reset keeps them. */
   widths?: { [columnId: string]: number };
   /** The ids of the groups the user collapsed; a reset keeps them. */
@@ -59,6 +61,44 @@ const withChanges = (
   changes: { ...state.changes, [viewId]: update(state.changes[viewId] ?? {}) },
 });
 
+/** Where a view keeps filters: those set or saved, or a view of the user's own's unsaved ones. */
+type FiltersSlot = "filters" | "unsaved";
+
+interface ISetStoredOptions {
+  /** The view's changes. */
+  changes: IModsTableViewChanges;
+  /** Which of its filters to change. */
+  slot: FiltersSlot;
+  /** The filters to merge in. */
+  filters: Partial<ModsTableStoredFilters>;
+}
+
+/** Merges some filters into a slot. */
+const setStored = ({ changes, slot, filters }: ISetStoredOptions): IModsTableViewChanges => ({
+  ...changes,
+  [slot]: { ...changes[slot], ...filters },
+});
+
+interface IResetStoredOptions {
+  /** The view's changes. */
+  changes: IModsTableViewChanges;
+  /** Which of its filters to drop. */
+  slot: FiltersSlot;
+  /** The filters to drop; `undefined`, all of them. */
+  keys: Array<keyof IModsTableFilters> | undefined;
+}
+
+/** Drops the given filters from a slot, and the slot once it's empty. */
+const resetStored = ({ changes, slot, keys }: IResetStoredOptions): IModsTableViewChanges => {
+  const { [slot]: stored, ...rest } = changes;
+  const kept = Object.fromEntries(
+    Object.entries(stored ?? {}).filter(
+      ([key]) => !!keys && !keys.includes(key as keyof IModsTableFilters),
+    ),
+  );
+  return Object.keys(kept).length ? { ...rest, [slot]: kept } : rest;
+};
+
 export const modsTableViewsReducer = actionsToReducerSpec(defaultState, actions, {
   selectModsTableView: (state, viewId) => ({ ...state, selected: viewId }),
   setModsTableViewGrouping: (state, { viewId, grouping }) =>
@@ -68,19 +108,13 @@ export const modsTableViewsReducer = actionsToReducerSpec(defaultState, actions,
   setModsTableViewCollapsed: (state, { viewId, collapsed }) =>
     withChanges(state, viewId, (changes) => ({ ...changes, collapsed })),
   setModsTableViewFilters: (state, { viewId, filters }) =>
-    withChanges(state, viewId, (changes) => ({
-      ...changes,
-      filters: { ...changes.filters, ...filters },
-    })),
+    withChanges(state, viewId, (changes) => setStored({ changes, slot: "filters", filters })),
   resetModsTableViewFilters: (state, { viewId, keys }) =>
-    withChanges(state, viewId, ({ filters, ...changes }) => {
-      const kept = Object.fromEntries(
-        Object.entries(filters ?? {}).filter(
-          ([key]) => !!keys && !keys.includes(key as keyof IModsTableFilters),
-        ),
-      );
-      return Object.keys(kept).length ? { ...changes, filters: kept } : changes;
-    }),
+    withChanges(state, viewId, (changes) => resetStored({ changes, slot: "filters", keys })),
+  setModsTableViewUnsaved: (state, { viewId, filters }) =>
+    withChanges(state, viewId, (changes) => setStored({ changes, slot: "unsaved", filters })),
+  resetModsTableViewUnsaved: (state, { viewId, keys }) =>
+    withChanges(state, viewId, (changes) => resetStored({ changes, slot: "unsaved", keys })),
   setModsTableViewColumn: (state, { viewId, columnId, visible }) =>
     withChanges(state, viewId, (changes) => ({
       ...changes,

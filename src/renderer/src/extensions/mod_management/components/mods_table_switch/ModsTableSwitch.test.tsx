@@ -1556,7 +1556,7 @@ describe("ModsTableSwitch", () => {
       expect(screen.queryByRole("region")).toBeNull();
     });
 
-    it("shows a mod a saved filter hides when asked to, leaving the filter saved", async () => {
+    it("shows a mod a saved filter hides when asked to, as an edit clearing changes undoes", async () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) }, undefined, {
         ...filteredView("custom-1"),
         focusedModId: VortexModId("a"),
@@ -1567,6 +1567,9 @@ describe("ModsTableSwitch", () => {
 
       await userEvent.click(viewButtons()[0]);
       await lastView();
+      expect(shownIds()).toEqual(["a", "b"]);
+
+      await userEvent.click(screen.getByTestId("edited-view-reset"));
 
       expect(shownIds()).toEqual(["b"]);
     });

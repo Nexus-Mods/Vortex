@@ -2,12 +2,14 @@ import { actionsToReducerSpec } from "@/reducers/builder";
 
 import {
   addBrowseModsView,
+  clearBrowseModsViewChanges,
   removeBrowseModsView,
   renameBrowseModsView,
   selectBrowseModsView,
   setBrowseModsViewSearch,
+  updateBrowseModsView,
 } from "../../actions/modsViews";
-import type { IModFilters, IModSort } from "../../util/mod_views/modViews";
+import type { IModFilters, IModSort, IModViewChange } from "../../util/mod_views/modViews";
 
 /** How a view sorts and filters the mods. */
 export interface IBrowseModsViewSearch {
@@ -23,6 +25,8 @@ export interface IBrowseModsView extends IBrowseModsViewSearch {
   id: string;
   /** What the user called it. */
   name: string;
+  /** The changes to its sort and filters showing but not yet saved to it, kept across restarts. */
+  unsaved?: IModViewChange;
 }
 
 /** settings.browseModsViews: the open view, and the user's own views. */
@@ -63,6 +67,8 @@ const actions = {
   addBrowseModsView,
   renameBrowseModsView,
   setBrowseModsViewSearch,
+  updateBrowseModsView,
+  clearBrowseModsViewChanges,
   removeBrowseModsView,
 };
 
@@ -79,9 +85,19 @@ export const browseModsViewsReducer = actionsToReducerSpec(defaultState, actions
   setBrowseModsViewSearch: (state, { viewId, change }) =>
     changeCustom(state, viewId, (view) => ({
       ...view,
-      sort: { ...view.sort, ...change.sort },
-      filters: { ...view.filters, ...change.filters },
+      unsaved: {
+        sort: { ...view.unsaved?.sort, ...change.sort },
+        filters: { ...view.unsaved?.filters, ...change.filters },
+      },
     })),
+  updateBrowseModsView: (state, viewId) =>
+    changeCustom(state, viewId, ({ unsaved, ...view }) => ({
+      ...view,
+      sort: { ...view.sort, ...unsaved?.sort },
+      filters: { ...view.filters, ...unsaved?.filters },
+    })),
+  clearBrowseModsViewChanges: (state, viewId) =>
+    changeCustom(state, viewId, ({ unsaved: _unsaved, ...view }) => view),
   // Back to the first preset if it was open.
   removeBrowseModsView: (state, viewId) => ({
     selected: state.selected === viewId ? undefined : state.selected,

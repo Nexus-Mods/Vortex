@@ -51,12 +51,14 @@ interface IModsTableToolbarProps {
   memberships: CollectionMemberships;
   /** Which mods the open view shows. */
   filters: IModsTableFilters;
-  /** Which of its filters differ from the view's defaults; none on the user's own. */
+  /** Which of its filters differ from the view's defaults, or on the user's own, from those it saved. */
   changedFilters: Array<keyof IModsTableFilters>;
-  /** Whether the open view's filters differ from its defaults; only a built-in one's can. */
+  /** Whether the open view's filters differ from its defaults, or those it saved. */
   isEdited: boolean;
   /** Changes some of the open view's filters. */
   onFiltersChange: (change: Partial<IModsTableFilters>) => void;
+  /** Saves the filters showing to the open view, one of the user's own; `source` says how. */
+  onUpdateView: (source: ModsTableViewSource) => void;
   /** Puts the given filters, or all of them, back as the open view has them; `source` says how. */
   onResetFilters: (
     source: ModsTableViewSource,
@@ -92,6 +94,7 @@ export const ModsTableToolbar = ({
   isEdited,
   onFiltersChange,
   onResetFilters,
+  onUpdateView,
   displayOptions,
   search,
   onSearchChange,
@@ -130,6 +133,7 @@ export const ModsTableToolbar = ({
     changedFilters,
     onFiltersChange,
     onResetFilters,
+    isOwnView: !!open?.isCustom,
   });
 
   const actions: IToolbarAction[] = [
@@ -152,7 +156,12 @@ export const ModsTableToolbar = ({
           comingSoon={t("modsTable::filters::comingSoon")}
           items={filterMenuItems}
           label={t("modsTable::filters::filter")}
-          resetLabel={t("modsTable::filters::resetCount", { count: changedCount })}
+          resetLabel={t(
+            open?.isCustom
+              ? "modsTable::filters::clearCountChanges"
+              : "modsTable::filters::resetCount",
+            { count: changedCount },
+          )}
           onReset={changedCount ? () => onResetFilters("filter_menu", undefined) : undefined}
           onSelect={dismiss}
         />
@@ -289,13 +298,24 @@ export const ModsTableToolbar = ({
 
         {isEdited && !!open && (
           <div className="rounded-sm bg-surface-mid px-3 py-2">
-            <EditedViewStrip
-              resetHint={t("modsTable::editedView::resetHint")}
-              saveHint={t("modsTable::editedView::saveHint")}
-              viewLabel={t(open.label)}
-              onReset={() => onResetFilters("edited_strip", undefined)}
-              onSave={() => setNaming("edited_strip")}
-            />
+            {open.isCustom ? (
+              <EditedViewStrip
+                isOwnView
+                resetHint={t("modsTable::editedView::clearHint")}
+                saveHint={t("modsTable::editedView::updateHint")}
+                viewLabel={open.label}
+                onReset={() => onResetFilters("edited_strip", undefined)}
+                onSave={() => onUpdateView("edited_strip")}
+              />
+            ) : (
+              <EditedViewStrip
+                resetHint={t("modsTable::editedView::resetHint")}
+                saveHint={t("modsTable::editedView::saveHint")}
+                viewLabel={t(open.label)}
+                onReset={() => onResetFilters("edited_strip", undefined)}
+                onSave={() => setNaming("edited_strip")}
+              />
+            )}
           </div>
         )}
       </div>

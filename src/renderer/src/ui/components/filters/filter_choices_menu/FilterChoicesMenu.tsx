@@ -47,7 +47,7 @@ interface IFilterChoicesSearch {
 }
 
 /** A filter menu's reset. */
-interface IFilterChoicesReset {
+export interface IFilterChoicesReset {
   /** What the reset says. */
   label: string;
   /** Puts the filter back. */

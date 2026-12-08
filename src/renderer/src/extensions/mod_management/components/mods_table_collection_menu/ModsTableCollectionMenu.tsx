@@ -8,6 +8,7 @@ import {
   NO_COLLECTION,
 } from "@/extensions/mod_management/util/mods_table_filters/modsTableFilters";
 import { displayName } from "@/extensions/mod_management/util/mods_table_views/modsTableViews";
+import type { IFilterChoicesReset } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
 import {
   FilterChoicesMenu,
   type IFilterChoice,
@@ -28,8 +29,8 @@ interface IModsTableCollectionMenuProps {
   collection: string[];
   /** Takes the collection ids ticked after one's toggled. */
   onChange: (collection: string[]) => void;
-  /** Puts Collection back as the view has it; unset, there's no reset. */
-  onReset?: () => void;
+  /** Puts Collection back as the view has it, and what that says; unset, there's no reset. */
+  reset?: IFilterChoicesReset;
   /** Goes back to the menu this one opened from, for a submenu. */
   onClose?: () => void;
   /** Dismisses the menu. */
@@ -51,7 +52,7 @@ export const ModsTableCollectionMenu = ({
   memberships,
   collection,
   onChange,
-  onReset,
+  reset,
   onClose,
   onSelect,
 }: IModsTableCollectionMenuProps) => {
@@ -108,7 +109,7 @@ export const ModsTableCollectionMenu = ({
         choices={rows}
         emptyLabel={t("modsTable::filters::collection::none")}
         label={t("modsTable::filters::collection::label")}
-        reset={onReset && { label: t("modsTable::filters::collection::reset"), onReset }}
+        reset={reset}
         search={{
           label: t("modsTable::filters::collection::search"),
           placeholder: t("modsTable::filters::collection::searchPlaceholder"),
