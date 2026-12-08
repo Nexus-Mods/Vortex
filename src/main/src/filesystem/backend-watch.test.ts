@@ -184,6 +184,33 @@ describe("NodeFileSystemBackendImpl watching", () => {
       expect(await watcher.next()).toEqual({ done: true, value: undefined });
     });
 
+    it("reports itself as deleted when the directory is deleted and created again", async () => {
+      const watched = join(root, "w");
+      await nodeFs.mkdir(watched);
+      const watcher = track(await backend.watchDirectory(watched));
+
+      await nodeFs.rm(watched, { recursive: true });
+      await nodeFs.mkdir(watched);
+
+      const state = await until(watcher, (s) => s.has(watched));
+      expect(state.get(watched)).toBe("deleted");
+      expect([...state.keys()]).toEqual([watched]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("applies a settle time longer than the default upper bound", async () => {
+      const watcher = track(
+        await backend.watchDirectory(root, {
+          settleTime: Temporal.Duration.from({ milliseconds: 1500 }),
+        }),
+      );
+      const started = Date.now();
+      await nodeFs.writeFile(join(root, "a.txt"), "x");
+
+      await until(watcher, (s) => s.has(join(root, "a.txt")));
+      expect(Date.now() - started).toBeGreaterThanOrEqual(1400);
+    });
+
     it("reports a rescan once it has been quiet for the reconcile interval", async () => {
       const watcher = track(
         await backend.watchDirectory(root, {

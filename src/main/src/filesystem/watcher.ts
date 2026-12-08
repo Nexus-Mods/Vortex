@@ -86,6 +86,8 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
   readonly #rootPath: ResolvedPath;
 
   // Names that changed since the last flush, and whether one of the events was a `rename`.
+  readonly #identity: Promise<{ id: bigint; deviceId: bigint } | undefined>;
+
   #dirty = new Map<string, boolean>();
   #rescan = false;
   #overflowed = false;
@@ -114,6 +116,13 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
       this.#onEvent(eventType === "rename", name),
     );
     this.#fsWatcher.on("error", (error) => void this.#onWatchError(error));
+
+    // What the watch is on, to tell it from a directory of the same name created later.
+    this.#identity = options.stat(options.directory).then(
+      (status) =>
+        status.exists && "id" in status ? { id: status.id, deviceId: status.deviceId } : undefined,
+      () => undefined,
+    );
 
     const { signal } = options;
     if (signal?.aborted === true) {
@@ -197,7 +206,12 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
     this.#settleTimer.unref();
 
     // A path that keeps changing never goes quiet, so there is also an upper bound.
-    this.#maxWaitTimer ??= setTimeout(() => void this.#flush(), MAX_SETTLE_WAIT_MS);
+    // It grows with a long `settleTime`, which would otherwise never get to apply.
+    const settleMs = this.#options.settleMs ?? SETTLE_MS;
+    this.#maxWaitTimer ??= setTimeout(
+      () => void this.#flush(),
+      Math.max(MAX_SETTLE_WAIT_MS, settleMs * 2),
+    );
     this.#maxWaitTimer.unref();
   }
 
@@ -290,7 +304,19 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
   async #directoryExists(): Promise<boolean> {
     const status = await this.#options.stat(this.#options.directory);
     if (this.#stopped) return false;
-    if (status.exists) return true;
+
+    // A directory deleted and created again is a different one: `fs.watch` stays on the
+    // old, gone, directory and would never report anything again.
+    const identity = await this.#identity;
+    if (
+      status.exists &&
+      (identity === undefined ||
+        !("id" in status) ||
+        (status.id === identity.id && status.deviceId === identity.deviceId))
+    ) {
+      return true;
+    }
+    if (this.#stopped) return false;
 
     this.#deliver([{ kind: "deleted", path: this.#rootPath }]);
     this.#stop();
