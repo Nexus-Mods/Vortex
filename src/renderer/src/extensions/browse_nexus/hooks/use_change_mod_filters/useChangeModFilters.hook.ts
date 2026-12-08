@@ -1,5 +1,5 @@
 import { MOD_FILTERS } from "../../util/mod_filters/modFilterList";
-import type { IModFilters } from "../../util/mod_views/modViews";
+import { type IModFilters, isSameFilter } from "../../util/mod_views/modViews";
 import type { FilterSource } from "../browse_mods_tracking/browseModsTracker";
 import { useBrowseModsTracker } from "../browse_mods_tracking/BrowseModsTracking.context";
 import type { IModSearch } from "../use_mod_search/useModSearch.hook";
@@ -14,7 +14,8 @@ export const useChangeModFilters = (search: IModSearch) => {
   return (change: Partial<IModFilters>, source: FilterSource) => {
     const changed: Partial<IModFilters> = Object.fromEntries(
       Object.entries(change).filter(
-        ([key, value]) => value !== search.filters[key as keyof IModFilters],
+        ([key]) =>
+          !isSameFilter(key as keyof IModFilters, { ...search.filters, ...change }, search.filters),
       ),
     );
 

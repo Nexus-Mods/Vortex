@@ -2,13 +2,19 @@ import {
   keepPreviousData,
   skipToken,
   useInfiniteQuery,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { V3ApiError } from "@vortex/nexus-api-v3";
 import type { NexusGameDomain } from "@vortex/shared";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
+import {
+  type ModCategory,
+  modCategoriesQuery,
+  modCategoryKeys,
+} from "@/extensions/nexus_integration/queries/mod_categories/modCategories.query";
 import {
   type ModsSearch,
   type ModSummary,
@@ -131,6 +137,18 @@ interface IModSearchOptions {
   isEnabled: boolean;
 }
 
+/** The game's categories, for the category filter, as they load. */
+export interface IModCategories {
+  /** Whether they're loading or not yet asked for, failed to, or came. */
+  status: "pending" | "error" | "success";
+  /** The categories, each with the id of the one it sits under; none until they come. */
+  list: ModCategory[];
+  /** Asks for the active game's as a menu showing them opens; again if they failed. */
+  load: () => void;
+}
+
+const NO_CATEGORIES: ModCategory[] = [];
+
 /** The active game's mods by the open view, and the view itself, from `useModViews`. */
 export interface IModSearch extends ReturnType<typeof useModViews> {
   /** The text entered to search the mods' names for, whatever the view; empty for none. */
@@ -155,6 +173,8 @@ export interface IModSearch extends ReturnType<typeof useModViews> {
   loadMore: () => void;
   /** Asks for the failed page again; a refused cursor starts the list again from the top. */
   retry: () => void;
+  /** The game's categories, for the category filter. */
+  categories: IModCategories;
 }
 
 /**
@@ -200,6 +220,22 @@ export const useModSearch = (api: IExtensionApi, { isEnabled }: IModSearchOption
     select: (result) => result.pages[0]?.meta.total_count,
   });
 
+  const [categoriesFor, setCategoriesFor] = useState<NexusGameDomain>();
+  const categoriesGame = categoriesFor === searchedGame ? searchedGame : undefined;
+  const categories = useQuery(modCategoriesQuery(api, categoriesGame ?? skipToken));
+  const loadCategories = useCallback(() => {
+    setCategoriesFor(searchedGame);
+
+    if (!searchedGame) {
+      return;
+    }
+
+    const queryKey = modCategoryKeys.game(searchedGame);
+    if (queryClient.getQueryState(queryKey)?.status === "error") {
+      void queryClient.refetchQueries({ queryKey });
+    }
+  }, [queryClient, searchedGame]);
+
   const pages = mods.isPlaceholderData ? undefined : mods.data?.pages;
   const loaded = useMemo(() => uniqueMods(mods.data?.pages), [mods.data?.pages]);
   const status = getListingStatus({ query: mods, isInfinite: true, itemCount: loaded.length });
@@ -213,6 +249,11 @@ export const useModSearch = (api: IExtensionApi, { isEnabled }: IModSearchOption
     mods: loaded,
     totalCount: mods.data?.pages[0]?.meta.total_count ?? 0,
     allModsTotal: allMods.data ?? 0,
+    categories: {
+      status: categories.isFetching && !categories.data ? "pending" : categories.status,
+      list: categories.data ?? NO_CATEGORIES,
+      load: loadCategories,
+    },
     status,
     pagesLoaded: pages?.length ?? 0,
     loadMore: () => {

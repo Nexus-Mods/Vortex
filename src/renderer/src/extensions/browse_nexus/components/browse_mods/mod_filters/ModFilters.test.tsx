@@ -7,8 +7,16 @@ import { Popover } from "@/ui/components/popover/Popover";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 
+import type { IModCategories } from "../../../hooks/use_mod_search/useModSearch.hook";
 import { type IModFilters, NO_FILTERS } from "../../../util/mod_views/modViews";
 import { ModFilters } from "./ModFilters";
+
+/** The game's categories, loaded. */
+const CATEGORIES: IModCategories = {
+  status: "success",
+  list: [{ id: "1", game_scoped_id: "1", name: "Armour", parent_id: null }],
+  load: vi.fn(),
+};
 
 /**
  * The filters, hung off a trigger as the bar's filter button hangs them, and opened; those not
@@ -34,6 +42,7 @@ const openFilters = async (
         {({ close }) => (
           <ModFilters
             canSeeAdult={canSeeAdult}
+            categories={CATEGORIES}
             changedFilters={changedFilters}
             filters={{ ...NO_FILTERS, ...filters }}
             isLoggedIn={isLoggedIn}

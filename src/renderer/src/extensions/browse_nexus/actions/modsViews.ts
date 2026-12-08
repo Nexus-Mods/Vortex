@@ -1,3 +1,4 @@
+import type { NexusGameDomain } from "@vortex/shared";
 import { createAction } from "redux-act";
 
 import type { IBrowseModsView } from "../reducers/mods_views/modsViews";
@@ -36,16 +37,24 @@ export const resetBrowseModsView = createAction(
   (viewId: string) => viewId,
 );
 
-/** Saves a view of the user's own's unsaved changes to it. */
+/** A view of the user's own, and the game whose categories a change to it is for. */
+export interface IBrowseModsViewOfGame {
+  /** The view's id. */
+  viewId: string;
+  /** The active game; other games' categories are left as they are, and all of them with none. */
+  gameDomain: NexusGameDomain | undefined;
+}
+
+/** Saves a view of the user's own's unsaved changes to it, the active game's categories alone. */
 export const updateBrowseModsView = createAction(
   "UPDATE_BROWSE_MODS_VIEW",
-  (viewId: string) => viewId,
+  (payload: IBrowseModsViewOfGame) => payload,
 );
 
-/** Drops a view of the user's own's unsaved changes, back to how it was saved. */
+/** Drops a view of the user's own's unsaved changes, the active game's categories alone. */
 export const clearBrowseModsViewChanges = createAction(
   "CLEAR_BROWSE_MODS_VIEW_CHANGES",
-  (viewId: string) => viewId,
+  (payload: IBrowseModsViewOfGame) => payload,
 );
 
 /** Deletes a view of the user's own. */

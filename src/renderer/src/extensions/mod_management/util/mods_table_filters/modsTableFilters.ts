@@ -1,5 +1,7 @@
 import type { VortexGameId } from "@vortex/shared";
 
+import { sameValues } from "@/util/same_values/sameValues";
+
 import type { ICategoryDictionary } from "../../../category_management/types/ICategoryDictionary";
 import { MOD_TYPE as COLLECTION_TYPE } from "../../../collections/constants";
 import type { IMod } from "../../types/IMod";
@@ -81,10 +83,6 @@ export const NO_MODS_TABLE_FILTERS: IModsTableFilters = {
   category: [],
   collection: [],
 };
-
-/** Whether two lists hold the same values, in any order. */
-const sameValues = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((value) => b.includes(value));
 
 /** Which filters differ between two sets, a filter's values compared in any order. */
 export const changedFilterKeys = (

@@ -1,4 +1,7 @@
+import type { NexusGameDomain } from "@vortex/shared";
+
 import type { ModsSearchRequest } from "@/extensions/nexus_integration/queries/mod_search/modSearch.query";
+import { sameValues } from "@/util/same_values/sameValues";
 
 import type { IBrowseModsView } from "../../reducers/mods_views/modsViews";
 
@@ -42,20 +45,34 @@ export interface IModSort {
   direction: ModSortDirection;
 }
 
-/** Which of the mods a view shows. */
+/** Which of the active game's mods a view shows. */
 export interface IModFilters {
   /** How far back they go: created within it, or updated within it for `updated`. */
   timeRange: ModTimeRange;
   /** Whether adult mods are shown alongside the rest, left out, or shown alone. */
   adult: ModAdultContent;
+  /** The game's category names ticked, each covering those under it; none shows every mod. */
+  categories: string[];
 }
+
+/** Each game's ticked category names. */
+export type CategoryNamesByGame = Partial<Record<NexusGameDomain, string[]>>;
+
+/**
+ * The filters as a view keeps them: its ticked categories per game, as each game has its own and
+ * views are kept across games.
+ */
+export type ModStoredFilters = Omit<IModFilters, "categories"> & {
+  /** Each game's ticked category names. */
+  categories: CategoryNamesByGame;
+};
 
 /** What's changed about a view's sort and filters, over how it comes or was saved. */
 export interface IModViewChange {
   /** The parts of its sort that changed. */
   sort?: Partial<IModSort>;
-  /** The filters that changed. */
-  filters?: Partial<IModFilters>;
+  /** The filters that changed, categories for every game changed. */
+  filters?: Partial<ModStoredFilters>;
 }
 
 /** Each preset's sort as it comes: Trending the most endorsed, Most popular the most downloaded. */
@@ -67,13 +84,118 @@ export const PRESET_SORTS: Record<ModPreset, IModSort> = {
 
 /** Each preset's filters as they come. */
 export const PRESET_FILTERS: Record<ModPreset, IModFilters> = {
-  trending: { timeRange: "7", adult: "include" },
-  popular: { timeRange: "all", adult: "include" },
-  new: { timeRange: "all", adult: "include" },
+  trending: { timeRange: "7", adult: "include", categories: [] },
+  popular: { timeRange: "all", adult: "include", categories: [] },
+  new: { timeRange: "all", adult: "include", categories: [] },
 };
 
 /** No filter narrowing the mods, which saved filters go over, for any added since. */
-export const NO_FILTERS: IModFilters = { timeRange: "all", adult: "include" };
+export const NO_FILTERS: IModFilters = { timeRange: "all", adult: "include", categories: [] };
+
+/** No game's categories ticked. */
+const NO_CATEGORIES: CategoryNamesByGame = {};
+
+/** Whether a filter has the same value in two sets of filters; ticked categories in any order. */
+export const isSameFilter = (key: keyof IModFilters, a: IModFilters, b: IModFilters): boolean => {
+  if (key === "categories") {
+    return sameValues(a.categories, b.categories);
+  }
+
+  return a[key] === b[key];
+};
+
+/** One game's ticked categories, of every game's. */
+const gameCategories = (
+  categories: CategoryNamesByGame | undefined,
+  gameDomain: NexusGameDomain | undefined,
+): string[] | undefined => (gameDomain ? categories?.[gameDomain] : undefined);
+
+interface IToShownOptions {
+  /** The filters as stored, with categories per game. */
+  stored: Partial<ModStoredFilters> | undefined;
+  /** The filters they go over. */
+  base: IModFilters;
+  /** The active game, whose categories show; none shows the base's. */
+  gameDomain: NexusGameDomain | undefined;
+}
+
+/** The filters the active game shows: the stored ones over the base, with its categories. */
+export const toShownFilters = ({ stored, base, gameDomain }: IToShownOptions): IModFilters => {
+  const { categories, ...rest } = stored ?? {};
+
+  return {
+    ...base,
+    ...rest,
+    categories: gameCategories(categories, gameDomain) ?? base.categories,
+  };
+};
+
+interface IToStoredOptions {
+  /** The filters to keep, as the active game shows them. */
+  change: Partial<IModFilters>;
+  /** What's kept already, whose other games' categories stay. */
+  stored: Partial<ModStoredFilters> | undefined;
+  /** The active game, whose categories the change holds; none keeps no categories. */
+  gameDomain: NexusGameDomain | undefined;
+}
+
+/** Filters as a view keeps them: a change to categories, for the active game alone. */
+export const toStoredFilters = ({
+  change,
+  stored,
+  gameDomain,
+}: IToStoredOptions): Partial<ModStoredFilters> => {
+  const { categories, ...rest } = change;
+
+  if (!categories || !gameDomain) {
+    return rest;
+  }
+
+  return {
+    ...rest,
+    categories: { ...(stored?.categories ?? NO_CATEGORIES), [gameDomain]: categories },
+  };
+};
+
+/**
+ * A view's stored filter changes, keeping only what differs from what they change: categories for
+ * the games whose ticks differ. None at all, once nothing does.
+ */
+export const changedStoredFilters = (
+  change: Partial<ModStoredFilters>,
+  from: Partial<ModStoredFilters>,
+): Partial<ModStoredFilters> => {
+  const { categories, ...rest } = change;
+  const changed: Partial<ModStoredFilters> = Object.fromEntries(
+    Object.entries(rest).filter(
+      ([key, value]) => value !== { ...NO_FILTERS, ...from }[key as keyof typeof rest],
+    ),
+  );
+  const changedCategories = Object.fromEntries(
+    Object.entries(categories ?? NO_CATEGORIES).filter(
+      ([game, names]) => !sameValues(names ?? [], from.categories?.[game as NexusGameDomain] ?? []),
+    ),
+  );
+
+  return Object.keys(changedCategories).length
+    ? { ...changed, categories: changedCategories }
+    : changed;
+};
+
+/**
+ * Stored filters with only other games' categories left, those a change for the active game alone
+ * leaves be; undefined once there are none.
+ */
+export const otherGamesFilters = (
+  filters: Partial<ModStoredFilters> | undefined,
+  gameDomain: NexusGameDomain | undefined,
+): Partial<ModStoredFilters> | undefined => {
+  const others = Object.fromEntries(
+    Object.entries(filters?.categories ?? NO_CATEGORIES).filter(([game]) => game !== gameDomain),
+  );
+
+  return Object.keys(others).length ? { categories: others } : undefined;
+};
 
 /** The preset Browse opens on, and goes back to when the open view is gone. */
 export const DEFAULT_PRESET: ModPreset = ModPreset.trending;
@@ -87,7 +209,9 @@ const forViewer = (filters: IModFilters, canSeeAdult: boolean): IModFilters =>
 
 /** The filters, of a set, that differ from another. */
 const changedFilters = (filters: IModFilters, from: IModFilters) =>
-  (Object.keys(filters) as Array<keyof IModFilters>).filter((key) => filters[key] !== from[key]);
+  (Object.keys(filters) as Array<keyof IModFilters>).filter(
+    (key) => !isSameFilter(key, filters, from),
+  );
 
 /** The open view, resolved: how it sorts and filters, and how that differs from how it comes. */
 export interface IResolvedModView {
@@ -99,15 +223,15 @@ export interface IResolvedModView {
   sort: IModSort;
   /** How it filters the mods as the user sees them: no adult mods for one who can't see them. */
   filters: IModFilters;
-  /** The same, as stored: what saving it as a view keeps. */
-  storedFilters: IModFilters;
+  /** The same, as kept with every game's categories: what saving it as a view keeps. */
+  storedFilters: ModStoredFilters;
   /** Which filters narrow the mods. */
   activeFilters: Array<keyof IModFilters>;
   /** How many filters narrow the mods. */
   activeFilterCount: number;
   /** How a preset sorts as it comes, or how a view of the user's own was saved to. */
   baseSort: IModSort;
-  /** A preset's filters as they come, or a view of the user's own's as it saved them, as stored. */
+  /** A preset's filters as they come, or a user's own view's as saved, for the active game. */
   baseFilters: IModFilters;
   /** Whether its sort differs from its base sort. */
   canResetSort: boolean;
@@ -119,27 +243,53 @@ export interface IResolvedModView {
   isEdited: boolean;
 }
 
+/** The open view's id, the views it could be, and who's looking. */
+interface IResolveModViewOptions {
+  /** The open view's id: a preset's or the user's own; unset, the first preset. */
+  selected: string | undefined;
+  /** The user's own views. */
+  custom: IBrowseModsView[];
+  /** The presets' changes. */
+  presetChanges: Partial<Record<ModPreset, IModViewChange>>;
+  /** Whether the user can see adult content. */
+  canSeeAdult: boolean;
+  /** The active game, whose categories show; none shows no categories. */
+  gameDomain: NexusGameDomain | undefined;
+}
+
 /**
  * The open view, from its id, the user's own views and the presets' changes: a view of the user's
  * own as saved with its unsaved changes, or a preset as it comes with its changes; the first
- * preset if the view is gone. For a user who can't see adult content, adult mods are left out,
- * which isn't a change.
+ * preset if the view is gone. Categories are the active game's. For a user who can't see adult
+ * content, adult mods are left out, which isn't a change.
  */
-export const resolveModView = (
-  selected: string | undefined,
-  custom: IBrowseModsView[],
-  presetChanges: Partial<Record<ModPreset, IModViewChange>>,
-  canSeeAdult: boolean,
-): IResolvedModView => {
+export const resolveModView = ({
+  selected,
+  custom,
+  presetChanges,
+  canSeeAdult,
+  gameDomain,
+}: IResolveModViewOptions): IResolvedModView => {
   const saved = custom.find((view) => view.id === selected);
   const preset = isPreset(selected) ? selected : DEFAULT_PRESET;
   const viewId = saved?.id ?? preset;
   const change = (saved ? saved.unsaved : presetChanges[preset]) ?? {};
   const baseSort = saved?.sort ?? PRESET_SORTS[preset];
-  const baseFilters = { ...NO_FILTERS, ...(saved?.filters ?? PRESET_FILTERS[preset]) };
+  const base = saved ? NO_FILTERS : PRESET_FILTERS[preset];
+  const baseStored = saved?.filters ?? {};
+  const baseFilters = toShownFilters({ stored: baseStored, base, gameDomain });
   const sort = { ...baseSort, ...change.sort };
-  const storedFilters = { ...baseFilters, ...change.filters };
-  const filters = forViewer(storedFilters, canSeeAdult);
+  const { categories: _categories, ...baseRest } = baseFilters;
+  const storedFilters: ModStoredFilters = {
+    ...baseRest,
+    ...baseStored,
+    ...change.filters,
+    categories: { ...baseStored.categories, ...change.filters?.categories },
+  };
+  const filters = forViewer(
+    toShownFilters({ stored: change.filters, base: baseFilters, gameDomain }),
+    canSeeAdult,
+  );
   const canResetSort = sort.field !== baseSort.field || sort.direction !== baseSort.direction;
   const active = changedFilters(filters, forViewer(NO_FILTERS, canSeeAdult));
   const changed = changedFilters(filters, forViewer(baseFilters, canSeeAdult));

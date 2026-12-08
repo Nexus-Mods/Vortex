@@ -1,0 +1,183 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import React from "react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { ModCategory } from "@/extensions/nexus_integration/queries/mod_categories/modCategories.query";
+import { GONE_CHOICE } from "@/ui/components/filters/use_gone_choice/useGoneChoice.hook";
+import { Popover } from "@/ui/components/popover/Popover";
+import { PopoverButton } from "@/ui/components/popover/PopoverButton";
+import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
+
+import type { IModCategories } from "../../../../hooks/use_mod_search/useModSearch.hook";
+import { ModCategoryMenu } from "./ModCategoryMenu";
+
+const category = (id: string, name: string, parent_id: string | null = null): ModCategory => ({
+  id,
+  game_scoped_id: id,
+  name,
+  parent_id,
+});
+
+/** The game's categories, without asking for them, which the menu does. */
+type ICategoriesShown = Omit<IModCategories, "load">;
+
+const LOADED: ICategoriesShown = {
+  status: "success",
+  list: [
+    category("1", "Armour"),
+    category("2", "Heavy", "1"),
+    category("3", "Light", "1"),
+    category("4", "Weapons"),
+  ],
+};
+
+interface IRenderMenuOptions {
+  /** The game's categories, as they load. */
+  categories?: ICategoriesShown;
+  /** The names ticked. */
+  names?: string[];
+}
+
+/** Opens the menu in a popover, so its submenus can open. */
+const renderMenu = async ({ categories = LOADED, names = [] }: IRenderMenuOptions = {}) => {
+  const onChange = vi.fn<(names: string[]) => void>();
+  const load = vi.fn<() => void>();
+
+  render(
+    <Popover>
+      <PopoverButton>Open</PopoverButton>
+
+      <PopoverPanel>
+        {() => (
+          <ModCategoryMenu
+            categories={{ ...categories, load }}
+            names={names}
+            onChange={onChange}
+            onSelect={vi.fn<() => void>()}
+          />
+        )}
+      </PopoverPanel>
+    </Popover>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Open" }));
+
+  return { onChange, load };
+};
+
+const ROW = "browse-mods-category-";
+
+/** The rows' category ids, in order, a submenu's row's ending in "-menu". */
+const rowIds = () =>
+  [...document.querySelectorAll(`[role^="menuitem"][data-testid^="${ROW}"]`)].map((row) =>
+    row.getAttribute("data-testid")?.slice(ROW.length),
+  );
+
+/** Opens a category's submenu. */
+const openSubmenu = async (id: string) => {
+  await userEvent.click(screen.getByTestId(`${ROW}${id}-menu`));
+};
+
+describe("ModCategoryMenu", () => {
+  it("asks for the categories as it opens", async () => {
+    const { load } = await renderMenu({ categories: { status: "pending", list: [] } });
+
+    expect(load).toHaveBeenCalled();
+  });
+
+  it("lists the game's categories, a parent opening its own and those under it", async () => {
+    await renderMenu();
+
+    expect(rowIds()).toEqual(["1-menu", "4"]);
+
+    await openSubmenu("1");
+
+    expect(rowIds()).toEqual(["1-menu", "4", "1", "2", "3"]);
+  });
+
+  it("leaves out the game's own top level where it's the only one, listing what's under it", async () => {
+    await renderMenu({
+      categories: {
+        status: "success",
+        list: [
+          category("0", "Skyrim"),
+          category("1", "Armour", "0"),
+          category("2", "Weapons", "0"),
+        ],
+      },
+    });
+
+    expect(rowIds()).toEqual(["1", "2"]);
+  });
+
+  it("ticks a category by its name", async () => {
+    const { onChange } = await renderMenu();
+
+    await userEvent.click(screen.getByTestId(`${ROW}4`));
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(["Weapons"]);
+  });
+
+  it("shows everything under a ticked category ticked", async () => {
+    await renderMenu({ names: ["Armour"] });
+
+    await openSubmenu("1");
+
+    expect(
+      ["1", "2", "3"].map((id) =>
+        screen.getAllByTestId(`${ROW}${id}`).at(-1)?.getAttribute("aria-checked"),
+      ),
+    ).toEqual(["true", "true", "true"]);
+  });
+
+  it("unticking one under a ticked category unticks that, ticking the rest under it", async () => {
+    const { onChange } = await renderMenu({ names: ["Armour"] });
+
+    await openSubmenu("1");
+    const [heavy] = screen.getAllByTestId(`${ROW}2`).slice(-1);
+    await userEvent.click(heavy);
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(["Light"]);
+  });
+
+  it.each(["pending", "error"] as const)("says so while the categories are %s", async (status) => {
+    await renderMenu({ categories: { status, list: [] } });
+
+    expect(screen.getByTestId("browse-mods-category-menu")).toHaveAttribute("data-state", status);
+    expect(rowIds()).toEqual([]);
+  });
+
+  it("shows the categories loading, then failing, in their place", async () => {
+    await renderMenu({ categories: { status: "pending", list: [] } });
+    expect(screen.getByTestId("filter-load-status")).toHaveAttribute("data-status", "loading");
+
+    cleanup();
+    await renderMenu({ categories: { status: "error", list: [] } });
+    expect(screen.getByTestId("filter-load-status")).toHaveAttribute("data-status", "error");
+  });
+
+  it("has one row for ticked categories the game no longer has, which unticks them all", async () => {
+    const { onChange } = await renderMenu({ names: ["Weapons", "Old", "Older"] });
+
+    expect(rowIds().filter((id) => id === GONE_CHOICE)).toHaveLength(1);
+
+    const [row] = screen.getAllByTestId(`${ROW}${GONE_CHOICE}`).slice(-1);
+    await userEvent.click(row);
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(["Weapons"]);
+  });
+
+  it("keeps the ticked categories the game no longer has when another's toggled", async () => {
+    const { onChange } = await renderMenu({ names: ["Old"] });
+
+    await userEvent.click(screen.getByTestId(`${ROW}4`));
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(["Weapons", "Old"]);
+  });
+
+  it("has no such row until the categories come", async () => {
+    await renderMenu({ categories: { status: "pending", list: [] }, names: ["Old"] });
+
+    expect(rowIds()).toEqual([]);
+  });
+});

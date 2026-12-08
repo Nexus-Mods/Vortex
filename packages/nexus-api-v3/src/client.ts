@@ -270,6 +270,17 @@ export function createNexusV3Client(options: NexusV3ClientOptions) {
       return data.data;
     },
 
+    /** A game's mod categories, each with its parent's id; none for a top-level one. */
+    async getGameModCategories(
+      gameDomain: string,
+    ): Promise<components["schemas"]["GameModCategory"][]> {
+      const { data, error, response } = await client.GET("/games/{game_domain}/mod-categories", {
+        params: { path: { game_domain: gameDomain } },
+      });
+      if (error) throw toV3Error(error, response);
+      return Array.from(data.data.categories);
+    },
+
     /**
      * Search published mods, sorted, filtered and a page at a time, by number or by cursor.
      * Every field of the search is optional; the API defaults to endorsements, by cursor, 20 a

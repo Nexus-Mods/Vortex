@@ -7,6 +7,7 @@ import {
 } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
 
+import { FilterLoadStatus, type IFilterLoadStatus } from "../filter_load_status/FilterLoadStatus";
 import { FilterNoMatches } from "../filter_no_matches/FilterNoMatches";
 import { FilterScrollArea } from "../filter_scroll_area/FilterScrollArea";
 import { FilterSearch } from "../filter_search/FilterSearch";
@@ -73,8 +74,10 @@ interface IFilterChoicesMenuProps {
   excludeLabel?: (choice: IFilterChoice) => string;
   /** A search above the choices; unset, there's none. */
   search?: IFilterChoicesSearch;
-  /** What it says when there are no choices at all, such as while they load; unset, nothing. */
+  /** What it says when there are no choices at all; unset, nothing. */
   emptyLabel?: string;
+  /** While the choices load or failed to, what shows in their place; unset, they're there. */
+  loadStatus?: IFilterLoadStatus;
   /** A reset below the choices; unset, there's none. */
   reset?: IFilterChoicesReset;
   /** Goes back to the menu this one opened from, for a submenu. */
@@ -122,8 +125,9 @@ const toggle = (list: string[], id: string) =>
  * hovered or ticked. Given excluded choices, each row includes as it's clicked and has a toggle
  * beside it that excludes instead. With no list to scroll and nothing typed, as when only static
  * choices are left, there's no list, nor the rule above it. A choice with choices under it opens
- * them as a submenu, headed by itself, with no count of its own; the search keeps it while it or
- * anything under it matches, and those on when it opened are at the top wherever they sit.
+ * them as a submenu, headed by itself above a divider, with no count of its own; the search keeps
+ * it while it or anything under it matches, and those on when it opened are at the top wherever
+ * they sit.
  */
 export const FilterChoicesMenu = ({
   label,
@@ -136,6 +140,7 @@ export const FilterChoicesMenu = ({
   excludeLabel,
   search,
   emptyLabel,
+  loadStatus,
   reset,
   onClose,
   onSelect,
@@ -188,12 +193,10 @@ export const FilterChoicesMenu = ({
       panel: ({ close, dismiss }) => (
         <PopoverMenu
           actions={[
-            [
-              ...(showsSelf ? [toAction({ choice, showsBoxOnHover: true })] : []),
-              ...children.map(toRow),
-            ],
+            showsSelf ? [toAction({ choice, showsBoxOnHover: true })] : [],
+            children.map(toRow),
           ]}
-          groupWrapper={{ from: 0, Wrapper: FilterScrollArea }}
+          groupWrapper={{ from: 1, Wrapper: FilterScrollArea }}
           label={choice.label}
           onClose={close}
           onSelect={dismiss}
@@ -242,7 +245,9 @@ export const FilterChoicesMenu = ({
         <FilterNoMatches label={search.noMatchesLabel} />
       )}
 
-      {!!emptyLabel && isEmpty && <FilterNoMatches label={emptyLabel} />}
+      {!!loadStatus && <FilterLoadStatus {...loadStatus} />}
+
+      {!loadStatus && !!emptyLabel && isEmpty && <FilterNoMatches label={emptyLabel} />}
 
       {!!reset && <FilterReset label={reset.label} onReset={reset.onReset} />}
     </>

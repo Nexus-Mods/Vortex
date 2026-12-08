@@ -1,3 +1,4 @@
+import { NexusGameDomain } from "@vortex/shared";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -21,6 +22,9 @@ const mine: IBrowseModsView = {
 };
 
 const withMine = { selected: "custom-1", custom: [mine] };
+
+const skyrim = NexusGameDomain("skyrimspecialedition");
+const stardew = NexusGameDomain("stardewvalley");
 
 describe("browseModsViewsReducer", () => {
   it("opens a view by id", () => {
@@ -84,7 +88,10 @@ describe("browseModsViewsReducer", () => {
       viewId: "custom-1",
       change: { sort: { direction: "asc" }, filters: { timeRange: "all" } },
     });
-    const updated = reduce[updateBrowseModsView.getType()](changed, "custom-1");
+    const updated = reduce[updateBrowseModsView.getType()](changed, {
+      viewId: "custom-1",
+      gameDomain: skyrim,
+    });
 
     expect(updated.custom[0]).toEqual({
       ...mine,
@@ -99,9 +106,60 @@ describe("browseModsViewsReducer", () => {
       change: { sort: { direction: "asc" } },
     });
 
-    expect(reduce[clearBrowseModsViewChanges.getType()](changed, "custom-1").custom[0]).toEqual(
-      mine,
+    expect(
+      reduce[clearBrowseModsViewChanges.getType()](changed, {
+        viewId: "custom-1",
+        gameDomain: skyrim,
+      }).custom[0],
+    ).toEqual(mine);
+  });
+
+  it("leaves nothing unsaved once a game's categories are ticked back as the view saved them", () => {
+    const saved = { ...mine, filters: { categories: { [skyrim]: ["Armour"] } } };
+    const changed = reduce[setBrowseModsViewSearch.getType()](
+      { selected: "custom-1", custom: [saved] },
+      { viewId: "custom-1", change: { filters: { categories: { [skyrim]: ["Weapons"] } } } },
     );
+    const back = reduce[setBrowseModsViewSearch.getType()](changed, {
+      viewId: "custom-1",
+      change: { filters: { categories: { [skyrim]: ["Armour"] } } },
+    });
+
+    expect(back.custom[0]).toEqual(saved);
+  });
+
+  describe("with categories changed in more than one game", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: {
+        filters: { timeRange: "all", categories: { [skyrim]: ["Armour"], [stardew]: ["Crops"] } },
+      },
+    });
+
+    it("saves only the active game's categories on update, keeping the other's unsaved", () => {
+      const updated = reduce[updateBrowseModsView.getType()](changed, {
+        viewId: "custom-1",
+        gameDomain: skyrim,
+      });
+
+      expect(updated.custom[0]).toEqual({
+        ...mine,
+        filters: { timeRange: "all", categories: { [skyrim]: ["Armour"] } },
+        unsaved: { filters: { categories: { [stardew]: ["Crops"] } } },
+      });
+    });
+
+    it("clears only the active game's categories, keeping the other's unsaved", () => {
+      const cleared = reduce[clearBrowseModsViewChanges.getType()](changed, {
+        viewId: "custom-1",
+        gameDomain: skyrim,
+      });
+
+      expect(cleared.custom[0]).toEqual({
+        ...mine,
+        unsaved: { filters: { categories: { [stardew]: ["Crops"] } } },
+      });
+    });
   });
 
   it("deletes a view, going back to the first preset if it was open", () => {
