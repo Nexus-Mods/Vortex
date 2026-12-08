@@ -563,7 +563,7 @@ export const ModsTableSwitch = ({
     clearFilters: suspendFilters,
   });
   useModsTableNameFilter(setSearch, newTable);
-  useModsTableCollectionRequest({ setFilters, setSearch });
+  useModsTableCollectionRequest({ setFilters, setSearch, collapsed, setCollapsed });
 
   const displayOptions = useDisplayOptionsAction({
     label: t("modsTable::toolbar::viewOptions"),
