@@ -8,7 +8,7 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IMinidumpSummary, MinidumpResult } from "./minidump";
-import { parseMinidump, summarizeMinidumpFile } from "./minidump";
+import { getFatalMessage, parseMinidump, summarizeMinidumpFile } from "./minidump";
 
 // File position that cannot be read, and the error reads covering it fail
 // with. Any read whose range includes the position fails, so the tests do not
@@ -277,5 +277,50 @@ describe("summarizeMinidumpFile", () => {
       failingRead.error = error;
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+const annotationsMap = (entries: Record<string, string>) => new Map(Object.entries(entries));
+
+describe("getFatalMessage", () => {
+  it("returns Chromium's LOG_FATAL annotation as-is", () => {
+    const message = "gpu_data_manager_impl_private.cc:389: Goodbye.\n";
+    expect(getFatalMessage(annotationsMap({ LOG_FATAL: message }))).toBe(message);
+  });
+
+  it("formats Electron's V8 fatal location and message", () => {
+    const result = getFatalMessage(
+      annotationsMap({
+        "electron.v8-fatal.location": "v8::ToLocalChecked",
+        "electron.v8-fatal.message": "Empty MaybeLocal",
+      }),
+    );
+    expect(result).toBe("V8 fatal error in v8::ToLocalChecked: Empty MaybeLocal");
+  });
+
+  it("formats V8 fatal errors when only one key is present", () => {
+    expect(
+      getFatalMessage(annotationsMap({ "electron.v8-fatal.message": "Empty MaybeLocal" })),
+    ).toBe("V8 fatal error: Empty MaybeLocal");
+    expect(
+      getFatalMessage(annotationsMap({ "electron.v8-fatal.location": "v8::ToLocalChecked" })),
+    ).toBe("V8 fatal error in v8::ToLocalChecked");
+  });
+
+  it("prefers LOG_FATAL over V8 fatal keys", () => {
+    const result = getFatalMessage(
+      annotationsMap({
+        LOG_FATAL: "check.cc:1: Check failed",
+        "electron.v8-fatal.message": "Empty MaybeLocal",
+      }),
+    );
+    expect(result).toBe("check.cc:1: Check failed");
+  });
+
+  it("returns undefined when no fatal annotations are present", () => {
+    expect(getFatalMessage(annotationsMap({ ptype: "renderer" }))).toBeUndefined();
+    expect(
+      getFatalMessage(annotationsMap({ LOG_FATAL: "", "electron.v8-fatal.message": "" })),
+    ).toBeUndefined();
   });
 });

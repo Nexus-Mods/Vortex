@@ -183,6 +183,7 @@ payload.
 | `process.pid`            | Runtime PID                           |
 | `os.type` / `os.version` | OS info                               |
 | `host.arch`              | CPU architecture                      |
+| `service.state.id`       | Install ID (consented only)           |
 
 ### Error span
 
@@ -192,3 +193,22 @@ payload.
 | `error.title`                                                   | Human-readable title if provided             |
 | `exception.type` / `exception.message` / `exception.stacktrace` | Standard OTel exception fields               |
 | `context.<key>`                                                 | Ambient context entries from `globalContext` |
+
+### Crash span (`crash.report`)
+
+| Attribute                                                             | Value                                                                                                                         |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `crash.type`                                                          | `Crash`, `EarlyCrash`, `RenderProcessGone`, `ChildProcessGone`, or `PreviousSessionCrash`                                     |
+| `crash.sourceProcess`                                                 | `main`, `renderer`, `gpu`, `utility`, or `unknown`                                                                            |
+| `crash.exitCode`                                                      | Exit code from `RenderProcessGone` / `ChildProcessGone` events                                                                |
+| `crash.native.module` / `moduleOffset` / `moduleVersion` / `moduleId` | Faulting module name, offset, file version, and symbol-server ID                                                              |
+| `crash.native.exceptionCode` / `exceptionAddress` / `processType`     | NT status or signal code, faulting address, and Crashpad process type                                                         |
+| `crash.native.fatalMessage`                                           | Chromium's `LOG_FATAL` / `CHECK` message, or `V8 fatal error in <location>: <message>` from Electron's V8 fatal handler       |
+| `crash.native.unreadableReason`                                       | Reason the minidump could not be parsed (e.g. `read-failed`, `malformed-dump`)                                                |
+| `crash.native.stack` / `stackModules`                                 | Stack scan addresses and modules (consented only); see [critical-errors.md](critical-errors.md#native-crash-dumps-on-startup) |
+| `context.<key>`                                                       | Renderer error context (since 2.12.0-beta.2); see [critical-errors.md](critical-errors.md#renderer-context-on-crash-reports)  |
+
+Group native crashes by `crash.native.module` and `crash.native.moduleOffset` rather
+than `crash.native.exceptionAddress`, which varies with ASLR. For breakpoints hitting
+Chromium's shared fatal `CHECK` handler, group by `crash.native.fatalMessage` instead,
+since unrelated failures share the same crash offset.

@@ -38,7 +38,8 @@ export interface IMinidumpSummary {
   /** Version of the app that wrote the dump: Electron's `_version`
    *  annotation, else the main module's file version */
   appVersion?: string;
-  /** Chromium's LOG(FATAL) / CHECK message, when the crash was one */
+  /** Fatal error message from Chromium (`LOG_FATAL` / `CHECK`) or Electron's
+   *  V8 fatal error handler, if present */
   fatalMessage?: string;
   /** Code addresses found on the faulting thread's stack, nearest first, as
    *  "module+0xoffset". This is a scan, not an unwind: every stack word that
@@ -310,7 +311,7 @@ async function parse(source: IByteSource): Promise<MinidumpResult> {
     if (appVersion !== undefined) {
       summary.appVersion = appVersion;
     }
-    const fatalMessage = annotations.get("LOG_FATAL");
+    const fatalMessage = getFatalMessage(annotations);
     if (fatalMessage !== undefined) {
       summary.fatalMessage = fatalMessage;
     }
@@ -326,6 +327,35 @@ async function parse(source: IByteSource): Promise<MinidumpResult> {
 }
 
 const hex = (value: number): string => `0x${value.toString(16)}`;
+
+/**
+ * Extract a fatal error message from Crashpad annotations.
+ *
+ * Prefers Chromium's `LOG_FATAL` key. Falls back to Electron's V8 fatal error
+ * keys (`electron.v8-fatal.location` / `.message`), since Electron's V8 fatal
+ * handler writes those keys and aborts directly rather than going through `LOG_FATAL`.
+ */
+export function getFatalMessage(annotations: ReadonlyMap<string, string>): string | undefined {
+  const logFatal = annotations.get("LOG_FATAL");
+  if (logFatal) {
+    return logFatal;
+  }
+
+  const location = annotations.get("electron.v8-fatal.location");
+  const message = annotations.get("electron.v8-fatal.message");
+  if (!location && !message) {
+    return undefined;
+  }
+
+  let formatted = "V8 fatal error";
+  if (location) {
+    formatted += ` in ${location}`;
+  }
+  if (message) {
+    formatted += `: ${message}`;
+  }
+  return formatted;
+}
 
 /** Run a step whose result the summary can do without. A malformed dump or a
  *  disk error there loses that detail, not the summary read so far; any other
