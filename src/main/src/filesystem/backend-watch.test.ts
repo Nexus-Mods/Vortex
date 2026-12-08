@@ -187,7 +187,13 @@ describe("NodeFileSystemBackendImpl watching", () => {
     it("asks for a rescan and keeps watching when the directory is deleted and created again", async () => {
       const watched = join(root, "w");
       await nodeFs.mkdir(watched);
-      const watcher = track(await backend.watchDirectory(watched));
+      // Long enough that the delete and the create are one flush however slow the disk is,
+      // otherwise a flush in between rightly reports the directory as gone.
+      const watcher = track(
+        await backend.watchDirectory(watched, {
+          settleTime: Temporal.Duration.from({ milliseconds: 500 }),
+        }),
+      );
 
       await nodeFs.rm(watched, { recursive: true });
       await nodeFs.mkdir(watched);
