@@ -1,7 +1,7 @@
 import { watch } from "node:fs";
 import type { FSWatcher } from "node:fs";
 import { statfs } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 
 import { matches } from "@vortex/shared/filesystem";
 import type {
@@ -246,8 +246,13 @@ export class NodeWatcher implements FileWatcher<ResolvedPath> {
     this.#maxWaitTimer.unref();
   }
 
-  /** Whether `name` is what the watched directory itself is called. */
+  /**
+   * Whether `name` is the watched directory itself. Linux reports its removal under its own
+   * name, Windows under its full path. An entry inside the directory is never a path.
+   */
   #isOwnName(name: string): boolean {
+    if (isAbsolute(name)) return true;
+
     const own = basename(this.#options.directory);
     return process.platform === "linux" ? name === own : name.toLowerCase() === own.toLowerCase();
   }
