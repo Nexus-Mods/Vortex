@@ -10,7 +10,9 @@ import {
   setModsTableViewColumn,
   setModsTableViewColumnWidths,
   resetModsTableViewFilters,
+  resetModsTableViewUnsaved,
   setModsTableViewFilters,
+  setModsTableViewUnsaved,
   setModsTableViewGrouping,
   setModsTableViewSort,
 } from "../../actions/modsTableViews";
@@ -137,5 +139,54 @@ describe("modsTableViewsReducer", () => {
     state = reduce(state, removeModsTableView("custom-1"));
 
     expect(state).toEqual({ selected: undefined, changes: {}, custom: [] });
+  });
+
+  it("keeps a view's unsaved filters apart from those it saved", () => {
+    const saved = reduce(EMPTY, setModsTableViewFilters("mine", { status: ["enabled"] }));
+    const state = reduce(
+      saved,
+      setModsTableViewUnsaved({ viewId: "mine", filters: { status: ["disabled"] } }),
+    );
+
+    expect(state.changes.mine).toEqual({
+      filters: { status: ["enabled"] },
+      unsaved: { status: ["disabled"] },
+    });
+  });
+
+  it("drops the given unsaved filters, keeping the others and those saved", () => {
+    const state = [
+      setModsTableViewFilters("mine", { status: ["enabled"] }),
+      setModsTableViewUnsaved({
+        viewId: "mine",
+        filters: { status: ["disabled"], update: "available" },
+      }),
+      resetModsTableViewUnsaved({ viewId: "mine", keys: ["status"] }),
+    ].reduce(reduce, EMPTY);
+
+    expect(state.changes.mine).toEqual({
+      filters: { status: ["enabled"] },
+      unsaved: { update: "available" },
+    });
+  });
+
+  it("forgets the unsaved filters once all are dropped", () => {
+    const state = [
+      setModsTableViewFilters("mine", { status: ["enabled"] }),
+      setModsTableViewUnsaved({ viewId: "mine", filters: { status: ["disabled"] } }),
+      resetModsTableViewUnsaved({ viewId: "mine", keys: undefined }),
+    ].reduce(reduce, EMPTY);
+
+    expect(state.changes.mine).toEqual({ filters: { status: ["enabled"] } });
+  });
+
+  it("resets a view's filters without touching its unsaved ones", () => {
+    const state = [
+      setModsTableViewFilters("mine", { status: ["enabled"] }),
+      setModsTableViewUnsaved({ viewId: "mine", filters: { status: ["disabled"] } }),
+      resetModsTableViewFilters("mine", undefined),
+    ].reduce(reduce, EMPTY);
+
+    expect(state.changes.mine).toEqual({ unsaved: { status: ["disabled"] } });
   });
 });

@@ -859,18 +859,62 @@ describe("useModSearch's views", () => {
     expect(savedViews().custom[1].filters).toEqual({ timeRange: "28", adult: "only" });
   });
 
-  it("saves a view's changes of sort and filters into it, so it's never edited", () => {
+  it("keeps a view's changes of sort and filters apart, as edited, keeping what it saved", () => {
     const { result } = render(true, { selected: "custom-1", custom: [mine] });
 
     act(() => result.current.setSort({ direction: "asc" }));
     act(() => result.current.setFilters({ timeRange: "all" }));
 
-    expect(savedViews().custom[0]).toMatchObject({
-      sort: { field: "downloads", direction: "asc" },
-      filters: { timeRange: "all" },
-    });
+    expect(result.current.sort).toEqual({ field: "downloads", direction: "asc" });
+    expect(result.current.filters.timeRange).toBe("all");
+    expect(result.current.isEdited).toBe(true);
+    expect(result.current.canResetSort).toBe(true);
+    expect(savedViews().custom[0]).toMatchObject({ sort: mine.sort, filters: mine.filters });
+  });
+
+  it("keeps a view's changes while another view is open", () => {
+    const { result } = render(true, { selected: "custom-1", custom: [mine] });
+    act(() => result.current.setFilters({ timeRange: "all" }));
+
+    act(() => result.current.selectView("popular"));
+    act(() => result.current.selectView("custom-1"));
+
+    expect(result.current.filters.timeRange).toBe("all");
+    expect(result.current.isEdited).toBe(true);
+  });
+
+  it("saves a view's changes into it on update, unedited", () => {
+    const { result } = render(true, { selected: "custom-1", custom: [mine] });
+    act(() => result.current.setFilters({ timeRange: "all" }));
+
+    act(() => result.current.updateView());
+
+    expect(savedViews().custom[0]).toMatchObject({ filters: { timeRange: "all" } });
+    expect(savedViews().custom[0].unsaved).toBeUndefined();
     expect(result.current.isEdited).toBe(false);
-    expect(result.current.canResetSort).toBe(false);
+  });
+
+  it("clears a view's changes, back to how it was saved", () => {
+    const { result } = render(true, { selected: "custom-1", custom: [mine] });
+    act(() => result.current.setSort({ direction: "asc" }));
+
+    act(() => result.current.clearChanges());
+
+    expect(result.current.sort).toEqual(mine.sort);
+    expect(result.current.isEdited).toBe(false);
+  });
+
+  it("resets a view's sort and filters to how it was saved", () => {
+    const { result } = render(true, { selected: "custom-1", custom: [mine] });
+    act(() => result.current.setSort({ direction: "asc" }));
+    act(() => result.current.setFilters({ timeRange: "all" }));
+
+    act(() => result.current.resetSort());
+    act(() => result.current.resetFilters());
+
+    expect(result.current.sort).toEqual(mine.sort);
+    expect(result.current.filters.timeRange).toBe(mine.filters.timeRange);
+    expect(result.current.isEdited).toBe(false);
   });
 
   it("goes by no filter for one a view was saved without", () => {

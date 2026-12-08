@@ -75,7 +75,11 @@ import {
 } from "../../hooks/use_registered_mods_columns/useRegisteredModsColumns.hook";
 import { useRemoveMods } from "../../hooks/use_remove_mods/useRemoveMods.hook";
 import type { IModWithState } from "../../types/IModProps";
-import { filterMods, isFilteringMods } from "../../util/mods_table_filters/modsTableFilters";
+import {
+  filterMods,
+  isFilteringMods,
+  NO_MODS_TABLE_FILTERS,
+} from "../../util/mods_table_filters/modsTableFilters";
 import {
   allModRows,
   filterGroups,
@@ -506,7 +510,7 @@ export const ModsTableSwitch = ({
     setCollapsed,
     setFilters,
     resetFilters,
-    suspendFilters,
+    updateView,
     setColumnVisible,
     setColumnWidths,
     reset: resetView,
@@ -560,7 +564,7 @@ export const ModsTableSwitch = ({
     search,
     setSearch,
     isFilteredOut: useCallback((modId: string) => !filteredMods[modId], [filteredMods]),
-    clearFilters: suspendFilters,
+    clearFilters: useCallback(() => setFilters(NO_MODS_TABLE_FILTERS, { track: [] }), [setFilters]),
   });
   useModsTableNameFilter(setSearch, newTable);
   useModsTableCollectionRequest({ setFilters, setSearch, collapsed, setCollapsed });
@@ -644,6 +648,7 @@ export const ModsTableSwitch = ({
         onRemoveView={removeView}
         onRenameView={renameView}
         onResetFilters={resetFilters}
+        onUpdateView={updateView}
         propertiesOpen={showProperties}
         onSearchChange={changeSearch}
         onSelectView={selectView}

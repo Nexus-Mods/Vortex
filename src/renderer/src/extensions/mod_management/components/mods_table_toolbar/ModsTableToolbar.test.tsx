@@ -52,6 +52,7 @@ const renderToolbar = (
   const filters = { ...NO_MODS_TABLE_FILTERS, ...overrides };
   const onAddView = vi.fn<(name: string, source: string) => void>();
   const onResetFilters = vi.fn();
+  const onUpdateView = vi.fn();
   const onFiltersChange = vi.fn();
   const { unmount } = render(
     <Provider store={makeModsTableStore({ categories })}>
@@ -79,10 +80,11 @@ const renderToolbar = (
         onSearchChange={vi.fn()}
         onSelectView={vi.fn()}
         onToggleProperties={vi.fn()}
+        onUpdateView={onUpdateView}
       />
     </Provider>,
   );
-  return { onAddView, onFiltersChange, onResetFilters, unmount };
+  return { onAddView, onFiltersChange, onResetFilters, onUpdateView, unmount };
 };
 
 /** Names a new view in the open naming modal and submits it. */
@@ -95,6 +97,8 @@ describe("ModsTableToolbar", () => {
   it.each<[string, string, boolean, boolean]>([
     ["an unedited built-in view", "all", false, false],
     ["an edited built-in view", "all", true, true],
+    ["an unedited view of the user's own", "custom-1", false, false],
+    ["an edited view of the user's own", "custom-1", true, true],
   ])("shows the edited bar for %s only while it's edited", (_, view, edited, shown) => {
     renderToolbar(view, edited);
 
@@ -116,6 +120,25 @@ describe("ModsTableToolbar", () => {
     await nameView("Mine too");
 
     expect(onAddView).toHaveBeenCalledWith("Mine too", "edited_strip");
+  });
+
+  it("clears a view of the user's own's changes from the bar", async () => {
+    const { onResetFilters, onUpdateView } = renderToolbar("custom-1", true);
+
+    await userEvent.click(screen.getByTestId("edited-view-reset"));
+
+    expect(onResetFilters).toHaveBeenCalledWith("edited_strip", undefined);
+    expect(onUpdateView).not.toHaveBeenCalled();
+  });
+
+  it("updates a view of the user's own from the bar, without naming a new one", async () => {
+    const { onAddView, onUpdateView } = renderToolbar("custom-1", true);
+
+    await userEvent.click(screen.getByTestId("edited-view-save"));
+
+    expect(onUpdateView).toHaveBeenCalledExactlyOnceWith("edited_strip");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onAddView).not.toHaveBeenCalled();
   });
 
   it("saves from the picker's add as from the bar, saying so", async () => {
@@ -250,6 +273,26 @@ describe("ModsTableToolbar", () => {
       await userEvent.click(resets[resets.length - 1]);
 
       expect(onResetFilters).toHaveBeenCalledWith("filter_menu", ["update"]);
+    });
+
+    it("words the Filter menu's resets apart on a view of the user's own", async () => {
+      /** The Filter menu's resets' text, with Update status opened, on the given view. */
+      const resetTexts = async (view: string) => {
+        const { unmount } = renderToolbar(view, true, { update: "available" });
+        await userEvent.click(screen.getByTestId("mods-table-filter"));
+        await userEvent.click(await screen.findByTestId("mods-table-filter-update"));
+        const texts = (await screen.findAllByTestId("filter-menu-reset")).map(
+          (reset) => reset.textContent,
+        );
+        unmount();
+        return texts;
+      };
+
+      const builtIn = await resetTexts("all");
+      const own = await resetTexts("custom-1");
+
+      expect(own).toHaveLength(builtIn.length);
+      own.forEach((text, index) => expect(text).not.toBe(builtIn[index]));
     });
   });
 

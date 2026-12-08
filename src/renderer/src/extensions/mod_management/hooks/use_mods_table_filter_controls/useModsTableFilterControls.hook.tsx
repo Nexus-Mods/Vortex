@@ -69,12 +69,14 @@ interface IUseModsTableFilterControlsOptions {
   memberships: CollectionMemberships;
   /** Which mods the open view shows. */
   filters: IModsTableFilters;
-  /** Which of its filters differ from the view's defaults; none on the user's own. */
+  /** Which of its filters differ from the view's defaults, or on the user's own, from those it saved. */
   changedFilters: FilterKey[];
   /** Changes some of the open view's filters. */
   onFiltersChange: (change: Partial<IModsTableFilters>) => void;
   /** Puts the given filters, or all of them, back as the open view has them; `source` says how. */
   onResetFilters: (source: ModsTableViewSource, keys: FilterKey[] | undefined) => void;
+  /** Whether the open view is the user's own, whose resets clear changes since its last save. */
+  isOwnView: boolean;
 }
 
 /**
@@ -89,16 +91,32 @@ export const useModsTableFilterControls = ({
   changedFilters,
   onFiltersChange,
   onResetFilters,
+  isOwnView,
 }: IUseModsTableFilterControlsOptions) => {
   const { t } = useTranslation("mod_management");
   const categories = useSelector(knownCategories);
 
+  /** Each filter's reset: back to the defaults, or on the user's own view, to its last save. */
+  const resetLabels: Record<FilterKey, string> = isOwnView
+    ? {
+        status: t("modsTable::filters::clearStatusChanges"),
+        update: t("modsTable::filters::update::clearChanges"),
+        category: t("modsTable::filters::category::clearChanges"),
+        collection: t("modsTable::filters::collection::clearChanges"),
+      }
+    : {
+        status: t("modsTable::filters::resetStatus"),
+        update: t("modsTable::filters::update::reset"),
+        category: t("modsTable::filters::category::reset"),
+        collection: t("modsTable::filters::collection::reset"),
+      };
+
   /** A filter's choices' props: from the Filter menu, a way back and, while it's changed, a reset. */
   const panelProps = ({ key, onSelect, onClose }: IPanelPropsOptions) => ({
     onClose,
-    onReset:
+    reset:
       onClose && changedFilters.includes(key)
-        ? () => onResetFilters("filter_menu", [key])
+        ? { label: resetLabels[key], onReset: () => onResetFilters("filter_menu", [key]) }
         : undefined,
     onSelect,
   });

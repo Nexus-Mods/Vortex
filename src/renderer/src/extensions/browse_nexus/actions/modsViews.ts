@@ -22,8 +22,8 @@ export const renameBrowseModsView = createAction(
 );
 
 /**
- * Changes how a view sorts or filters the mods: saved into a view of the user's own, or kept as a
- * preset's changes until a restart.
+ * Changes how a view sorts or filters the mods: kept as a view of the user's own's unsaved changes
+ * until it's updated or they're cleared, or as a preset's changes until a restart.
  */
 export const setBrowseModsViewSearch = createAction(
   "SET_BROWSE_MODS_VIEW_SEARCH",
@@ -33,6 +33,18 @@ export const setBrowseModsViewSearch = createAction(
 /** Puts a preset's sort and filters back as they come. */
 export const resetBrowseModsView = createAction(
   "RESET_BROWSE_MODS_VIEW",
+  (viewId: string) => viewId,
+);
+
+/** Saves a view of the user's own's unsaved changes to it. */
+export const updateBrowseModsView = createAction(
+  "UPDATE_BROWSE_MODS_VIEW",
+  (viewId: string) => viewId,
+);
+
+/** Drops a view of the user's own's unsaved changes, back to how it was saved. */
+export const clearBrowseModsViewChanges = createAction(
+  "CLEAR_BROWSE_MODS_VIEW_CHANGES",
   (viewId: string) => viewId,
 );
 

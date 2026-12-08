@@ -56,6 +56,16 @@ const viewChangedEvent = (
   properties: source ? { change, source } : { change },
 });
 
+const viewUpdatedEvent = (source: ModsTableViewSource): MixpanelEvent => ({
+  eventName: "app_mods_table_view_updated",
+  properties: { source },
+});
+
+const viewChangesClearedEvent = (source: ModsTableViewSource): MixpanelEvent => ({
+  eventName: "app_mods_table_view_changes_cleared",
+  properties: { source },
+});
+
 const filterChangedEvent = (
   filter: "status" | "update",
   values: ModsTableFilterValues,
@@ -134,6 +144,10 @@ export interface IModsTableAnalytics {
   onViewSelected: (view: IModsTableView) => void;
   /** The user made, renamed or deleted their own view, or reset a built-in one, from `source`. */
   onViewChanged: (change: ModsTableViewChange, source?: ModsTableViewSource) => void;
+  /** The user saved the filters a view of their own shows to it, from `source`. */
+  onViewUpdated: (source: ModsTableViewSource) => void;
+  /** The user dropped filters a view of their own shows but hasn't saved, from `source`. */
+  onViewChangesCleared: (source: ModsTableViewSource) => void;
   /** The user changed what the mods are grouped by. */
   onGroupingChanged: (grouping: ModsTableGrouping) => void;
   /** The user sorted by a column, or turned its sort around. */
@@ -182,6 +196,8 @@ export const useModsTableAnalytics = (): IModsTableAnalytics => {
     return {
       onViewSelected: (view) => send(viewSelectedEvent(view)),
       onViewChanged: (change, source) => send(viewChangedEvent(change, source)),
+      onViewUpdated: (source) => send(viewUpdatedEvent(source)),
+      onViewChangesCleared: (source) => send(viewChangesClearedEvent(source)),
       onGroupingChanged: (grouping) => send(groupingChangedEvent(grouping)),
       onFilterChanged: (filter, values) => send(filterChangedEvent(filter, values)),
       onCategoryFilterChanged: (category) => send(categoryFilterChangedEvent(category)),

@@ -18,6 +18,8 @@ describe("resolveModView", () => {
       sort: { field: "downloads", direction: "desc" },
       filters: { timeRange: "all", adult: "include" },
       storedFilters: { timeRange: "all", adult: "include" },
+      baseSort: { field: "downloads", direction: "desc" },
+      baseFilters: { timeRange: "all", adult: "include" },
       activeFilters: [],
       activeFilterCount: 0,
       canResetSort: false,

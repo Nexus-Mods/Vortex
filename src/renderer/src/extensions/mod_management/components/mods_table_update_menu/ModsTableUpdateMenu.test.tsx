@@ -14,7 +14,7 @@ const renderMenu = (update: ModsTableUpdateStatus, onReset?: () => void) => {
     <ModsTableUpdateMenu
       update={update}
       onChange={onChange}
-      onReset={onReset}
+      reset={onReset && { label: "Reset", onReset }}
       onSelect={onSelect}
     />,
   );

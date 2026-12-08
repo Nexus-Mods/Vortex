@@ -105,20 +105,25 @@ export interface IResolvedModView {
   activeFilters: Array<keyof IModFilters>;
   /** How many filters narrow the mods. */
   activeFilterCount: number;
-  /** Whether a preset's sort differs from how it comes; never so for the user's own. */
+  /** How a preset sorts as it comes, or how a view of the user's own was saved to. */
+  baseSort: IModSort;
+  /** A preset's filters as they come, or a view of the user's own's as it saved them, as stored. */
+  baseFilters: IModFilters;
+  /** Whether its sort differs from its base sort. */
   canResetSort: boolean;
-  /** Which of a preset's filters differ from how they come; none for the user's own. */
+  /** Which of its filters differ from its base filters. */
   changedFilters: Array<keyof IModFilters>;
-  /** How many of a preset's filters differ from how they come; none for the user's own. */
+  /** How many of its filters differ from its base filters. */
   changedFilterCount: number;
-  /** Whether a preset's sort or filters differ from how they come. */
+  /** Whether its sort or filters differ from its base: a preset's from how it comes, a view of the user's own's from how it was saved. */
   isEdited: boolean;
 }
 
 /**
  * The open view, from its id, the user's own views and the presets' changes: a view of the user's
- * own as saved, or a preset as it comes with its changes; the first preset if the view is gone.
- * For a user who can't see adult content, adult mods are left out, which isn't a change.
+ * own as saved with its unsaved changes, or a preset as it comes with its changes; the first
+ * preset if the view is gone. For a user who can't see adult content, adult mods are left out,
+ * which isn't a change.
  */
 export const resolveModView = (
   selected: string | undefined,
@@ -129,22 +134,15 @@ export const resolveModView = (
   const saved = custom.find((view) => view.id === selected);
   const preset = isPreset(selected) ? selected : DEFAULT_PRESET;
   const viewId = saved?.id ?? preset;
-  const change = saved ? {} : (presetChanges[preset] ?? {});
-  const sort = { ...(saved?.sort ?? PRESET_SORTS[preset]), ...change.sort };
-  const storedFilters = {
-    ...NO_FILTERS,
-    ...(saved?.filters ?? PRESET_FILTERS[preset]),
-    ...change.filters,
-  };
+  const change = (saved ? saved.unsaved : presetChanges[preset]) ?? {};
+  const baseSort = saved?.sort ?? PRESET_SORTS[preset];
+  const baseFilters = { ...NO_FILTERS, ...(saved?.filters ?? PRESET_FILTERS[preset]) };
+  const sort = { ...baseSort, ...change.sort };
+  const storedFilters = { ...baseFilters, ...change.filters };
   const filters = forViewer(storedFilters, canSeeAdult);
-  const canResetSort =
-    !saved &&
-    (sort.field !== PRESET_SORTS[preset].field ||
-      sort.direction !== PRESET_SORTS[preset].direction);
+  const canResetSort = sort.field !== baseSort.field || sort.direction !== baseSort.direction;
   const active = changedFilters(filters, forViewer(NO_FILTERS, canSeeAdult));
-  const changed = saved
-    ? []
-    : changedFilters(filters, forViewer(PRESET_FILTERS[preset], canSeeAdult));
+  const changed = changedFilters(filters, forViewer(baseFilters, canSeeAdult));
 
   return {
     viewId,
@@ -152,6 +150,8 @@ export const resolveModView = (
     sort,
     filters,
     storedFilters,
+    baseSort,
+    baseFilters,
     activeFilters: active,
     activeFilterCount: active.length,
     canResetSort,

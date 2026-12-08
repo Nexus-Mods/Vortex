@@ -31,8 +31,8 @@ type Naming =
   | { kind: "rename"; view: IBrowseModsView };
 
 /**
- * Browse's mods views: the picker with its menus and modals, and the strip saying a preset's been
- * edited. Edit filters and Edit view options open the view, then that panel through `panelRefs`.
+ * Browse's mods views: the picker with its menus and modals, and the strip saying the open view's
+ * been edited, to reset or save a preset, or to clear or update a view of the user's own. Edit filters and Edit view options open the view, then that panel through `panelRefs`.
  */
 export const useBrowseModsViews = (search: IModSearch, panelRefs: IBrowseModsPanelRefs) => {
   const { t } = useTranslation();
@@ -44,7 +44,7 @@ export const useBrowseModsViews = (search: IModSearch, panelRefs: IBrowseModsPan
 
   /** Opens a view, counting it unless it's the open one and picking it again changes nothing. */
   const selectView = (id: string) => {
-    if (id !== search.viewId || search.changedFilterCount > 0) {
+    if (id !== search.viewId || (isPreset(id) && !!search.changedFilterCount)) {
       tracker.trackViewSelected({ view: trackedViewOf(id), previous_view: view });
     }
     search.selectView(id);
@@ -118,7 +118,7 @@ export const useBrowseModsViews = (search: IModSearch, panelRefs: IBrowseModsPan
 
       <ViewNameModal
         createDescription={t(
-          "Give your view a name. It keeps the sort and filters showing now, and saves any you change after.",
+          "Give your view a name. It keeps the sort and filters showing now; use Update view to save any you change after.",
         )}
         isOpen={naming !== undefined}
         placeholder={t("e.g. Most downloaded this month")}
@@ -155,19 +155,40 @@ export const useBrowseModsViews = (search: IModSearch, panelRefs: IBrowseModsPan
     </>
   );
 
-  const editedViewStrip = search.isEdited && isPreset(view) && (
+  const ownView = search.views.find(({ id }) => id === search.viewId);
+
+  const strip = isPreset(view) ? (
+    <EditedViewStrip
+      resetHint={t("Discards your changes and returns this view to its defaults.")}
+      saveHint={t("Saves your current filters and sorting as a view you can return to.")}
+      viewLabel={presetLabels[view]}
+      onReset={() => {
+        search.resetView();
+        tracker.trackViewReset({ view });
+      }}
+      onSave={() => setNaming({ kind: "new", source: "edited_strip" })}
+    />
+  ) : (
+    <EditedViewStrip
+      isOwnView
+      resetHint={t("Discards your changes and returns this view to how you last saved it.")}
+      saveHint={t("Saves your current filters and sorting to this view.")}
+      viewLabel={ownView?.name ?? ""}
+      onReset={() => {
+        search.clearChanges();
+        tracker.trackViewChangesCleared({ view });
+      }}
+      onSave={() => {
+        search.updateView();
+        tracker.trackViewUpdated({ view });
+      }}
+    />
+  );
+
+  const editedViewStrip = search.isEdited && (
     <div className="border-b border-stroke-weak bg-surface-mid pr-scrollbar">
       <PageContent isFullWidth className="px-6 py-3">
-        <EditedViewStrip
-          resetHint={t("Discards your changes and returns this view to its defaults.")}
-          saveHint={t("Saves your current filters and sorting as a view you can return to.")}
-          viewLabel={presetLabels[view]}
-          onReset={() => {
-            search.resetView();
-            tracker.trackViewReset({ view });
-          }}
-          onSave={() => setNaming({ kind: "new", source: "edited_strip" })}
-        />
+        {strip}
       </PageContent>
     </div>
   );
