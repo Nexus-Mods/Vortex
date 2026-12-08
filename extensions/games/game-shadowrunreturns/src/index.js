@@ -25,10 +25,10 @@ const supportedTools = [
   },
 ];
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "shadowrunreturns",
-    name: "Shadowrun Returns",
+    name: declaration.games.shadowrunreturns.name,
     mergeMods: false,
     queryPath: findGame,
     supportedTools,

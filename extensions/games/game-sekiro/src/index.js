@@ -117,11 +117,11 @@ function testRootMod(files, gameId) {
   });
 }
 
-function main(context) {
+function main(context, declaration) {
   const gameExec = "sekiro.exe";
   context.registerGame({
     id: GAME_ID,
-    name: "Sekiro",
+    name: declaration.games[GAME_ID].name,
     logo: "gameart.jpg",
     mergeMods: true,
     queryPath: findGame,

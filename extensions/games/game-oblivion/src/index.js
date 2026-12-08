@@ -167,10 +167,10 @@ function prepareForModding(api, discovery) {
   return Promise.resolve();
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Oblivion",
+    name: declaration.games[GAME_ID].name,
     setup: (discovery) => prepareForModding(context.api, discovery),
     mergeMods: true,
     queryPath: findGame,

@@ -138,10 +138,10 @@ function makeMergeXML(api) {
   };
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Wolcen:\tLords Of Mayhem",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "Game",

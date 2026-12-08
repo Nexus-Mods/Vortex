@@ -126,10 +126,10 @@ async function getGameVersion(api, gamePath, exePath) {
   }
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Skyrim Special Edition",
+    name: declaration.games[GAME_ID].name,
     shortName: "Skyrim SE",
     mergeMods: true,
     queryArgs: {

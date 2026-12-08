@@ -81,10 +81,10 @@ function requiresLauncher(gamePath, store) {
   return store === "steam" ? Promise.resolve({ launcher: "steam" }) : Promise.resolve(undefined);
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Torchlight II",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     requiresLauncher,
     queryPath: findGame,

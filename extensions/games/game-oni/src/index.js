@@ -12,11 +12,11 @@ const SteamId = 457140;
 
 const UMM_DLL = "UnityModManager.dll";
 
-function main(context) {
+function main(context, declaration) {
   context.requireExtension("modtype-umm");
   context.registerGame({
     id: NexusId,
-    name: Name,
+    name: declaration.games[NexusId].name,
     logo: "gameart.jpg",
     mergeMods: true,
     queryPath: findGame,

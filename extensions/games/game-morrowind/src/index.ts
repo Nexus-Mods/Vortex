@@ -150,10 +150,10 @@ function CollectionDataWrap(api: types.IExtensionApi, props: IExtendedInterfaceP
   return React.createElement(MorrowindCollectionsDataView, { ...props, api });
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerGame({
     id: MORROWIND_ID,
-    name: "Morrowind",
+    name: declaration.games[MORROWIND_ID].name,
     mergeMods: true,
     queryPath: util.toBlue(findGame),
     supportedTools: tools,

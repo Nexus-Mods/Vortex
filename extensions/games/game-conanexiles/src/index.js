@@ -51,10 +51,10 @@ async function writeLoadOrder(api, order) {
   }
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Conan Exiles",
+    name: declaration.games[GAME_ID].name,
     logo: "gameart.jpg",
     mergeMods: true,
     queryPath,

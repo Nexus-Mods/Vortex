@@ -81,10 +81,10 @@ function testSupportedContent(files, gameId) {
   });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Galactic Civilizations III",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => {

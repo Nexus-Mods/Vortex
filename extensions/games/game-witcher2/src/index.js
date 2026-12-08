@@ -32,11 +32,11 @@ function prepareForModding(discovery) {
   return fs.ensureDirAsync(path.join(discovery.path, "UserContent"));
 }
 
-function main(context) {
+function main(context, declaration) {
   var win32 = process.platform === "win32";
   context.registerGame({
     id: "witcher2",
-    name: "The Witcher 2",
+    name: declaration.games.witcher2.name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [],

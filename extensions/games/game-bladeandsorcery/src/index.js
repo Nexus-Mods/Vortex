@@ -437,7 +437,7 @@ function requiresLauncher(gamePath) {
     .catch(() => Promise.resolve(undefined));
 }
 
-function main(context) {
+function main(context, declaration) {
   const getLegacyDestination = () => {
     return path.join(getDiscoveryPath(context.api), streamingAssetsPath());
   };
@@ -448,7 +448,7 @@ function main(context) {
 
   context.registerGame({
     id: GAME_ID,
-    name: "Blade & Sorcery",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => path.join(streamingAssetsPath(), "Mods"),

@@ -95,10 +95,10 @@ async function requiresLauncher(gamePath, store) {
   }
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "fallout4",
-    name: "Fallout 4",
+    name: declaration.games.fallout4.name,
     mergeMods: true,
     queryArgs: {
       steam: [{ name: "Fallout 4" }],

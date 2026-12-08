@@ -63,10 +63,10 @@ function testSupportedContent(files, gameId) {
   });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: AHATINTIME_ID,
-    name: "A Hat in Time",
+    name: declaration.games[AHATINTIME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: tools,
