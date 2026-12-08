@@ -613,6 +613,108 @@ describe("useModsTableView", () => {
     });
   });
 
+  describe("no view selected", () => {
+    const MINE = "custom-mine";
+
+    /** A view of the user's own, open, saved with Enabled ticked, and Disabled ticked since. */
+    const EDITED: IModsTableViewsState = {
+      selected: MINE,
+      changes: {
+        [MINE]: {
+          filters: { status: ["enabled"] },
+          unsaved: { status: ["disabled"] },
+          grouping: "category",
+          sort: { columnId: "version", direction: "descending" },
+        },
+      },
+      custom: [{ id: MINE, name: "Mine" }],
+    };
+
+    it("shows what it's asked over no filters, looking as the open view did, unedited", () => {
+      const { result } = renderInGame({ gameId: STARDEW, views: EDITED });
+
+      act(() => result.current.showUnselected({ filters: { collection: ["gate"] } }));
+
+      expect(result.current.selectedViewId).toBeUndefined();
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "all",
+        category: [],
+        collection: ["gate"],
+      });
+      expect(result.current.grouping).toBe("category");
+      expect(result.current.sort).toEqual({ columnId: "version", direction: "descending" });
+      expect(result.current.isEdited).toBe(false);
+    });
+
+    it("saves nothing to the view it came from, which picking it shows as it was left", () => {
+      const { result, saved } = renderInGame({ gameId: STARDEW, views: EDITED });
+      act(() => result.current.showUnselected({ filters: {} }));
+
+      act(() => result.current.setFilters({ update: "available" }));
+      act(() => result.current.setSort({ columnId: "name", direction: "ascending" }));
+      act(() => result.current.setGrouping("none"));
+      expect(saved().changes[MINE]).toEqual(EDITED.changes[MINE]);
+
+      act(() => result.current.select(MINE));
+      expect(result.current.selectedViewId).toBe(MINE);
+      expect(result.current.filters.status).toEqual(["disabled"]);
+      expect(result.current.filters.update).toBe("all");
+      expect(result.current.grouping).toBe("category");
+      expect(result.current.changedFilters).toEqual(["status"]);
+    });
+
+    it("keeps a built-in view's filter changes", () => {
+      const { result } = renderInGame({ gameId: STARDEW });
+      act(() => result.current.setFilters({ status: ["disabled"] }));
+
+      act(() => result.current.showUnselected({ filters: {} }));
+      expect(result.current.filters.status).toEqual([]);
+
+      act(() => result.current.select("all"));
+      expect(result.current.filters.status).toEqual(["disabled"]);
+      expect(result.current.isEdited).toBe(true);
+    });
+
+    it("saves what's shown as a new view, leaving the view it came from as it was", () => {
+      const { result, saved } = renderInGame({ gameId: STARDEW, views: EDITED });
+      act(() => result.current.showUnselected({ filters: { collection: ["gate"] } }));
+
+      act(() => result.current.addView("Gate", "picker"));
+
+      expect(result.current.selectedViewId).not.toBe(MINE);
+      expect(result.current.selectedViewId).toBeDefined();
+      expect(result.current.filters.collection).toEqual(["gate"]);
+      expect(result.current.filters.status).toEqual([]);
+      expect(saved().changes[MINE]).toEqual(EDITED.changes[MINE]);
+    });
+
+    it("opens the group it's asked to", () => {
+      const { result } = renderInGame({
+        gameId: STARDEW,
+        views: { ...EDITED, changes: { [MINE]: { collapsed: ["gate", "moat"] } } },
+      });
+
+      act(() => result.current.showUnselected({ filters: {}, expand: "gate" }));
+
+      expect(result.current.collapsed).toEqual(["moat"]);
+    });
+
+    it("reports only the filters it's told the user chose", () => {
+      const { result } = renderInGame({ gameId: STARDEW });
+
+      act(() => result.current.showUnselected({ filters: { status: ["enabled"] } }));
+      act(() =>
+        result.current.showUnselected({ filters: { collection: ["gate"] }, track: ["collection"] }),
+      );
+
+      expect(sent("app_mods_table_filter_changed")).toEqual([]);
+      expect(sent("app_mods_table_collection_filter_changed")).toEqual([
+        { count: 1, no_collection: false },
+      ]);
+    });
+  });
+
   describe("analytics for per-game filters", () => {
     it("reports how many categories are ticked, and whether No category is, never which", () => {
       const { result } = renderInGame({ gameId: STARDEW });

@@ -75,11 +75,7 @@ import {
 } from "../../hooks/use_registered_mods_columns/useRegisteredModsColumns.hook";
 import { useRemoveMods } from "../../hooks/use_remove_mods/useRemoveMods.hook";
 import type { IModWithState } from "../../types/IModProps";
-import {
-  filterMods,
-  isFilteringMods,
-  NO_MODS_TABLE_FILTERS,
-} from "../../util/mods_table_filters/modsTableFilters";
+import { filterMods, isFilteringMods } from "../../util/mods_table_filters/modsTableFilters";
 import {
   allModRows,
   filterGroups,
@@ -494,7 +490,7 @@ export const ModsTableSwitch = ({
 
   const {
     views,
-    view,
+    selectedViewId,
     grouping,
     groupingLocked,
     isColumnShown,
@@ -510,6 +506,7 @@ export const ModsTableSwitch = ({
     setSort,
     setCollapsed,
     setFilters,
+    showUnselected,
     resetFilters,
     updateView,
     setColumnVisible,
@@ -577,10 +574,10 @@ export const ModsTableSwitch = ({
     search,
     setSearch,
     isFilteredOut: useCallback((modId: string) => !filteredMods[modId], [filteredMods]),
-    clearFilters: useCallback(() => setFilters(NO_MODS_TABLE_FILTERS, { track: [] }), [setFilters]),
+    clearFilters: useCallback(() => showUnselected({ filters: {} }), [showUnselected]),
   });
   useModsTableNameFilter(setSearch, newTable);
-  useModsTableCollectionRequest({ setFilters, setSearch, collapsed, setCollapsed });
+  useModsTableCollectionRequest({ showUnselected, setSearch });
 
   const displayOptions = useDisplayOptionsAction({
     label: t("modsTable::toolbar::viewOptions"),
@@ -654,7 +651,7 @@ export const ModsTableSwitch = ({
         memberships={memberships}
         mods={tableMods}
         search={search}
-        selectedView={view.id}
+        selectedView={selectedViewId}
         views={views}
         onAddView={addView}
         onFiltersChange={setFilters}
