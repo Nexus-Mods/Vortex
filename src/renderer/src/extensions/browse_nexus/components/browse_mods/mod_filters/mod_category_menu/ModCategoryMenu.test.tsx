@@ -43,26 +43,27 @@ interface IRenderMenuOptions {
 const renderMenu = async ({ categories = LOADED, names = [] }: IRenderMenuOptions = {}) => {
   const onChange = vi.fn<(names: string[]) => void>();
   const load = vi.fn<() => void>();
-
-  render(
+  const menu = (shown: ICategoriesShown) => (
     <Popover>
       <PopoverButton>Open</PopoverButton>
 
       <PopoverPanel>
         {() => (
           <ModCategoryMenu
-            categories={{ ...categories, load }}
+            categories={{ ...shown, load }}
             names={names}
             onChange={onChange}
             onSelect={vi.fn<() => void>()}
           />
         )}
       </PopoverPanel>
-    </Popover>,
+    </Popover>
   );
+
+  const { rerender } = render(menu(categories));
   await userEvent.click(screen.getByRole("button", { name: "Open" }));
 
-  return { onChange, load };
+  return { onChange, load, showCategories: (shown: ICategoriesShown) => rerender(menu(shown)) };
 };
 
 const ROW = "browse-mods-category-";
@@ -173,6 +174,34 @@ describe("ModCategoryMenu", () => {
     await userEvent.click(screen.getByTestId(`${ROW}4`));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith(["Weapons", "Old"]);
+  });
+
+  it("puts the ticked categories at the top once they come, not those under them", async () => {
+    const { showCategories } = await renderMenu({
+      categories: { status: "pending", list: [] },
+      names: ["Armour"],
+    });
+
+    showCategories(LOADED);
+
+    expect(rowIds()).toEqual(["1", "1-menu", "4"]);
+  });
+
+  it("lists a category whose parent isn't there at the top level", async () => {
+    await renderMenu({ categories: { status: "success", list: [category("2", "Heavy", "9")] } });
+
+    expect(rowIds()).toEqual(["2"]);
+  });
+
+  it("lists categories whose parents loop without looping itself", async () => {
+    await renderMenu({
+      categories: {
+        status: "success",
+        list: [category("1", "Armour"), category("2", "Heavy", "3"), category("3", "Light", "2")],
+      },
+    });
+
+    expect(rowIds()).toEqual(["1"]);
   });
 
   it("has no such row until the categories come", async () => {
