@@ -48,8 +48,8 @@ const rowTestId = (id: string) => `mods-table-category-${id}`;
  * own, to reach what's under it; then one row for any ticked the game no longer has, which unticks
  * them all. Where the game's own top level is the only one, it comes first and what's under it
  * takes its place. Each choice has its count; a row ticked when it opened stays until it opens
- * again. Until the game's categories are known it says they're loading, or that they aren't
- * available, rather than counting every mod as having none.
+ * again. Until the game's categories are known it says they're loading, with a spinner, or that
+ * they aren't available, rather than counting every mod as having none.
  */
 export const ModsTableCategoryMenu = ({
   mods,
@@ -99,10 +99,10 @@ export const ModsTableCategoryMenu = ({
         <FilterChoicesMenu
           {...shared}
           choices={[]}
-          emptyLabel={
+          loadStatus={
             isFetching
-              ? t("modsTable::filters::category::loading")
-              : t("modsTable::filters::category::unavailable")
+              ? { status: "loading", label: t("modsTable::filters::category::loading") }
+              : { status: "error", label: t("modsTable::filters::category::unavailable") }
           }
         />
       </div>

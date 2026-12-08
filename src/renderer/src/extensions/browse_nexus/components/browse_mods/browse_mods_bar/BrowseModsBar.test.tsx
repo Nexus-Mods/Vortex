@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
 
 import type { IModSearch } from "../../../hooks/use_mod_search/useModSearch.hook";
-import { type IModFilters, NO_FILTERS } from "../../../util/mod_views/modViews";
+import { type IModFilters, isSameFilter, NO_FILTERS } from "../../../util/mod_views/modViews";
 import { BrowseModsBar } from "./BrowseModsBar";
 
 /**
@@ -22,7 +22,7 @@ const searchWith = (
 ) => {
   const allFilters = { ...NO_FILTERS, ...filters };
   const activeFilters = (Object.keys(allFilters) as Array<keyof IModFilters>).filter(
-    (key) => allFilters[key] !== NO_FILTERS[key] && (canSeeAdult || key !== "adult"),
+    (key) => !isSameFilter(key, allFilters, NO_FILTERS) && (canSeeAdult || key !== "adult"),
   );
 
   return {
@@ -33,7 +33,8 @@ const searchWith = (
     sort: { field: "endorsements", direction: "desc" },
     baseSort: { field: "endorsements", direction: "desc" },
     filters: allFilters,
-    baseFilters: { timeRange: "7", adult: "include" },
+    baseFilters: { timeRange: "7", adult: "include", categories: [] },
+    categories: { status: "success", list: [], load: vi.fn() },
     activeFilters,
     activeFilterCount: activeFilters.length,
     changedFilters,
@@ -332,6 +333,37 @@ describe("BrowseModsBar", () => {
       expect.objectContaining({ action: "view-options", toolbar: "browse_mods" }),
     ]);
   });
+  describe("category chip", () => {
+    it("names the one category ticked", () => {
+      renderBar(searchWith({ categories: ["Armour"] }));
+
+      expect(screen.getByTestId("filter-chip-categories")).toHaveTextContent("Armour");
+    });
+
+    it("shows no chip while no category is ticked", () => {
+      renderBar(searchWith({}));
+
+      expect(screen.queryByTestId("filter-chip-categories")).toBeNull();
+    });
+
+    it("takes every category off from its ×, counting it from the chip", async () => {
+      const search = searchWith({ categories: ["Armour", "Weapons"] });
+      const { tracked } = renderBar(search);
+
+      await userEvent.click(screen.getByTestId("filter-chip-categories-remove"));
+
+      expect(search.setFilters).toHaveBeenCalledWith({ categories: [] });
+      expect(propertiesOf(tracked, "browse_mods_category_filter_changed")).toEqual([
+        {
+          view: "trending",
+          categories: [],
+          previous_categories: ["Armour", "Weapons"],
+          source: "applied_filter_clear",
+        },
+      ]);
+    });
+  });
+
   describe("search chip", () => {
     it("shows the search as the first chip once it's run", async () => {
       const tracking = browseModsTracking();

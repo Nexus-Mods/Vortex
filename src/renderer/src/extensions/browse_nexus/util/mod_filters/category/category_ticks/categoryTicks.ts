@@ -1,0 +1,81 @@
+import type { ModCategory } from "@/extensions/nexus_integration/queries/mod_categories/modCategories.query";
+
+/** A game's categories, and the names ticked. */
+interface ICategoryTicksOptions {
+  /** The game's categories. */
+  categories: readonly ModCategory[];
+  /** The names ticked, each covering what's under it. */
+  names: readonly string[];
+}
+
+/** A category to tick or untick, among the game's. */
+interface IToggleCategoryOptions extends ICategoryTicksOptions {
+  /** The category's id. */
+  id: string;
+}
+
+/** Each category by its id. */
+const byId = (categories: readonly ModCategory[]) =>
+  new Map(categories.map((category) => [category.id, category]));
+
+/** A category and those it sits under, itself first, up to its top level. */
+const lineage = (byIds: Map<string, ModCategory>, id: string): ModCategory[] => {
+  const chain: ModCategory[] = [];
+  let category = byIds.get(id);
+
+  while (category && !chain.includes(category)) {
+    chain.push(category);
+    category = category.parent_id ? byIds.get(category.parent_id) : undefined;
+  }
+
+  return chain;
+};
+
+/** Every category under one, however deep. */
+const descendants = (categories: readonly ModCategory[], id: string): ModCategory[] =>
+  categories
+    .filter((category) => category.parent_id === id)
+    .flatMap((child) => [child, ...descendants(categories, child.id)]);
+
+/** The ids that show ticked: those whose name is ticked, and everything under them. */
+export const tickedCategoryIds = ({ categories, names }: ICategoryTicksOptions): string[] => {
+  const byIds = byId(categories);
+
+  return categories
+    .filter((category) => lineage(byIds, category.id).some((each) => names.includes(each.name)))
+    .map(({ id }) => id);
+};
+
+/**
+ * The names ticked once a category is toggled, the fewest that cover the same: ticking one covers
+ * everything under it, so their names go; unticking one under a ticked category unticks that
+ * category and ticks the rest under it instead.
+ */
+export const toggleCategory = ({ categories, names, id }: IToggleCategoryOptions): string[] => {
+  const byIds = byId(categories);
+  const chain = lineage(byIds, id);
+  const [category] = chain;
+
+  if (!category) {
+    return [...names];
+  }
+
+  const under = new Set(descendants(categories, id).map(({ name }) => name));
+  const top = chain.findLastIndex((each) => names.includes(each.name));
+
+  if (top === -1) {
+    return [...names.filter((name) => !under.has(name)), category.name];
+  }
+
+  const path = chain.slice(0, top + 1);
+  const unticked = new Set([...path.map(({ name }) => name), ...under]);
+  const siblings = path
+    .slice(1)
+    .flatMap((parent, index) =>
+      categories
+        .filter((each) => each.parent_id === parent.id && each.id !== path[index].id)
+        .map(({ name }) => name),
+    );
+
+  return [...new Set([...names.filter((name) => !unticked.has(name)), ...siblings])];
+};

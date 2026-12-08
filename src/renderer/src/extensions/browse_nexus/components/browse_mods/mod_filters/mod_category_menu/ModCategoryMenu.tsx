@@ -1,0 +1,152 @@
+import React, { useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+
+import type { ModCategory } from "@/extensions/nexus_integration/queries/mod_categories/modCategories.query";
+import {
+  FilterChoicesMenu,
+  type IFilterChoice,
+  type IFilterChoicesReset,
+} from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
+import type { IFilterLoadStatus } from "@/ui/components/filters/filter_load_status/FilterLoadStatus";
+import {
+  GONE_CHOICE,
+  useGoneChoice,
+} from "@/ui/components/filters/use_gone_choice/useGoneChoice.hook";
+
+import type { IModCategories } from "../../../../hooks/use_mod_search/useModSearch.hook";
+import {
+  tickedCategoryIds,
+  toggleCategory,
+} from "../../../../util/mod_filters/category/category_ticks/categoryTicks";
+
+interface IModCategoryMenuProps {
+  /** The game's categories, as they load. */
+  categories: IModCategories;
+  /** The names ticked, each covering the categories under it. */
+  names: string[];
+  /** Takes the names ticked after a category's toggled. */
+  onChange: (names: string[]) => void;
+  /** Puts the filter back as the view has it, and what that says; offered while it differs. */
+  reset?: IFilterChoicesReset;
+  /** Goes back to the menu this one opened from, for a submenu. */
+  onClose?: () => void;
+  /** Dismisses the menu. */
+  onSelect: () => void;
+}
+
+/** A category row's test id. */
+const rowTestId = (id: string) => `browse-mods-category-${id}`;
+
+/** What stands for a ticked name the game's categories don't have, apart from any category's id. */
+const GONE_PREFIX = "name:";
+
+/** Whether a ticked id stands for a name the game's categories don't have. */
+const isGoneId = (id: string) => id.startsWith(GONE_PREFIX);
+
+/**
+ * The game's categories as choices, each heading those under it. Where the game's own top level is
+ * the only one, what's under it takes its place: ticking it would match every mod.
+ */
+const choiceTree = (list: ModCategory[]): IFilterChoice[] => {
+  const byParent = Map.groupBy(list, (category) => category.parent_id ?? "");
+  const node = ({ id, name }: ModCategory): IFilterChoice => {
+    const children = (byParent.get(id) ?? []).map(node);
+    return { id, label: name, testId: rowTestId(id), ...(!!children.length && { children }) };
+  };
+  const top = byParent.get("") ?? [];
+
+  if (top.length === 1 && byParent.has(top[0].id)) {
+    return (byParent.get(top[0].id) ?? []).map(node);
+  }
+
+  return top.map(node);
+};
+
+/**
+ * The category filter's choices: the game's categories as nested menus, as deep as the website
+ * nests them, each parent heading its own submenu as a choice, with a search; a sole top level
+ * leaves itself out. Ticking one ticks
+ * everything under it; unticking one under a ticked category unticks that one too, leaving the rest
+ * under it ticked. Then one row for any ticked the game no longer has, as the website renamed or
+ * removed them, which unticks them all. Opening it, from the Filter menu or the chip, is what asks
+ * for the categories; until they come it says they're loading, with a spinner, or that they
+ * couldn't be.
+ */
+export const ModCategoryMenu = ({
+  categories,
+  names,
+  onChange,
+  reset,
+  onClose,
+  onSelect,
+}: IModCategoryMenuProps) => {
+  const { t } = useTranslation();
+  const { load } = categories;
+
+  useEffect(load, [load]);
+
+  const choices = useMemo(() => choiceTree(categories.list), [categories.list]);
+  const known = useMemo(() => new Set(categories.list.map(({ name }) => name)), [categories.list]);
+  const tickedIds = useMemo(
+    () => tickedCategoryIds({ categories: categories.list, names }),
+    [categories.list, names],
+  );
+  const goneIds =
+    categories.status === "success"
+      ? names.filter((name) => !known.has(name)).map((name) => `${GONE_PREFIX}${name}`)
+      : [];
+  const {
+    gone,
+    ticked,
+    onChange: onTickedChange,
+  } = useGoneChoice({
+    ticked: [...tickedIds, ...goneIds],
+    isGone: isGoneId,
+    label: t("Unknown category"),
+    testId: rowTestId(GONE_CHOICE),
+    onChange: (next) => {
+      const nextIds = next.filter((id) => !isGoneId(id));
+      const id =
+        nextIds.find((each) => !tickedIds.includes(each)) ??
+        tickedIds.find((each) => !nextIds.includes(each));
+      const kept = names.filter((name) => known.has(name));
+      const stillGone = next.filter(isGoneId).map((each) => each.slice(GONE_PREFIX.length));
+
+      onChange([
+        ...(id ? toggleCategory({ categories: categories.list, names: kept, id }) : kept),
+        ...stillGone,
+      ]);
+    },
+  });
+
+  const loadStatus: IFilterLoadStatus | undefined = {
+    pending: { status: "loading" as const, label: t("Loading categories...") },
+    error: { status: "error" as const, label: t("Categories couldn't be loaded") },
+    success: undefined,
+  }[categories.status];
+
+  return (
+    <div
+      className="contents"
+      data-state={categories.status}
+      data-testid="browse-mods-category-menu"
+    >
+      <FilterChoicesMenu
+        choices={[...choices, ...gone]}
+        emptyLabel={t("This game has no categories")}
+        loadStatus={loadStatus}
+        label={t("Category")}
+        reset={reset}
+        search={{
+          label: t("Search categories"),
+          placeholder: t("Search categories"),
+          noMatchesLabel: t("No categories match"),
+        }}
+        ticked={ticked}
+        onChange={onTickedChange}
+        onClose={onClose}
+        onSelect={onSelect}
+      />
+    </div>
+  );
+};

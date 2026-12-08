@@ -48,22 +48,14 @@ export interface IModFilterChange {
   source: FilterSource;
 }
 
-/**
- * One of Browse's mod filters, as a choice of values: everything the menu, its chip, the search
- * and analytics need of it. No UI of its own; `ModFilterMenu` and `ModFilterChip` show any filter.
- */
-export interface IModFilter<
-  K extends keyof IModFilters = keyof IModFilters,
-  E extends keyof IFilterEventProps = never,
-> {
+/** What every one of Browse's mod filters has: its menu row, resets, search and analytics. */
+interface IModFilterBase<K extends keyof IModFilters, E extends keyof IFilterEventProps> {
   /** Which of the view's filters it is. */
   key: K;
   /** Its row in the Filter menu, and its submenu's name. */
   label: (t: TFunction) => string;
   /** Its row's icon, and its chip's. */
   icon: IIconProp;
-  /** The values to pick from, in order. */
-  choices: (t: TFunction) => Array<IModFilterChoice<IModFilters[K]>>;
   /** Its submenu's reset to the defaults. */
   resetLabel: (t: TFunction) => string;
   /** Its submenu's reset on the user's own view, back to its last save. */
@@ -85,3 +77,31 @@ export interface IModFilter<
   /** Sends its event for a change. */
   track: (tracker: BrowseModsTracker, change: IModFilterChange) => void;
 }
+
+/**
+ * One of Browse's mod filters, as a choice of values: everything the menu, its chip, the search
+ * and analytics need of it. No UI of its own; `ModFilterMenu` and `ModFilterChip` show any of them.
+ */
+export interface IModChoiceFilter<
+  K extends Exclude<keyof IModFilters, "categories"> = Exclude<keyof IModFilters, "categories">,
+  E extends keyof IFilterEventProps = never,
+> extends IModFilterBase<K, E> {
+  /** A filter with one value of a list. */
+  kind: "choice";
+  /** The values to pick from, in order. */
+  choices: (t: TFunction) => Array<IModFilterChoice<IModFilters[K]>>;
+}
+
+/**
+ * The category filter: the game's categories, from the API, ticked in its own menu. Its chip says
+ * which, or how many.
+ */
+export interface IModCategoryFilter extends IModFilterBase<"categories", "categories"> {
+  /** A filter of the game's categories. */
+  kind: "categories";
+  /** Its chip's label for the names ticked. */
+  chipLabel: (t: TFunction, names: string[]) => string;
+}
+
+/** One of Browse's mod filters. */
+export type IModFilter = IModChoiceFilter | IModCategoryFilter;

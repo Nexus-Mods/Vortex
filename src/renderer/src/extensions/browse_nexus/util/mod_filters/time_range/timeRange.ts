@@ -1,7 +1,7 @@
 import type { ModsSearchRequest } from "@/extensions/nexus_integration/queries/mod_search/modSearch.query";
 
 import type { ModSortField, ModTimeRange } from "../../mod_views/modViews";
-import type { IModFilter } from "../modFilter.types";
+import type { IModChoiceFilter } from "../modFilter.types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -25,7 +25,8 @@ export const timeRangeSearch = (
 };
 
 /** The time range filter: how far back the mods go, counted from when it was picked. */
-export const timeRangeFilter: IModFilter<"timeRange", "time_range"> = {
+export const timeRangeFilter: IModChoiceFilter<"timeRange", "time_range"> = {
+  kind: "choice",
   key: "timeRange",
   label: (t) => t("Dates"),
   icon: "calendar_today",

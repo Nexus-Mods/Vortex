@@ -3,9 +3,10 @@ import { useTranslation } from "react-i18next";
 
 import { FilterMenu } from "@/ui/components/filters/filter_menu/FilterMenu";
 
+import type { IModCategories } from "../../../hooks/use_mod_search/useModSearch.hook";
 import { MOD_FILTERS } from "../../../util/mod_filters/modFilterList";
 import type { IModFilters } from "../../../util/mod_views/modViews";
-import { ModFilterMenu } from "./ModFilterMenu";
+import { ModFilterPanel } from "./ModFilterPanel";
 
 interface IModFiltersProps {
   /** Which mods the open view shows. */
@@ -16,6 +17,8 @@ interface IModFiltersProps {
   canSeeAdult: boolean;
   /** Whether the user is logged in. */
   isLoggedIn: boolean;
+  /** The game's categories, for the category filter. */
+  categories: IModCategories;
   /** Changes some of them. */
   onChange: (change: Partial<IModFilters>) => void;
   /** Puts one back as the view has it. */
@@ -37,6 +40,7 @@ export const ModFilters = ({
   changedFilters,
   canSeeAdult,
   isLoggedIn,
+  categories,
   onChange,
   onResetFilter,
   onReset,
@@ -67,13 +71,12 @@ export const ModFilters = ({
         label: filter.label(t),
         icon: filter.icon,
         panel: ({ close, dismiss }) => (
-          <ModFilterMenu
+          <ModFilterPanel
             canSeeAdult={canSeeAdult}
+            categories={categories}
             filter={filter}
             filters={filters}
             isLoggedIn={isLoggedIn}
-            onChange={onChange}
-            onClose={close}
             reset={
               changedFilters.includes(filter.key)
                 ? {
@@ -82,6 +85,8 @@ export const ModFilters = ({
                   }
                 : undefined
             }
+            onChange={onChange}
+            onClose={close}
             onSelect={dismiss}
           />
         ),

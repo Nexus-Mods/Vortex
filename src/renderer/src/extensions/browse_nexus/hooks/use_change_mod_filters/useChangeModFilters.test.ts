@@ -45,4 +45,33 @@ describe("useChangeModFilters", () => {
     expect(search.setFilters).not.toHaveBeenCalled();
     expect(tracked()).toEqual([]);
   });
+
+  it("sends the categories' event with the names before and after", () => {
+    const search = searchWith({ categories: ["Armour"] });
+    const { change, tracked } = renderChange(search);
+
+    change({ categories: ["Armour", "Weapons"] }, "filter_menu");
+
+    expect(search.setFilters).toHaveBeenCalledWith({ categories: ["Armour", "Weapons"] });
+    expect(tracked("browse_mods_category_filter_changed").map((event) => event.properties)).toEqual(
+      [
+        {
+          view: "trending",
+          categories: ["Armour", "Weapons"],
+          previous_categories: ["Armour"],
+          source: "filter_menu",
+        },
+      ],
+    );
+  });
+
+  it("does nothing for the same categories in another order", () => {
+    const search = searchWith({ categories: ["Armour", "Weapons"] });
+    const { change, tracked } = renderChange(search);
+
+    change({ categories: ["Weapons", "Armour"] }, "filter_menu");
+
+    expect(search.setFilters).not.toHaveBeenCalled();
+    expect(tracked()).toEqual([]);
+  });
 });

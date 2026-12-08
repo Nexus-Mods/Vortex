@@ -292,6 +292,33 @@ describe("getModFileVersionDownloadLink", () => {
   });
 });
 
+describe("getGameModCategories", () => {
+  it("GETs a game's mod categories, and returns them", async () => {
+    const categories = [
+      { id: "1", game_scoped_id: "1", name: "Armour", parent_id: null },
+      { id: "2", game_scoped_id: "2", name: "Heavy", parent_id: "1" },
+    ];
+    mockData({ categories });
+
+    const result = await makeClient().getGameModCategories("skyrimspecialedition");
+
+    expect(lastRequest().method).toBe("GET");
+    expect(lastRequest().url).toBe(`${BASE_URL}/games/skyrimspecialedition/mod-categories`);
+    expect(result).toEqual(categories);
+  });
+
+  it("throws V3ApiError on an error response", async () => {
+    fetchMocker.mockResponseOnce(
+      JSON.stringify({ type: "about:blank", title: "Not Found", status: 404 }),
+      { status: 404, headers: { "content-type": "application/problem+json" } },
+    );
+
+    await expect(makeClient().getGameModCategories("skyrimspecialedition")).rejects.toThrow(
+      V3ApiError,
+    );
+  });
+});
+
 describe("searchMods", () => {
   // Every field with a default is required in the generated type, so the search is given whole.
   const search = {

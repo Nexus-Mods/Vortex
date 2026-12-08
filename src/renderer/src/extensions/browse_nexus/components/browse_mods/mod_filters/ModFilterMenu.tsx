@@ -6,12 +6,15 @@ import { FilterReset } from "@/ui/components/filters/FilterReset";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import { Typography } from "@/ui/components/typography/Typography";
 
-import type { IAdultContentAccess, IModFilter } from "../../../util/mod_filters/modFilter.types";
+import type {
+  IAdultContentAccess,
+  IModChoiceFilter,
+} from "../../../util/mod_filters/modFilter.types";
 import type { IModFilters } from "../../../util/mod_views/modViews";
 
 interface IModFilterMenuProps extends IAdultContentAccess {
   /** The filter it's for. */
-  filter: IModFilter;
+  filter: IModChoiceFilter;
   /** Which mods the open view shows, as the user sees them. */
   filters: IModFilters;
   /** Changes the filter. */

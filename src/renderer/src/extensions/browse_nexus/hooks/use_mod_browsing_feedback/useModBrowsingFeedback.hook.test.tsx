@@ -21,6 +21,7 @@ const BROWSING = {
   has_search: false,
   time_range: "7",
   adult: "exclude",
+  categories: [] as string[],
   pages_loaded: 2,
 } as const;
 

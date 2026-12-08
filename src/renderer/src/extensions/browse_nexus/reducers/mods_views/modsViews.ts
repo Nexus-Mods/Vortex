@@ -10,18 +10,19 @@ import {
   updateBrowseModsView,
 } from "../../actions/modsViews";
 import {
-  type IModFilters,
+  changedStoredFilters,
   type IModSort,
   type IModViewChange,
-  NO_FILTERS,
+  type ModStoredFilters,
+  otherGamesFilters,
 } from "../../util/mod_views/modViews";
 
 /** How a view sorts and filters the mods. */
 export interface IBrowseModsViewSearch {
   /** How it sorts the mods. */
   sort: IModSort;
-  /** Every filter the view was saved with; one added since is missing until it's changed. */
-  filters: Partial<IModFilters>;
+  /** Its saved filters, categories per game; a filter added since is missing until changed. */
+  filters: Partial<ModStoredFilters>;
 }
 
 /** A view the user made of Browse's mods. */
@@ -67,25 +68,31 @@ const changeCustom = (
   };
 };
 
+/** A view of the user's own with these unsaved changes; none, if they're empty. */
+const withChanges = (view: IBrowseModsView, unsaved: IModViewChange): IBrowseModsView => {
+  const { unsaved: _unsaved, ...saved } = view;
+  return Object.keys(unsaved).length ? { ...saved, unsaved } : saved;
+};
+
+/** Filters for a change, if there are any. */
+const filtersChange = (filters: Partial<ModStoredFilters> | undefined): IModViewChange =>
+  filters && Object.keys(filters).length ? { filters } : {};
+
 /**
  * A view of the user's own's unsaved changes with the change made, keeping only what differs from
  * how it was saved; none, once nothing does, so a reset leaves nothing behind.
  */
 const withUnsaved = (view: IBrowseModsView, change: IModViewChange): IBrowseModsView => {
-  const { unsaved: _unsaved, ...saved } = view;
   const sort = { ...view.sort, ...view.unsaved?.sort, ...change.sort };
-  const savedFilters = { ...NO_FILTERS, ...view.filters };
-  const filters = Object.fromEntries(
-    Object.entries({ ...view.unsaved?.filters, ...change.filters }).filter(
-      ([key, value]) => value !== savedFilters[key as keyof IModFilters],
-    ),
+  const filters = changedStoredFilters(
+    { ...view.unsaved?.filters, ...change.filters },
+    view.filters,
   );
-  const unsaved: IModViewChange = {
-    ...(sort.field !== view.sort.field || sort.direction !== view.sort.direction ? { sort } : {}),
-    ...(Object.keys(filters).length ? { filters } : {}),
-  };
 
-  return Object.keys(unsaved).length ? { ...saved, unsaved } : saved;
+  return withChanges(view, {
+    ...(sort.field !== view.sort.field || sort.direction !== view.sort.direction ? { sort } : {}),
+    ...filtersChange(filters),
+  });
 };
 
 const actions = {
@@ -110,14 +117,27 @@ export const browseModsViewsReducer = actionsToReducerSpec(defaultState, actions
     changeCustom(state, viewId, (view) => ({ ...view, name })),
   setBrowseModsViewSearch: (state, { viewId, change }) =>
     changeCustom(state, viewId, (view) => withUnsaved(view, change)),
-  updateBrowseModsView: (state, viewId) =>
-    changeCustom(state, viewId, ({ unsaved, ...view }) => ({
-      ...view,
-      sort: { ...view.sort, ...unsaved?.sort },
-      filters: { ...view.filters, ...unsaved?.filters },
-    })),
-  clearBrowseModsViewChanges: (state, viewId) =>
-    changeCustom(state, viewId, ({ unsaved: _unsaved, ...view }) => view),
+  updateBrowseModsView: (state, { viewId, gameDomain }) =>
+    changeCustom(state, viewId, (view) => {
+      const others = otherGamesFilters(view.unsaved?.filters, gameDomain);
+      const { categories, ...rest } = view.unsaved?.filters ?? {};
+      const ofGame = gameDomain && categories?.[gameDomain];
+      const saved: IBrowseModsView = {
+        ...view,
+        sort: { ...view.sort, ...view.unsaved?.sort },
+        filters: {
+          ...view.filters,
+          ...rest,
+          ...(ofGame && { categories: { ...view.filters.categories, [gameDomain]: ofGame } }),
+        },
+      };
+
+      return withChanges(saved, filtersChange(others));
+    }),
+  clearBrowseModsViewChanges: (state, { viewId, gameDomain }) =>
+    changeCustom(state, viewId, (view) =>
+      withChanges(view, filtersChange(otherGamesFilters(view.unsaved?.filters, gameDomain))),
+    ),
   // Back to the first preset if it was open.
   removeBrowseModsView: (state, viewId) => ({
     selected: state.selected === viewId ? undefined : state.selected,

@@ -6,9 +6,9 @@ import { nexusGameId } from "@/extensions/nexus_integration/util/convertGameId";
 import type { IState } from "@/types/IState";
 import { activeGameId } from "@/util/selectors";
 
-/** The active game's Nexus Mods domain, for its website pages and API calls; none outside a game. */
-export const useGameDomainName = (): NexusGameDomain | undefined => {
-  const gameId = useSelector((state: IState) => activeGameId(state));
+/** The active game's Nexus Mods domain, as a selector; none outside a game. */
+export const activeGameDomain = (state: IState): NexusGameDomain | undefined => {
+  const gameId = activeGameId(state);
 
   if (!gameId) {
     return undefined;
@@ -16,3 +16,6 @@ export const useGameDomainName = (): NexusGameDomain | undefined => {
 
   return NexusGameDomain(nexusGameId(getGame(gameId), gameId));
 };
+
+/** The active game's Nexus Mods domain, for its website pages and API calls; none outside one. */
+export const useGameDomainName = (): NexusGameDomain | undefined => useSelector(activeGameDomain);

@@ -22,15 +22,22 @@ const mocks = vi.hoisted(() => ({
   gameDomainName: "skyrimspecialedition" as string | undefined,
   pending: [] as IPending[],
   requestCount: 0,
+  categoryRequests: [] as string[],
+  categoryResult: () => new Promise<unknown>(() => {}),
   canSeeAdult: true,
   hasUserInfo: true,
 }));
 
 vi.mock("../use_game_domain_name/useGameDomainName.hook", () => ({
   useGameDomainName: () => mocks.gameDomainName,
+  activeGameDomain: () => mocks.gameDomainName,
 }));
 vi.mock("@/extensions/nexus_integration/nexusV3Client", () => ({
   createVortexNexusV3Client: () => ({
+    getGameModCategories: (gameDomain: string) => {
+      mocks.categoryRequests.push(gameDomain);
+      return mocks.categoryResult();
+    },
     searchMods: (search: ModsSearchRequest) => {
       mocks.requestCount += 1;
       return new Promise((resolve, reject) => mocks.pending.push({ search, resolve, reject }));
@@ -168,6 +175,8 @@ describe("useModSearch", () => {
     mocks.gameDomainName = "skyrimspecialedition";
     mocks.pending = [];
     mocks.requestCount = 0;
+    mocks.categoryRequests = [];
+    mocks.categoryResult = () => new Promise<unknown>(() => {});
     mocks.canSeeAdult = true;
     mocks.hasUserInfo = true;
   });
@@ -279,7 +288,7 @@ describe("useModSearch", () => {
       sort: { field: "endorsements", direction: "desc" },
     });
     expect(cursorOf(mocks.pending[0].search)).toBeUndefined();
-    expect(result.current.filters).toEqual({ timeRange: "28", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "28", adult: "include", categories: [] });
     expect(result.current.canResetSort).toBe(false);
   });
 
@@ -293,6 +302,49 @@ describe("useModSearch", () => {
     await waitFor(() => expect(mocks.pending).toHaveLength(1));
     expect(mocks.pending[0].search.filters).toMatchObject({ adult: "only" });
     expect(result.current.activeFilterCount).toBe(2);
+  });
+
+  it("asks for the game's categories only once a menu showing them asks, and only once", async () => {
+    const { result } = render();
+    await respondToStart(45, 900);
+    expect(mocks.categoryRequests).toEqual([]);
+
+    act(() => result.current.categories.load());
+    act(() => result.current.categories.load());
+
+    await waitFor(() => expect(mocks.categoryRequests).toEqual(["skyrimspecialedition"]));
+    expect(result.current.categories.status).toBe("pending");
+  });
+
+  it("asks for the game's categories again when a menu asks after they failed, loading meanwhile", async () => {
+    mocks.categoryResult = () => Promise.reject(new Error("Not Found"));
+    const { result } = render();
+    await respondToStart(45, 900);
+
+    act(() => result.current.categories.load());
+    await waitFor(() => expect(result.current.categories.status).toBe("error"));
+
+    mocks.categoryResult = () => new Promise<unknown>(() => {});
+    act(() => result.current.categories.load());
+
+    await waitFor(() => expect(mocks.categoryRequests).toHaveLength(2));
+    expect(result.current.categories.status).toBe("pending");
+  });
+
+  it("asks for mods in the categories ticked, and for every mod again once none are", async () => {
+    const { result } = render();
+    await respondToStart(45, 900);
+
+    act(() => result.current.setFilters({ categories: ["Armour", "Weapons"] }));
+
+    await waitFor(() => expect(mocks.pending).toHaveLength(1));
+    expect(mocks.pending[0].search.filters.categories).toEqual(["Armour", "Weapons"]);
+    expect(result.current.activeFilters).toContain("categories");
+
+    act(() => result.current.setFilters({ categories: [] }));
+
+    expect(result.current.filters.categories).toEqual([]);
+    expect(result.current.activeFilters).not.toContain("categories");
   });
 
   it("asks for no adult mods for a user who can't see them, whatever the view says", async () => {
@@ -323,7 +375,7 @@ describe("useModSearch", () => {
 
     act(() => result.current.selectView("new"));
 
-    expect(result.current.filters).toEqual({ timeRange: "all", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "all", adult: "include", categories: [] });
     expect(result.current.activeFilterCount).toBe(0);
   });
 
@@ -350,7 +402,7 @@ describe("useModSearch", () => {
 
     act(() => result.current.resetFilters());
 
-    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include", categories: [] });
     expect(result.current.changedFilterCount).toBe(0);
     expect(result.current.sort.direction).toBe("asc");
   });
@@ -364,7 +416,7 @@ describe("useModSearch", () => {
     act(() => result.current.resetSort());
 
     expect(result.current.sort.direction).toBe("desc");
-    expect(result.current.filters).toEqual({ timeRange: "365", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "365", adult: "include", categories: [] });
   });
 
   it("puts a preset's own time range back whenever it's picked, even the one open", async () => {
@@ -374,17 +426,17 @@ describe("useModSearch", () => {
 
     act(() => result.current.selectView("new"));
 
-    expect(result.current.filters).toEqual({ timeRange: "all", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "all", adult: "include", categories: [] });
 
     act(() => result.current.setFilters({ timeRange: "28" }));
     act(() => result.current.selectView("trending"));
 
-    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include", categories: [] });
 
     act(() => result.current.resetFilters());
     act(() => result.current.selectView("trending"));
 
-    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include", categories: [] });
   });
 
   it("keeps a page's search as time passes, so it isn't fetched again", async () => {
@@ -777,6 +829,8 @@ describe("useModSearch's views", () => {
     mocks.gameDomainName = "skyrimspecialedition";
     mocks.pending = [];
     mocks.requestCount = 0;
+    mocks.categoryRequests = [];
+    mocks.categoryResult = () => new Promise<unknown>(() => {});
     mocks.canSeeAdult = true;
     mocks.hasUserInfo = true;
   });
@@ -828,7 +882,7 @@ describe("useModSearch's views", () => {
       expect.objectContaining({
         name: "Downloads this week",
         sort: { field: "downloads", direction: "desc" },
-        filters: { timeRange: "7", adult: "include" },
+        filters: { timeRange: "7", adult: "include", categories: {} },
       }),
     ]);
     expect(result.current.viewId).toBe(savedViews().custom[0].id);
@@ -856,7 +910,11 @@ describe("useModSearch's views", () => {
 
     act(() => result.current.addView("Copy"));
 
-    expect(savedViews().custom[1].filters).toEqual({ timeRange: "28", adult: "only" });
+    expect(savedViews().custom[1].filters).toEqual({
+      timeRange: "28",
+      adult: "only",
+      categories: {},
+    });
   });
 
   it("keeps a view's changes of sort and filters apart, as edited, keeping what it saved", () => {
@@ -923,7 +981,7 @@ describe("useModSearch's views", () => {
       custom: [{ ...mine, filters: {} }],
     });
 
-    expect(result.current.filters).toEqual({ timeRange: "all", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "all", adult: "include", categories: [] });
   });
 
   it("is edited while a preset's sort or filters differ from how it comes, until it's reset", () => {
@@ -935,7 +993,7 @@ describe("useModSearch's views", () => {
 
     act(() => result.current.resetView());
     expect(result.current.isEdited).toBe(false);
-    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include", categories: [] });
   });
 
   it("renames and deletes a view, going back to the first preset if it was open", () => {
@@ -959,7 +1017,7 @@ describe("useModSearch's views", () => {
     act(() => result.current.removeView("custom-1"));
 
     expect(result.current.viewId).toBe("trending");
-    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include" });
+    expect(result.current.filters).toEqual({ timeRange: "7", adult: "include", categories: [] });
     expect(result.current.isEdited).toBe(false);
     expect(result.current.rangeFrom).toBe(later);
   });
