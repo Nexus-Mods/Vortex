@@ -56,8 +56,27 @@ describe("browseModsViewsReducer", () => {
 
     expect(filtered.custom[0]).toEqual({
       ...mine,
-      unsaved: { sort: { direction: "asc" }, filters: { timeRange: "all" } },
+      unsaved: { sort: { field: "downloads", direction: "asc" }, filters: { timeRange: "all" } },
     });
+  });
+
+  it("leaves nothing unsaved once the changes are put back as the view saved them", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: { sort: { direction: "asc" }, filters: { timeRange: "all", adult: "exclude" } },
+    });
+    const sortBack = reduce[setBrowseModsViewSearch.getType()](changed, {
+      viewId: "custom-1",
+      change: { sort: mine.sort },
+    });
+    expect(sortBack.custom[0].unsaved).toEqual({ filters: { timeRange: "all", adult: "exclude" } });
+
+    const back = reduce[setBrowseModsViewSearch.getType()](sortBack, {
+      viewId: "custom-1",
+      change: { filters: { timeRange: "28", adult: "include" } },
+    });
+
+    expect(back.custom[0]).toEqual(mine);
   });
 
   it("saves the unsaved changes into the view on update", () => {

@@ -9,7 +9,12 @@ import {
   setBrowseModsViewSearch,
   updateBrowseModsView,
 } from "../../actions/modsViews";
-import type { IModFilters, IModSort, IModViewChange } from "../../util/mod_views/modViews";
+import {
+  type IModFilters,
+  type IModSort,
+  type IModViewChange,
+  NO_FILTERS,
+} from "../../util/mod_views/modViews";
 
 /** How a view sorts and filters the mods. */
 export interface IBrowseModsViewSearch {
@@ -62,6 +67,27 @@ const changeCustom = (
   };
 };
 
+/**
+ * A view of the user's own's unsaved changes with the change made, keeping only what differs from
+ * how it was saved; none, once nothing does, so a reset leaves nothing behind.
+ */
+const withUnsaved = (view: IBrowseModsView, change: IModViewChange): IBrowseModsView => {
+  const { unsaved: _unsaved, ...saved } = view;
+  const sort = { ...view.sort, ...view.unsaved?.sort, ...change.sort };
+  const savedFilters = { ...NO_FILTERS, ...view.filters };
+  const filters = Object.fromEntries(
+    Object.entries({ ...view.unsaved?.filters, ...change.filters }).filter(
+      ([key, value]) => value !== savedFilters[key as keyof IModFilters],
+    ),
+  );
+  const unsaved: IModViewChange = {
+    ...(sort.field !== view.sort.field || sort.direction !== view.sort.direction ? { sort } : {}),
+    ...(Object.keys(filters).length ? { filters } : {}),
+  };
+
+  return Object.keys(unsaved).length ? { ...saved, unsaved } : saved;
+};
+
 const actions = {
   selectBrowseModsView,
   addBrowseModsView,
@@ -83,13 +109,7 @@ export const browseModsViewsReducer = actionsToReducerSpec(defaultState, actions
   renameBrowseModsView: (state, { viewId, name }) =>
     changeCustom(state, viewId, (view) => ({ ...view, name })),
   setBrowseModsViewSearch: (state, { viewId, change }) =>
-    changeCustom(state, viewId, (view) => ({
-      ...view,
-      unsaved: {
-        sort: { ...view.unsaved?.sort, ...change.sort },
-        filters: { ...view.unsaved?.filters, ...change.filters },
-      },
-    })),
+    changeCustom(state, viewId, (view) => withUnsaved(view, change)),
   updateBrowseModsView: (state, viewId) =>
     changeCustom(state, viewId, ({ unsaved, ...view }) => ({
       ...view,

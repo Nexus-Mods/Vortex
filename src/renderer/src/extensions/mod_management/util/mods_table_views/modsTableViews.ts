@@ -1,3 +1,4 @@
+import type { VortexGameId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 
 import type { ITableGroup, ITableSort } from "@/ui/components/table/Table.types";
@@ -66,6 +67,27 @@ export interface IModsTableView {
   defaults: IModsTableViewDefaults;
   /** Whether it's one of the user's own, which has no defaults to reset to. */
   isCustom?: boolean;
+}
+
+/**
+ * What the table shows while no view is selected: what it was asked to show, as the view it came
+ * from looked, and changes since, none of them saved to any view.
+ */
+export interface IModsTableUnselectedView {
+  /** The game it's for; another game's opens its selected view. */
+  gameId: VortexGameId;
+  /** Which mods it shows, the active game's categories and collections among them. */
+  filters: IModsTableFilters;
+  /** How its mods are sorted. */
+  sort: ITableSort;
+  /** What it groups by. */
+  grouping: ModsTableGrouping;
+  /** Whether each of the table's columns is shown. */
+  columns: { [columnId: string]: boolean };
+  /** The columns' widths. */
+  widths: { [columnId: string]: number };
+  /** The collapsed groups' ids. */
+  collapsed: string[];
 }
 
 /** A built-in view, which is only offered while it has something to show. */

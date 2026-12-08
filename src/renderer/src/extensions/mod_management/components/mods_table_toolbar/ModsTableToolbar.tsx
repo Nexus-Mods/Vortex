@@ -35,8 +35,8 @@ export const MODS_TABLE_FEEDBACK_URL =
 interface IModsTableToolbarProps {
   /** The views to offer: the built-in ones, then the user's own. */
   views: IModsTableView[];
-  /** The open view's id. */
-  selectedView: string;
+  /** The open view's id; unset while none is. */
+  selectedView?: string;
   /** Opens a view, by id. */
   onSelectView: (viewId: string) => void;
   /** Makes a view of the user's own from what's showing, by name, and opens it, from `source`. */
