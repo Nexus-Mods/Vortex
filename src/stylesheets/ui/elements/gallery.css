@@ -220,6 +220,16 @@
                 }
             }
 
+            /* Fewer than five pictures sit centred, with no empty slots: the viewer only opens once
+               they've all loaded, so its placeholders would only ever be filler. */
+            & .nxm-gallery-strip-track:has([data-gallery-placeholder]) {
+                justify-content: center;
+            }
+
+            & .nxm-gallery-strip-slot[data-gallery-placeholder] {
+                display: none;
+            }
+
             & .nxm-gallery-strip[data-more-forward] .nxm-gallery-strip-track {
                 mask-image: linear-gradient(
                     to right,
