@@ -27,7 +27,8 @@ const SIZES = [
   { name: "1kb", size: 1024, seed: 42 },
   { name: "100kb", size: 102400, seed: 200 },
   { name: "1mb", size: 1048576, seed: 300 },
-  // larger than a read, so several reads stream
+  // larger than a read, so it streams
+  { name: "1mb+1", size: 1048577, seed: 350 },
   { name: "2.5mb", size: 2621440, seed: 400 },
 ];
 
