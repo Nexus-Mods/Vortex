@@ -6,6 +6,7 @@ import {
   changedStoredFilters,
   type IModViewChange,
   type ModPreset,
+  newViewFilters,
   otherGamesFilters,
   resolveModView,
   toStoredFilters,
@@ -274,5 +275,30 @@ describe("otherGamesFilters", () => {
     expect(
       otherGamesFilters({ filters: { categories: { [skyrim]: ["Armour"] } }, gameDomain: skyrim }),
     ).toBeUndefined();
+  });
+});
+
+describe("newViewFilters", () => {
+  const stored = {
+    timeRange: "7" as const,
+    adult: "include" as const,
+    categories: { [skyrim]: ["Weapons"], [stardew]: ["Crops"] },
+  };
+
+  it("takes the active game's categories as showing, and other games' as the view saved them", () => {
+    expect(
+      newViewFilters({
+        stored,
+        saved: { categories: { [stardew]: ["Fish"] } },
+        gameDomain: skyrim,
+      }),
+    ).toEqual({ ...stored, categories: { [skyrim]: ["Weapons"], [stardew]: ["Fish"] } });
+  });
+
+  it("takes no other game's categories from a preset, which saves none", () => {
+    expect(newViewFilters({ stored, saved: undefined, gameDomain: skyrim })).toEqual({
+      ...stored,
+      categories: { [skyrim]: ["Weapons"] },
+    });
   });
 });

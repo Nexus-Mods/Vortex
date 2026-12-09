@@ -21,6 +21,7 @@ import {
   type IModFilters,
   type IModSort,
   isPreset,
+  newViewFilters,
   resolveModView,
   toStoredFilters,
 } from "../../util/mod_views/modViews";
@@ -134,8 +135,8 @@ export const useModViews = () => {
     /**
      * Saves what's showing as a view of the user's own, by name, and opens it; a view it was made
      * from goes back as it comes or was saved, its changes now the new view's, but for other games'
-     * categories. Saves the filters as stored, every game's categories,
-     * so adult content left out only because the user can't see it isn't saved as their choice.
+     * unsaved categories, which stay with it. Saves the filters as stored, so adult content left out
+     * only because the user can't see it isn't saved as their choice.
      */
     addView: (name: string) => {
       dispatch(
@@ -143,7 +144,11 @@ export const useModViews = () => {
           id: `custom-${crypto.randomUUID()}`,
           name,
           sort: view.sort,
-          filters: view.storedFilters,
+          filters: newViewFilters({
+            stored: view.storedFilters,
+            saved: views.find(({ id }) => id === view.viewId)?.filters,
+            gameDomain,
+          }),
         }),
       );
 
