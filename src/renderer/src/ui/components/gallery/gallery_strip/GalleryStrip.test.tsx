@@ -31,6 +31,41 @@ const renderStrip = (props: Partial<ComponentProps<typeof GalleryStrip>> = {}) =
 };
 
 describe("GalleryStrip", () => {
+  it("says which of its sides have more thumbnails beyond them, as it scrolls", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly onResize: (entries: unknown[]) => void) {}
+        observe = () => this.onResize([]);
+        disconnect = () => undefined;
+      },
+    );
+    const sizes = { scrollWidth: 1000, clientWidth: 200 };
+    const restore = Object.entries(sizes).map(([key, value]) => {
+      const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, key);
+      Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value });
+      return () => original && Object.defineProperty(HTMLElement.prototype, key, original);
+    });
+
+    try {
+      const { getByRole } = renderStrip({ images: ["a", "b", "c", "d", "e", "f"].map(picture) });
+      const track = getByRole("toolbar");
+      const strip = track.parentElement!;
+
+      expect(strip).toHaveAttribute("data-more-forward");
+      expect(strip).not.toHaveAttribute("data-more-back");
+
+      track.scrollLeft = 300;
+      fireEvent.scroll(track);
+
+      expect(strip).toHaveAttribute("data-more-forward");
+      expect(strip).toHaveAttribute("data-more-back");
+    } finally {
+      restore.forEach((undo) => undo());
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("puts focus on its picked thumbnail when asked", () => {
     const ref = createRef<IGalleryStripHandle>();
     const { getAllByRole } = renderStrip({ images: [picture("a"), picture("b")], picked: 1, ref });
@@ -201,8 +236,24 @@ describe("GalleryStrip", () => {
     rerender(<GalleryStrip images={images} isAdult={false} picked={2} onPick={onPick} />);
 
     expect(thumbnails().map((thumbnail) => thumbnail.tabIndex)).toEqual([-1, -1, 0]);
-    expect(getByRole("toolbar").scrollLeft).toBe(200);
+    expect(getByRole("toolbar").scrollLeft).toBe(300);
     expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("scrolls by whole thumbnails, so its snapping leaves the picked one in view", () => {
+    const images = ["a", "b", "c", "d"].map(picture);
+    const { getAllByRole, getByRole, rerender, onPick } = renderStrip({ images });
+    const thumbnails = getAllByRole("button", { name: /^Image/ });
+    vi.spyOn(getByRole("toolbar"), "getBoundingClientRect").mockReturnValue(rect(0, 200));
+    thumbnails.forEach((thumbnail, index) =>
+      vi
+        .spyOn(thumbnail, "getBoundingClientRect")
+        .mockReturnValue(rect(index * 110, index * 110 + 100)),
+    );
+
+    rerender(<GalleryStrip images={images} isAdult={false} picked={3} onPick={onPick} />);
+
+    expect(getByRole("toolbar").scrollLeft).toBe(330);
   });
 
   it("leaves an arrow, Home or End key that can't move the pick to whatever holds the strip", () => {

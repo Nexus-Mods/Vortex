@@ -47,11 +47,13 @@ export interface IGalleryStripHandle {
  * A gallery's thumbnails in a row that scrolls sideways, with arrows at its ends while there's
  * more to see. Clicking a thumbnail, or the arrow keys, Home and End on the strip, picks it; the
  * picked one is the strip's one tab stop, and the strip scrolls to it whenever it changes, however
- * it was picked. The strip always holds at least five slots, each a placeholder until its thumbnail
+ * it was picked: only itself, never the page, and by whole thumbnails, so its snapping leaves the
+ * picked one clear of its scroll padding. The strip always holds at least five slots, each a placeholder until its thumbnail
  * fades in over it, one after another; the empty ones pulse while more pictures load. A
  * comparison's thumbnail, its after picture, carries a Compare pill. While hovered, the mouse wheel
  * scrolls it sideways as long as it can move that way; at its ends the wheel is left to the page.
- * A ref to it can put focus on the picked thumbnail.
+ * It says which of its sides have more beyond them, for a use that wants to show it. A ref to it
+ * can put focus on the picked thumbnail.
  */
 export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
   ({ images, picked, isAdult, isLoading, onPick, onPage }, ref) => {
@@ -133,10 +135,14 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
       const track = strip.getBoundingClientRect();
       const box = thumbnail.getBoundingClientRect();
 
-      if (box.left < track.left) {
+      if (box.left < track.left + padding) {
         strip.scrollLeft += box.left - track.left - padding;
-      } else if (box.right > track.right) {
-        strip.scrollLeft += box.right - track.right + padding;
+      } else if (box.right > track.right - padding) {
+        const needed = box.right - track.right + padding;
+        const starts = thumbnailsRef.current.flatMap((other) =>
+          other ? [other.getBoundingClientRect().left - track.left - padding] : [],
+        );
+        strip.scrollLeft += Math.min(...starts.filter((start) => start >= needed));
       }
     }, [picked]);
 
@@ -170,7 +176,11 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
     };
 
     return (
-      <div className="nxm-gallery-strip">
+      <div
+        className="nxm-gallery-strip"
+        data-more-back={canScroll.back || undefined}
+        data-more-forward={canScroll.forward || undefined}
+      >
         <div
           aria-label={t("Images")}
           className="nxm-gallery-strip-track"
