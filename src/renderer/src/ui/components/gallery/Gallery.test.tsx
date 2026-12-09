@@ -243,18 +243,20 @@ describe("Gallery", () => {
     }
   });
 
-  it("puts focus on its expand button once full screen closes", async () => {
-    const { container } = render(element());
+  it("puts focus on the picked thumbnail once full screen closes", async () => {
+    const images = [picture("a"), picture("b")];
+    const { rerender } = render(element({ images }));
 
-    await userEvent.click(large(container)!.querySelector("img")!);
-    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(screen.getByTestId("gallery-expand"));
     await settleTransitions();
-
-    await userEvent.click(within(dialog).getByTestId("gallery-viewer-close"));
+    await act(async () => {
+      rerender(element({ images, picked: 1 }));
+    });
+    await userEvent.click(within(screen.getByRole("dialog")).getByTestId("gallery-viewer-close"));
     await settleTransitions();
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByTestId("gallery-expand")).toHaveFocus();
+    expect(screen.getAllByRole("button", { name: /^Image/ })[1]).toHaveFocus();
   });
 
   it("follows a pick made in full screen once it closes", async () => {
