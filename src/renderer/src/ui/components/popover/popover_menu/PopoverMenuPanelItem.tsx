@@ -53,6 +53,8 @@ export const PopoverMenuPanelItem = forwardRef<
       cancelHover,
       toggleByHover,
       closeAfterHover,
+      enterRow,
+      leaveRow,
       preferredSide,
       pickRootSide,
       setPanelElement,
@@ -105,20 +107,22 @@ export const PopoverMenuPanelItem = forwardRef<
                 event.currentTarget.click();
               }}
               onMouseEnter={(event) => {
-                cancelHover();
+                const row = event.currentTarget;
 
-                // The open panel owns the focus; pulling it back to the row dismisses it.
-                if (isOpen()) {
-                  return;
-                }
+                enterRow(row, () => {
+                  // The open panel owns the focus; pulling it back to the row dismisses it.
+                  if (isOpen()) {
+                    return;
+                  }
 
-                takeFocus({ row: event.currentTarget, onTakeFocus });
+                  takeFocus({ row, onTakeFocus });
 
-                if (!disabled) {
-                  toggleByHover();
-                }
+                  if (!disabled) {
+                    toggleByHover();
+                  }
+                });
               }}
-              onMouseLeave={closeAfterHover}
+              onMouseLeave={leaveRow}
             >
               <PopoverMenuItemContent
                 hasPanel

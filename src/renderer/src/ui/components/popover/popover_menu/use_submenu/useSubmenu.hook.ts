@@ -1,8 +1,21 @@
-import { createContext, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { type HandleCloseContext, safePolygon } from "@floating-ui/react";
+import {
+  createContext,
+  type MouseEvent,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
+import { SafeAreaContext } from "../safe_area/safeArea";
 import { isTypingIn } from "../takeFocus";
 
 const HOVER_CLOSE_DELAY = 150;
+
+/** How long the pointer can rest in a submenu's safe area before the row under it opens. */
+const SAFE_AREA_REST = 150;
 
 export type PanelSide = "left" | "right";
 
@@ -61,6 +74,13 @@ interface ISubmenuOptions {
  * Headless UI's popover is driven by clicks alone, so hover reaches for the button the same way
  * the keyboard does, by clicking it. The panel opens on the side the menu it's in opened on, and a
  * menu's own rows open on the side with more room, so every submenu keeps cascading one way.
+ *
+ * Leaving the row for its open panel, the pointer may cross the menu's other rows. While it stays
+ * in the triangle between where it left and the panel's near edge, the panel stays open and the
+ * rows it crosses are held back. Floating UI's `safePolygon` draws the triangle and gives up once
+ * the pointer leaves it; resting in it a moment gives up too. The panel then closes as usual, and
+ * the row under the pointer opens. Floating UI's own check for a resting pointer is off: it reads
+ * a slow, careful move as resting, which is the move this is for.
  */
 export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
   const hoverToggleRef = useRef(false);
@@ -69,8 +89,17 @@ export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
   const preferredSide = useContext(PanelSideContext) ?? rootSide;
   const [panelElement, setPanelElement] = useState<HTMLElement | null>(null);
   const openedSide = useOpenedSide(panelElement, preferredSide);
+  const safeArea = useContext(SafeAreaContext);
+  const stopSafeAreaRef = useRef<() => void>(undefined);
+
+  const stopSafeArea = () => {
+    const stop = stopSafeAreaRef.current;
+    stopSafeAreaRef.current = undefined;
+    stop?.();
+  };
 
   const cancelHover = () => {
+    stopSafeArea();
     clearTimeout(timerRef.current);
     timerRef.current = undefined;
   };
@@ -98,6 +127,46 @@ export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
     }, HOVER_CLOSE_DELAY);
   };
 
+  /** Holds the open panel while the pointer heads for it, or closes it after a moment. */
+  const leaveRow = (event: MouseEvent<HTMLElement>) => {
+    const row = event.currentTarget;
+    safeArea.leave(row);
+    cancelHover();
+
+    if (!isOpen() || !panelElement) {
+      closeAfterHover();
+      return;
+    }
+
+    const end = safeArea.start();
+    const doc = row.ownerDocument;
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    const giveUp = () => {
+      stopSafeArea();
+      closeAfterHover();
+    };
+    const triangle = safePolygon({ requireIntent: false })({
+      x: event.clientX,
+      y: event.clientY,
+      placement: openedSide,
+      elements: { domReference: row, floating: panelElement },
+      onClose: giveUp,
+    } as unknown as HandleCloseContext);
+    const onMove = (move: globalThis.MouseEvent) => {
+      clearTimeout(rest);
+      rest = setTimeout(giveUp, SAFE_AREA_REST);
+      triangle(move);
+    };
+
+    rest = setTimeout(giveUp, SAFE_AREA_REST);
+    doc.addEventListener("mousemove", onMove);
+    stopSafeAreaRef.current = () => {
+      clearTimeout(rest);
+      doc.removeEventListener("mousemove", onMove);
+      end();
+    };
+  };
+
   return {
     /** Whether the current click came from hover, which must still pass a real click's guard. */
     hoverToggleRef,
@@ -105,6 +174,13 @@ export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
     cancelHover,
     toggleByHover,
     closeAfterHover,
+    /** For the row's mouse leave: holds the panel open while the pointer heads for it. */
+    leaveRow,
+    /** For the row's mouse enter: runs it, unless a submenu's safe area holds it back. */
+    enterRow: (row: HTMLElement, enter: () => void) => {
+      cancelHover();
+      safeArea.hover(row, enter);
+    },
     /** The side to ask the panel to open on. */
     preferredSide,
     /** Picks the first panel's side from the row, as it's clicked. */
