@@ -176,12 +176,12 @@ describe("GalleryViewer", () => {
 
   it("closes on a click on the background, not on the picture", async () => {
     const { onClose } = renderViewer();
-    const picture = screen.getByTestId("gallery-viewer-picture");
+    const area = screen.getByTestId("gallery-viewer-picture");
 
-    await userEvent.click(picture.querySelector("img")!);
+    await userEvent.click(area.querySelector("img")!);
     expect(onClose).not.toHaveBeenCalled();
 
-    await userEvent.click(picture);
+    await userEvent.click(area);
     expect(onClose).toHaveBeenCalledOnce();
   });
 
