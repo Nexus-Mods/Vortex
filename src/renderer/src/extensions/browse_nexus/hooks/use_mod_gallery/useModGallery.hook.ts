@@ -108,24 +108,6 @@ const toGalleryImage = (image: ModGalleryImage): IGalleryImage => ({
   ...(image.before && { before: toGalleryPicture(image.before) }),
 });
 
-interface IPickedInOptions {
-  /** The last pick, and the mod it was made in. */
-  pick?: { modId: string; index: number };
-  /** The open mod. */
-  modId?: string;
-  /** How many pictures it has. */
-  count: number;
-}
-
-/** The pick's index while it's for the open mod and in its gallery, otherwise the first. */
-const pickedIn = ({ pick, modId, count }: IPickedInOptions) => {
-  if (!pick || pick.modId !== modId || pick.index >= count) {
-    return 0;
-  }
-
-  return pick.index;
-};
-
 /**
  * The open mod's gallery, in the gallery's shape, with the index picked in it and the picture
  * behind Browse, in the API's shape for its large size: the picked one, or the first until one is.
@@ -135,16 +117,15 @@ export const useModGallery = (api: IExtensionApi, mod?: ModSummary) => {
   const { data: details } = useQuery(modQuery(api, mod?.id ?? skipToken));
   const pictures = useMemo(() => (mod ? getGalleryImages(mod, details) : []), [mod, details]);
   const images = useMemo(() => pictures.map(toGalleryImage), [pictures]);
-  const [pick, setPick] = useState<{ modId: string; index: number }>();
-  const picked = pickedIn({ pick, modId: mod?.id, count: pictures.length });
+  const [pick, setPick] = useState(0);
+  const [pickedMod, setPickedMod] = useState(mod?.id);
 
-  const setPicked = (index: number) => {
-    if (!mod) {
-      return;
-    }
+  if (mod?.id !== pickedMod) {
+    setPickedMod(mod?.id);
+    setPick(0);
+  }
 
-    setPick({ modId: mod.id, index });
-  };
+  const picked = pick < pictures.length ? pick : 0;
 
-  return { images, picked, setPicked, backdrop: pictures[picked] };
+  return { images, picked, setPicked: setPick, backdrop: pictures[picked] };
 };
