@@ -45,6 +45,8 @@ interface IFilterChoicesSearch {
   placeholder: string;
   /** What it says when nothing matches what's typed. */
   noMatchesLabel: string;
+  /** Whether it can't be typed in, such as while the choices load. */
+  disabled?: boolean;
 }
 
 /** A filter menu's reset. */
@@ -213,6 +215,7 @@ export const FilterChoicesMenu = ({
       {!!search && (
         <>
           <FilterSearch
+            disabled={search.disabled}
             label={search.label}
             menuHandleRef={menuHandleRef}
             placeholder={search.placeholder}

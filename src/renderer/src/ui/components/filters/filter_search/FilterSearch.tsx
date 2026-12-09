@@ -12,6 +12,8 @@ interface IFilterSearchProps {
   value: string;
   /** Takes what's typed as it changes. */
   onChange: (value: string) => void;
+  /** Whether it can't be typed in, such as while the choices load. */
+  disabled?: boolean;
   /** The handle of the menu it narrows, whose rows ArrowDown and ArrowUp move on to. */
   menuHandleRef: RefObject<IPopoverMenuHandle | null>;
 }
@@ -62,6 +64,7 @@ export const FilterSearch = ({
   placeholder,
   value,
   onChange,
+  disabled,
   menuHandleRef,
 }: IFilterSearchProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -82,6 +85,7 @@ export const FilterSearch = ({
       className="h-8 shrink-0 border-0 bg-transparent px-2 outline-none first:-mt-1"
       data-menu-input
       data-testid="filter-search"
+      disabled={disabled}
       ref={inputRef}
       placeholder={placeholder}
       value={value}

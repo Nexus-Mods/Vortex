@@ -1,9 +1,11 @@
-import { VortexGameId } from "@vortex/shared";
+import { NexusGameDomain, VortexGameId } from "@vortex/shared";
 import { describe, expect, it } from "vitest";
 
 import { setCurrentProfile } from "@/extensions/profile_management/actions/settings";
 
+import { resetBrowseModsView, selectBrowseModsView } from "../../actions/modsViews";
 import { setBrowseModSearchText } from "../../actions/session";
+import { ModPreset } from "../../util/mod_views/modViews";
 import { type IBrowseSessionState, sessionReducer } from "./session";
 
 const reduce = (state: IBrowseSessionState, action: { type: string; payload?: unknown }) =>
@@ -39,5 +41,40 @@ describe("sessionReducer", () => {
     );
 
     expect(state.section).toBe("collections");
+  });
+
+  describe("with a preset's categories changed in more than one game", () => {
+    const skyrim = NexusGameDomain("skyrimspecialedition");
+    const stardew = NexusGameDomain("stardewvalley");
+    const changed: IBrowseSessionState = {
+      presetChanges: {
+        [ModPreset.trending]: {
+          sort: { field: "downloads" },
+          filters: { timeRange: "all", categories: { [skyrim]: ["Armour"], [stardew]: ["Crops"] } },
+        },
+      },
+    };
+    const otherGame = { categories: { [stardew]: ["Crops"] } };
+
+    it("resets only the active game's categories, keeping the other's", () => {
+      const state = reduce(
+        changed,
+        resetBrowseModsView({ viewId: ModPreset.trending, gameDomain: skyrim }),
+      );
+
+      expect(state.presetChanges?.[ModPreset.trending]).toEqual({ filters: otherGame });
+    });
+
+    it("puts back only the active game's categories as it's picked, keeping its sort", () => {
+      const state = reduce(
+        changed,
+        selectBrowseModsView({ viewId: ModPreset.trending, gameDomain: skyrim }),
+      );
+
+      expect(state.presetChanges?.[ModPreset.trending]).toEqual({
+        sort: { field: "downloads" },
+        filters: otherGame,
+      });
+    });
   });
 });

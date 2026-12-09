@@ -17,7 +17,10 @@ export const modCategoryKeys = {
   game: (gameDomain: NexusGameDomain | undefined) => [...modCategoryKeys.all, gameDomain] as const,
 };
 
-/** An hour: a game's categories rarely change. */
+/**
+ * An hour: a game's categories rarely change. Nothing refetches them once they've come, as the menu
+ * only asks again after a failure, so a session keeps the list it first got; stale ones still match.
+ */
 const STALE_MS = 60 * 60 * 1000;
 
 /** A game's mod categories from the v3 API, by its domain, or nothing for `skipToken`. */

@@ -106,7 +106,7 @@ const actions = {
 };
 
 export const browseModsViewsReducer = actionsToReducerSpec(defaultState, actions, {
-  selectBrowseModsView: (state, viewId) =>
+  selectBrowseModsView: (state, { viewId }) =>
     state.selected === viewId ? state : { ...state, selected: viewId },
   addBrowseModsView: (state, view) => ({
     ...state,

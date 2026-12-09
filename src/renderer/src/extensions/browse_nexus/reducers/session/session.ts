@@ -10,7 +10,12 @@ import {
 } from "../../actions/modsViews";
 import { setBrowseModSearchText, setBrowseSection } from "../../actions/session";
 import type { BrowseSection } from "../../util/browseSection";
-import { type IModViewChange, isPreset, type ModPreset } from "../../util/mod_views/modViews";
+import {
+  type IModViewChange,
+  isPreset,
+  type ModPreset,
+  otherGamesFilters,
+} from "../../util/mod_views/modViews";
 
 /**
  * session.browse: Browse's open section, the changes to its presets, and the text its mods are
@@ -76,8 +81,16 @@ export const sessionReducer = actionsToReducerSpec<IBrowseSessionState, typeof a
         sort: { ...previous.sort, ...change.sort },
         filters: { ...previous.filters, ...change.filters },
       })),
-    resetBrowseModsView: (state, viewId) => changePreset(state, viewId, () => ({})),
+    resetBrowseModsView: (state, { viewId, gameDomain }) =>
+      changePreset(state, viewId, ({ filters }) => {
+        const others = otherGamesFilters(filters, gameDomain);
+        return others ? { filters: others } : {};
+      }),
     // Picking a preset puts its filters back as they come, keeping its sort.
-    selectBrowseModsView: (state, viewId) => changePreset(state, viewId, ({ sort }) => ({ sort })),
+    selectBrowseModsView: (state, { viewId, gameDomain }) =>
+      changePreset(state, viewId, ({ sort, filters }) => {
+        const others = otherGamesFilters(filters, gameDomain);
+        return { sort, ...(others && { filters: others }) };
+      }),
   },
 );

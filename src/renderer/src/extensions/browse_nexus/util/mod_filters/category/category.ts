@@ -1,5 +1,8 @@
 import type { IModCategoryFilter } from "../modFilter.types";
 
+/** The most category names the API takes in one search. */
+export const MAX_CATEGORIES = 100;
+
 /**
  * The category filter: mods in any of the game's categories ticked, by name, each covering the
  * categories under it, as the API matches them.
