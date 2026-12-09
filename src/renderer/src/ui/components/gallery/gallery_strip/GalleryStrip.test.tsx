@@ -48,7 +48,7 @@ describe("GalleryStrip", () => {
     const placeholders = container.querySelectorAll("[data-gallery-placeholder]");
 
     expect(placeholders).toHaveLength(3);
-    expect(placeholders[0]).not.toHaveClass("animate-pulse");
+    expect(placeholders[0]).not.toHaveClass("nxm-gallery-loading");
   });
 
   it("pulses the placeholders while more pictures load", () => {
@@ -56,7 +56,7 @@ describe("GalleryStrip", () => {
     const placeholders = container.querySelectorAll("[data-gallery-placeholder]");
 
     expect(placeholders).toHaveLength(4);
-    expect(placeholders[0]).toHaveClass("animate-pulse");
+    expect(placeholders[0]).toHaveClass("nxm-gallery-loading");
   });
 
   it("fills a placeholder's slot in place when its picture arrives, so it stays under the tile", () => {
@@ -70,14 +70,14 @@ describe("GalleryStrip", () => {
 
     expect(slot.isConnected).toBe(true);
     expect(slot.querySelector("button")).toBeInTheDocument();
-    expect(slot).not.toHaveClass("animate-pulse");
+    expect(slot).not.toHaveClass("nxm-gallery-loading");
   });
 
   it("frames each thumbnail over its slot's background, rather than adding its own", () => {
     const { getByRole } = renderStrip();
     const frame = getByRole("button", { name: /^Image/ }).querySelector(".nxm-image");
 
-    expect(frame).toHaveClass("bg-transparent");
+    expect(frame).toHaveClass("nxm-gallery-strip-picture");
     expect(frame?.querySelector(".nxm-image-frame")).toBeInTheDocument();
   });
 
@@ -86,7 +86,7 @@ describe("GalleryStrip", () => {
     const { getAllByRole } = renderStrip({ images });
     const thumbnails = getAllByRole("button", { name: /^Image/ });
 
-    expect(thumbnails[0]).toHaveClass("animate-fade-in");
+    expect(thumbnails[0]).toHaveClass("nxm-gallery-strip-thumbnail");
     expect(thumbnails.map((thumbnail) => thumbnail.style.animationDelay)).toEqual([
       "0ms",
       "60ms",

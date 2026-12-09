@@ -67,7 +67,7 @@ const ViewerPicture = ({ image, isAdult }: IViewerPictureProps) => {
 
   if (image.before) {
     return (
-      <div className="w-[min(100cqw,calc(100cqh*16/9))]">
+      <div className="nxm-gallery-viewer-compare">
         <CompareSlider
           after={{ src: image.url, blurredSrc: image.blurredUrl }}
           before={{ src: image.before.url, blurredSrc: image.before.blurredUrl }}
@@ -83,7 +83,7 @@ const ViewerPicture = ({ image, isAdult }: IViewerPictureProps) => {
     <AdultAwareImage
       alt={image.title ?? ""}
       blurredSrc={image.blurredUrl}
-      className="size-full"
+      className="nxm-gallery-viewer-picture"
       isAdult={isAdult}
       isStyled={false}
       key={image.url}
@@ -163,18 +163,18 @@ export const GalleryViewer = ({
   return (
     <Dialog
       aria-label={t("Images")}
-      className="fixed inset-0 z-modal flex"
+      className="nxm-gallery-viewer"
       initialFocus={panelRef}
       open={isOpen}
       onClose={onClose}
     >
       <DialogBackdrop
-        className="fixed inset-0 bg-surface-base"
+        className="nxm-gallery-viewer-backdrop"
         data-testid="gallery-viewer-backdrop"
       />
 
       <DialogPanel
-        className="relative flex size-full flex-col gap-y-3 p-4 focus-visible:outline-none"
+        className="nxm-gallery-viewer-panel"
         ref={panelRef}
         tabIndex={-1}
         onClick={closeOnBackground}
@@ -182,10 +182,10 @@ export const GalleryViewer = ({
       >
         <ClosedSignal onClosed={onClosed} />
 
-        <div className="flex items-center justify-between">
+        <div className="nxm-gallery-viewer-header">
           <span
             aria-live="polite"
-            className="text-neutral-strong"
+            className="nxm-gallery-viewer-counter"
             data-gallery-content
             data-testid="gallery-viewer-counter"
           >
@@ -205,8 +205,8 @@ export const GalleryViewer = ({
           </Tooltip>
         </div>
 
-        <div className="relative flex min-h-0 flex-1 items-center justify-center gap-x-3">
-          <div className="w-8 shrink-0">
+        <div className="nxm-gallery-viewer-stage">
+          <div className="nxm-gallery-viewer-side">
             {hasPrevious && (
               <Tooltip content={t("Previous image")}>
                 <Button
@@ -222,14 +222,11 @@ export const GalleryViewer = ({
             )}
           </div>
 
-          <div
-            className="[container-type:size] flex size-full min-w-0 items-center justify-center"
-            data-testid="gallery-viewer-picture"
-          >
+          <div className="nxm-gallery-viewer-frame" data-testid="gallery-viewer-frame">
             <ViewerPicture image={shown} isAdult={isAdult} />
           </div>
 
-          <div className="flex w-8 shrink-0 justify-end">
+          <div className="nxm-gallery-viewer-side nxm-gallery-viewer-side-next">
             {hasNext && (
               <Tooltip content={t("Next image")}>
                 <Button
@@ -246,7 +243,7 @@ export const GalleryViewer = ({
           </div>
         </div>
 
-        <div data-gallery-content className="mx-auto w-full max-w-3xl">
+        <div data-gallery-content className="nxm-gallery-viewer-strip">
           <GalleryStrip
             images={images}
             isAdult={isAdult}

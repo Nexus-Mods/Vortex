@@ -47,9 +47,9 @@ const element = (props: Partial<ComponentProps<typeof Gallery>> = {}) => (
   />
 );
 
-/** The large picture's frame, not a thumbnail's. */
-const large = (container: HTMLElement) =>
-  container.querySelector<HTMLElement>("[data-testid='gallery-large'] .nxm-image");
+/** The main picture's frame, not a thumbnail's. */
+const main = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>("[data-testid='gallery-main'] .nxm-image");
 
 /** What each event of `name` said. */
 const propertiesOf = (name: string) =>
@@ -62,9 +62,9 @@ afterEach(() => emit.mockClear());
 describe("Gallery", () => {
   it("shows its picture whole in a 16:9 frame", () => {
     const { container } = render(element({ images: [picture("tall")] }));
-    const img = large(container)!.querySelector("img");
+    const img = main(container)!.querySelector("img");
 
-    expect(large(container)).toHaveClass("nxm-image-mod");
+    expect(main(container)).toHaveClass("nxm-gallery-picture");
     expect(img).toHaveClass("nxm-image-media-contain");
   });
 
@@ -78,21 +78,21 @@ describe("Gallery", () => {
     const images = [picture("farm")];
     const { container, rerender } = render(element({ images, isLoading: true }));
 
-    expect(large(container)?.querySelector(".nxm-image-spinner")).toBeInTheDocument();
-    expect(large(container)?.querySelector("img")).not.toHaveAttribute("src");
+    expect(main(container)?.querySelector(".nxm-image-spinner")).toBeInTheDocument();
+    expect(main(container)?.querySelector("img")).not.toHaveAttribute("src");
 
     rerender(element({ images }));
-    expect(large(container)?.querySelector("img")).toHaveAttribute("src", "farm.png");
+    expect(main(container)?.querySelector("img")).toHaveAttribute("src", "farm.png");
   });
 
   it("shows the server's blurred picture large for adult pictures", () => {
     const { container, rerender } = render(element({ isAdult: true }));
 
-    expect(large(container)?.querySelector("img")).toHaveAttribute("src", "a-blurred-large.png");
+    expect(main(container)?.querySelector("img")).toHaveAttribute("src", "a-blurred-large.png");
 
     rerender(element());
 
-    expect(large(container)?.querySelector("img")).toHaveAttribute("src", "a.png");
+    expect(main(container)?.querySelector("img")).toHaveAttribute("src", "a.png");
   });
 
   it("shows a comparison large as a slider, and a plain picture once another is picked", () => {
@@ -108,7 +108,7 @@ describe("Gallery", () => {
   it("names a comparison's pictures by its title, where it has one", () => {
     const alts = (title?: string) => {
       const { container, unmount } = render(element({ images: [comparison(title)] }));
-      const result = [...large(container)!.parentElement!.querySelectorAll("img")].map(
+      const result = [...main(container)!.parentElement!.querySelectorAll("img")].map(
         (img) => img.alt,
       );
       unmount();
@@ -121,14 +121,14 @@ describe("Gallery", () => {
   it("names its picture by the title its author gave it", () => {
     const { container } = render(element({ images: [picture("farm", "The farm in spring")] }));
 
-    expect(large(container)?.querySelector("img")).toHaveAttribute("alt", "The farm in spring");
+    expect(main(container)?.querySelector("img")).toHaveAttribute("alt", "The farm in spring");
   });
 
   it("opens full screen on the picture clicked, counting how", async () => {
     const images = [picture("a"), picture("b"), picture("c")];
     const { container } = render(element({ images, picked: 1 }));
 
-    await userEvent.click(large(container)!.querySelector("img")!);
+    await userEvent.click(main(container)!.querySelector("img")!);
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(propertiesOf("app_gallery_viewer_opened")).toEqual([
@@ -160,11 +160,7 @@ describe("Gallery", () => {
     render(element());
     const button = screen.getByTestId("gallery-expand");
 
-    expect(button).toHaveClass(
-      "opacity-0",
-      "group-hover:opacity-100",
-      "group-focus-within:opacity-100",
-    );
+    expect(button).toHaveClass("nxm-gallery-expand");
     expect(button).not.toBeDisabled();
   });
 
@@ -173,7 +169,7 @@ describe("Gallery", () => {
 
     expect(screen.queryByTestId("gallery-expand")).not.toBeInTheDocument();
 
-    await userEvent.click(large(container)!);
+    await userEvent.click(main(container)!);
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -271,7 +267,7 @@ describe("Gallery", () => {
     await userEvent.keyboard("{Escape}");
     await settleTransitions();
 
-    expect(large(container)?.querySelector("img")).toHaveAttribute("src", "b.png");
+    expect(main(container)?.querySelector("img")).toHaveAttribute("src", "b.png");
     expect(screen.getAllByRole("button", { name: /^Image/ })[1]).toHaveAttribute(
       "aria-pressed",
       "true",
