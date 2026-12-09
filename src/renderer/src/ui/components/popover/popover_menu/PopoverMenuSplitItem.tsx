@@ -1,5 +1,5 @@
 import { PopoverButton as HeadlessPopoverButton } from "@headlessui/react";
-import React, { forwardRef, type KeyboardEvent, useContext, useRef, useState } from "react";
+import React, { forwardRef, type KeyboardEvent, useRef, useState } from "react";
 
 import { dropdownItemBrandClass } from "@/ui/components/dropdown/dropdownItemBrand";
 import { Icon } from "@/ui/components/icon/Icon";
@@ -11,7 +11,7 @@ import { joinClasses } from "@/ui/utils/joinClasses";
 import { PopoverMenu } from "./PopoverMenu";
 import type { IMenuAction, IPopoverMenuItemProps } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
-import { SafeAreaContext } from "./safe_area/safeArea";
+import { useRowHover } from "./safe_area/safeArea";
 import { takeFocus } from "./takeFocus";
 import { PanelSideContext, useSubmenu } from "./use_submenu/useSubmenu.hook";
 
@@ -60,12 +60,11 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
       cancelHover,
       toggleByHover,
       closeAfterHover,
-      enterRow,
-      leaveRow,
+      rowHover,
       setPanelElement,
       openedSide,
     } = useSubmenu({ buttonRef: moreRef });
-    const safeArea = useContext(SafeAreaContext);
+    const labelHover = useRowHover((row) => takeFocus({ row, onTakeFocus }));
     const [placement, setPlacement] = useState<ISubmenuPlacement>({
       side: "right",
       gap: SUBMENU_GAP,
@@ -108,11 +107,7 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
             event.preventDefault();
             moreRef.current?.click();
           }}
-          onMouseEnter={(event) => {
-            const row = event.currentTarget;
-            safeArea.hover(row, () => takeFocus({ row, onTakeFocus }));
-          }}
-          onMouseLeave={(event) => safeArea.leave(event.currentTarget)}
+          {...labelHover}
         >
           <PopoverMenuItemContent
             action={action}
@@ -148,14 +143,11 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
               event.preventDefault();
             }
           }}
-          onMouseEnter={(event) =>
-            enterRow(event.currentTarget, () => {
-              if (!isOpen()) {
-                toggleByHover();
-              }
-            })
-          }
-          onMouseLeave={leaveRow}
+          {...rowHover(() => {
+            if (!isOpen()) {
+              toggleByHover();
+            }
+          })}
         >
           <Icon name="more_horiz" size="none" />
         </HeadlessPopoverButton>
