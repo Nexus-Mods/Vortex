@@ -176,6 +176,14 @@ describe("ModCategoryMenu", () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith(["Weapons"]);
   });
 
+  it("shows no count on the row for ticked categories the game no longer has", async () => {
+    await renderMenu({ names: ["Old"] });
+
+    const [row] = screen.getAllByTestId(`${ROW}${GONE_CHOICE}`).slice(-1);
+
+    expect(row.querySelector(".nxm-dropdown-item-count")).toBeNull();
+  });
+
   it("keeps the ticked categories the game no longer has when another's toggled", async () => {
     const { onChange } = await renderMenu({ names: ["Old"] });
 
