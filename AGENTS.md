@@ -85,6 +85,9 @@ id in the Nexus Mods game catalogue; it is opaque, so compare it and never parse
 - Don't cast across brands (`NexusGameDomain(someVortexGameId)`). A branded type says where the value came from; guessing the origin defeats it.
 - Comparisons between different brands are a type error **on purpose**. When you hit one, it means "find the real join", not "cast it", the type checker is pointing at data you don't actually have.
 - Look games up and convert between the three with `findGame` and `convertId` (`src/renderer/src/extensions/gamemode_management/queries.ts`, see `docs/state.md`). Don't write ad-hoc lookups over the games list; if a join is missing, add it there.
+- Game store ids are `GameStoreId`, a closed set: write `GameStoreId.Steam`, never `"steam"`. A raw
+  store id from outside (an extension, an action, persisted state) goes through `gameStoreIdFrom`
+  (`src/renderer/src/util/gameStoreId.ts`), which turns an unknown store into `undefined`.
 
 ## Which doc to read
 

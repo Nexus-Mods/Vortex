@@ -1,5 +1,5 @@
 import type { components } from "@vortex/nexus-api-v3";
-import { NexusGameId, getErrorMessageOrDefault } from "@vortex/shared";
+import { GameStoreId, NexusGameId, getErrorMessageOrDefault } from "@vortex/shared";
 
 import { emitDetectedGamesEvent } from "@/extensions/analytics/utils/detectedGamesEvent";
 import { toAvailableExtension, finite } from "@/extensions/extension_manager/availableExtensions";
@@ -48,9 +48,9 @@ export function collectListings(getStores: () => IGameStore[]) {
 
   const byId = new Map(stores.map((store) => [store.id, store]));
   return {
-    steam: collectStore(byId.get("steam"), (entry) => entry.appid),
-    gog: collectStore(byId.get("gog"), (entry) => entry.appid),
-    epic: collectStore(byId.get("epic"), (entry) => {
+    steam: collectStore(byId.get(GameStoreId.Steam), (entry) => entry.appid),
+    gog: collectStore(byId.get(GameStoreId.Gog), (entry) => entry.appid),
+    epic: collectStore(byId.get(GameStoreId.Epic), (entry) => {
       if (!isEpicEntry(entry)) return undefined;
       return `${entry.catalogNamespace}:${entry.catalogItemId}`;
     }),
