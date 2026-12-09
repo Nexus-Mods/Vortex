@@ -33,7 +33,7 @@ const isOnContent = (target: EventTarget) =>
   target instanceof Element && !!target.closest("img, button, input");
 
 /**
- * A gallery filling the Vortex window over a dark background: a counter and a close button along
+ * A gallery filling the Vortex window over a solid background, so nothing behind shows through: a counter and a close button along
  * the top, the picture between previous and next arrows, and the strip along the bottom. The
  * picture is fitted to the space at its own shape, never past its natural size; a comparison is a
  * slider in its 16:9 box, as large as fits. The arrow keys move from anywhere in it, stopping at
@@ -96,7 +96,10 @@ export const GalleryViewer = ({
       open={isOpen}
       onClose={onClose}
     >
-      <DialogBackdrop className="fixed inset-0 bg-scrim-800" />
+      <DialogBackdrop
+        className="fixed inset-0 bg-surface-base"
+        data-testid="gallery-viewer-backdrop"
+      />
 
       <DialogPanel
         className="relative flex size-full flex-col gap-y-3 p-4 focus:outline-none"

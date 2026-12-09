@@ -70,6 +70,13 @@ describe("GalleryViewer", () => {
     expect(screen.getByTestId("gallery-viewer-counter")).toHaveTextContent(/2\D+3/);
   });
 
+  it("covers the app behind it with a solid background", async () => {
+    renderViewer();
+    await settleTransitions();
+
+    expect(screen.getByTestId("gallery-viewer-backdrop")).toHaveClass("bg-surface-base");
+  });
+
   it("shows nothing while closed", () => {
     renderViewer({ isOpen: false });
 
