@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useMainContext } from "@/contexts";
 import type { ModCategory } from "@/extensions/nexus_integration/queries/mod_categories/modCategories.query";
 import {
   FilterChoicesMenu,
@@ -13,11 +12,11 @@ import {
   GONE_CHOICE,
   useGoneChoice,
 } from "@/ui/components/filters/use_gone_choice/useGoneChoice.hook";
-import { toastDuration } from "@/util/message";
 
 import type { IModCategories } from "../../../../hooks/use_mod_search/useModSearch.hook";
 import { MAX_CATEGORIES } from "../../../../util/mod_filters/category/category";
 import {
+  categoriesOverLimit,
   tickedCategoryIds,
   toggleCategory,
 } from "../../../../util/mod_filters/category/category_ticks/categoryTicks";
@@ -85,6 +84,26 @@ const choiceTree = (list: ModCategory[]): IFilterChoice[] => {
   return [...tree, ...looped];
 };
 
+/** Choices, and those of them to turn off, saying why. */
+interface IWithDisabledOptions {
+  /** The choices, each with those under it. */
+  choices: IFilterChoice[];
+  /** The ids of those to turn off, however deep. */
+  ids: Set<string>;
+  /** Why they're off, for their tooltip. */
+  reason: string;
+}
+
+/** The choices with those given turned off, however deep, each saying why. */
+const withDisabled = ({ choices, ids, reason }: IWithDisabledOptions): IFilterChoice[] =>
+  choices.map((choice) => ({
+    ...choice,
+    ...(ids.has(choice.id) && { disabledReason: reason }),
+    ...(choice.children && {
+      children: withDisabled({ choices: choice.children, ids, reason }),
+    }),
+  }));
+
 /**
  * The categories' rows, ticks and load status, which take what's ticked as they mount: the menu
  * mounts them again once the categories come, to put what's ticked at the top.
@@ -98,9 +117,20 @@ const CategoryChoices = ({
   onSelect,
 }: IModCategoryMenuProps) => {
   const { t } = useTranslation();
-  const { api } = useMainContext();
 
-  const choices = useMemo(() => choiceTree(categories.list), [categories.list]);
+  const overLimit = useMemo(
+    () => categoriesOverLimit({ categories: categories.list, names, limit: MAX_CATEGORIES }),
+    [categories.list, names],
+  );
+  const choices = useMemo(
+    () =>
+      withDisabled({
+        choices: choiceTree(categories.list),
+        ids: overLimit,
+        reason: t("Browse can search at most {{max}} categories at once", { max: MAX_CATEGORIES }),
+      }),
+    [categories.list, overLimit, t],
+  );
   const known = useMemo(() => new Set(categories.list.map(({ name }) => name)), [categories.list]);
   const tickedIds = useMemo(
     () => tickedCategoryIds({ categories: categories.list, names }),
@@ -136,24 +166,7 @@ const CategoryChoices = ({
         toggled = toggleCategory({ categories: categories.list, names: kept, id });
       }
 
-      const nextNames = [...toggled, ...stillGone];
-
-      if (nextNames.length > MAX_CATEGORIES && nextNames.length > names.length) {
-        const message = t("Browse can search at most {{max}} categories at once", {
-          max: MAX_CATEGORIES,
-        });
-
-        api?.sendNotification?.({
-          id: "browse-mods-too-many-categories",
-          type: "warning",
-          message,
-          displayMS: toastDuration(message.length),
-          localize: { message: false },
-        });
-        return;
-      }
-
-      onChange(nextNames);
+      onChange([...toggled, ...stillGone]);
     },
   });
 
@@ -189,9 +202,9 @@ const CategoryChoices = ({
  * The category filter's choices: the game's categories as nested menus, as deep as the website
  * nests them, each parent heading its own submenu as a choice, with a search; a sole top level
  * leaves itself out. Ticking one ticks everything under it; unticking one under a ticked category
- * unticks that one too, leaving the rest under it ticked. A toggle that would leave more names than
- * a search takes, an untick under a ticked parent included, does nothing but say so in a toast.
- * Then one row for any ticked the game no longer has, as the website renamed or removed them,
+ * unticks that one too, leaving the rest under it ticked. A row whose toggle would leave more
+ * names than a search takes, an untick under a ticked parent included, is off, saying why in a
+ * tooltip. Then one row for any ticked the game no longer has, as the website renamed or removed them,
  * which unticks them all. Opening it, from the Filter menu or the chip, is what asks for the
  * categories; until they come it says they're loading, with a spinner, or that they couldn't be,
  * and the search can't be typed in, though it keeps focus.

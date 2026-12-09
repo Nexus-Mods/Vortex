@@ -149,6 +149,23 @@ describe("PopoverMenu", () => {
       expect(screen.getByRole("menu")).toBeInTheDocument();
     });
 
+    it("keeps a disabled row with a tooltip reachable, showing it, though it won't run", async () => {
+      const onClick = vi.fn();
+      await openMenu([
+        [{ ...plainAction("Refresh", onClick), disabled: true, tooltip: "Not now" }],
+      ]);
+
+      const row = screen.getByRole("menuitem", { name: "Refresh" });
+      expect(row).not.toBeDisabled();
+      expect(row).toHaveAttribute("aria-disabled", "true");
+
+      await userEvent.hover(row);
+      expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+
+      await userEvent.click(row);
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
     it("brands a row that asks for it", async () => {
       await openMenu([[{ ...plainAction("Deploy Mods"), brand: "primary" }]]);
 
