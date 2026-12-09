@@ -26,8 +26,9 @@ const SIZES = [
   { name: "empty", size: 0, seed: 1 },
   { name: "1kb", size: 1024, seed: 42 },
   { name: "100kb", size: 102400, seed: 200 },
-  // larger than the default 64kb read highWaterMark, so multiple chunks stream
   { name: "1mb", size: 1048576, seed: 300 },
+  // larger than a read, so several reads stream
+  { name: "2.5mb", size: 2621440, seed: 400 },
 ];
 
 const ALGORITHMS = ["md5", "sha1", "sha256"];
