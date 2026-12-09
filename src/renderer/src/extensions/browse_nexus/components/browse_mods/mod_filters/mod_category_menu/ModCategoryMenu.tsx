@@ -165,7 +165,7 @@ const CategoryChoices = ({
 
   return (
     <FilterChoicesMenu
-      choices={[...choices, ...gone]}
+      choices={[...choices, ...gone.map(({ count: _count, ...row }) => row)]}
       emptyLabel={t("This game has no categories")}
       loadStatus={loadStatus}
       label={t("Category")}
