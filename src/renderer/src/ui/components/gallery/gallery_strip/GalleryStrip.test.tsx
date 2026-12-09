@@ -147,6 +147,33 @@ describe("GalleryStrip", () => {
     expect(last.onPick).not.toHaveBeenCalled();
   });
 
+  it("scrolls sideways on the mouse wheel while it can, leaving the wheel to the page at its ends", () => {
+    const { getByRole } = renderStrip({ images: ["a", "b", "c", "d", "e", "f"].map(picture) });
+    const strip = getByRole("toolbar");
+    Object.defineProperties(strip, {
+      scrollWidth: { configurable: true, value: 1000 },
+      clientWidth: { configurable: true, value: 200 },
+    });
+    const wheel = (deltaY: number) => {
+      const event = new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true });
+      act(() => {
+        strip.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+
+    expect(wheel(-100)).toBe(false);
+    expect(strip.scrollLeft).toBe(0);
+
+    expect(wheel(100)).toBe(true);
+    expect(strip.scrollLeft).toBe(100);
+
+    strip.scrollLeft = 800;
+
+    expect(wheel(100)).toBe(false);
+    expect(strip.scrollLeft).toBe(800);
+  });
+
   it("makes the picked thumbnail its one tab stop, and scrolls to it when it changes", () => {
     const images = [picture("a"), picture("b"), picture("c")];
     const scrollIntoView = vi.fn<() => void>();
