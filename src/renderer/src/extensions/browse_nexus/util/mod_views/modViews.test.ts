@@ -242,33 +242,37 @@ describe("toStoredFilters", () => {
 describe("changedStoredFilters", () => {
   it("keeps only what differs, each game's categories in any order", () => {
     expect(
-      changedStoredFilters(
-        {
+      changedStoredFilters({
+        change: {
           timeRange: "7",
           adult: "include",
           categories: { [skyrim]: ["Weapons", "Armour"], [stardew]: ["Crops"] },
         },
-        { timeRange: "7", categories: { [skyrim]: ["Armour", "Weapons"] } },
-      ),
+        from: { timeRange: "7", categories: { [skyrim]: ["Armour", "Weapons"] } },
+      }),
     ).toEqual({ categories: { [stardew]: ["Crops"] } });
   });
 
   it("drops a game's categories once they're back to none, as it was saved without them", () => {
-    expect(changedStoredFilters({ categories: { [skyrim]: [] } }, {})).toEqual({});
+    expect(changedStoredFilters({ change: { categories: { [skyrim]: [] } }, from: {} })).toEqual(
+      {},
+    );
   });
 });
 
 describe("otherGamesFilters", () => {
   it("keeps only other games' categories", () => {
     expect(
-      otherGamesFilters(
-        { timeRange: "7", categories: { [skyrim]: ["Armour"], [stardew]: ["Crops"] } },
-        skyrim,
-      ),
+      otherGamesFilters({
+        filters: { timeRange: "7", categories: { [skyrim]: ["Armour"], [stardew]: ["Crops"] } },
+        gameDomain: skyrim,
+      }),
     ).toEqual({ categories: { [stardew]: ["Crops"] } });
   });
 
   it("is nothing once no other game has any", () => {
-    expect(otherGamesFilters({ categories: { [skyrim]: ["Armour"] } }, skyrim)).toBeUndefined();
+    expect(
+      otherGamesFilters({ filters: { categories: { [skyrim]: ["Armour"] } }, gameDomain: skyrim }),
+    ).toBeUndefined();
   });
 });

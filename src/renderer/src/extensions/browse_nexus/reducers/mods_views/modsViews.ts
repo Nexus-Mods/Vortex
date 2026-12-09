@@ -68,15 +68,33 @@ const changeCustom = (
   };
 };
 
+/** A view of the user's own, and the unsaved changes to give it. */
+interface IWithChangesOptions {
+  /** The view. */
+  view: IBrowseModsView;
+  /** Its unsaved changes; empty for none. */
+  unsaved: IModViewChange;
+}
+
 /** A view of the user's own with these unsaved changes; none, if they're empty. */
-const withChanges = (view: IBrowseModsView, unsaved: IModViewChange): IBrowseModsView => {
+const withChanges = ({ view, unsaved }: IWithChangesOptions): IBrowseModsView => {
   const { unsaved: _unsaved, ...saved } = view;
-  return Object.keys(unsaved).length ? { ...saved, unsaved } : saved;
+
+  if (!Object.keys(unsaved).length) {
+    return saved;
+  }
+
+  return { ...saved, unsaved };
 };
 
 /** Filters for a change, if there are any. */
-const filtersChange = (filters: Partial<ModStoredFilters> | undefined): IModViewChange =>
-  filters && Object.keys(filters).length ? { filters } : {};
+const filtersChange = (filters: Partial<ModStoredFilters> | undefined): IModViewChange => {
+  if (!filters || !Object.keys(filters).length) {
+    return {};
+  }
+
+  return { filters };
+};
 
 /**
  * A view of the user's own's unsaved changes with the change made, keeping only what differs from
@@ -84,14 +102,15 @@ const filtersChange = (filters: Partial<ModStoredFilters> | undefined): IModView
  */
 const withUnsaved = (view: IBrowseModsView, change: IModViewChange): IBrowseModsView => {
   const sort = { ...view.sort, ...view.unsaved?.sort, ...change.sort };
-  const filters = changedStoredFilters(
-    { ...view.unsaved?.filters, ...change.filters },
-    view.filters,
-  );
+  const filters = changedStoredFilters({
+    change: { ...view.unsaved?.filters, ...change.filters },
+    from: view.filters,
+  });
+  const isSortChanged = sort.field !== view.sort.field || sort.direction !== view.sort.direction;
 
-  return withChanges(view, {
-    ...(sort.field !== view.sort.field || sort.direction !== view.sort.direction ? { sort } : {}),
-    ...filtersChange(filters),
+  return withChanges({
+    view,
+    unsaved: { ...(isSortChanged && { sort }), ...filtersChange(filters) },
   });
 };
 
@@ -119,7 +138,7 @@ export const browseModsViewsReducer = actionsToReducerSpec(defaultState, actions
     changeCustom(state, viewId, (view) => withUnsaved(view, change)),
   updateBrowseModsView: (state, { viewId, gameDomain }) =>
     changeCustom(state, viewId, (view) => {
-      const others = otherGamesFilters(view.unsaved?.filters, gameDomain);
+      const others = otherGamesFilters({ filters: view.unsaved?.filters, gameDomain });
       const { categories, ...rest } = view.unsaved?.filters ?? {};
       const ofGame = gameDomain && categories?.[gameDomain];
       const saved: IBrowseModsView = {
@@ -132,11 +151,14 @@ export const browseModsViewsReducer = actionsToReducerSpec(defaultState, actions
         },
       };
 
-      return withChanges(saved, filtersChange(others));
+      return withChanges({ view: saved, unsaved: filtersChange(others) });
     }),
   clearBrowseModsViewChanges: (state, { viewId, gameDomain }) =>
     changeCustom(state, viewId, (view) =>
-      withChanges(view, filtersChange(otherGamesFilters(view.unsaved?.filters, gameDomain))),
+      withChanges({
+        view,
+        unsaved: filtersChange(otherGamesFilters({ filters: view.unsaved?.filters, gameDomain })),
+      }),
     ),
   // Back to the first preset if it was open.
   removeBrowseModsView: (state, viewId) => ({

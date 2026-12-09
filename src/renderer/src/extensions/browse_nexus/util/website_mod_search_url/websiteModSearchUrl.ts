@@ -27,7 +27,7 @@ const WEBSITE_SORTS: Record<ModSortField, string> = {
 
 /**
  * The game's mods on Nexus Mods, searched, sorted and filtered as Browse has them, in the query the
- * website's mod listing reads. All time, and all content, are the site's defaults, so they're left
+ * website's mod listing reads, categories by name. All time, and all content, are the site's defaults, so they're left
  * out; with all content the site also goes by the user's own preference. Mods that don't support
  * Vortex aren't left out, so the site can show what Browse hides.
  */
@@ -55,6 +55,10 @@ export const websiteModSearchUrl = (
 
   if (filters.adult === "only") {
     query.set("showAdultContent", "true");
+  }
+
+  for (const name of filters.categories) {
+    query.append("categoryName", name);
   }
 
   return `${NEXUS_BASE_URL}/games/${domain}/mods?${query}`;

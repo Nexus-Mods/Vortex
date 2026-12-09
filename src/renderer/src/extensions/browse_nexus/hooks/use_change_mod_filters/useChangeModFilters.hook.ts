@@ -15,7 +15,11 @@ export const useChangeModFilters = (search: IModSearch) => {
     const changed: Partial<IModFilters> = Object.fromEntries(
       Object.entries(change).filter(
         ([key]) =>
-          !isSameFilter(key as keyof IModFilters, { ...search.filters, ...change }, search.filters),
+          !isSameFilter({
+            key: key as keyof IModFilters,
+            filters: { ...search.filters, ...change },
+            other: search.filters,
+          }),
       ),
     );
 

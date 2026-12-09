@@ -8,6 +8,8 @@ import type {
   paths as internalPaths,
 } from "./generated/nexus-api-v3-internal";
 
+// Ids and domains are plain strings here, as this package has no `@vortex/shared`; callers brand them.
+
 export interface NexusV3ClientOptions {
   baseUrl: string;
   /** User-Agent header, e.g. `Vortex/1.2.3`. The caller supplies the app version. */
