@@ -1,5 +1,5 @@
 import { Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
-import React, { type KeyboardEvent, type MouseEvent, useRef } from "react";
+import React, { type KeyboardEvent, type MouseEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/components/button/Button";
@@ -26,7 +26,27 @@ interface IGalleryViewerProps {
   onPage?: (direction: GalleryDirection) => void;
   /** Told to close: the close button, Escape or a click on the background. */
   onClose: () => void;
+  /** Called once it has gone and Headless UI has put focus back, to move focus somewhere else. */
+  onClosed?: () => void;
 }
+
+interface IClosedSignalProps {
+  /** Called once, a microtask after this unmounts. */
+  onClosed?: () => void;
+}
+
+/**
+ * Calls `onClosed` a microtask after it unmounts. Inside the panel, its cleanup runs after the
+ * focus trap's, which wraps it, so its microtask lands after Headless UI puts focus back.
+ */
+const ClosedSignal = ({ onClosed }: IClosedSignalProps) => {
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
+
+  useEffect(() => () => queueMicrotask(() => onClosedRef.current?.()), []);
+
+  return null;
+};
 
 /** Whether a click landed on the picture, a control, the strip or the counter, rather than the background. */
 const isOnContent = (target: EventTarget) =>
@@ -92,6 +112,7 @@ export const GalleryViewer = ({
   onPick,
   onPage,
   onClose,
+  onClosed,
 }: IGalleryViewerProps) => {
   const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -159,6 +180,8 @@ export const GalleryViewer = ({
         onClick={closeOnBackground}
         onKeyDown={moveByKey}
       >
+        <ClosedSignal onClosed={onClosed} />
+
         <div className="flex items-center justify-between">
           <span
             aria-live="polite"

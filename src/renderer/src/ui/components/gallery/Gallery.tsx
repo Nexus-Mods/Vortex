@@ -89,7 +89,7 @@ const LargePicture = ({ image, isAdult, isLoading, onOpen }: ILargePictureProps)
  * them all. Clicking the picture, or the expand button that shows at its top right while it's
  * hovered or focused, opens it in a {@link GalleryViewer} filling the window; the button is the
  * way in for a comparison, whose clicks move its slider, and for the keyboard. Neither opens
- * anything while the pictures load. Closing leaves focus on the expand button and the gallery on
+ * anything while the pictures load. Closing leaves focus on the picked thumbnail and the gallery on
  * the picture last viewed. A comparison shows large as a {@link CompareSlider}. Counts opening
  * full screen, picks and paging in either view, each as the `galleryType` it's given. The large
  * picture is never a scroll anchor: a new one sits higher or lower in its frame, and the browser
@@ -105,7 +105,7 @@ export const Gallery = ({
   trackingProperties,
 }: IGalleryProps) => {
   const { t } = useTranslation();
-  const expandRef = useRef<HTMLButtonElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const tracker = useGalleryTracker({ galleryType, trackingProperties });
 
@@ -116,7 +116,6 @@ export const Gallery = ({
       return;
     }
 
-    expandRef.current?.focus();
     setIsViewerOpen(true);
     tracker.trackViewerOpened({
       image_index: picked + 1,
@@ -153,7 +152,6 @@ export const Gallery = ({
               className="absolute top-2.5 right-2.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
               data-testid="gallery-expand"
               leftIcon="fullscreen"
-              ref={expandRef}
               size="sm"
               onClick={() => open("expand_button")}
             />
@@ -161,14 +159,16 @@ export const Gallery = ({
         )}
       </div>
 
-      <GalleryStrip
-        images={images}
-        isAdult={isAdult}
-        isLoading={isLoading}
-        picked={picked}
-        onPage={(direction) => tracker.trackPaged({ direction, surface: "inline" })}
-        onPick={pick("inline")}
-      />
+      <div ref={stripRef}>
+        <GalleryStrip
+          images={images}
+          isAdult={isAdult}
+          isLoading={isLoading}
+          picked={picked}
+          onPage={(direction) => tracker.trackPaged({ direction, surface: "inline" })}
+          onPick={pick("inline")}
+        />
+      </div>
 
       <GalleryViewer
         images={images}
@@ -176,6 +176,9 @@ export const Gallery = ({
         isOpen={isViewerOpen}
         picked={picked}
         onClose={() => setIsViewerOpen(false)}
+        onClosed={() =>
+          stripRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus()
+        }
         onPage={(direction) => tracker.trackPaged({ direction, surface: "viewer" })}
         onPick={pick("viewer")}
       />
