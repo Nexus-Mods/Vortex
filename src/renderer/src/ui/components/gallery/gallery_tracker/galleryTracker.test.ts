@@ -5,7 +5,7 @@ import type { IExtensionApi } from "@/types/IExtensionContext";
 import { createGalleryTracker } from "./galleryTracker";
 
 const trackerFor = (scope: Parameters<typeof createGalleryTracker>[1]) => {
-  const emit = vi.fn();
+  const emit = vi.fn<(event: string, payload: { properties: Record<string, unknown> }) => void>();
   const tracker = createGalleryTracker({ events: { emit } } as unknown as IExtensionApi, scope);
 
   return { emit, tracker };

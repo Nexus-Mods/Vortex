@@ -1,0 +1,200 @@
+import { Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
+import React, { type KeyboardEvent, type MouseEvent, useRef } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Button } from "@/ui/components/button/Button";
+import { CompareSlider } from "@/ui/components/compare_slider/CompareSlider";
+import { AdultAwareImage } from "@/ui/components/image/AdultAwareImage";
+import { useTrackOpenModal } from "@/ui/components/modal/use_open_modals/useOpenModals.hook";
+import { Tooltip } from "@/ui/components/tooltip/Tooltip";
+
+import type { GalleryDirection, GalleryInput, IGalleryImage } from "../gallery.types";
+import { GalleryStrip } from "../gallery_strip/GalleryStrip";
+
+interface IGalleryViewerProps {
+  /** The pictures to move between. */
+  images: IGalleryImage[];
+  /** Shown while true. */
+  isOpen: boolean;
+  /** The picture shown, and the strip's picked thumbnail. */
+  picked: number;
+  /** Blurs every picture for a user who hasn't opted into adult content. */
+  isAdult: boolean;
+  /** Told the index picked and how: by the strip, the side arrows or the arrow keys. */
+  onPick: (index: number, input: GalleryInput) => void;
+  /** Told which way the strip's arrows paged it. */
+  onPage?: (direction: GalleryDirection) => void;
+  /** Told to close: the close button, Escape or a click on the background. */
+  onClose: () => void;
+}
+
+/** Whether a click landed on the picture or a control, rather than the background around them. */
+const isOnContent = (target: EventTarget) =>
+  target instanceof Element && !!target.closest("img, button, input");
+
+/**
+ * A gallery filling the Vortex window over a dark background: a counter and a close button along
+ * the top, the picture between previous and next arrows, and the strip along the bottom. The
+ * picture is fitted to the space at its own shape, never past its natural size; a comparison is a
+ * slider in its 16:9 box, as large as fits. The arrow keys move from anywhere in it, stopping at
+ * the ends, except while the slider has focus, and never reach what's behind it. Escape, the
+ * close button and a click on the background close it. It opens with focus on itself rather
+ * than its first control, so no tooltip opens with it to swallow the first Escape. Built on Headless UI's `Dialog`, it tells
+ * the legacy modals it's open so they leave Escape and focus to it.
+ */
+export const GalleryViewer = ({
+  images,
+  isOpen,
+  picked,
+  isAdult,
+  onPick,
+  onPage,
+  onClose,
+}: IGalleryViewerProps) => {
+  const { t } = useTranslation();
+  const panelRef = useRef<HTMLDivElement>(null);
+  useTrackOpenModal(isOpen);
+
+  const shown = images[picked];
+  const hasPrevious = picked > 0;
+  const hasNext = picked < images.length - 1;
+
+  const moveByKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.target instanceof HTMLInputElement) {
+      return;
+    }
+
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+
+    if (!step) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const next = picked + step;
+
+    if (next < 0 || next >= images.length) {
+      return;
+    }
+
+    onPick(next, "keyboard");
+  };
+
+  const closeOnBackground = (event: MouseEvent) => {
+    if (isOnContent(event.target)) {
+      return;
+    }
+
+    onClose();
+  };
+
+  return (
+    <Dialog
+      className="fixed inset-0 z-modal flex"
+      initialFocus={panelRef}
+      open={isOpen}
+      onClose={onClose}
+    >
+      <DialogBackdrop className="fixed inset-0 bg-scrim-800" />
+
+      <DialogPanel
+        className="relative flex size-full flex-col gap-y-3 p-4 focus:outline-none"
+        ref={panelRef}
+        tabIndex={-1}
+        onClick={closeOnBackground}
+        onKeyDown={moveByKey}
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-neutral-strong" data-testid="gallery-viewer-counter">
+            {`${picked + 1} / ${images.length}`}
+          </span>
+
+          <Tooltip content={t("Close")}>
+            <Button
+              appearance="scrim"
+              aria-label={t("Close")}
+              brand="neutral"
+              data-testid="gallery-viewer-close"
+              leftIcon="close"
+              size="sm"
+              onClick={onClose}
+            />
+          </Tooltip>
+        </div>
+
+        <div className="relative flex min-h-0 flex-1 items-center justify-center gap-x-3">
+          <div className="w-8 shrink-0">
+            {hasPrevious && (
+              <Tooltip content={t("Previous image")}>
+                <Button
+                  appearance="scrim"
+                  aria-label={t("Previous image")}
+                  brand="neutral"
+                  data-testid="gallery-viewer-previous"
+                  leftIcon="chevron_left"
+                  size="sm"
+                  onClick={() => onPick(picked - 1, "pointer")}
+                />
+              </Tooltip>
+            )}
+          </div>
+
+          <div
+            className="[container-type:size] flex size-full min-w-0 items-center justify-center"
+            data-testid="gallery-viewer-picture"
+          >
+            {shown?.before ? (
+              <div className="w-[min(100cqw,calc(100cqh*16/9))]">
+                <CompareSlider
+                  after={{ src: shown.url, blurredSrc: shown.blurredUrl }}
+                  before={{ src: shown.before.url, blurredSrc: shown.before.blurredUrl }}
+                  isAdult={isAdult}
+                  key={shown.url}
+                  title={shown.title}
+                />
+              </div>
+            ) : (
+              !!shown && (
+                <AdultAwareImage
+                  alt={shown.title ?? ""}
+                  blurredSrc={shown.blurredUrl}
+                  className="size-full"
+                  isAdult={isAdult}
+                  isStyled={false}
+                  key={shown.url}
+                  src={shown.url}
+                />
+              )
+            )}
+          </div>
+
+          <div className="flex w-8 shrink-0 justify-end">
+            {hasNext && (
+              <Tooltip content={t("Next image")}>
+                <Button
+                  appearance="scrim"
+                  aria-label={t("Next image")}
+                  brand="neutral"
+                  data-testid="gallery-viewer-next"
+                  leftIcon="chevron_right"
+                  size="sm"
+                  onClick={() => onPick(picked + 1, "pointer")}
+                />
+              </Tooltip>
+            )}
+          </div>
+        </div>
+
+        <GalleryStrip
+          className="mx-auto w-full max-w-3xl"
+          images={images}
+          isAdult={isAdult}
+          picked={picked}
+          onPage={onPage}
+          onPick={onPick}
+        />
+      </DialogPanel>
+    </Dialog>
+  );
+};
