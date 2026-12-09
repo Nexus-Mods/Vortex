@@ -105,6 +105,32 @@ describe("runElevated", () => {
     });
   });
 
+  it("puts the unpacked and packed app modules on the search path", () => {
+    const original = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+    Object.defineProperty(process, "resourcesPath", {
+      value: path.join("C:", "Vortex", "resources"),
+      configurable: true,
+    });
+    return runElevated("ipcPath", dummy)
+      .then(() => {
+        const match = /let moduleRoot = (\[.*?\]);/.exec(mockWrites[0]);
+        const moduleRoot: string[] = JSON.parse(match[1]);
+        const unpacked = moduleRoot.findIndex((p) =>
+          p.endsWith("/resources/app.asar.unpacked/node_modules"),
+        );
+        const packed = moduleRoot.findIndex((p) => p.endsWith("/resources/app.asar/node_modules"));
+        expect(unpacked).toBe(0);
+        expect(packed).toBe(1);
+      })
+      .finally(() => {
+        if (original === undefined) {
+          delete (process as { resourcesPath?: string }).resourcesPath;
+        } else {
+          Object.defineProperty(process, "resourcesPath", original);
+        }
+      });
+  });
+
   it("passes arguments", () => {
     return runElevated("ipcPath", dummy, {
       answer: 42,

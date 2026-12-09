@@ -148,17 +148,17 @@ export function runElevated(
       const modulePaths = getRealNodeModulePaths(process.cwd()).map((p) => p.split("\\").join("/"));
 
       // In production builds the elevated Node child runs with
-      // ELECTRON_RUN_AS_NODE, which disables Electron's asar resolution.
-      // Asar-unpacked deps (e.g. json-socket) live under
-      // resources/app.asar.unpacked/node_modules and must be on the
-      // require search path explicitly. In dev the path doesn't exist
-      // and is harmless. See issue #23043.
+      // ELECTRON_RUN_AS_NODE, and its search path doesn't include the app's
+      // own node_modules. Both locations go on it explicitly: asar-unpacked
+      // deps (e.g. json-socket) under resources/app.asar.unpacked, and
+      // everything else (e.g. permissions) inside resources/app.asar, which
+      // Electron can still read in this mode. In dev neither path exists and
+      // both are harmless. See issues #23043 and #25147.
       if (process.resourcesPath) {
         modulePaths.unshift(
-          path
-            .join(process.resourcesPath, "app.asar.unpacked", "node_modules")
-            .split("\\")
-            .join("/"),
+          ...["app.asar.unpacked", "app.asar"].map((archive) =>
+            path.join(process.resourcesPath, archive, "node_modules").split("\\").join("/"),
+          ),
         );
       }
 
