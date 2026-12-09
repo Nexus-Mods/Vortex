@@ -49,9 +49,7 @@ const LargePicture = ({ image, isAdult, isLoading, onOpen }: ILargePictureProps)
       <div
         aria-hidden
         data-gallery-placeholder
-        className={joinClasses(["aspect-mod w-full rounded-sm bg-surface-translucent-mid"], {
-          "animate-pulse": isLoading,
-        })}
+        className={joinClasses(["nxm-gallery-placeholder"], { "nxm-gallery-loading": isLoading })}
       />
     );
   }
@@ -72,10 +70,9 @@ const LargePicture = ({ image, isAdult, isLoading, onOpen }: ILargePictureProps)
     <AdultAwareImage
       alt={image.title ?? ""}
       blurredSrc={isLoading ? undefined : image.blurredUrl}
-      className={joinClasses(["w-full rounded-sm [overflow-anchor:none]"], {
-        "cursor-zoom-in": !isLoading,
+      className={joinClasses(["nxm-gallery-picture"], {
+        "nxm-gallery-picture-zoomable": !isLoading,
       })}
-      imageType="mod"
       isAdult={isAdult}
       isLoading={isLoading}
       src={isLoading ? undefined : image.url}
@@ -139,8 +136,8 @@ export const Gallery = ({
   }
 
   return (
-    <div className="flex flex-col gap-y-2">
-      <div className="group relative" data-testid="gallery-large">
+    <div className="nxm-gallery">
+      <div className="nxm-gallery-main" data-testid="gallery-main">
         <LargePicture image={shown} isAdult={isAdult} isLoading={isLoading} onOpen={open} />
 
         {!!shown && !isLoading && (
@@ -149,7 +146,7 @@ export const Gallery = ({
               appearance="scrim"
               aria-label={t("View full screen")}
               brand="neutral"
-              className="absolute top-2.5 right-2.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+              className="nxm-gallery-expand"
               data-testid="gallery-expand"
               leftIcon="fullscreen"
               size="sm"

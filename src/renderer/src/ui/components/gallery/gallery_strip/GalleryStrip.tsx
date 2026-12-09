@@ -22,9 +22,6 @@ const STRIP_LENGTH = 5;
 /** How long each thumbnail waits after the one before it to fade in. */
 const FADE_STAGGER_MS = 60;
 
-/** A thumbnail's width, a fifth of the strip less its gaps. */
-const THUMBNAIL_WIDTH = "w-[calc((100%-4*0.375rem)/5)]";
-
 interface IGalleryStripProps {
   /** The pictures, as thumbnails. */
   images: IGalleryImage[];
@@ -38,8 +35,6 @@ interface IGalleryStripProps {
   onPick: (index: number, input: GalleryInput) => void;
   /** Told which way the arrows paged the strip. */
   onPage?: (direction: GalleryDirection) => void;
-  /** Classes for the strip's outer row, such as the viewer's width. */
-  className?: string;
 }
 
 /** What a ref to the strip can do. */
@@ -59,7 +54,7 @@ export interface IGalleryStripHandle {
  * A ref to it can put focus on the picked thumbnail.
  */
 export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
-  ({ images, picked, isAdult, isLoading, onPick, onPage, className }, ref) => {
+  ({ images, picked, isAdult, isLoading, onPick, onPage }, ref) => {
     const { t } = useTranslation();
     const stripRef = useRef<HTMLDivElement>(null);
     const thumbnailsRef = useRef<Array<HTMLButtonElement | null>>([]);
@@ -165,10 +160,10 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
     };
 
     return (
-      <div className={joinClasses(["relative flex items-center", className])}>
+      <div className="nxm-gallery-strip">
         <div
           aria-label={t("Images")}
-          className="-m-1 flex min-w-0 flex-1 snap-x scroll-px-1 scrollbar-none gap-x-1.5 overflow-x-auto p-1"
+          className="nxm-gallery-strip-track"
           ref={stripRef}
           role="toolbar"
           onKeyDown={pickByKey}
@@ -180,13 +175,9 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
             return (
               <div
                 aria-hidden={!image || undefined}
-                className={joinClasses(
-                  [
-                    THUMBNAIL_WIDTH,
-                    "relative aspect-mod shrink-0 snap-start rounded-xs bg-surface-translucent-mid",
-                  ],
-                  { "animate-pulse": isLoading && !image },
-                )}
+                className={joinClasses(["nxm-gallery-strip-slot"], {
+                  "nxm-gallery-loading": isLoading && !image,
+                })}
                 data-gallery-placeholder={!image || undefined}
                 key={index}
               >
@@ -199,7 +190,7 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
                       { index: index + 1, count: images.length },
                     )}
                     aria-pressed={index === picked}
-                    className="block w-full animate-fade-in rounded-xs"
+                    className="nxm-gallery-strip-thumbnail"
                     ref={(element) => (thumbnailsRef.current[index] = element)}
                     style={{
                       animationDelay: `${Math.min(index, STRIP_LENGTH - 1) * FADE_STAGGER_MS}ms`,
@@ -211,10 +202,7 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
                     <AdultAwareImage
                       alt=""
                       blurredSrc={image.blurredThumbnailUrl}
-                      className={joinClasses(["w-full rounded-xs bg-transparent"], {
-                        "[&_.nxm-image-frame]:border-neutral-strong": index === picked,
-                      })}
-                      imageType="mod"
+                      className="nxm-gallery-strip-picture"
                       isAdult={isAdult}
                       src={image.thumbnailUrl}
                     />
@@ -225,7 +213,7 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
                   <Pill
                     appearance="scrim"
                     aria-hidden
-                    className="pointer-events-none absolute top-1 left-1"
+                    className="nxm-gallery-strip-compare-pill"
                     data-testid="gallery-compare-pill"
                   >
                     {t("Compare")}
@@ -242,7 +230,7 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
               appearance="scrim"
               aria-label={t("Earlier images")}
               brand="neutral"
-              className="absolute left-1"
+              className="nxm-gallery-strip-back"
               data-testid="gallery-strip-back"
               leftIcon="chevron_left"
               size="sm"
@@ -257,7 +245,7 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
               appearance="scrim"
               aria-label={t("Later images")}
               brand="neutral"
-              className="absolute right-1"
+              className="nxm-gallery-strip-forward"
               data-testid="gallery-strip-forward"
               leftIcon="chevron_right"
               size="sm"

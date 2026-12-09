@@ -57,7 +57,7 @@ const renderViewer = (props: Partial<ComponentProps<typeof GalleryViewer>> = {})
 const sources = () =>
   [
     ...within(screen.getByRole("dialog"))
-      .getByTestId("gallery-viewer-picture")
+      .getByTestId("gallery-viewer-frame")
       .querySelectorAll("img"),
   ].map((img) => img.getAttribute("src"));
 
@@ -74,7 +74,9 @@ describe("GalleryViewer", () => {
     renderViewer();
     await settleTransitions();
 
-    expect(screen.getByTestId("gallery-viewer-backdrop")).toHaveClass("bg-surface-base");
+    expect(screen.getByTestId("gallery-viewer-backdrop")).toHaveClass(
+      "nxm-gallery-viewer-backdrop",
+    );
   });
 
   it("shows nothing while closed", () => {
@@ -212,7 +214,7 @@ describe("GalleryViewer", () => {
 
   it("closes on a click on the background, not on the picture", async () => {
     const { onClose } = renderViewer();
-    const area = screen.getByTestId("gallery-viewer-picture");
+    const area = screen.getByTestId("gallery-viewer-frame");
 
     await userEvent.click(area.querySelector("img")!);
     expect(onClose).not.toHaveBeenCalled();

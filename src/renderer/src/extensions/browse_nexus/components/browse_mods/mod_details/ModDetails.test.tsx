@@ -135,7 +135,7 @@ describe("ModDetails", () => {
     const placeholders = () => document.querySelectorAll("[data-gallery-placeholder]");
 
     expect(placeholders()).toHaveLength(6);
-    expect(placeholders()[0]).toHaveClass("animate-pulse");
+    expect(placeholders()[0]).toHaveClass("nxm-gallery-loading");
 
     await respond(makeMod());
 
