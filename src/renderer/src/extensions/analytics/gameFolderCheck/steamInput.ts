@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { VortexGameId } from "@vortex/shared";
+import { GameStoreId, type VortexGameId } from "@vortex/shared";
 import type { IGameFolderCheckInput, IGameFolderCheckLimits } from "@vortex/shared/ipc";
 
 import type { IState } from "../../../types/IState";
@@ -15,7 +15,7 @@ import { convertGameIdReverse } from "../../nexus_integration/util/convertGameId
 
 export function isSteamGame(state: IState, gameId: VortexGameId): boolean {
   const discovery = discoveryByGame(state, gameId);
-  return discovery?.path !== undefined && discovery.store === "steam";
+  return discovery?.path !== undefined && discovery.store === GameStoreId.Steam;
 }
 
 /**
@@ -67,7 +67,7 @@ export function steamEntryFor(state: IState, gameId: VortexGameId): ISteamEntry 
  */
 export function canCheckSteamFolder(state: IState, gameId: VortexGameId): boolean {
   const discovery = discoveryByGame(state, gameId);
-  if (discovery?.path !== undefined && discovery.store !== "steam") return false;
+  if (discovery?.path !== undefined && discovery.store !== GameStoreId.Steam) return false;
   const entry = steamEntryFor(state, gameId);
   return entry?.gamePath !== undefined && entry.installData !== undefined;
 }

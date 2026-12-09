@@ -1,6 +1,6 @@
 import * as path from "node:path";
 
-import { parseError } from "@vortex/shared";
+import { GameStoreId, parseError } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 import * as winapi from "winapi-bindings";
 import { z } from "zod";
@@ -12,7 +12,7 @@ import { GameEntryNotFound } from "../types/IGameStore";
 import type { IGameStoreEntry } from "../types/IGameStoreEntry";
 
 const ITEM_EXT = "item";
-const STORE_ID = "epic";
+const STORE_ID = GameStoreId.Epic;
 const STORE_NAME = "Epic Games Launcher";
 const STORE_PRIORITY = 60;
 
@@ -48,7 +48,7 @@ export function findEpicDataPath(): string | undefined {
  *  "(C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests" by default
  */
 export class EpicGamesLauncher implements IGameStore {
-  public id: string = STORE_ID;
+  public id: GameStoreId = STORE_ID;
   public name: string = STORE_NAME;
   public priority: number = STORE_PRIORITY;
 

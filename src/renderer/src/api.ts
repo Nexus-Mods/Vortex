@@ -38,4 +38,6 @@ export {
   NexusGameDomain,
   GameUid,
   RecordedGameUid,
+  GameStoreId,
+  toGameStoreId,
 } from "@vortex/shared";

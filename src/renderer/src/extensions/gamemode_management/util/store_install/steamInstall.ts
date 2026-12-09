@@ -1,3 +1,4 @@
+import { GameStoreId } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 
 import type { IGame } from "@/types/IGame";
@@ -45,7 +46,7 @@ export async function scanSteamInstall(
 
   if (entry === undefined) {
     return {
-      storeId: "steam",
+      storeId: GameStoreId.Steam,
       install: null,
       failureReason: "store-entry-not-found",
     };
@@ -56,7 +57,7 @@ export async function scanSteamInstall(
   );
   if (manifest.status !== "parsed") {
     return {
-      storeId: "steam",
+      storeId: GameStoreId.Steam,
       install: null,
       // a manifest gone since the scan means the game was uninstalled or moved
       failureReason: manifest.status === "missing" ? "store-entry-not-found" : "acf-unreadable",
@@ -65,13 +66,13 @@ export async function scanSteamInstall(
   const data = manifest.value;
   if (data === undefined) {
     return {
-      storeId: "steam",
+      storeId: GameStoreId.Steam,
       install: null,
       failureReason: "acf-parse-failed",
     };
   }
   return {
-    storeId: "steam",
+    storeId: GameStoreId.Steam,
     install: {
       app_id: data.appId,
       build_id: data.buildId,
