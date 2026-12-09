@@ -17,6 +17,7 @@ import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMe
 import { PopoverMenuItem } from "@/ui/components/popover/popover_menu/PopoverMenuItem";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
+import { createSafeArea, SafeAreaContext } from "./safe_area/safeArea";
 import { isMenuInputFocused, menuInputOf } from "./takeFocus";
 import { useMenuVirtualizer } from "./use_menu_virtualizer/useMenuVirtualizer.hook";
 
@@ -158,6 +159,7 @@ export const PopoverMenu = ({
    * clears it, so a row keeps the highlight while the submenu it opened holds focus.
    */
   const currentRow = allActions.findIndex((action) => !!action.isCurrent && isFocusable(action));
+  const [safeArea] = useState(createSafeArea);
   const [focusedKey, setFocusedKey] = useState(() => {
     if (!autoFocus) {
       return undefined;
@@ -331,56 +333,58 @@ export const PopoverMenu = ({
   const Wrapper = groupWrapper?.Wrapper;
 
   return (
-    <div
-      aria-label={label}
-      className={joinClasses(["flex flex-col gap-y-0.5"], { "min-h-0 shrink": !!Wrapper })}
-      role="menu"
-      onKeyDown={handleKeyDown}
-      onMouseLeave={(event) => {
-        if (isMenuInputFocused(event.currentTarget)) {
-          setFocusedKey(undefined);
-        }
-      }}
-    >
-      {sections.map((section, sectionIndex) => (
-        <Fragment key={section[0].key}>
-          {sectionIndex > 0 && <DropdownDivider />}
+    <SafeAreaContext.Provider value={safeArea}>
+      <div
+        aria-label={label}
+        className={joinClasses(["flex flex-col gap-y-0.5"], { "min-h-0 shrink": !!Wrapper })}
+        role="menu"
+        onKeyDown={handleKeyDown}
+        onMouseLeave={(event) => {
+          if (isMenuInputFocused(event.currentTarget)) {
+            setFocusedKey(undefined);
+          }
+        }}
+      >
+        {sections.map((section, sectionIndex) => (
+          <Fragment key={section[0].key}>
+            {sectionIndex > 0 && <DropdownDivider />}
 
-          {section.map((row) => renderRow({ ...row, setPosition: !!Wrapper }))}
-        </Fragment>
-      ))}
+            {section.map((row) => renderRow({ ...row, setPosition: !!Wrapper }))}
+          </Fragment>
+        ))}
 
-      {!!Wrapper && !!sections.length && <DropdownDivider />}
+        {!!Wrapper && !!sections.length && <DropdownDivider />}
 
-      {!!Wrapper && !!listItems.length && (
-        <Wrapper>
-          <div
-            className="flex flex-col"
-            ref={list.listRef}
-            style={{ paddingBottom: list.paddingBottom }}
-          >
-            {list.items.map(({ index, gap }) => {
-              const item = listItems[index];
+        {!!Wrapper && !!listItems.length && (
+          <Wrapper>
+            <div
+              className="flex flex-col"
+              ref={list.listRef}
+              style={{ paddingBottom: list.paddingBottom }}
+            >
+              {list.items.map(({ index, gap }) => {
+                const item = listItems[index];
 
-              return (
-                <div
-                  className="flex flex-col pb-0.5"
-                  data-index={index}
-                  key={item.key}
-                  ref={list.measureElement}
-                  style={gap ? { marginTop: gap } : undefined}
-                >
-                  {item.kind === "row" ? (
-                    renderRow({ ...item, setPosition: true })
-                  ) : (
-                    <DropdownDivider />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </Wrapper>
-      )}
-    </div>
+                return (
+                  <div
+                    className="flex flex-col pb-0.5"
+                    data-index={index}
+                    key={item.key}
+                    ref={list.measureElement}
+                    style={gap ? { marginTop: gap } : undefined}
+                  >
+                    {item.kind === "row" ? (
+                      renderRow({ ...item, setPosition: true })
+                    ) : (
+                      <DropdownDivider />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Wrapper>
+        )}
+      </div>
+    </SafeAreaContext.Provider>
   );
 };

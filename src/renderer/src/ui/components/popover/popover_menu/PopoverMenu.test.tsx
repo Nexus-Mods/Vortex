@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1197,6 +1197,167 @@ describe("PopoverMenu", () => {
 
         await new Promise((resolve) => setTimeout(resolve, 300));
         expect(submenuOpen()).toBeInTheDocument();
+      });
+    });
+
+    // jsdom lays nothing out, so each test places the rows and the panel itself: the row along
+    // the top, a row under it, and the row's panel to their right.
+    describe("on the way to its panel", () => {
+      const toolsAction: IMenuAction = {
+        label: "Tools",
+        panelRole: "menu",
+        panel: ({ close, dismiss }) => (
+          <PopoverMenu
+            actions={[[plainAction("Logs")]]}
+            label="Tools"
+            onClose={close}
+            onSelect={dismiss}
+          />
+        ),
+      };
+      const helpOpen = () => screen.queryByRole("menuitem", { name: "Help centre" });
+      const toolsOpen = () => screen.queryByRole("menuitem", { name: "Logs" });
+
+      const place = (element: Element | null, x: number, y: number, height = 32) => {
+        if (element) {
+          vi.spyOn(element, "getBoundingClientRect").mockReturnValue(
+            DOMRect.fromRect({ x, y, width: 200, height }),
+          );
+        }
+      };
+
+      /** Opens the row's panel by hover, then lays out the row, the one under it and the panel. */
+      const openAndPlace = async ({ row, under, panel }: Record<string, () => Element | null>) => {
+        await userEvent.hover(row()!);
+        await waitFor(() => expect(panel()).toBeInTheDocument());
+        place(row(), 0, 0);
+        place(under(), 0, 32);
+        place(panel(), 208, 0, 200);
+        vi.useFakeTimers({
+          toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"],
+        });
+      };
+
+      /** Moves the pointer off the row at its lower right, onto the row under it, at `to`. */
+      const crossOnto = ({ row, under, to }: { row: Element; under: Element; to: number[] }) => {
+        const [clientX, clientY] = to;
+        fireEvent.mouseLeave(row, { clientX: 190, clientY: 30 });
+        fireEvent.mouseEnter(under, { clientX, clientY });
+        fireEvent.mouseMove(under, { clientX, clientY });
+      };
+
+      const moveOver = (element: Element, [clientX, clientY]: number[], after = 20) => {
+        act(() => vi.advanceTimersByTime(after));
+        fireEvent.mouseMove(element, { clientX, clientY });
+      };
+
+      afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      });
+
+      const openHelp = async () => {
+        await openMenu([[submenuAction(helpRows), toolsAction]]);
+        const help = () => screen.queryByRole("menuitem", { name: "Help" });
+        const tools = () => screen.queryByRole("menuitem", { name: "Tools" });
+        await openAndPlace({
+          row: help,
+          under: tools,
+          panel: () =>
+            screen.queryByRole("menu", { name: "Help" })?.closest("[data-anchor]") ?? null,
+        });
+
+        return { help: help()!, tools: tools()! };
+      };
+
+      it("keeps it open while the pointer crosses a row diagonally towards it", async () => {
+        const { help, tools } = await openHelp();
+
+        crossOnto({ row: help, under: tools, to: [195, 40] });
+        moveOver(tools, [199, 46]);
+        moveOver(tools, [203, 52]);
+        act(() => vi.advanceTimersByTime(20));
+
+        expect(helpOpen()).toBeInTheDocument();
+        expect(toolsOpen()).toBeNull();
+        expect(tools).not.toHaveFocus();
+      });
+
+      it("keeps it open while the pointer crosses a row slowly", async () => {
+        const { help, tools } = await openHelp();
+
+        crossOnto({ row: help, under: tools, to: [192, 36] });
+        moveOver(tools, [194, 39], 100);
+        moveOver(tools, [196, 42], 100);
+        moveOver(tools, [198, 45], 100);
+
+        expect(helpOpen()).toBeInTheDocument();
+        expect(toolsOpen()).toBeNull();
+      });
+
+      // The triangle's own check for a resting pointer is still pending as the pointer lands.
+      it("stays open once the pointer reaches it across a row", async () => {
+        const { help, tools } = await openHelp();
+
+        crossOnto({ row: help, under: tools, to: [195, 40] });
+        fireEvent.mouseLeave(tools, { clientX: 210, clientY: 50 });
+        fireEvent.mouseEnter(screen.getByRole("menu", { name: "Help" }), {
+          clientX: 210,
+          clientY: 50,
+        });
+        act(() => vi.advanceTimersByTime(300));
+
+        expect(helpOpen()).toBeInTheDocument();
+        expect(toolsOpen()).toBeNull();
+      });
+
+      it("opens the crossed row once the pointer stops on it", async () => {
+        const { help, tools } = await openHelp();
+
+        crossOnto({ row: help, under: tools, to: [195, 40] });
+        act(() => vi.advanceTimersByTime(300));
+
+        expect(toolsOpen()).toBeInTheDocument();
+        expect(helpOpen()).toBeNull();
+      });
+
+      it("opens the next row straight away when the pointer moves down the menu", async () => {
+        const { help, tools } = await openHelp();
+
+        fireEvent.mouseLeave(help, { clientX: 100, clientY: 31 });
+        fireEvent.mouseEnter(tools, { clientX: 100, clientY: 34 });
+        fireEvent.mouseMove(tools, { clientX: 100, clientY: 34 });
+
+        expect(toolsOpen()).toBeInTheDocument();
+      });
+
+      it("keeps a split row's actions open while the pointer crosses a row towards them", async () => {
+        await openMenu([
+          [
+            {
+              label: "My view",
+              menu: { label: "My view actions", actions: [[plainAction("Rename view")]] },
+            },
+            plainAction("Below"),
+          ],
+        ]);
+        // Room on the right, where the actions open beside the menu.
+        vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
+        const more = () => screen.queryByRole("button", { name: "My view actions" });
+        const below = () => screen.queryByRole("menuitem", { name: "Below" });
+        await openAndPlace({
+          row: more,
+          under: below,
+          panel: () =>
+            screen.queryByRole("menu", { name: "My view actions" })?.closest("[data-anchor]") ??
+            null,
+        });
+
+        crossOnto({ row: more()!, under: below()!, to: [195, 40] });
+        moveOver(below()!, [199, 46]);
+
+        expect(screen.getByRole("menuitem", { name: "Rename view" })).toBeInTheDocument();
+        expect(below()).not.toHaveFocus();
       });
     });
 

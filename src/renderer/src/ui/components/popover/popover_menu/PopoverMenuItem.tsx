@@ -1,4 +1,4 @@
-import React, { forwardRef } from "react";
+import React, { forwardRef, useContext } from "react";
 
 import { dropdownItemBrandClass } from "@/ui/components/dropdown/dropdownItemBrand";
 import { joinClasses } from "@/ui/utils/joinClasses";
@@ -7,6 +7,7 @@ import type { IPopoverMenuItemProps } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
 import { PopoverMenuPanelItem } from "./PopoverMenuPanelItem";
 import { PopoverMenuSplitItem } from "./PopoverMenuSplitItem";
+import { SafeAreaContext } from "./safe_area/safeArea";
 import { menuInputOf, takeFocus } from "./takeFocus";
 
 /** The row's role: a checkbox, one of a choice, or a plain item. */
@@ -44,6 +45,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
     const disabled = !!action.disabled || !!action.isLoading;
     // A disabled row with a pin stays reachable, so it can still be pinned: only its action is off.
     const keepsPin = disabled && !!action.pin;
+    const safeArea = useContext(SafeAreaContext);
 
     if (action.menu) {
       return (
@@ -114,7 +116,11 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
             event.preventDefault();
           }
         }}
-        onMouseEnter={(event) => takeFocus({ row: event.currentTarget, onTakeFocus })}
+        onMouseEnter={(event) => {
+          const row = event.currentTarget;
+          safeArea.hover(row, () => takeFocus({ row, onTakeFocus }));
+        }}
+        onMouseLeave={(event) => safeArea.leave(event.currentTarget)}
       >
         <PopoverMenuItemContent
           action={action}
