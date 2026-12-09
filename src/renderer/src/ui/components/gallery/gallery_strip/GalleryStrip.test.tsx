@@ -1,0 +1,165 @@
+import { act, render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import React, { type ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { IGalleryImage } from "../gallery.types";
+import { GalleryStrip } from "./GalleryStrip";
+
+// The user's adult content setting isn't needed here.
+vi.mock("react-redux", () => ({ useSelector: () => undefined }));
+vi.mock("@/extensions/nexus_integration/selectors", () => ({ userInfo: () => undefined }));
+
+/** A picture in each size, named for `name`. */
+const picture = (name: string): IGalleryImage => ({
+  url: `${name}.png`,
+  thumbnailUrl: `${name}-thumb.png`,
+  blurredUrl: `${name}-blurred-large.png`,
+  blurredThumbnailUrl: `${name}-blurred.png`,
+});
+
+const renderStrip = (props: Partial<ComponentProps<typeof GalleryStrip>> = {}) => {
+  const onPick = vi.fn();
+  const result = render(
+    <GalleryStrip images={[picture("a")]} isAdult={false} picked={0} onPick={onPick} {...props} />,
+  );
+
+  return { ...result, onPick };
+};
+
+describe("GalleryStrip", () => {
+  it("shows the strip of thumbnails even with only one picture", () => {
+    const { getByRole } = renderStrip();
+
+    expect(getByRole("toolbar", { name: "Images" })).toBeInTheDocument();
+  });
+
+  it("fills the strip to five with still placeholders when there are fewer pictures", () => {
+    const { container } = renderStrip({ images: [picture("a"), picture("b")] });
+    const placeholders = container.querySelectorAll("[data-gallery-placeholder]");
+
+    expect(placeholders).toHaveLength(3);
+    expect(placeholders[0]).not.toHaveClass("animate-pulse");
+  });
+
+  it("pulses the placeholders while more pictures load", () => {
+    const { container } = renderStrip({ isLoading: true });
+    const placeholders = container.querySelectorAll("[data-gallery-placeholder]");
+
+    expect(placeholders).toHaveLength(4);
+    expect(placeholders[0]).toHaveClass("animate-pulse");
+  });
+
+  it("fills a placeholder's slot in place when its picture arrives, so it stays under the tile", () => {
+    const thumb = picture("a");
+    const { container, rerender, onPick } = renderStrip({ images: [thumb], isLoading: true });
+    const slot = container.querySelectorAll("[data-gallery-placeholder]")[0];
+
+    rerender(
+      <GalleryStrip images={[thumb, picture("b")]} isAdult={false} picked={0} onPick={onPick} />,
+    );
+
+    expect(slot.isConnected).toBe(true);
+    expect(slot.querySelector("button")).toBeInTheDocument();
+    expect(slot).not.toHaveClass("animate-pulse");
+  });
+
+  it("frames each thumbnail over its slot's background, rather than adding its own", () => {
+    const { getByRole } = renderStrip();
+    const frame = getByRole("button", { name: /^Image/ }).querySelector(".nxm-image");
+
+    expect(frame).toHaveClass("bg-transparent");
+    expect(frame?.querySelector(".nxm-image-frame")).toBeInTheDocument();
+  });
+
+  it("fades the thumbnails in one after another, those past the strip with the last", () => {
+    const images = Array.from({ length: 7 }, (_, index) => picture(`${index}`));
+    const { getAllByRole } = renderStrip({ images });
+    const thumbnails = getAllByRole("button", { name: /^Image/ });
+
+    expect(thumbnails[0]).toHaveClass("animate-fade-in");
+    expect(thumbnails.map((thumbnail) => thumbnail.style.animationDelay)).toEqual([
+      "0ms",
+      "60ms",
+      "120ms",
+      "180ms",
+      "240ms",
+      "240ms",
+      "240ms",
+    ]);
+  });
+
+  it("shows the server's blurred thumbnails for adult pictures, blurring them no further", () => {
+    const images = [picture("a"), picture("b")];
+    const { container, rerender, onPick } = renderStrip({ images, isAdult: true });
+    const sources = () =>
+      [...container.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+
+    expect(sources()).toEqual(["a-blurred.png", "b-blurred.png"]);
+    expect(container.querySelector(".nxm-image-media-blurred")).not.toBeInTheDocument();
+
+    rerender(<GalleryStrip images={images} isAdult={false} picked={0} onPick={onPick} />);
+
+    expect(sources()).toEqual(["a-thumb.png", "b-thumb.png"]);
+  });
+
+  it("marks a comparison's thumbnail, in its pill and its label, and only then", () => {
+    const { getAllByRole, getAllByTestId } = renderStrip({
+      images: [{ ...picture("after"), before: picture("before") }, picture("plain")],
+    });
+    const [compared, plain] = getAllByRole("button", { name: /^Image/ }).map((button) =>
+      button.getAttribute("aria-label"),
+    );
+
+    expect(getAllByTestId("gallery-compare-pill")).toHaveLength(1);
+    expect(compared).not.toBe(plain);
+  });
+
+  it("tells which thumbnail was clicked, and with the arrow keys which was reached", async () => {
+    const images = [picture("a"), picture("b"), picture("c")];
+    const { getAllByRole, onPick } = renderStrip({ images });
+    const thumbnails = getAllByRole("button", { name: /^Image/ });
+
+    await userEvent.click(thumbnails[2]);
+    expect(onPick).toHaveBeenLastCalledWith(2, "pointer");
+
+    act(() => thumbnails[0].focus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(onPick).toHaveBeenLastCalledWith(1, "keyboard");
+
+    await userEvent.keyboard("{End}");
+    expect(onPick).toHaveBeenLastCalledWith(2, "keyboard");
+  });
+
+  it("stops at the ends", async () => {
+    const images = [picture("a"), picture("b"), picture("c")];
+    const first = renderStrip({ images });
+
+    act(() => first.getAllByRole("button", { name: /^Image/ })[0].focus());
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(first.onPick).not.toHaveBeenCalled();
+    first.unmount();
+
+    const last = renderStrip({ images, picked: 2 });
+
+    act(() => last.getAllByRole("button", { name: /^Image/ })[2].focus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(last.onPick).not.toHaveBeenCalled();
+  });
+
+  it("makes the picked thumbnail its one tab stop, and scrolls to it when it changes", () => {
+    const images = [picture("a"), picture("b"), picture("c")];
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const { getAllByRole, rerender, onPick } = renderStrip({ images });
+    const thumbnails = () => getAllByRole("button", { name: /^Image/ });
+
+    expect(thumbnails().map((thumbnail) => thumbnail.tabIndex)).toEqual([0, -1, -1]);
+    expect(thumbnails()[0]).toHaveAttribute("aria-pressed", "true");
+
+    rerender(<GalleryStrip images={images} isAdult={false} picked={2} onPick={onPick} />);
+
+    expect(thumbnails().map((thumbnail) => thumbnail.tabIndex)).toEqual([-1, -1, 0]);
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(thumbnails()[2]);
+  });
+});
