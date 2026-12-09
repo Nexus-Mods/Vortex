@@ -153,7 +153,7 @@ export const GalleryViewer = ({
       />
 
       <DialogPanel
-        className="relative flex size-full flex-col gap-y-3 p-4 focus:outline-none"
+        className="relative flex size-full flex-col gap-y-3 p-4 focus-visible:outline-none"
         ref={panelRef}
         tabIndex={-1}
         onClick={closeOnBackground}
