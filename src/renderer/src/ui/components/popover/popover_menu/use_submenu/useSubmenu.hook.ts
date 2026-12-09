@@ -1,15 +1,7 @@
 import { type HandleCloseContext, safePolygon } from "@floating-ui/react";
-import {
-  createContext,
-  type MouseEvent,
-  type RefObject,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, type RefObject, useContext, useEffect, useRef, useState } from "react";
 
-import { SafeAreaContext } from "../safe_area/safeArea";
+import { type IRowHover, rowHoverOf, SafeAreaContext } from "../safe_area/safeArea";
 import { isTypingIn } from "../takeFocus";
 
 const HOVER_CLOSE_DELAY = 150;
@@ -80,7 +72,8 @@ interface ISubmenuOptions {
  * rows it crosses are held back. Floating UI's `safePolygon` draws the triangle and gives up once
  * the pointer leaves it; resting in it a moment gives up too. The panel then closes as usual, and
  * the row under the pointer opens. Floating UI's own check for a resting pointer is off: it reads
- * a slow, careful move as resting, which is the move this is for.
+ * a slow, careful move as resting, which is the move this is for. A row going away with its
+ * triangle open drops the held row's hover rather than running it on a menu that's closing.
  */
 export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
   const hoverToggleRef = useRef(false);
@@ -90,12 +83,12 @@ export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
   const [panelElement, setPanelElement] = useState<HTMLElement | null>(null);
   const openedSide = useOpenedSide(panelElement, preferredSide);
   const safeArea = useContext(SafeAreaContext);
-  const stopSafeAreaRef = useRef<() => void>(undefined);
+  const watchRef = useRef<{ stop: () => void; drop: () => void }>(undefined);
 
   const stopSafeArea = () => {
-    const stop = stopSafeAreaRef.current;
-    stopSafeAreaRef.current = undefined;
-    stop?.();
+    const watch = watchRef.current;
+    watchRef.current = undefined;
+    watch?.stop();
   };
 
   const cancelHover = () => {
@@ -104,7 +97,15 @@ export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
     timerRef.current = undefined;
   };
 
-  useEffect(() => cancelHover, []);
+  useEffect(
+    () => () => {
+      const watch = watchRef.current;
+      watchRef.current = undefined;
+      watch?.drop();
+      cancelHover();
+    },
+    [],
+  );
 
   const isOpen = () => buttonRef.current?.getAttribute("aria-expanded") === "true";
 
@@ -127,46 +128,6 @@ export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
     }, HOVER_CLOSE_DELAY);
   };
 
-  /** Holds the open panel while the pointer heads for it, or closes it after a moment. */
-  const leaveRow = (event: MouseEvent<HTMLElement>) => {
-    const row = event.currentTarget;
-    safeArea.leave(row);
-    cancelHover();
-
-    if (!isOpen() || !panelElement) {
-      closeAfterHover();
-      return;
-    }
-
-    const end = safeArea.start();
-    const doc = row.ownerDocument;
-    let rest: ReturnType<typeof setTimeout> | undefined;
-    const giveUp = () => {
-      stopSafeArea();
-      closeAfterHover();
-    };
-    const triangle = safePolygon({ requireIntent: false })({
-      x: event.clientX,
-      y: event.clientY,
-      placement: openedSide,
-      elements: { domReference: row, floating: panelElement },
-      onClose: giveUp,
-    } as unknown as HandleCloseContext);
-    const onMove = (move: globalThis.MouseEvent) => {
-      clearTimeout(rest);
-      rest = setTimeout(giveUp, SAFE_AREA_REST);
-      triangle(move);
-    };
-
-    rest = setTimeout(giveUp, SAFE_AREA_REST);
-    doc.addEventListener("mousemove", onMove);
-    stopSafeAreaRef.current = () => {
-      clearTimeout(rest);
-      doc.removeEventListener("mousemove", onMove);
-      end();
-    };
-  };
-
   return {
     /** Whether the current click came from hover, which must still pass a real click's guard. */
     hoverToggleRef,
@@ -174,13 +135,75 @@ export const useSubmenu = ({ buttonRef }: ISubmenuOptions) => {
     cancelHover,
     toggleByHover,
     closeAfterHover,
-    /** For the row's mouse leave: holds the panel open while the pointer heads for it. */
-    leaveRow,
-    /** For the row's mouse enter: runs it, unless a submenu's safe area holds it back. */
-    enterRow: (row: HTMLElement, enter: () => void) => {
-      cancelHover();
-      safeArea.hover(row, enter);
-    },
+    /** The row's hover handlers: `enter` runs on arrival unless held; leaving holds the panel. */
+    rowHover: (enter: (row: HTMLButtonElement) => void): IRowHover => ({
+      onMouseEnter: (event) => {
+        cancelHover();
+        rowHoverOf({ safeArea, enter }).onMouseEnter(event);
+      },
+      onMouseLeave: (event) => {
+        const row = event.currentTarget;
+        safeArea.leave(row);
+        cancelHover();
+
+        if (!isOpen() || !panelElement) {
+          closeAfterHover();
+          return;
+        }
+
+        const doc = row.ownerDocument;
+        let rest: ReturnType<typeof setTimeout> | undefined;
+        const unwatch = () => {
+          clearTimeout(rest);
+          doc.removeEventListener("mousemove", onMove);
+
+          if (watchRef.current === watch) {
+            watchRef.current = undefined;
+          }
+        };
+        const hold = safeArea.start({
+          release: ({ closes }) => {
+            unwatch();
+
+            if (closes) {
+              closeAfterHover();
+            }
+          },
+        });
+        const watch = {
+          stop: () => {
+            unwatch();
+            hold.end();
+          },
+          drop: () => {
+            unwatch();
+            hold.drop();
+          },
+        };
+        const giveUp = () => {
+          watch.stop();
+          closeAfterHover();
+        };
+        const context: Pick<HandleCloseContext, "x" | "y" | "placement" | "elements" | "onClose"> =
+          {
+            x: event.clientX,
+            y: event.clientY,
+            placement: openedSide,
+            elements: { reference: row, domReference: row, floating: panelElement },
+            onClose: giveUp,
+          };
+        const triangle = safePolygon({ requireIntent: false })(context as HandleCloseContext);
+        const onMove = (move: MouseEvent) => {
+          clearTimeout(rest);
+          rest = setTimeout(giveUp, SAFE_AREA_REST);
+          triangle(move);
+        };
+
+        rest = setTimeout(giveUp, SAFE_AREA_REST);
+        doc.addEventListener("mousemove", onMove);
+        watchRef.current = watch;
+      },
+    }),
     /** The side to ask the panel to open on. */
     preferredSide,
     /** Picks the first panel's side from the row, as it's clicked. */

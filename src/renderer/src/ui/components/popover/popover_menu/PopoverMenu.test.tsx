@@ -1218,7 +1218,18 @@ describe("PopoverMenu", () => {
       const helpOpen = () => screen.queryByRole("menuitem", { name: "Help centre" });
       const toolsOpen = () => screen.queryByRole("menuitem", { name: "Logs" });
 
-      const place = (element: Element | null, x: number, y: number, height = 32) => {
+      interface IPlaceOptions {
+        /** What to place; nothing happens when it isn't there. */
+        element: Element | null;
+        /** Its left edge. */
+        x: number;
+        /** Its top edge. */
+        y: number;
+        /** Its height, a row's by default. */
+        height?: number;
+      }
+
+      const place = ({ element, x, y, height = 32 }: IPlaceOptions) => {
         if (element) {
           vi.spyOn(element, "getBoundingClientRect").mockReturnValue(
             DOMRect.fromRect({ x, y, width: 200, height }),
@@ -1226,27 +1237,54 @@ describe("PopoverMenu", () => {
         }
       };
 
+      interface IOpenAndPlaceOptions {
+        /** Finds the row that opens the panel. */
+        row: () => Element | null;
+        /** Finds the row under it, which the pointer crosses. */
+        under: () => Element | null;
+        /** Finds the row's open panel. */
+        panel: () => Element | null;
+      }
+
       /** Opens the row's panel by hover, then lays out the row, the one under it and the panel. */
-      const openAndPlace = async ({ row, under, panel }: Record<string, () => Element | null>) => {
+      const openAndPlace = async ({ row, under, panel }: IOpenAndPlaceOptions) => {
         await userEvent.hover(row()!);
         await waitFor(() => expect(panel()).toBeInTheDocument());
-        place(row(), 0, 0);
-        place(under(), 0, 32);
-        place(panel(), 208, 0, 200);
+        place({ element: row(), x: 0, y: 0 });
+        place({ element: under(), x: 0, y: 32 });
+        place({ element: panel(), x: 208, y: 0, height: 200 });
         vi.useFakeTimers({
           toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"],
         });
       };
 
       /** Moves the pointer off the row at its lower right, onto the row under it, at `to`. */
-      const crossOnto = ({ row, under, to }: { row: Element; under: Element; to: number[] }) => {
+      interface ICrossOntoOptions {
+        /** The row the pointer leaves. */
+        row: Element;
+        /** The row under it, which the pointer arrives on. */
+        under: Element;
+        /** Where on it the pointer arrives, as [x, y]. */
+        to: number[];
+      }
+
+      const crossOnto = ({ row, under, to }: ICrossOntoOptions) => {
         const [clientX, clientY] = to;
         fireEvent.mouseLeave(row, { clientX: 190, clientY: 30 });
         fireEvent.mouseEnter(under, { clientX, clientY });
         fireEvent.mouseMove(under, { clientX, clientY });
       };
 
-      const moveOver = (element: Element, [clientX, clientY]: number[], after = 20) => {
+      interface IMoveOverOptions {
+        /** What the pointer moves over. */
+        element: Element;
+        /** Where it moves to, as [x, y]. */
+        to: number[];
+        /** How long after the last move, 20ms by default. */
+        after?: number;
+      }
+
+      const moveOver = ({ element, to: [clientX, clientY], after = 20 }: IMoveOverOptions) => {
         act(() => vi.advanceTimersByTime(after));
         fireEvent.mouseMove(element, { clientX, clientY });
       };
@@ -1257,7 +1295,7 @@ describe("PopoverMenu", () => {
       });
 
       const openHelp = async () => {
-        await openMenu([[submenuAction(helpRows), toolsAction]]);
+        await openMenu([[submenuAction(helpRows), toolsAction], [plainAction("View profile")]]);
         const help = () => screen.queryByRole("menuitem", { name: "Help" });
         const tools = () => screen.queryByRole("menuitem", { name: "Tools" });
         await openAndPlace({
@@ -1274,8 +1312,8 @@ describe("PopoverMenu", () => {
         const { help, tools } = await openHelp();
 
         crossOnto({ row: help, under: tools, to: [195, 40] });
-        moveOver(tools, [199, 46]);
-        moveOver(tools, [203, 52]);
+        moveOver({ element: tools, to: [199, 46] });
+        moveOver({ element: tools, to: [203, 52] });
         act(() => vi.advanceTimersByTime(20));
 
         expect(helpOpen()).toBeInTheDocument();
@@ -1287,11 +1325,62 @@ describe("PopoverMenu", () => {
         const { help, tools } = await openHelp();
 
         crossOnto({ row: help, under: tools, to: [192, 36] });
-        moveOver(tools, [194, 39], 100);
-        moveOver(tools, [196, 42], 100);
-        moveOver(tools, [198, 45], 100);
+        moveOver({ element: tools, to: [194, 39], after: 100 });
+        moveOver({ element: tools, to: [196, 42], after: 100 });
+        moveOver({ element: tools, to: [198, 45], after: 100 });
 
         expect(helpOpen()).toBeInTheDocument();
+        expect(toolsOpen()).toBeNull();
+      });
+
+      it("marks the menu while the pointer crosses it, for the styles that drop hover", async () => {
+        const { help, tools } = await openHelp();
+        const menu = screen.getByRole("menu", { name: "Account" });
+
+        crossOnto({ row: help, under: tools, to: [195, 40] });
+        expect(menu).toHaveAttribute("data-safe-area");
+
+        act(() => vi.advanceTimersByTime(300));
+        expect(menu).not.toHaveAttribute("data-safe-area");
+      });
+
+      it("leaves a crossed row alone once a key is pressed in the open submenu", async () => {
+        const { help, tools } = await openHelp();
+        const menu = screen.getByRole("menu", { name: "Account" });
+
+        crossOnto({ row: help, under: tools, to: [195, 40] });
+        fireEvent.keyDown(screen.getByRole("menuitem", { name: "Help centre" }), {
+          key: "ArrowDown",
+        });
+        act(() => vi.advanceTimersByTime(300));
+
+        expect(helpOpen()).toBeInTheDocument();
+        expect(toolsOpen()).toBeNull();
+        expect(tools).not.toHaveFocus();
+        expect(menu).not.toHaveAttribute("data-safe-area");
+      });
+
+      // Typing, such as in a submenu's search, doesn't move focus, so it leaves the triangle be.
+      it("keeps the safe area through a key that doesn't move focus", async () => {
+        const { help, tools } = await openHelp();
+
+        crossOnto({ row: help, under: tools, to: [195, 40] });
+        fireEvent.keyDown(screen.getByRole("menuitem", { name: "Help centre" }), { key: "a" });
+        act(() => vi.advanceTimersByTime(400));
+
+        expect(toolsOpen()).toBeInTheDocument();
+        expect(helpOpen()).toBeNull();
+      });
+
+      it("leaves a crossed row alone once the keyboard moves on", async () => {
+        const { help, tools } = await openHelp();
+        const outside = screen.getByRole("menuitem", { name: "View profile" });
+
+        crossOnto({ row: help, under: tools, to: [195, 40] });
+        fireEvent.keyDown(help, { key: "ArrowUp" });
+        act(() => vi.advanceTimersByTime(300));
+
+        expect(outside).toHaveFocus();
         expect(toolsOpen()).toBeNull();
       });
 
@@ -1354,7 +1443,7 @@ describe("PopoverMenu", () => {
         });
 
         crossOnto({ row: more()!, under: below()!, to: [195, 40] });
-        moveOver(below()!, [199, 46]);
+        moveOver({ element: below()!, to: [199, 46] });
 
         expect(screen.getByRole("menuitem", { name: "Rename view" })).toBeInTheDocument();
         expect(below()).not.toHaveFocus();
