@@ -201,10 +201,50 @@
             height: 100%;
         }
 
+        /* Past five pictures, half of the next thumbnail peeks out, faded, on each side with more.
+           The picked one is scrolled clear of the fade. */
         & .nxm-gallery-viewer-strip {
+            --nxm-gallery-viewer-fade: calc(var(--spacing) * 16);
+
             width: 100%;
             max-width: var(--container-3xl);
             margin-inline: auto;
+
+            & .nxm-gallery-strip:has(.nxm-gallery-strip-slot:nth-child(6)) {
+                & .nxm-gallery-strip-track {
+                    scroll-padding-inline: var(--nxm-gallery-viewer-fade);
+                }
+
+                & .nxm-gallery-strip-slot {
+                    width: calc((100% - 5 * var(--spacing) * 1.5) / 5.5);
+                }
+            }
+
+            & .nxm-gallery-strip[data-more-forward] .nxm-gallery-strip-track {
+                mask-image: linear-gradient(
+                    to right,
+                    black calc(100% - var(--nxm-gallery-viewer-fade)),
+                    transparent
+                );
+            }
+
+            & .nxm-gallery-strip[data-more-back] .nxm-gallery-strip-track {
+                mask-image: linear-gradient(
+                    to left,
+                    black calc(100% - var(--nxm-gallery-viewer-fade)),
+                    transparent
+                );
+            }
+
+            & .nxm-gallery-strip[data-more-back][data-more-forward] .nxm-gallery-strip-track {
+                mask-image: linear-gradient(
+                    to right,
+                    transparent,
+                    black var(--nxm-gallery-viewer-fade),
+                    black calc(100% - var(--nxm-gallery-viewer-fade)),
+                    transparent
+                );
+            }
         }
     }
 }
