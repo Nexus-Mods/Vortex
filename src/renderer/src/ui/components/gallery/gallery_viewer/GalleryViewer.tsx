@@ -48,9 +48,13 @@ const ClosedSignal = ({ onClosed }: IClosedSignalProps) => {
   return null;
 };
 
-/** Whether a click landed on the picture, a control, the strip or the counter, rather than the background. */
+/**
+ * Whether a click landed on the picture, or the icon standing in for one that failed to load, a
+ * control, the strip or the counter, rather than the background.
+ */
 const isOnContent = (target: EventTarget) =>
-  target instanceof Element && !!target.closest("img, button, input, [data-gallery-content]");
+  target instanceof Element &&
+  !!target.closest("img, .nxm-image-fallback, button, input, [data-gallery-content]");
 
 interface IViewerPictureProps {
   /** The picture shown, if there is one. */
