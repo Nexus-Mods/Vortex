@@ -1,4 +1,4 @@
-import { QueryClient, skipToken } from "@tanstack/react-query";
+import { onlineManager, QueryClient, skipToken } from "@tanstack/react-query";
 import { NexusGameDomain } from "@vortex/shared";
 import { describe, expect, it, vi } from "vitest";
 
@@ -31,6 +31,17 @@ describe("modCategoriesQuery", () => {
 
   it("keys each game's categories by its domain, under every game's key", () => {
     expect(modCategoriesQuery(api, skyrim).queryKey).toEqual([...modCategoryKeys.all, skyrim]);
+  });
+
+  it("fails offline rather than waiting to be online", async () => {
+    mocks.getGameModCategories.mockRejectedValue(new Error("offline"));
+    onlineManager.setOnline(false);
+
+    try {
+      await expect(client().fetchQuery(modCategoriesQuery(api, skyrim))).rejects.toThrow("offline");
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it("asks for nothing when it's skipped", () => {

@@ -10,7 +10,15 @@ import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 
 import type { IModCategories } from "../../../../hooks/use_mod_search/useModSearch.hook";
+import { MAX_CATEGORIES } from "../../../../util/mod_filters/category/category";
 import { ModCategoryMenu } from "./ModCategoryMenu";
+
+const sendNotification = vi.fn();
+
+vi.mock("@/contexts", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useMainContext: () => ({ api: { sendNotification } }),
+}));
 
 const category = (id: string, name: string, parent_id: string | null = null): ModCategory => ({
   id,
@@ -187,6 +195,47 @@ describe("ModCategoryMenu", () => {
     expect(rowIds()).toEqual(["1", "1-menu", "4"]);
   });
 
+  it("disables the search until the categories come", async () => {
+    const { showCategories } = await renderMenu({ categories: { status: "pending", list: [] } });
+    expect(screen.getByTestId("filter-search")).toBeDisabled();
+
+    showCategories(LOADED);
+    expect(screen.getByTestId("filter-search")).toBeEnabled();
+  });
+
+  describe("with as many ticked as a search takes", () => {
+    const many = Array.from({ length: MAX_CATEGORIES + 1 }, (_, index) =>
+      category(`${index + 1}`, `Category ${index + 1}`),
+    );
+    const names = many.slice(0, MAX_CATEGORIES).map(({ name }) => name);
+
+    it("ticks no more, saying so in a toast", async () => {
+      sendNotification.mockClear();
+      const { onChange } = await renderMenu({
+        categories: { status: "success", list: many },
+        names,
+      });
+
+      await userEvent.click(screen.getByTestId(`${ROW}${MAX_CATEGORIES + 1}`));
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(sendNotification).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ type: "warning" }),
+      );
+    });
+
+    it("still unticks one", async () => {
+      const { onChange } = await renderMenu({
+        categories: { status: "success", list: many },
+        names,
+      });
+
+      await userEvent.click(screen.getAllByTestId(`${ROW}1`).at(-1)!);
+
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(names.slice(1));
+    });
+  });
+
   it("lists a category whose parent isn't there at the top level", async () => {
     await renderMenu({ categories: { status: "success", list: [category("2", "Heavy", "9")] } });
 
@@ -201,7 +250,7 @@ describe("ModCategoryMenu", () => {
       },
     });
 
-    expect(rowIds()).toEqual(["1"]);
+    expect(rowIds()).toEqual(["1", "2-menu"]);
   });
 
   it("has no such row until the categories come", async () => {

@@ -28,7 +28,10 @@ const stardew = NexusGameDomain("stardewvalley");
 
 describe("browseModsViewsReducer", () => {
   it("opens a view by id", () => {
-    const state = reduce[selectBrowseModsView.getType()]({ custom: [] }, "popular");
+    const state = reduce[selectBrowseModsView.getType()](
+      { custom: [] },
+      { viewId: "popular", gameDomain: undefined },
+    );
 
     expect(state.selected).toBe("popular");
   });
@@ -196,7 +199,10 @@ describe("browseModsViewsReducer", () => {
   });
 
   it("leaves the state as it is when the open view is picked again", () => {
-    const state = reduce[selectBrowseModsView.getType()](withMine, "custom-1");
+    const state = reduce[selectBrowseModsView.getType()](withMine, {
+      viewId: "custom-1",
+      gameDomain: undefined,
+    });
 
     expect(state).toBe(withMine);
   });
