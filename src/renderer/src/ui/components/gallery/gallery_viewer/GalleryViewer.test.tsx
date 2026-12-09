@@ -128,6 +128,35 @@ describe("GalleryViewer", () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
+  it("keeps the arrow keys working once a side arrow reaches the end", async () => {
+    const { onPick, rerender, element } = renderViewer();
+    await settleTransitions();
+
+    await userEvent.click(screen.getByTestId("gallery-viewer-next"));
+    rerender(element({ picked: 2 }));
+    await userEvent.keyboard("{ArrowLeft}");
+
+    expect(onPick).toHaveBeenLastCalledWith(1, "keyboard");
+  });
+
+  it("names itself, and says which picture it's on as that changes", async () => {
+    renderViewer();
+    await settleTransitions();
+
+    expect(screen.getByRole("dialog")).toHaveAccessibleName();
+    expect(screen.getByTestId("gallery-viewer-counter")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("stays open on a click between the strip's thumbnails or on its counter", async () => {
+    const { onClose } = renderViewer();
+    await settleTransitions();
+
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("toolbar"));
+    await userEvent.click(screen.getByTestId("gallery-viewer-counter"));
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("leaves the arrow keys to a comparison's slider while it has focus", async () => {
     const { onPick } = renderViewer({ images: [picture("a"), comparison], picked: 1 });
     await settleTransitions();

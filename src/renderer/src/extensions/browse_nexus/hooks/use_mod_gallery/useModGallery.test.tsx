@@ -177,6 +177,20 @@ describe("useModGallery", () => {
     await waitFor(() => expect(result.current.backdrop?.url).toBe("c.png"));
   });
 
+  it("starts a mod's gallery at its first picture when it's opened again", async () => {
+    mocks.mods["1"] = { primary_image: null, gallery_images: [image("a"), image("b"), image("c")] };
+    mocks.mods["2"] = { primary_image: null, gallery_images: [image("d")] };
+    const { result, rerender } = await loadedGallery(summary("1"));
+
+    act(() => result.current.setPicked(2));
+    rerender({ mod: summary("2") });
+    await waitFor(() => expect(result.current.backdrop?.url).toBe("d.png"));
+    rerender({ mod: summary("1") });
+
+    expect(result.current.picked).toBe(0);
+    expect(result.current.backdrop?.url).toBe("a.png");
+  });
+
   it("starts another mod's gallery at its first picture", async () => {
     mocks.mods["1"] = { primary_image: null, gallery_images: [image("a"), image("b"), image("c")] };
     mocks.mods["2"] = { primary_image: null, gallery_images: [image("d"), image("e")] };

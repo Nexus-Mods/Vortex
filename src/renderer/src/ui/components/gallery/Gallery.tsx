@@ -31,6 +31,59 @@ interface IGalleryProps extends IGalleryTrackingScope {
   onPick: (index: number) => void;
 }
 
+interface ILargePictureProps {
+  /** The picked picture, if there is one yet. */
+  image?: IGalleryImage;
+  /** Blurs it for a user who hasn't opted into adult content. */
+  isAdult: boolean;
+  /** Spins in its place, or pulses an empty one, while the pictures load. */
+  isLoading?: boolean;
+  /** Asked to open full screen, from a click on a plain picture. */
+  onOpen: (trigger: GalleryTrigger) => void;
+}
+
+/** The picked picture in its 16:9 frame, a comparison's slider, or an empty frame while loading. */
+const LargePicture = ({ image, isAdult, isLoading, onOpen }: ILargePictureProps) => {
+  if (!image) {
+    return (
+      <div
+        aria-hidden
+        data-gallery-placeholder
+        className={joinClasses(["aspect-mod w-full rounded-sm bg-surface-translucent-mid"], {
+          "animate-pulse": isLoading,
+        })}
+      />
+    );
+  }
+
+  if (image.before && !isLoading) {
+    return (
+      <CompareSlider
+        after={{ src: image.url, blurredSrc: image.blurredUrl }}
+        before={{ src: image.before.url, blurredSrc: image.before.blurredUrl }}
+        isAdult={isAdult}
+        key={image.url}
+        title={image.title}
+      />
+    );
+  }
+
+  return (
+    <AdultAwareImage
+      alt={image.title ?? ""}
+      blurredSrc={isLoading ? undefined : image.blurredUrl}
+      className={joinClasses(["w-full rounded-sm [overflow-anchor:none]"], {
+        "cursor-zoom-in": !isLoading,
+      })}
+      imageType="mod"
+      isAdult={isAdult}
+      isLoading={isLoading}
+      src={isLoading ? undefined : image.url}
+      onClick={() => onOpen("image")}
+    />
+  );
+};
+
 /**
  * A gallery: the picked picture large, in a 16:9 frame it's fitted into whole, over a strip of
  * them all. Clicking the picture, or the expand button that shows at its top right while it's
@@ -89,36 +142,7 @@ export const Gallery = ({
   return (
     <div className="flex flex-col gap-y-2">
       <div className="group relative" data-testid="gallery-large">
-        {shown?.before && !isLoading ? (
-          <CompareSlider
-            after={{ src: shown.url, blurredSrc: shown.blurredUrl }}
-            before={{ src: shown.before.url, blurredSrc: shown.before.blurredUrl }}
-            isAdult={isAdult}
-            key={shown.url}
-            title={shown.title}
-          />
-        ) : shown ? (
-          <AdultAwareImage
-            alt={shown.title ?? ""}
-            blurredSrc={isLoading ? undefined : shown.blurredUrl}
-            className={joinClasses(["w-full rounded-sm [overflow-anchor:none]"], {
-              "cursor-zoom-in": !isLoading,
-            })}
-            imageType="mod"
-            isAdult={isAdult}
-            isLoading={isLoading}
-            src={isLoading ? undefined : shown.url}
-            onClick={() => open("image")}
-          />
-        ) : (
-          <div
-            aria-hidden
-            data-gallery-placeholder
-            className={joinClasses(["aspect-mod w-full rounded-sm bg-surface-translucent-mid"], {
-              "animate-pulse": isLoading,
-            })}
-          />
-        )}
+        <LargePicture image={shown} isAdult={isAdult} isLoading={isLoading} onOpen={open} />
 
         {!!shown && !isLoading && (
           <Tooltip content={t("View full screen")}>

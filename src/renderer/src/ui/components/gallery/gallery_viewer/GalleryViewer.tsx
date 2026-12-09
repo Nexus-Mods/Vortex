@@ -28,9 +28,49 @@ interface IGalleryViewerProps {
   onClose: () => void;
 }
 
-/** Whether a click landed on the picture or a control, rather than the background around them. */
+/** Whether a click landed on the picture, a control, the strip or the counter, rather than the background. */
 const isOnContent = (target: EventTarget) =>
-  target instanceof Element && !!target.closest("img, button, input");
+  target instanceof Element && !!target.closest("img, button, input, [data-gallery-content]");
+
+interface IViewerPictureProps {
+  /** The picture shown, if there is one. */
+  image?: IGalleryImage;
+  /** Blurs it for a user who hasn't opted into adult content. */
+  isAdult: boolean;
+}
+
+/** The picture fitted to the space, or a comparison's slider in the largest 16:9 box that fits. */
+const ViewerPicture = ({ image, isAdult }: IViewerPictureProps) => {
+  if (!image) {
+    return null;
+  }
+
+  if (image.before) {
+    return (
+      <div className="w-[min(100cqw,calc(100cqh*16/9))]">
+        <CompareSlider
+          after={{ src: image.url, blurredSrc: image.blurredUrl }}
+          before={{ src: image.before.url, blurredSrc: image.before.blurredUrl }}
+          isAdult={isAdult}
+          key={image.url}
+          title={image.title}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <AdultAwareImage
+      alt={image.title ?? ""}
+      blurredSrc={image.blurredUrl}
+      className="size-full"
+      isAdult={isAdult}
+      isStyled={false}
+      key={image.url}
+      src={image.url}
+    />
+  );
+};
 
 /**
  * A gallery filling the Vortex window over a solid background, so nothing behind shows through: a counter and a close button along
@@ -38,7 +78,9 @@ const isOnContent = (target: EventTarget) =>
  * picture is fitted to the space at its own shape, never past its natural size; a comparison is a
  * slider in its 16:9 box, as large as fits. The arrow keys move from anywhere in it, stopping at
  * the ends, except while the slider has focus, and never reach what's behind it. Escape, the
- * close button and a click on the background close it. It opens with focus on itself rather
+ * close button and a click on the background close it; a click between the strip's thumbnails or
+ * on the counter doesn't. A side arrow that reaches an end hands focus to the panel, since the
+ * arrow it was on goes, so the arrow keys keep working. It opens with focus on itself rather
  * than its first control, so no tooltip opens with it to swallow the first Escape. Built on Headless UI's `Dialog`, it tells
  * the legacy modals it's open so they leave Escape and focus to it.
  */
@@ -81,6 +123,14 @@ export const GalleryViewer = ({
     onPick(next, "keyboard");
   };
 
+  const moveByButton = (next: number) => {
+    onPick(next, "pointer");
+
+    if (next === 0 || next === images.length - 1) {
+      panelRef.current?.focus();
+    }
+  };
+
   const closeOnBackground = (event: MouseEvent) => {
     if (isOnContent(event.target)) {
       return;
@@ -91,6 +141,7 @@ export const GalleryViewer = ({
 
   return (
     <Dialog
+      aria-label={t("Images")}
       className="fixed inset-0 z-modal flex"
       initialFocus={panelRef}
       open={isOpen}
@@ -109,7 +160,12 @@ export const GalleryViewer = ({
         onKeyDown={moveByKey}
       >
         <div className="flex items-center justify-between">
-          <span className="text-neutral-strong" data-testid="gallery-viewer-counter">
+          <span
+            aria-live="polite"
+            className="text-neutral-strong"
+            data-gallery-content
+            data-testid="gallery-viewer-counter"
+          >
             {`${picked + 1} / ${images.length}`}
           </span>
 
@@ -137,7 +193,7 @@ export const GalleryViewer = ({
                   data-testid="gallery-viewer-previous"
                   leftIcon="chevron_left"
                   size="sm"
-                  onClick={() => onPick(picked - 1, "pointer")}
+                  onClick={() => moveByButton(picked - 1)}
                 />
               </Tooltip>
             )}
@@ -147,29 +203,7 @@ export const GalleryViewer = ({
             className="[container-type:size] flex size-full min-w-0 items-center justify-center"
             data-testid="gallery-viewer-picture"
           >
-            {shown?.before ? (
-              <div className="w-[min(100cqw,calc(100cqh*16/9))]">
-                <CompareSlider
-                  after={{ src: shown.url, blurredSrc: shown.blurredUrl }}
-                  before={{ src: shown.before.url, blurredSrc: shown.before.blurredUrl }}
-                  isAdult={isAdult}
-                  key={shown.url}
-                  title={shown.title}
-                />
-              </div>
-            ) : (
-              !!shown && (
-                <AdultAwareImage
-                  alt={shown.title ?? ""}
-                  blurredSrc={shown.blurredUrl}
-                  className="size-full"
-                  isAdult={isAdult}
-                  isStyled={false}
-                  key={shown.url}
-                  src={shown.url}
-                />
-              )
-            )}
+            <ViewerPicture image={shown} isAdult={isAdult} />
           </div>
 
           <div className="flex w-8 shrink-0 justify-end">
@@ -182,21 +216,22 @@ export const GalleryViewer = ({
                   data-testid="gallery-viewer-next"
                   leftIcon="chevron_right"
                   size="sm"
-                  onClick={() => onPick(picked + 1, "pointer")}
+                  onClick={() => moveByButton(picked + 1)}
                 />
               </Tooltip>
             )}
           </div>
         </div>
 
-        <GalleryStrip
-          className="mx-auto w-full max-w-3xl"
-          images={images}
-          isAdult={isAdult}
-          picked={picked}
-          onPage={onPage}
-          onPick={onPick}
-        />
+        <div data-gallery-content className="mx-auto w-full max-w-3xl">
+          <GalleryStrip
+            images={images}
+            isAdult={isAdult}
+            picked={picked}
+            onPage={onPage}
+            onPick={onPick}
+          />
+        </div>
       </DialogPanel>
     </Dialog>
   );
