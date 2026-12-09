@@ -17,7 +17,13 @@ export const categoryFilter: IModCategoryFilter = {
   resetLabel: (t) => t("Reset category to default"),
   clearChangesLabel: (t) => t("Clear unsaved category"),
   removeLabel: (t) => t("Remove category filter"),
-  toSearch: (filters) => (filters.categories.length ? { categories: filters.categories } : {}),
+  toSearch: (filters) => {
+    if (!filters.categories.length) {
+      return {};
+    }
+
+    return { categories: filters.categories };
+  },
   eventProps: (filters) => ({ categories: filters.categories }),
   track: (tracker, { view, filters, previous, source }) =>
     tracker.trackCategoryFilterChanged({

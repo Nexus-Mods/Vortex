@@ -338,6 +338,28 @@ describe("useModSearch", () => {
     expect(result.current.categories.status).toBe("pending");
   });
 
+  it("doesn't ask for categories again while it's already asking after a refetch failed", async () => {
+    const list = [{ id: "1", game_scoped_id: "1", name: "Armour", parent_id: null }];
+    mocks.categoryResult = () => Promise.resolve(list);
+    const { result, client } = render();
+    await respondToStart(45, 900);
+
+    act(() => result.current.categories.load());
+    await waitFor(() => expect(result.current.categories.status).toBe("success"));
+
+    mocks.categoryResult = () => Promise.reject(new Error("Not Found"));
+    await act(() => client.refetchQueries({ queryKey: modCategoryKeys.all }));
+    await act(rendered);
+
+    mocks.categoryResult = () => new Promise<unknown>(() => {});
+    act(() => result.current.categories.load());
+    await waitFor(() => expect(mocks.categoryRequests).toHaveLength(3));
+    act(() => result.current.categories.load());
+    await act(rendered);
+
+    expect(mocks.categoryRequests).toHaveLength(3);
+  });
+
   it("keeps the categories it has, saying nothing, when asking again fails", async () => {
     const list = [{ id: "1", game_scoped_id: "1", name: "Armour", parent_id: null }];
     mocks.categoryResult = () => Promise.resolve(list);

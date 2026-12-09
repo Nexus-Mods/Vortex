@@ -53,9 +53,13 @@ const isGoneId = (id: string) => id.startsWith(GONE_PREFIX);
  */
 const choiceTree = (list: ModCategory[]): IFilterChoice[] => {
   const ids = new Set(list.map(({ id }) => id));
-  const byParent = Map.groupBy(list, ({ parent_id }) =>
-    parent_id && ids.has(parent_id) ? parent_id : "",
-  );
+  const byParent = Map.groupBy(list, ({ parent_id }) => {
+    if (!parent_id || !ids.has(parent_id)) {
+      return "";
+    }
+
+    return parent_id;
+  });
   const seen = new Set<string>();
   const node = ({ id, name }: ModCategory): IFilterChoice => {
     seen.add(id);
@@ -126,13 +130,16 @@ const CategoryChoices = ({
         tickedIds.find((each) => !nextIds.includes(each));
       const kept = names.filter((name) => known.has(name));
       const stillGone = next.filter(isGoneId).map((each) => each.slice(GONE_PREFIX.length));
-      const nextNames = [
-        ...(id ? toggleCategory({ categories: categories.list, names: kept, id }) : kept),
-        ...stillGone,
-      ];
+      let toggled = kept;
+
+      if (id) {
+        toggled = toggleCategory({ categories: categories.list, names: kept, id });
+      }
+
+      const nextNames = [...toggled, ...stillGone];
 
       if (nextNames.length > MAX_CATEGORIES && nextNames.length > names.length) {
-        const message = t("Up to {{max}} categories can be ticked at once", {
+        const message = t("Browse can search at most {{max}} categories at once", {
           max: MAX_CATEGORIES,
         });
 
@@ -168,7 +175,7 @@ const CategoryChoices = ({
         label: t("Search categories"),
         placeholder: t("Search categories"),
         noMatchesLabel: t("No categories match"),
-        disabled: categories.status !== "success",
+        readOnly: categories.status !== "success",
       }}
       ticked={ticked}
       onChange={onTickedChange}
@@ -183,11 +190,11 @@ const CategoryChoices = ({
  * nests them, each parent heading its own submenu as a choice, with a search; a sole top level
  * leaves itself out. Ticking one ticks
  * everything under it; unticking one under a ticked category unticks that one too, leaving the rest
- * under it ticked. A toggle that would tick more names than a search takes does nothing but say so
- * in a toast. Then one row for any ticked the game no longer has, as the website renamed or
+ * under it ticked. A toggle that would leave more names than a search takes, an untick under a
+ * ticked parent included, does nothing but say so in a toast. Then one row for any ticked the game no longer has, as the website renamed or
  * removed them, which unticks them all. Opening it, from the Filter menu or the chip, is what asks
  * for the categories; until they come it says they're loading, with a spinner, or that they
- * couldn't be, and the search is disabled.
+ * couldn't be, and the search can't be typed in, though it keeps focus.
  */
 export const ModCategoryMenu = (props: IModCategoryMenuProps) => {
   const { status, load } = props.categories;

@@ -195,12 +195,13 @@ describe("ModCategoryMenu", () => {
     expect(rowIds()).toEqual(["1", "1-menu", "4"]);
   });
 
-  it("disables the search until the categories come", async () => {
+  it("keeps the search focused but read-only until the categories come", async () => {
     const { showCategories } = await renderMenu({ categories: { status: "pending", list: [] } });
-    expect(screen.getByTestId("filter-search")).toBeDisabled();
+    expect(screen.getByTestId("filter-search")).toHaveAttribute("readonly");
+    expect(screen.getByTestId("filter-search")).toHaveFocus();
 
     showCategories(LOADED);
-    expect(screen.getByTestId("filter-search")).toBeEnabled();
+    expect(screen.getByTestId("filter-search")).not.toHaveAttribute("readonly");
   });
 
   describe("with as many ticked as a search takes", () => {
@@ -222,6 +223,28 @@ describe("ModCategoryMenu", () => {
       expect(sendNotification).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ type: "warning" }),
       );
+    });
+
+    it("leaves one under a ticked parent ticked where unticking it would go over", async () => {
+      sendNotification.mockClear();
+      const others = many.slice(0, MAX_CATEGORIES - 1);
+      const list = [
+        ...others,
+        category("p", "Parent"),
+        category("c1", "Child 1", "p"),
+        category("c2", "Child 2", "p"),
+        category("c3", "Child 3", "p"),
+      ];
+      const { onChange } = await renderMenu({
+        categories: { status: "success", list },
+        names: [...others.map(({ name }) => name), "Parent"],
+      });
+
+      await openSubmenu("p");
+      await userEvent.click(screen.getAllByTestId(`${ROW}c1`).at(-1)!);
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(sendNotification).toHaveBeenCalledOnce();
     });
 
     it("still unticks one", async () => {

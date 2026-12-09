@@ -83,13 +83,18 @@ export const sessionReducer = actionsToReducerSpec<IBrowseSessionState, typeof a
       })),
     resetBrowseModsView: (state, { viewId, gameDomain }) =>
       changePreset(state, viewId, ({ filters }) => {
-        const others = otherGamesFilters(filters, gameDomain);
-        return others ? { filters: others } : {};
+        const others = otherGamesFilters({ filters, gameDomain });
+
+        if (!others) {
+          return {};
+        }
+
+        return { filters: others };
       }),
     // Picking a preset puts its filters back as they come, keeping its sort.
     selectBrowseModsView: (state, { viewId, gameDomain }) =>
       changePreset(state, viewId, ({ sort, filters }) => {
-        const others = otherGamesFilters(filters, gameDomain);
+        const others = otherGamesFilters({ filters, gameDomain });
         return { sort, ...(others && { filters: others }) };
       }),
   },

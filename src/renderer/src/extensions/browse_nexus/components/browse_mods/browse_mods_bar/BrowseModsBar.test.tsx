@@ -22,7 +22,9 @@ const searchWith = (
 ) => {
   const allFilters = { ...NO_FILTERS, ...filters };
   const activeFilters = (Object.keys(allFilters) as Array<keyof IModFilters>).filter(
-    (key) => !isSameFilter(key, allFilters, NO_FILTERS) && (canSeeAdult || key !== "adult"),
+    (key) =>
+      !isSameFilter({ key, filters: allFilters, other: NO_FILTERS }) &&
+      (canSeeAdult || key !== "adult"),
   );
 
   return {

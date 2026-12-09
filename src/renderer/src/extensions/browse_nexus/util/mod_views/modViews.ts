@@ -95,20 +95,44 @@ export const NO_FILTERS: IModFilters = { timeRange: "all", adult: "include", cat
 /** No game's categories ticked. */
 const NO_CATEGORIES: CategoryNamesByGame = {};
 
+/** A filter, and the two sets of filters to compare it in. */
+interface ISameFilterOptions {
+  /** The filter. */
+  key: keyof IModFilters;
+  /** One set of filters. */
+  filters: IModFilters;
+  /** The set it's compared with. */
+  other: IModFilters;
+}
+
 /** Whether a filter has the same value in two sets of filters; ticked categories in any order. */
-export const isSameFilter = (key: keyof IModFilters, a: IModFilters, b: IModFilters): boolean => {
+export const isSameFilter = ({ key, filters, other }: ISameFilterOptions): boolean => {
   if (key === "categories") {
-    return sameValues(a.categories, b.categories);
+    return sameValues(filters.categories, other.categories);
   }
 
-  return a[key] === b[key];
+  return filters[key] === other[key];
 };
 
+/** Every game's ticked categories, and the game whose are wanted. */
+interface IGameCategoriesOptions {
+  /** Every game's ticked categories. */
+  categories: CategoryNamesByGame | undefined;
+  /** The game; none has none. */
+  gameDomain: NexusGameDomain | undefined;
+}
+
 /** One game's ticked categories, of every game's. */
-const gameCategories = (
-  categories: CategoryNamesByGame | undefined,
-  gameDomain: NexusGameDomain | undefined,
-): string[] | undefined => (gameDomain ? categories?.[gameDomain] : undefined);
+const gameCategories = ({
+  categories,
+  gameDomain,
+}: IGameCategoriesOptions): string[] | undefined => {
+  if (!gameDomain) {
+    return undefined;
+  }
+
+  return categories?.[gameDomain];
+};
 
 interface IToShownOptions {
   /** The filters as stored, with categories per game. */
@@ -126,7 +150,7 @@ export const toShownFilters = ({ stored, base, gameDomain }: IToShownOptions): I
   return {
     ...base,
     ...rest,
-    categories: gameCategories(categories, gameDomain) ?? base.categories,
+    categories: gameCategories({ categories, gameDomain }) ?? base.categories,
   };
 };
 
@@ -157,14 +181,22 @@ export const toStoredFilters = ({
   };
 };
 
+/** Stored filter changes, and the stored filters they change. */
+interface IChangedStoredFiltersOptions {
+  /** The stored filter changes. */
+  change: Partial<ModStoredFilters>;
+  /** The stored filters they change. */
+  from: Partial<ModStoredFilters>;
+}
+
 /**
  * A view's stored filter changes, keeping only what differs from what they change: categories for
  * the games whose ticks differ. None at all, once nothing does.
  */
-export const changedStoredFilters = (
-  change: Partial<ModStoredFilters>,
-  from: Partial<ModStoredFilters>,
-): Partial<ModStoredFilters> => {
+export const changedStoredFilters = ({
+  change,
+  from,
+}: IChangedStoredFiltersOptions): Partial<ModStoredFilters> => {
   const { categories, ...rest } = change;
   const changed: Partial<ModStoredFilters> = Object.fromEntries(
     Object.entries(rest).filter(
@@ -177,24 +209,38 @@ export const changedStoredFilters = (
     ),
   );
 
-  return Object.keys(changedCategories).length
-    ? { ...changed, categories: changedCategories }
-    : changed;
+  if (!Object.keys(changedCategories).length) {
+    return changed;
+  }
+
+  return { ...changed, categories: changedCategories };
 };
+
+/** Stored filters, and the active game. */
+interface IOtherGamesFiltersOptions {
+  /** The stored filters. */
+  filters: Partial<ModStoredFilters> | undefined;
+  /** The active game, whose categories go. */
+  gameDomain: NexusGameDomain | undefined;
+}
 
 /**
  * Stored filters with only other games' categories left, those a change for the active game alone
  * leaves be; undefined once there are none.
  */
-export const otherGamesFilters = (
-  filters: Partial<ModStoredFilters> | undefined,
-  gameDomain: NexusGameDomain | undefined,
-): Partial<ModStoredFilters> | undefined => {
+export const otherGamesFilters = ({
+  filters,
+  gameDomain,
+}: IOtherGamesFiltersOptions): Partial<ModStoredFilters> | undefined => {
   const others = Object.fromEntries(
     Object.entries(filters?.categories ?? NO_CATEGORIES).filter(([game]) => game !== gameDomain),
   );
 
-  return Object.keys(others).length ? { categories: others } : undefined;
+  if (!Object.keys(others).length) {
+    return undefined;
+  }
+
+  return { categories: others };
 };
 
 /** The preset Browse opens on, and goes back to when the open view is gone. */
@@ -210,7 +256,7 @@ const forViewer = (filters: IModFilters, canSeeAdult: boolean): IModFilters =>
 /** The filters, of a set, that differ from another. */
 const changedFilters = (filters: IModFilters, from: IModFilters) =>
   (Object.keys(filters) as Array<keyof IModFilters>).filter(
-    (key) => !isSameFilter(key, filters, from),
+    (key) => !isSameFilter({ key, filters, other: from }),
   );
 
 /** The open view, resolved: how it sorts and filters, and how that differs from how it comes. */

@@ -246,7 +246,7 @@ export const useModSearch = (api: IExtensionApi, { isEnabled }: IModSearchOption
 
     const queryKey = modCategoryKeys.game(searchedGame);
     if (categoriesFor === searchedGame && queryClient.getQueryState(queryKey)?.status === "error") {
-      void queryClient.refetchQueries({ queryKey });
+      void queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });
     }
   }, [categoriesFor, queryClient, searchedGame]);
 

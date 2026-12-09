@@ -1,4 +1,4 @@
-import { onlineManager, QueryClient, skipToken } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryObserver, skipToken } from "@tanstack/react-query";
 import { NexusGameDomain } from "@vortex/shared";
 import { describe, expect, it, vi } from "vitest";
 
@@ -40,6 +40,27 @@ describe("modCategoriesQuery", () => {
     try {
       await expect(client().fetchQuery(modCategoriesQuery(api, skyrim))).rejects.toThrow("offline");
     } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("asks again, once the connection's back, after failing offline", async () => {
+    mocks.getGameModCategories.mockReset();
+    mocks.getGameModCategories.mockRejectedValue(new Error("offline"));
+    onlineManager.setOnline(false);
+    const reconnecting = client();
+    reconnecting.mount();
+    const observer = new QueryObserver(reconnecting, modCategoriesQuery(api, skyrim));
+    const unsubscribe = observer.subscribe(() => {});
+
+    try {
+      await vi.waitFor(() => expect(observer.getCurrentResult().status).toBe("error"));
+      onlineManager.setOnline(true);
+
+      await vi.waitFor(() => expect(mocks.getGameModCategories).toHaveBeenCalledTimes(2));
+    } finally {
+      unsubscribe();
+      reconnecting.unmount();
       onlineManager.setOnline(true);
     }
   });

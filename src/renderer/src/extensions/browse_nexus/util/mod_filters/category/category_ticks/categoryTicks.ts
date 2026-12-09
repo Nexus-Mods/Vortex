@@ -18,21 +18,37 @@ interface IToggleCategoryOptions extends ICategoryTicksOptions {
 const byId = (categories: readonly ModCategory[]) =>
   new Map(categories.map((category) => [category.id, category]));
 
+/** A category among the game's, by id. */
+interface ILineageOptions {
+  /** The game's categories, by id. */
+  byIds: Map<string, ModCategory>;
+  /** The category's id. */
+  id: string;
+}
+
 /** A category and those it sits under, itself first, up to its top level. */
-const lineage = (byIds: Map<string, ModCategory>, id: string): ModCategory[] => {
+const lineage = ({ byIds, id }: ILineageOptions): ModCategory[] => {
   const chain: ModCategory[] = [];
   let category = byIds.get(id);
 
   while (category && !chain.includes(category)) {
     chain.push(category);
-    category = category.parent_id ? byIds.get(category.parent_id) : undefined;
+
+    if (!category.parent_id) {
+      break;
+    }
+
+    category = byIds.get(category.parent_id);
   }
 
   return chain;
 };
 
 /** Every category under one, however deep, each once even where parents loop. */
-const descendants = (categories: readonly ModCategory[], id: string): ModCategory[] => {
+const descendants = ({
+  categories,
+  id,
+}: Pick<IToggleCategoryOptions, "categories" | "id">): ModCategory[] => {
   const found = new Set<ModCategory>();
   const visit = (parentId: string) =>
     categories
@@ -46,12 +62,17 @@ const descendants = (categories: readonly ModCategory[], id: string): ModCategor
   return [...found].filter((category) => category.id !== id);
 };
 
-/** The ids that show ticked: those whose name is ticked, and everything under them. */
+/**
+ * The ids that show ticked: those whose name is ticked, and everything under them. Ticks go by name,
+ * as the search does, so categories sharing a name in one game tick together.
+ */
 export const tickedCategoryIds = ({ categories, names }: ICategoryTicksOptions): string[] => {
   const byIds = byId(categories);
 
   return categories
-    .filter((category) => lineage(byIds, category.id).some((each) => names.includes(each.name)))
+    .filter((category) =>
+      lineage({ byIds, id: category.id }).some((each) => names.includes(each.name)),
+    )
     .map(({ id }) => id);
 };
 
@@ -62,14 +83,14 @@ export const tickedCategoryIds = ({ categories, names }: ICategoryTicksOptions):
  */
 export const toggleCategory = ({ categories, names, id }: IToggleCategoryOptions): string[] => {
   const byIds = byId(categories);
-  const chain = lineage(byIds, id);
+  const chain = lineage({ byIds, id });
   const [category] = chain;
 
   if (!category) {
     return [...names];
   }
 
-  const under = new Set(descendants(categories, id).map(({ name }) => name));
+  const under = new Set(descendants({ categories, id }).map(({ name }) => name));
   const top = chain.findLastIndex((each) => names.includes(each.name));
 
   if (top === -1) {
