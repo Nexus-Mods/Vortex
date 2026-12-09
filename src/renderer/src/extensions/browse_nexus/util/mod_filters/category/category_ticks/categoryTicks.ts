@@ -109,3 +109,27 @@ export const toggleCategory = ({ categories, names, id }: IToggleCategoryOptions
 
   return [...new Set([...names.filter((name) => !unticked.has(name)), ...siblings])];
 };
+
+/** A game's categories, the names ticked, and the most a search takes. */
+interface ICategoriesOverLimitOptions extends ICategoryTicksOptions {
+  /** The most names a search takes. */
+  limit: number;
+}
+
+/**
+ * The ids whose toggle would leave more names ticked than a search takes, and more than now:
+ * unticked ones at the limit, and ones under a ticked parent whose untick swaps it for too many.
+ */
+export const categoriesOverLimit = ({
+  categories,
+  names,
+  limit,
+}: ICategoriesOverLimitOptions): Set<string> =>
+  new Set(
+    categories
+      .filter(({ id }) => {
+        const next = toggleCategory({ categories, names, id }).length;
+        return next > limit && next > names.length;
+      })
+      .map(({ id }) => id),
+  );

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ModCategory } from "@/extensions/nexus_integration/queries/mod_categories/modCategories.query";
 
-import { tickedCategoryIds, toggleCategory } from "./categoryTicks";
+import { categoriesOverLimit, tickedCategoryIds, toggleCategory } from "./categoryTicks";
 
 const category = (id: string, name: string, parent_id: string | null = null): ModCategory => ({
   id,
@@ -69,5 +69,19 @@ describe("toggleCategory", () => {
 
   it("leaves the names be for a category the game doesn't have", () => {
     expect(toggle(["Armour"], "99")).toEqual(["Armour"]);
+  });
+});
+
+describe("categoriesOverLimit", () => {
+  it("is every unticked one once the names ticked are at the limit", () => {
+    expect(categoriesOverLimit({ categories, names: ["Weapons"], limit: 1 })).toEqual(
+      new Set(["1", "2", "3", "4", "5", "6"]),
+    );
+  });
+
+  it("is one under a ticked parent whose untick would tick too many in its place", () => {
+    expect(categoriesOverLimit({ categories, names: ["Armour"], limit: 2 })).toEqual(
+      new Set(["5", "6"]),
+    );
   });
 });

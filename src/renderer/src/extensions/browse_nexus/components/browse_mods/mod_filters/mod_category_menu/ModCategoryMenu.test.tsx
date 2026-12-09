@@ -13,13 +13,6 @@ import type { IModCategories } from "../../../../hooks/use_mod_search/useModSear
 import { MAX_CATEGORIES } from "../../../../util/mod_filters/category/category";
 import { ModCategoryMenu } from "./ModCategoryMenu";
 
-const sendNotification = vi.fn();
-
-vi.mock("@/contexts", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useMainContext: () => ({ api: { sendNotification } }),
-}));
-
 const category = (id: string, name: string, parent_id: string | null = null): ModCategory => ({
   id,
   game_scoped_id: id,
@@ -218,23 +211,22 @@ describe("ModCategoryMenu", () => {
     );
     const names = many.slice(0, MAX_CATEGORIES).map(({ name }) => name);
 
-    it("ticks no more, saying so in a toast", async () => {
-      sendNotification.mockClear();
+    it("turns off the unticked ones, saying why as one's hovered", async () => {
       const { onChange } = await renderMenu({
         categories: { status: "success", list: many },
         names,
       });
+      const row = screen.getByTestId(`${ROW}${MAX_CATEGORIES + 1}`);
 
-      await userEvent.click(screen.getByTestId(`${ROW}${MAX_CATEGORIES + 1}`));
+      await userEvent.hover(row);
+      await userEvent.click(row);
 
+      expect(row).toHaveAttribute("aria-disabled", "true");
+      expect(await screen.findByRole("tooltip")).toBeInTheDocument();
       expect(onChange).not.toHaveBeenCalled();
-      expect(sendNotification).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ type: "warning" }),
-      );
     });
 
-    it("leaves one under a ticked parent ticked where unticking it would go over", async () => {
-      sendNotification.mockClear();
+    it("turns off one under a ticked parent where unticking it would go over", async () => {
       const others = many.slice(0, MAX_CATEGORIES - 1);
       const list = [
         ...others,
@@ -249,10 +241,11 @@ describe("ModCategoryMenu", () => {
       });
 
       await openSubmenu("p");
-      await userEvent.click(screen.getAllByTestId(`${ROW}c1`).at(-1)!);
+      const [child] = screen.getAllByTestId(`${ROW}c1`).slice(-1);
+      await userEvent.click(child);
 
+      expect(child).toHaveAttribute("aria-disabled", "true");
       expect(onChange).not.toHaveBeenCalled();
-      expect(sendNotification).toHaveBeenCalledOnce();
     });
 
     it("still unticks one", async () => {
@@ -260,8 +253,11 @@ describe("ModCategoryMenu", () => {
         categories: { status: "success", list: many },
         names,
       });
+      const [row] = screen.getAllByTestId(`${ROW}1`).slice(-1);
 
-      await userEvent.click(screen.getAllByTestId(`${ROW}1`).at(-1)!);
+      expect(row).not.toHaveAttribute("aria-disabled");
+
+      await userEvent.click(row);
 
       expect(onChange).toHaveBeenCalledExactlyOnceWith(names.slice(1));
     });

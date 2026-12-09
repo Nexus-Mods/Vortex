@@ -65,8 +65,9 @@ const ROW_SIZE = 34;
 /** A rule's height with its margins and the gap under it. */
 const RULE_SIZE = 7;
 
-/** Whether the arrow keys can reach the row: not while it's off, unless it keeps a pin. */
-const isFocusable = (action: IMenuAction) => !(action.disabled || action.isLoading) || !!action.pin;
+/** Whether the arrow keys can reach the row: not while it's off, unless it keeps a pin or tooltip. */
+const isFocusable = (action: IMenuAction) =>
+  !(action.disabled || action.isLoading) || !!action.pin || !!action.tooltip;
 
 /** A row and its place among all the menu's rows. */
 interface IIndexedAction {

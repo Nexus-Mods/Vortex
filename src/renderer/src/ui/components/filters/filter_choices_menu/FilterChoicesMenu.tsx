@@ -23,6 +23,8 @@ export interface IFilterChoice {
   count?: number;
   /** Its row's test id. */
   testId?: string;
+  /** Why it can't be toggled now; set, its row's off and says this in a tooltip. */
+  disabledReason?: string;
   /** Choices under it: its row then opens them as a submenu, headed by itself. */
   children?: IFilterChoice[];
 }
@@ -163,6 +165,8 @@ export const FilterChoicesMenu = ({
     showsBoxOnHover,
     count: choice.count,
     testId: choice.testId,
+    disabled: !!choice.disabledReason,
+    tooltip: choice.disabledReason,
     selected: ticked.includes(choice.id),
     onClick: () => {
       onChange(toggle(ticked, choice.id));
