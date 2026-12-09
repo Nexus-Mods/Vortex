@@ -41,7 +41,8 @@ interface IGalleryStripProps {
  * picked one is the strip's one tab stop, and the strip scrolls to it whenever it changes, however
  * it was picked. The strip always holds at least five slots, each a placeholder until its thumbnail
  * fades in over it, one after another; the empty ones pulse while more pictures load. A
- * comparison's thumbnail, its after picture, carries a Compare pill.
+ * comparison's thumbnail, its after picture, carries a Compare pill. While hovered, the mouse wheel
+ * scrolls it sideways as long as it can move that way; at its ends the wheel is left to the page.
  */
 export const GalleryStrip = ({
   images,
@@ -82,6 +83,35 @@ export const GalleryStrip = ({
 
     return () => observer.disconnect();
   }, [images]);
+
+  useEffect(() => {
+    const strip = stripRef.current;
+
+    if (!strip) {
+      return undefined;
+    }
+
+    const scrollOnWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+        return;
+      }
+
+      const end = strip.scrollWidth - strip.clientWidth;
+      const next = Math.min(end, Math.max(0, strip.scrollLeft + event.deltaY));
+
+      if (next === strip.scrollLeft) {
+        return;
+      }
+
+      event.preventDefault();
+      strip.scrollLeft = next;
+      updateCanScroll();
+    };
+
+    strip.addEventListener("wheel", scrollOnWheel, { passive: false });
+
+    return () => strip.removeEventListener("wheel", scrollOnWheel);
+  }, []);
 
   useEffect(() => {
     thumbnailsRef.current[picked]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
