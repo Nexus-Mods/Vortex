@@ -243,6 +243,34 @@ export const otherGamesFilters = ({
   return { categories: others };
 };
 
+/** The open view's filters as stored, and what of them it saved. */
+interface INewViewFiltersOptions {
+  /** The open view's filters as stored, every game's categories saved and unsaved. */
+  stored: ModStoredFilters;
+  /** What the open view saved; none for a preset. */
+  saved: Partial<ModStoredFilters> | undefined;
+  /** The active game, whose unsaved categories the new view takes. */
+  gameDomain: NexusGameDomain | undefined;
+}
+
+/**
+ * Filters for a view saved from the open one: as stored, but with other games' categories as the
+ * open view saved them, as their unsaved ones stay with it.
+ */
+export const newViewFilters = ({
+  stored,
+  saved,
+  gameDomain,
+}: INewViewFiltersOptions): ModStoredFilters => {
+  const categories: CategoryNamesByGame = { ...saved?.categories };
+
+  if (gameDomain && stored.categories[gameDomain]) {
+    categories[gameDomain] = stored.categories[gameDomain];
+  }
+
+  return { ...stored, categories };
+};
+
 /** The preset Browse opens on, and goes back to when the open view is gone. */
 export const DEFAULT_PRESET: ModPreset = ModPreset.trending;
 

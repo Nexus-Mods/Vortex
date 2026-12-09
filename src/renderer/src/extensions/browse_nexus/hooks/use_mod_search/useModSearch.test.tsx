@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { components } from "@vortex/nexus-api-v3";
 import { V3ApiError } from "@vortex/nexus-api-v3";
-import type { NexusGameDomain } from "@vortex/shared";
+import { NexusGameDomain } from "@vortex/shared";
 import React, { type ReactNode } from "react";
 import { Provider } from "react-redux";
 import { combineReducers, createStore, type Store } from "redux";
@@ -961,6 +961,28 @@ describe("useModSearch's views", () => {
       adult: "only",
       categories: {},
     });
+  });
+
+  it("saves the active game's unsaved categories as a new view, leaving other games' with the view", () => {
+    const skyrim = NexusGameDomain("skyrimspecialedition");
+    const stardew = NexusGameDomain("stardewvalley");
+    const { result } = render(true, {
+      selected: "custom-1",
+      custom: [
+        {
+          ...mine,
+          filters: { timeRange: "28", categories: { [stardew]: ["Fish"] } },
+          unsaved: { filters: { categories: { [stardew]: ["Crops"] } } },
+        },
+      ],
+    });
+    act(() => result.current.setFilters({ categories: ["Armour"] }));
+
+    act(() => result.current.addView("Copy"));
+
+    const [original, copy] = savedViews().custom;
+    expect(copy.filters.categories).toEqual({ [skyrim]: ["Armour"], [stardew]: ["Fish"] });
+    expect(original.unsaved).toEqual({ filters: { categories: { [stardew]: ["Crops"] } } });
   });
 
   it("keeps a view's changes of sort and filters apart, as edited, keeping what it saved", () => {

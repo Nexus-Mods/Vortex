@@ -27,9 +27,9 @@ const WEBSITE_SORTS: Record<ModSortField, string> = {
 
 /**
  * The game's mods on Nexus Mods, searched, sorted and filtered as Browse has them, in the query the
- * website's mod listing reads, categories by name. All time, and all content, are the site's defaults, so they're left
- * out; with all content the site also goes by the user's own preference. Mods that don't support
- * Vortex aren't left out, so the site can show what Browse hides.
+ * website's mod listing reads, categories by name. All time, and all content, are the site's
+ * defaults, so they're left out; with all content the site also goes by the user's own preference.
+ * Mods that don't support Vortex aren't left out, so the site can show what Browse hides.
  */
 export const websiteModSearchUrl = (
   domain: NexusGameDomain,

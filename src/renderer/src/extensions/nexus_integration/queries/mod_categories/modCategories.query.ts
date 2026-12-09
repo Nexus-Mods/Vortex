@@ -18,8 +18,9 @@ export const modCategoryKeys = {
 };
 
 /**
- * An hour: a game's categories rarely change. Nothing refetches them once they've come, as the menu
- * only asks again after a failure, so a session keeps the list it first got; stale ones still match.
+ * An hour: a game's categories rarely change. The menu asks again only after a failure, so they're
+ * refetched only on reconnecting once an hour old; stale ones still match, and a failed refetch
+ * keeps them.
  */
 const STALE_MS = 60 * 60 * 1000;
 
