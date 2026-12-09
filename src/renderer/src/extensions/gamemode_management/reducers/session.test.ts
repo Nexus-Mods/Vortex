@@ -1,4 +1,4 @@
-import { VortexGameId } from "@vortex/shared";
+import { GameStoreId, VortexGameId } from "@vortex/shared";
 import { describe, expect, it } from "vitest";
 
 import { clearGameAddStore, setGameAddExtension, setGameAddStore } from "../actions/session";
@@ -12,7 +12,7 @@ describe("gameAddStore", () => {
   it("holds the store picked for a game", () => {
     const state = sessionReducer.reducers.SET_GAME_ADD_STORE(
       sessionReducer.defaults,
-      setGameAddStore(VortexGameId("fallout4"), "steam").payload,
+      setGameAddStore(VortexGameId("fallout4"), GameStoreId.Steam).payload,
     );
 
     expect(state.gameAddStore).toEqual({ gameId: "fallout4", store: "steam" });
@@ -21,7 +21,7 @@ describe("gameAddStore", () => {
   it("is forgotten once the add ends", () => {
     const picked = sessionReducer.reducers.SET_GAME_ADD_STORE(
       sessionReducer.defaults,
-      setGameAddStore(VortexGameId("fallout4"), "steam").payload,
+      setGameAddStore(VortexGameId("fallout4"), GameStoreId.Steam).payload,
     );
 
     expect(

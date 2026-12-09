@@ -1,3 +1,4 @@
+import { GameStoreId } from "@vortex/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { makeApiHarness } from "../test-utils/builders";
@@ -6,7 +7,7 @@ import type { IGameStore } from "../types/IGameStore";
 import type { IGameStoreEntry } from "../types/IGameStoreEntry";
 import { GameStoreHelper } from "./GameStoreHelper";
 
-const entry = (gameStoreId: string, appid: string, name: string): IGameStoreEntry => ({
+const entry = (gameStoreId: GameStoreId, appid: string, name: string): IGameStoreEntry => ({
   appid,
   gamePath: `C:\\Games\\${appid}`,
   gameStoreId,
@@ -45,7 +46,7 @@ describe("GameStoreHelper unattached", () => {
 
   it("reports launch failures via notification and never shows a dialog", async () => {
     const harness = makeApiHarness();
-    await helper.launchGameStore(harness.api, "steam");
+    await helper.launchGameStore(harness.api, GameStoreId.Steam);
     await new Promise<void>((resolve) => setImmediate(resolve));
 
     expect(harness.dialogCalls).toHaveLength(0);
@@ -58,7 +59,7 @@ describe("GameStoreHelper attached", () => {
   let stores: IGameStore[];
 
   beforeEach(() => {
-    stores = [makeStore("steam", [entry("steam", "720", "Steam Game")])];
+    stores = [makeStore("steam", [entry(GameStoreId.Steam, "720", "Steam Game")])];
     helper = new GameStoreHelper();
     helper.attach(() => stores);
   });
@@ -70,7 +71,7 @@ describe("GameStoreHelper attached", () => {
   });
 
   it("re-reads the store list on every call, it never caches", async () => {
-    stores[0] = makeStore("steam", [entry("steam", "440", "New Game")]);
+    stores[0] = makeStore("steam", [entry(GameStoreId.Steam, "440", "New Game")]);
 
     await expect(helper.findByAppId("440")).resolves.toBeTruthy();
     await expect(helper.findByAppId("720")).rejects.toThrow(GameEntryNotFound);

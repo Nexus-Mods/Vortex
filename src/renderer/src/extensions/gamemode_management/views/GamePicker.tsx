@@ -1,5 +1,5 @@
 import type { IGameListEntry } from "@nexusmods/nexus-api";
-import { NexusGameDomain } from "@vortex/shared";
+import { type GameStoreId, NexusGameDomain } from "@vortex/shared";
 import { ratio } from "fuzzball";
 import memoizeOne from "memoize-one";
 import React, { type ComponentClass, useMemo, useRef, useState } from "react";
@@ -303,7 +303,7 @@ const GamePicker = ({
   const nexusGameByNexusIdMap = nexusGameByNexusId(nexusGames);
   const favourites = new Set(favouriteGames);
   const favouriteGameIds: string[] = [];
-  const detectedStores: Record<string, string> = {};
+  const detectedStores: Record<string, GameStoreId> = {};
   const listedIds = new Set<string>();
   const detectedGameList: GameTile[] = detectedGames
     .map<GameTile | undefined>((game) => {

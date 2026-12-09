@@ -1,4 +1,4 @@
-import type { VortexGameId } from "@vortex/shared";
+import type { GameStoreId, VortexGameId } from "@vortex/shared";
 import { createAction } from "redux-act";
 
 import type { IAvailableExtension } from "@/types/extensions";
@@ -54,7 +54,7 @@ export const setGameAddOrigin = createAction(
  */
 export const setGameAddStore = createAction(
   "SET_GAME_ADD_STORE",
-  (gameId: VortexGameId, store: string) => ({ gameId, store }),
+  (gameId: VortexGameId, store: GameStoreId) => ({ gameId, store }),
 );
 
 /**

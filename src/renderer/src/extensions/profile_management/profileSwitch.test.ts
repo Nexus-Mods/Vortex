@@ -1,4 +1,4 @@
-import { VortexProfileId } from "@vortex/shared";
+import { GameStoreId, VortexProfileId } from "@vortex/shared";
 import { UserCanceled } from "@vortex/shared/errors";
 import { describe, expect } from "vitest";
 
@@ -189,7 +189,7 @@ describe("profile switch", () => {
   }) => {
     const harness = await makeProfileSwitch({ ...skyrimPending, activeProfileId: "skyrim1" });
     harness.setState((draft) => {
-      draft.settings.gameMode.discovered.stardewvalley.store = "gog";
+      draft.settings.gameMode.discovered.stardewvalley.store = GameStoreId.Gog;
     });
     const events = trackedEvents(harness);
 

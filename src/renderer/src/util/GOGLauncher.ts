@@ -1,6 +1,6 @@
 import * as path from "node:path";
 
-import { getErrorCode, unknownToError } from "@vortex/shared";
+import { GameStoreId, getErrorCode, unknownToError } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 import * as winapi from "winapi-bindings";
 
@@ -11,7 +11,7 @@ import type { IGameStore, IGameStoreSnapshot } from "@/types/IGameStore";
 import { GameEntryNotFound } from "@/types/IGameStore";
 import type { IGameStoreEntry } from "@/types/IGameStoreEntry";
 
-const STORE_ID = "gog";
+const STORE_ID = GameStoreId.Gog;
 const STORE_NAME = "GOG";
 const STORE_PRIORITY = 15;
 
@@ -46,7 +46,7 @@ function dependsOnOf(hkey: Buffer, key: string): string | undefined {
  * base class to interact with local GoG Galaxy client
  */
 export class GoGLauncher implements IGameStore {
-  public id: string = STORE_ID;
+  public id: GameStoreId = STORE_ID;
   public name: string = STORE_NAME;
   public priority: number = STORE_PRIORITY;
   #clientPath: string | undefined;

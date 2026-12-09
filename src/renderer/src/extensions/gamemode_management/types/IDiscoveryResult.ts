@@ -1,3 +1,5 @@
+import type { GameStoreId } from "@vortex/shared";
+
 import type { IDiscoveredTool } from "../../../types/IDiscoveredTool";
 
 /**
@@ -16,7 +18,7 @@ export interface IDiscoveryResult {
   // base path of the game (NOT including the executable name)
   path?: string;
   pathSetManually?: boolean;
-  store?: string;
+  store?: GameStoreId;
   tools?: {
     [id: string]: IDiscoveredTool;
   };

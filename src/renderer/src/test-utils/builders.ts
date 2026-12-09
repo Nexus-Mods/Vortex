@@ -27,6 +27,7 @@ import type { IFileInfo, IPreference, IUserInfo } from "@nexusmods/nexus-api";
 import type NexusT from "@nexusmods/nexus-api";
 import type { components as V3Components } from "@vortex/nexus-api-v3";
 import {
+  GameStoreId,
   VortexGameId,
   type VortexModId,
   VortexModStagingFolder,
@@ -239,7 +240,7 @@ export function makeMod(overrides: Partial<IMod> = {}): IMod {
 /** Skyrim SE's Steam install as the store scan reads it. */
 export function makeSteamInstallRecord(overrides: Partial<InstallRecord> = {}): InstallRecord {
   return {
-    storeId: "steam",
+    storeId: GameStoreId.Steam,
     install: {
       app_id: 489830,
       build_id: 15218373,
@@ -685,7 +686,7 @@ export function makeStarterInfo(overrides: Partial<IStarterInfo> = {}): IStarter
     exclusive: false,
     detach: true,
     shell: false,
-    store: "",
+    store: undefined,
     environment: {},
     extensionPath: "",
     logoName: "",

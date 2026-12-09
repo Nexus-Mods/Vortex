@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { getErrorCode, unknownToError } from "@vortex/shared";
+import { GameStoreId, getErrorCode, unknownToError } from "@vortex/shared";
 
 import { setToolRunning, setToolStopped } from "../actions";
 import { ApplicationData } from "../applicationData";
@@ -23,6 +23,7 @@ import {
   UserCanceled,
 } from "./CustomErrors";
 import { emitGameLaunched, recordLaunchExit } from "./gameLaunchAnalytics";
+import { gameStoreIdFrom } from "./gameStoreId";
 import getVortexPath from "./getVortexPath";
 import { isWindowsExecutable } from "./linux/proton";
 import type { Steam, ISteamEntry } from "./Steam";
@@ -53,7 +54,7 @@ export interface IStarterInfo {
   exclusive: boolean;
   detach: boolean;
   shell: boolean;
-  store: string;
+  store: GameStoreId | undefined;
   onStart?: "hide" | "hide_recover" | "close";
   environment: { [key: string]: string };
   defaultPrimary?: boolean;
@@ -86,12 +87,12 @@ async function shouldRunWithProton(
   if (!isWindowsExecutable(info.exePath)) {
     return undefined;
   }
-  if (info.store !== "steam") {
+  if (info.store !== GameStoreId.Steam) {
     return undefined;
   }
 
   try {
-    const steamStore = storeLookup.getGameStore(getGameStoresSafe(), "steam") as Steam;
+    const steamStore = storeLookup.getGameStore(getGameStoresSafe(), GameStoreId.Steam) as Steam;
     const games = await steamStore.allGames();
 
     // Find the game entry that matches this executable's location
@@ -218,7 +219,7 @@ class StarterInfo implements IStarterInfo {
       // assuming that runThroughLauncher returns immediately on handing things off
       // to the launcher
       const isLinuxSteamLauncher =
-        process.platform !== "win32" && launcherResult.launcher === "steam";
+        process.platform !== "win32" && launcherResult.launcher === GameStoreId.Steam;
       // Keep existing Linux Steam behavior unless running under Flatpak, where we now
       // emulate stop events to avoid stale running state.
       if (!isLinuxSteamLauncher || process.env.IS_FLATPAK === "true") {
@@ -302,7 +303,7 @@ class StarterInfo implements IStarterInfo {
         }
       };
 
-      const steamStore = storeLookup.getGameStore(getGameStoresSafe(), "steam") as Steam;
+      const steamStore = storeLookup.getGameStore(getGameStoresSafe(), GameStoreId.Steam) as Steam;
       return steamStore.runToolWithProton(
         api,
         info.exePath,
@@ -416,7 +417,12 @@ class StarterInfo implements IStarterInfo {
     api: IExtensionApi,
     addInfo: any,
   ): Promise<void> {
-    const gameLauncher = storeLookup.getGameStore(getGameStoresSafe(), launcher);
+    // the launcher id comes back from a game extension's requiresLauncher
+    const storeId = gameStoreIdFrom(launcher, "requiresLauncher");
+    if (storeId === undefined) {
+      throw new GameStoreNotFound(launcher);
+    }
+    const gameLauncher = storeLookup.getGameStore(getGameStoresSafe(), storeId);
     if (gameLauncher === undefined) {
       throw new Error(`unsupported launcher ${launcher}`);
     }
@@ -484,7 +490,7 @@ class StarterInfo implements IStarterInfo {
   public extensionPath: string;
   public logoName: string;
   public timestamp: number;
-  public store: string;
+  public store: GameStoreId | undefined;
 
   constructor(
     game: IGameStored,

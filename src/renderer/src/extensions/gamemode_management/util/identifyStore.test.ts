@@ -1,3 +1,4 @@
+import { GameStoreId } from "@vortex/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IGameStore } from "@/types/IGameStore";
@@ -9,7 +10,7 @@ vi.mock("@/util/getNormalizeFunc", () => ({
   default: () => Promise.resolve((p: string) => p.toLowerCase()),
 }));
 
-const makeStore = (id: string, opts: Partial<IGameStore> = {}): IGameStore => ({
+const makeStore = (id: GameStoreId, opts: Partial<IGameStore> = {}): IGameStore => ({
   id,
   allGames: () => Promise.resolve([]),
   snapshot: () => ({ entries: [], isInstalled: true }),
@@ -25,9 +26,9 @@ describe("identifyStore", () => {
   it("returns the id of the first store in order that matches, not the first resolved", async () => {
     const later = vi.fn(() => Promise.resolve(true));
     const stores = [
-      makeStore("steam", { identifyGame: () => Promise.resolve(false) }),
-      makeStore("gog", { identifyGame: () => Promise.resolve(true) }),
-      makeStore("epic", { identifyGame: later }),
+      makeStore(GameStoreId.Steam, { identifyGame: () => Promise.resolve(false) }),
+      makeStore(GameStoreId.Gog, { identifyGame: () => Promise.resolve(true) }),
+      makeStore(GameStoreId.Epic, { identifyGame: later }),
     ];
 
     await expect(identifyStore("C:\\Games\\Foo", stores)).resolves.toBe("gog");
@@ -37,8 +38,8 @@ describe("identifyStore", () => {
 
   it("resolves undefined when no store matches", async () => {
     const stores = [
-      makeStore("steam", { identifyGame: () => Promise.resolve(false) }),
-      makeStore("gog", { identifyGame: () => Promise.resolve(false) }),
+      makeStore(GameStoreId.Steam, { identifyGame: () => Promise.resolve(false) }),
+      makeStore(GameStoreId.Gog, { identifyGame: () => Promise.resolve(false) }),
     ];
 
     await expect(identifyStore("C:\\Games\\Foo", stores)).resolves.toBeUndefined();
@@ -46,24 +47,24 @@ describe("identifyStore", () => {
 
   it("uses the allGames path fallback for stores without identifyGame", async () => {
     const stores = [
-      makeStore("steam", {
+      makeStore(GameStoreId.Steam, {
         allGames: () =>
           Promise.resolve([
             {
               appid: "123",
               gamePath: "C:\\Games\\Foo",
-              gameStoreId: "steam",
+              gameStoreId: GameStoreId.Steam,
               name: "Foo",
             },
           ]),
       }),
-      makeStore("epic", {
+      makeStore(GameStoreId.Epic, {
         allGames: () =>
           Promise.resolve([
             {
               appid: "456",
               gamePath: "C:\\Games\\Bar",
-              gameStoreId: "epic",
+              gameStoreId: GameStoreId.Epic,
               name: "Bar",
             },
           ]),
@@ -77,13 +78,13 @@ describe("identifyStore", () => {
   it("wires the identifyGame fallback callback to the store's allGames match", async () => {
     let invokedFallback: ((path: string) => PromiseLike<boolean>) | undefined;
     const stores = [
-      makeStore("steam", {
+      makeStore(GameStoreId.Steam, {
         allGames: () =>
           Promise.resolve([
             {
               appid: "123",
               gamePath: "C:\\Games\\Foo",
-              gameStoreId: "steam",
+              gameStoreId: GameStoreId.Steam,
               name: "Foo",
             },
           ]),

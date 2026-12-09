@@ -1,6 +1,6 @@
 import path from "path";
 
-import { fs, log, types, util } from "@nexusmods/vortex-api";
+import { fs, GameStoreId, log, types, util } from "@nexusmods/vortex-api";
 import Bluebird from "bluebird";
 
 import { migrate020 } from "./migrations";
@@ -23,13 +23,13 @@ function ensureBIXConfig(discovery: types.IDiscoveryResult): Bluebird<void> {
 }
 
 function requiresLauncher() {
-  return util.GameStoreHelper.findByAppId(EPIC_APP_ID, "epic")
+  return util.GameStoreHelper.findByAppId(EPIC_APP_ID, GameStoreId.Epic)
     .then(() => ({ launcher: "epic", addInfo: EPIC_APP_ID }))
     .catch(() => undefined);
 }
 
 function findGame() {
-  return util.GameStoreHelper.findByAppId(EPIC_APP_ID, "epic").then(
+  return util.GameStoreHelper.findByAppId(EPIC_APP_ID, GameStoreId.Epic).then(
     (epicEntry) => epicEntry.gamePath,
   );
 }
