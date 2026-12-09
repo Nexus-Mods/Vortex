@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { type ComponentProps, type KeyboardEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -221,6 +221,16 @@ describe("GalleryViewer", () => {
 
     await userEvent.click(area);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("stays open on a click on a picture that failed to load", async () => {
+    const { onClose } = renderViewer();
+    const area = screen.getByTestId("gallery-viewer-frame");
+
+    fireEvent.error(area.querySelector("img")!);
+    await userEvent.click(area.querySelector(".nxm-image-fallback")!);
+
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("tells older modals one is open while it is", async () => {

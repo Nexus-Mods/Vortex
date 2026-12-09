@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -134,6 +134,28 @@ describe("Gallery", () => {
     expect(propertiesOf("app_gallery_viewer_opened")).toEqual([
       { mod_uid: "1704-1", image_index: 2, image_count: 3, trigger: "image", gallery_type: "mod" },
     ]);
+  });
+
+  it("opens full screen from a click beside a letterboxed picture, or on one that failed to load", async () => {
+    const { container } = render(element());
+
+    fireEvent.error(main(container)!.querySelector("img")!);
+    await userEvent.click(main(container)!);
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("shows and counts the first picture everywhere when the one picked is out of range", async () => {
+    render(element({ images: [picture("a"), picture("b")], picked: 5 }));
+
+    await userEvent.click(screen.getByTestId("gallery-expand"));
+
+    expect(await screen.findByTestId("gallery-viewer-counter")).toHaveTextContent("1 / 2");
+    expect(screen.getAllByRole("button", { name: /^Image/ })[0]).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(propertiesOf("app_gallery_viewer_opened")[0]).toMatchObject({ image_index: 1 });
   });
 
   it("opens full screen from its expand button, on a comparison too", async () => {

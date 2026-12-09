@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { type ComponentProps, createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -17,6 +17,9 @@ const picture = (name: string): IGalleryImage => ({
   blurredUrl: `${name}-blurred-large.png`,
   blurredThumbnailUrl: `${name}-blurred.png`,
 });
+
+/** A box with only the edges the strip reads. */
+const rect = (left: number, right: number) => ({ left, right }) as DOMRect;
 
 const renderStrip = (props: Partial<ComponentProps<typeof GalleryStrip>> = {}) => {
   const onPick = vi.fn<(index: number, input: GalleryInput) => void>();
@@ -183,12 +186,14 @@ describe("GalleryStrip", () => {
     expect(strip.scrollLeft).toBe(800);
   });
 
-  it("makes the picked thumbnail its one tab stop, and scrolls to it when it changes", () => {
+  it("makes the picked thumbnail its one tab stop, and scrolls itself, never the page, to show it", () => {
     const images = [picture("a"), picture("b"), picture("c")];
     const scrollIntoView = vi.fn<() => void>();
     Element.prototype.scrollIntoView = scrollIntoView;
-    const { getAllByRole, rerender, onPick } = renderStrip({ images });
+    const { getAllByRole, getByRole, rerender, onPick } = renderStrip({ images });
     const thumbnails = () => getAllByRole("button", { name: /^Image/ });
+    vi.spyOn(getByRole("toolbar"), "getBoundingClientRect").mockReturnValue(rect(0, 200));
+    vi.spyOn(thumbnails()[2], "getBoundingClientRect").mockReturnValue(rect(300, 400));
 
     expect(thumbnails().map((thumbnail) => thumbnail.tabIndex)).toEqual([0, -1, -1]);
     expect(thumbnails()[0]).toHaveAttribute("aria-pressed", "true");
@@ -196,6 +201,22 @@ describe("GalleryStrip", () => {
     rerender(<GalleryStrip images={images} isAdult={false} picked={2} onPick={onPick} />);
 
     expect(thumbnails().map((thumbnail) => thumbnail.tabIndex)).toEqual([-1, -1, 0]);
-    expect(scrollIntoView.mock.contexts.at(-1)).toBe(thumbnails()[2]);
+    expect(getByRole("toolbar").scrollLeft).toBe(200);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("leaves an arrow, Home or End key that can't move the pick to whatever holds the strip", () => {
+    const images = [picture("a"), picture("b")];
+    const { getAllByRole, rerender, onPick } = renderStrip({ images });
+    const thumbnails = () => getAllByRole("button", { name: /^Image/ });
+
+    expect(fireEvent.keyDown(thumbnails()[0], { key: "ArrowLeft" })).toBe(true);
+    expect(fireEvent.keyDown(thumbnails()[0], { key: "Home" })).toBe(true);
+
+    rerender(<GalleryStrip images={images} isAdult={false} picked={1} onPick={onPick} />);
+
+    expect(fireEvent.keyDown(thumbnails()[1], { key: "ArrowRight" })).toBe(true);
+    expect(fireEvent.keyDown(thumbnails()[1], { key: "End" })).toBe(true);
+    expect(fireEvent.keyDown(thumbnails()[1], { key: "ArrowLeft" })).toBe(false);
   });
 });

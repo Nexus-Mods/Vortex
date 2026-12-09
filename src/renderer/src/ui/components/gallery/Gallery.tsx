@@ -67,17 +67,19 @@ const LargePicture = ({ image, isAdult, isLoading, onOpen }: ILargePictureProps)
   }
 
   return (
-    <AdultAwareImage
-      alt={image.title ?? ""}
-      blurredSrc={isLoading ? undefined : image.blurredUrl}
-      className={joinClasses(["nxm-gallery-picture"], {
-        "nxm-gallery-picture-zoomable": !isLoading,
-      })}
-      isAdult={isAdult}
-      isLoading={isLoading}
-      src={isLoading ? undefined : image.url}
+    <div
+      className={joinClasses({ "nxm-gallery-picture-zoomable": !isLoading })}
       onClick={() => onOpen("image")}
-    />
+    >
+      <AdultAwareImage
+        alt={image.title ?? ""}
+        blurredSrc={isLoading ? undefined : image.blurredUrl}
+        className="nxm-gallery-picture"
+        isAdult={isAdult}
+        isLoading={isLoading}
+        src={isLoading ? undefined : image.url}
+      />
+    </div>
   );
 };
 
@@ -106,7 +108,8 @@ export const Gallery = ({
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const tracker = useGalleryTracker({ galleryType, trackingProperties });
 
-  const shown = images[picked] ?? images[0];
+  const current = images[picked] ? picked : 0;
+  const shown = images[current];
 
   const open = (trigger: GalleryTrigger) => {
     if (isLoading) {
@@ -115,7 +118,7 @@ export const Gallery = ({
 
     setIsViewerOpen(true);
     tracker.trackViewerOpened({
-      image_index: picked + 1,
+      image_index: current + 1,
       image_count: images.length,
       trigger,
     });
@@ -161,7 +164,7 @@ export const Gallery = ({
         images={images}
         isAdult={isAdult}
         isLoading={isLoading}
-        picked={picked}
+        picked={current}
         onPage={(direction) => tracker.trackPaged({ direction, surface: "inline" })}
         onPick={pick("inline")}
       />
@@ -170,7 +173,7 @@ export const Gallery = ({
         images={images}
         isAdult={isAdult}
         isOpen={isViewerOpen}
-        picked={picked}
+        picked={current}
         onClose={() => setIsViewerOpen(false)}
         onClosed={() => stripRef.current?.focusPicked()}
         onPage={(direction) => tracker.trackPaged({ direction, surface: "viewer" })}

@@ -122,7 +122,22 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
     }, []);
 
     useEffect(() => {
-      thumbnailsRef.current[picked]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      const strip = stripRef.current;
+      const thumbnail = thumbnailsRef.current[picked];
+
+      if (!strip || !thumbnail) {
+        return;
+      }
+
+      const padding = parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
+      const track = strip.getBoundingClientRect();
+      const box = thumbnail.getBoundingClientRect();
+
+      if (box.left < track.left) {
+        strip.scrollLeft += box.left - track.left - padding;
+      } else if (box.right > track.right) {
+        strip.scrollLeft += box.right - track.right + padding;
+      }
     }, [picked]);
 
     const pick = (index: number, input: GalleryInput) => {
@@ -138,16 +153,11 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
         End: images.length - 1,
       }[event.key];
 
-      if (next === undefined) {
+      if (next === undefined || next < 0 || next >= images.length || next === picked) {
         return;
       }
 
       event.preventDefault();
-
-      if (next < 0 || next >= images.length || next === picked) {
-        return;
-      }
-
       pick(next, "keyboard");
     };
 
