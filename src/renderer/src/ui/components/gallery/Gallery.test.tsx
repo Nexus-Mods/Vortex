@@ -15,7 +15,11 @@ vi.mock("@/extensions/nexus_integration/selectors", () => ({ userInfo: () => und
 const { emit } = vi.hoisted(() => ({
   emit: vi.fn<(event: string, payload: { eventName: string; properties: object }) => void>(),
 }));
-vi.mock("@/contexts", () => ({ useMainContext: () => ({ api: { events: { emit } } }) }));
+vi.mock("@/contexts/main_context/MainContext", async () => {
+  const { createContext } = await import("react");
+
+  return { MainContext: createContext({ api: { events: { emit } } }) };
+});
 
 /** A picture in each size, named for `name`. */
 const picture = (name: string, title?: string): IGalleryImage => ({

@@ -25,9 +25,6 @@ export type FilterSource =
 /** How a mod or picture was picked: clicked, or moved to with the keys. */
 export type SelectionInput = "pointer" | "keyboard";
 
-/** Which way the gallery's strip was paged. */
-export type GalleryDirection = "back" | "forward";
-
 /** The filters as the events name them; each filter gives its own. */
 export type IFilterEventProps = {
   /** How far back the mods go, in days or all time. */
@@ -313,17 +310,6 @@ export const createBrowseModsTracker = (api: IExtensionApi) => {
 
     trackModReportOpened: (props: ModEventProps) => track("browse_mods_mod_report_opened", props),
 
-    trackGalleryImageSelected: (props: {
-      /** The mod's composite UID. */
-      mod_uid: string;
-      /** Which image, counting from 1. */
-      image_index: number;
-      /** How many images the gallery has. */
-      image_count: number;
-      /** Whether it was clicked or picked with the keys on the strip. */
-      input: SelectionInput;
-    }) => track("browse_mods_gallery_image_selected", props),
-
     // Placeholders for images from outside Nexus Mods in a mod's description, sent once per mod.
     trackExternalImagesShown: (props: {
       /** The mod's composite UID. */
@@ -352,13 +338,6 @@ export const createBrowseModsTracker = (api: IExtensionApi) => {
       /** The domain the image's link goes to. */
       link_domain: string;
     }) => track("browse_mods_external_image_link_opened", props),
-
-    trackGalleryPaged: (props: {
-      /** The mod's composite UID. */
-      mod_uid: string;
-      /** Which way the strip was paged. */
-      direction: GalleryDirection;
-    }) => track("browse_mods_gallery_paged", props),
 
     // A search of the mods' names, on Enter.
     trackSearchSubmitted: (props: {

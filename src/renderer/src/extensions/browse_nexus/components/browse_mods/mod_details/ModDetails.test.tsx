@@ -28,7 +28,8 @@ vi.mock("../../../hooks/use_mod_status/useModStatus.hook", () => ({
   useModStatus: () => ({ installState: { kind: "none" }, status: "update" }),
 }));
 
-import type { IGalleryImage } from "./mod_gallery/ModGallery";
+import type { IGalleryImage } from "@/ui/components/gallery/gallery.types";
+
 import { ModDetails } from "./ModDetails";
 
 const summary = {
@@ -66,15 +67,12 @@ const respond = (mod: Mod) => act(async () => mocks.pending.shift()!.resolve(mod
 const fail = () => act(async () => mocks.pending.shift()!.reject(new Error("offline")));
 
 /** One of a mod's pictures, in each size. */
-const image = (name: string) =>
-  ({
-    id: name,
-    url: `${name}.png`,
-    thumbnail_url: `${name}-thumb.png`,
-    large_thumbnail_url: `${name}-large.png`,
-    blurred_thumbnail_url: `${name}-blurred.png`,
-    blurred_large_thumbnail_url: `${name}-blurred-large.png`,
-  }) as unknown as IGalleryImage;
+const image = (name: string): IGalleryImage => ({
+  url: `${name}.png`,
+  thumbnailUrl: `${name}-thumb.png`,
+  blurredUrl: `${name}-blurred-large.png`,
+  blurredThumbnailUrl: `${name}-blurred.png`,
+});
 
 let tracking: ReturnType<typeof browseModsTracking>;
 
@@ -82,17 +80,23 @@ let tracking: ReturnType<typeof browseModsTracking>;
 const propertiesOf = (eventName: string) =>
   tracking.tracked(eventName).map(({ properties }) => properties);
 
-const renderComponent = (mod = summary, onFocusList = vi.fn(), gallery: IGalleryImage[] = []) => {
+const renderComponent = (
+  mod = summary,
+  onFocusList = vi.fn(),
+  images: IGalleryImage[] = [],
+  onPick = vi.fn<(index: number) => void>(),
+) => {
   const client = new QueryClient({ defaultOptions: queryClient.getDefaultOptions() });
   tracking = browseModsTracking();
   render(
     <QueryClientProvider client={client}>
       <ModDetails
         api={{} as IExtensionApi}
-        gallery={gallery}
+        images={images}
         mod={mod}
+        picked={0}
         onFocusList={onFocusList}
-        onPick={vi.fn()}
+        onPick={onPick}
       />
     </QueryClientProvider>,
     { wrapper: tracking.wrapper },
@@ -325,9 +329,25 @@ describe("ModDetails", () => {
 
     await userEvent.click(screen.getAllByRole("button", { name: /^Image/ })[1]);
 
-    expect(propertiesOf("browse_mods_gallery_image_selected")).toEqual([
-      { mod_uid: "1704-1", image_index: 2, image_count: 2, input: "pointer" },
+    expect(propertiesOf("app_gallery_image_selected")).toEqual([
+      {
+        mod_uid: "1704-1",
+        image_index: 2,
+        image_count: 2,
+        input: "pointer",
+        surface: "inline",
+        gallery_type: "mod",
+      },
     ]);
+  });
+
+  it("tells Browse the index picked, for the backdrop", async () => {
+    const onPick = vi.fn<(index: number) => void>();
+    renderComponent(summary, vi.fn(), [image("a"), image("b")], onPick);
+
+    await userEvent.click(screen.getAllByRole("button", { name: /^Image/ })[1]);
+
+    expect(onPick).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it("counts picking a picture with the keys as the keyboard", async () => {
@@ -336,8 +356,15 @@ describe("ModDetails", () => {
 
     await userEvent.keyboard("{ArrowRight}");
 
-    expect(propertiesOf("browse_mods_gallery_image_selected")).toEqual([
-      { mod_uid: "1704-1", image_index: 2, image_count: 2, input: "keyboard" },
+    expect(propertiesOf("app_gallery_image_selected")).toEqual([
+      {
+        mod_uid: "1704-1",
+        image_index: 2,
+        image_count: 2,
+        input: "keyboard",
+        surface: "inline",
+        gallery_type: "mod",
+      },
     ]);
   });
 
@@ -345,8 +372,8 @@ describe("ModDetails", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        constructor(private readonly onResize: () => void) {}
-        observe = () => this.onResize();
+        constructor(private readonly onResize: (entries: unknown[]) => void) {}
+        observe = () => this.onResize([]);
         disconnect = () => undefined;
       },
     );
@@ -362,10 +389,10 @@ describe("ModDetails", () => {
     try {
       renderComponent(summary, vi.fn(), ["a", "b", "c", "d", "e", "f"].map(image));
 
-      await userEvent.click(await screen.findByRole("button", { name: "Later images" }));
+      await userEvent.click(await screen.findByTestId("gallery-strip-forward"));
 
-      expect(propertiesOf("browse_mods_gallery_paged")).toEqual([
-        { mod_uid: "1704-1", direction: "forward" },
+      expect(propertiesOf("app_gallery_paged")).toEqual([
+        { mod_uid: "1704-1", direction: "forward", surface: "inline", gallery_type: "mod" },
       ]);
     } finally {
       restore.forEach((undo) => undo());
