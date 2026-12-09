@@ -1,10 +1,10 @@
 import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React, { type ComponentProps } from "react";
+import React, { type ComponentProps, createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { GalleryInput, IGalleryImage } from "../gallery.types";
-import { GalleryStrip } from "./GalleryStrip";
+import { GalleryStrip, type IGalleryStripHandle } from "./GalleryStrip";
 
 // The user's adult content setting isn't needed here.
 vi.mock("react-redux", () => ({ useSelector: () => undefined }));
@@ -28,6 +28,15 @@ const renderStrip = (props: Partial<ComponentProps<typeof GalleryStrip>> = {}) =
 };
 
 describe("GalleryStrip", () => {
+  it("puts focus on its picked thumbnail when asked", () => {
+    const ref = createRef<IGalleryStripHandle>();
+    const { getAllByRole } = renderStrip({ images: [picture("a"), picture("b")], picked: 1, ref });
+
+    act(() => ref.current?.focusPicked());
+
+    expect(getAllByRole("button", { name: /^Image/ })[1]).toHaveFocus();
+  });
+
   it("shows the strip of thumbnails even with only one picture", () => {
     const { getByRole } = renderStrip();
 

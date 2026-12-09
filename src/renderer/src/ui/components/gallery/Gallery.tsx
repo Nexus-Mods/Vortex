@@ -14,7 +14,7 @@ import type {
   IGalleryImage,
   IGalleryTrackingScope,
 } from "./gallery.types";
-import { GalleryStrip } from "./gallery_strip/GalleryStrip";
+import { GalleryStrip, type IGalleryStripHandle } from "./gallery_strip/GalleryStrip";
 import { useGalleryTracker } from "./gallery_tracker/galleryTracker";
 import { GalleryViewer } from "./gallery_viewer/GalleryViewer";
 
@@ -105,7 +105,7 @@ export const Gallery = ({
   trackingProperties,
 }: IGalleryProps) => {
   const { t } = useTranslation();
-  const stripRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<IGalleryStripHandle>(null);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const tracker = useGalleryTracker({ galleryType, trackingProperties });
 
@@ -159,16 +159,15 @@ export const Gallery = ({
         )}
       </div>
 
-      <div ref={stripRef}>
-        <GalleryStrip
-          images={images}
-          isAdult={isAdult}
-          isLoading={isLoading}
-          picked={picked}
-          onPage={(direction) => tracker.trackPaged({ direction, surface: "inline" })}
-          onPick={pick("inline")}
-        />
-      </div>
+      <GalleryStrip
+        ref={stripRef}
+        images={images}
+        isAdult={isAdult}
+        isLoading={isLoading}
+        picked={picked}
+        onPage={(direction) => tracker.trackPaged({ direction, surface: "inline" })}
+        onPick={pick("inline")}
+      />
 
       <GalleryViewer
         images={images}
@@ -176,9 +175,7 @@ export const Gallery = ({
         isOpen={isViewerOpen}
         picked={picked}
         onClose={() => setIsViewerOpen(false)}
-        onClosed={() =>
-          stripRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus()
-        }
+        onClosed={() => stripRef.current?.focusPicked()}
         onPage={(direction) => tracker.trackPaged({ direction, surface: "viewer" })}
         onPick={pick("viewer")}
       />
