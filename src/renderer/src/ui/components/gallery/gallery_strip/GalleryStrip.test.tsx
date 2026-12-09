@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import React, { type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { IGalleryImage } from "../gallery.types";
+import type { GalleryInput, IGalleryImage } from "../gallery.types";
 import { GalleryStrip } from "./GalleryStrip";
 
 // The user's adult content setting isn't needed here.
@@ -19,7 +19,7 @@ const picture = (name: string): IGalleryImage => ({
 });
 
 const renderStrip = (props: Partial<ComponentProps<typeof GalleryStrip>> = {}) => {
-  const onPick = vi.fn();
+  const onPick = vi.fn<(index: number, input: GalleryInput) => void>();
   const result = render(
     <GalleryStrip images={[picture("a")]} isAdult={false} picked={0} onPick={onPick} {...props} />,
   );
@@ -149,7 +149,7 @@ describe("GalleryStrip", () => {
 
   it("makes the picked thumbnail its one tab stop, and scrolls to it when it changes", () => {
     const images = [picture("a"), picture("b"), picture("c")];
-    const scrollIntoView = vi.fn();
+    const scrollIntoView = vi.fn<() => void>();
     Element.prototype.scrollIntoView = scrollIntoView;
     const { getAllByRole, rerender, onPick } = renderStrip({ images });
     const thumbnails = () => getAllByRole("button", { name: /^Image/ });
