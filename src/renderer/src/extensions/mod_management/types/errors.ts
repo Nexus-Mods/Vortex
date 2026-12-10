@@ -1,7 +1,7 @@
 import type { AppliedResult, ApplyResult } from "../util/apply/apply";
 import type { ApplyRunKind } from "../util/DeployOrchestrator";
 
-/** Every error kind mod management raises, merged into the shared catalog. */
+/** Error kinds mod management raises, merged into the shared catalog. */
 declare module "@vortex/shared/errors" {
   interface VortexErrorKindMap {
     /**

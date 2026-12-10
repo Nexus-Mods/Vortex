@@ -1,5 +1,6 @@
 import {
   getErrorCode,
+  parseError,
   VortexDeploymentMethodId,
   VortexGameId,
   VortexModStagingFolder,
@@ -120,6 +121,23 @@ export async function loadAllManifests(
     prev[typeId] = deployment;
   }
   return prev;
+}
+
+/** Runs a purge under the activation lock, or tells the user why not while something holds it. */
+async function withPurgeLock(api: IExtensionApi, purge: () => Promise<unknown>): Promise<void> {
+  try {
+    await withActivationLock(purge, true);
+  } catch (err) {
+    if (parseError(err).data.kind === "deployment:busy") {
+      api.sendNotification({
+        type: "info",
+        id: "purge-not-possible",
+        message: "Already deploying or purging",
+        displayMS: 5000,
+      });
+    }
+    throw err;
+  }
 }
 
 export function purgeMods(
@@ -247,15 +265,16 @@ async function purgeModsImpl(
     });
   };
 
-  onProgress(0, "Waiting for other operations to complete");
-
   const game: IGame = getGame(gameId);
   const modPaths = game.getModPaths(gameDiscovery.path);
 
   const modTypes = Object.keys(modPaths).filter((typeId) => truthy(modPaths[typeId]));
 
+  // a refused purge leaves the running one's notification and activity alone
+  let purgeStarted = false;
   try {
-    await withActivationLock(async () => {
+    await withPurgeLock(api, async () => {
+      purgeStarted = true;
       log("debug", "purging mods", { activatorId: activator.id, stagingPath });
       await settleLeftoverDeployment(api, VortexGameId(gameId));
       onProgress(0, "Preparing purge");
@@ -349,10 +368,12 @@ async function purgeModsImpl(
           await api.emitAndAwait("did-purge", profile.id);
         }
       }
-    }, true);
+    });
   } finally {
-    api.dismissNotification(notificationId);
-    api.store.dispatch(stopActivity("mods", "purging"));
+    if (purgeStarted) {
+      api.dismissNotification(notificationId);
+      api.store.dispatch(stopActivity("mods", "purging"));
+    }
   }
 }
 
@@ -402,8 +423,6 @@ export function purgeModsInPath(
     });
   };
 
-  onProgress(0, "Waiting for other operations to complete");
-
   return withTrackedActivity(
     "vortex.mod-management",
     "deployment.purge-path",
@@ -414,7 +433,7 @@ export function purgeModsInPath(
       "deployment.method": activator.name,
     },
     () =>
-      withActivationLock(async () => {
+      withPurgeLock(api, async () => {
         log("debug", "purging mods", { activatorId: activator.id, stagingPath });
         await settleLeftoverDeployment(api, VortexGameId(gameId));
         onProgress(0, "Preparing purge");
@@ -458,7 +477,7 @@ export function purgeModsInPath(
             await api.emitAndAwait("did-purge", profile.id);
           }
         }
-      }, true)
+      })
         .then(() => null)
         .finally(() => {
           api.dismissNotification(notificationId);
