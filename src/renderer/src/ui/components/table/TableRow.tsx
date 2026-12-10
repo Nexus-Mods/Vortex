@@ -31,10 +31,6 @@ interface ITableRowProps<T, G extends ITableGroup<T>> {
   checkboxLabel?: string;
   /** The column the rows are sorted by, whose cell stands out. */
   sortedColumnId?: string;
-  /**
-   * The handlers below are the table's, the same for every row and every render, so a row
-   * draws again only when what it shows does; each is told which row it's for.
-   */
   /** Ticks or unticks its checkbox. */
   onCheck?: (rowKey: string, rowId: string, checked: boolean) => void;
   /** A click on the row, not on a control in it, with the keys held. */
@@ -181,7 +177,8 @@ const TableRowView = <T, G extends ITableGroup<T>>({
 /**
  * One item's row: a cell per column, each a subgrid track of the table. Tells its cells once
  * it's been pointed at or focused, through `useTableRowEngaged`, and while it is, through
- * `useTableRowActive`. Draws again only when its
- * props do, so a change to one row leaves the others as they were.
+ * `useTableRowActive`. Draws again only when its props do, so a change to one row leaves the
+ * others as they were. Its handlers are the table's, the same for every row and every render,
+ * and each is told which row it's for.
  */
 export const TableRow = memo(TableRowView) as typeof TableRowView;

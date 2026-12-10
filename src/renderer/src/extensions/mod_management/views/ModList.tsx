@@ -401,7 +401,8 @@ class ModList extends ComponentEx<IProps, IComponentState> {
   public componentDidUpdate(prevProps: IProps) {
     // The new table's mods are built as the store changes, without waiting for a pause. The
     // classic table's are dropped as it takes over, as they aren't rebuilt meanwhile: coming back,
-    // it shows nothing until they are, rather than mounting once with mods since changed.
+    // it shows nothing until they are, rather than mounting once with mods since changed. A
+    // rebuild already running as it takes over still lands, and shows until the next one does.
     if (this.props.tableData) {
       if (!prevProps.tableData) {
         this.mUpdateDebouncer.clear();
@@ -411,7 +412,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
       return;
     }
     // Back to the classic table: its mods are rebuilt at once, not after a pause. Should that
-    // fail, its last ones come back rather than an empty page.
+    // fail, its last ones come back, if it had any; with none, the page stays blank.
     if (prevProps.tableData) {
       void this.updateModsWithState(this.props)
         .catch((err: unknown) => {
