@@ -71,6 +71,19 @@ describe("makeModsTableData", () => {
     expect(next.modsWithState.d).toBe(first.modsWithState.d);
   });
 
+  it("forgets a download's row once it's installed, so uninstalling it doesn't bring that back", () => {
+    const download = makeDownload({ id: "d", state: "finished", installed: undefined });
+    const build = makeModsTableData();
+    build(
+      input({ downloads: { d: download }, downloadInfo: new Map([[download, { name: "Delta" }]]) }),
+    );
+    build(input({ mods: { a: mod("a", {}, { archiveId: "d" }) }, downloads: { d: download } }));
+
+    const uninstalled = build(input({ downloads: { d: { ...download, fileTime: 9 } } }));
+
+    expect(uninstalled.modsWithState.d).toBeUndefined();
+  });
+
   it("leaves out a download whose archive is installed, and another game's", () => {
     const installed = makeDownload({ id: "d", state: "finished" });
     const other = makeDownload({ id: "o", state: "finished", game: ["fallout4"] });

@@ -125,8 +125,9 @@ export const makeModsTableData = () => {
         modRows.delete(id);
       }
     }
+    // An installed one's too, or uninstalling it would show its old row until it's looked at again.
     for (const id of downloadRows.keys()) {
-      if (!downloads[id]) {
+      if (!downloads[id] || installed.has(id)) {
         downloadRows.delete(id);
       }
     }
