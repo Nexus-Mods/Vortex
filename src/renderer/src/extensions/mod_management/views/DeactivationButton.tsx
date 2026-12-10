@@ -92,6 +92,10 @@ class DeactivationButton extends ComponentEx<IProps, {}> {
           // not sure how we'd get here, UserCanceled is caught further up!
           return;
         }
+        // the purge has told the user it's busy
+        if (parseError(err).data.kind === "deployment:busy") {
+          return;
+        }
         if (err instanceof TemporaryError) {
           onShowError("Failed to purge mods, please try again", err.message, false);
           return;
