@@ -413,6 +413,13 @@ export async function fallbackPurge(api: IExtensionApi, gameId?: string): Promis
   }
 }
 
+declare module "@vortex/shared/errors" {
+  interface VortexErrorKindMap {
+    /** A purge was requested while another deployment or purge held the activation lock. */
+    "deployment:busy": {};
+  }
+}
+
 const activationQueue = makeQueue();
 
 /** Runs `func` once nothing else holds the lock; with `tryOnly`, refuses while something does. */
