@@ -561,8 +561,8 @@ catalogs:
       specifier: github:TanninOne/drivelist#720d1890db11482ec05fc0f6aa176cfa6e6844dd
       version: https://codeload.github.com/TanninOne/drivelist/tar.gz/720d1890db11482ec05fc0f6aa176cfa6e6844dd
     electron:
-      specifier: 45.6.1
-      version: 45.6.1
+      specifier: 45.6.2
+      version: 45.6.2
     electron-builder:
       specifier: 24.13.3
       version: 24.13.3
@@ -2371,7 +2371,7 @@ importers:
         version: 2.4.1
       electron:
         specifier: 'catalog:'
-        version: 45.6.1(supports-color@10.2.2)
+        version: 45.6.2(supports-color@10.2.2)
       modmeta-db:
         specifier: 'catalog:'
         version: https://codeload.github.com/Nexus-Mods/modmeta-db/tar.gz/daa8935b6e38e255ec192c908adfce35d47c0336(commander@6.2.1)(encoding-down@6.3.0)(express@4.22.1)(leveldown@5.6.0)(levelup@4.4.0)(supports-color@10.2.2)
@@ -3051,7 +3051,7 @@ importers:
         version: 2.4.1
       electron:
         specifier: 'catalog:'
-        version: 45.6.1(supports-color@10.2.2)
+        version: 45.6.2(supports-color@10.2.2)
       turbowalk:
         specifier: 'catalog:'
         version: https://codeload.github.com/Nexus-Mods/node-turbowalk/tar.gz/c8d9be07cc658aecdca63af2508df929990cd583
@@ -3555,7 +3555,7 @@ importers:
         version: 2.4.1
       electron:
         specifier: 'catalog:'
-        version: 45.6.1(supports-color@10.2.2)
+        version: 45.6.2(supports-color@10.2.2)
       exe-version:
         specifier: workspace:*
         version: link:../../packages/exe-version
@@ -3777,7 +3777,7 @@ importers:
         version: 24.12.2
       electron:
         specifier: 'catalog:'
-        version: 45.6.1(supports-color@10.2.2)
+        version: 45.6.2(supports-color@10.2.2)
       enquirer:
         specifier: 'catalog:'
         version: 2.4.1
@@ -3956,7 +3956,7 @@ importers:
         version: 3.6.0
       electron:
         specifier: 'catalog:'
-        version: 45.6.1(supports-color@10.2.2)
+        version: 45.6.2(supports-color@10.2.2)
       i18next:
         specifier: 'catalog:'
         version: 21.10.0
@@ -3989,7 +3989,7 @@ importers:
         version: 1.5.1-r.1
       '@electron/remote':
         specifier: 'catalog:'
-        version: 2.1.3(electron@45.6.1)
+        version: 2.1.3(electron@45.6.2)
       '@floating-ui/react':
         specifier: 'catalog:'
         version: 0.27.20(react-dom@18.3.1)(react@18.3.1)
@@ -4491,13 +4491,13 @@ importers:
         version: 10.1.0
       electron:
         specifier: 'catalog:'
-        version: 45.6.1(supports-color@10.2.2)
+        version: 45.6.2(supports-color@10.2.2)
       electron-builder:
         specifier: 'catalog:'
         version: 24.13.3(electron-builder-squirrel-windows@24.13.3)(supports-color@10.2.2)
       electron-extension-installer:
         specifier: 'catalog:'
-        version: 2.0.1(electron@45.6.1)
+        version: 2.0.1(electron@45.6.2)
       openapi-typescript:
         specifier: 'catalog:'
         version: 7.13.0
@@ -4518,7 +4518,7 @@ importers:
         version: link:../shared
       electron:
         specifier: 'catalog:'
-        version: 45.6.1(supports-color@10.2.2)
+        version: 45.6.2(supports-color@10.2.2)
 
   src/renderer:
     dependencies:
@@ -4546,7 +4546,7 @@ importers:
         version: 7.16.8(@babel/core@7.29.7)
       '@electron/remote':
         specifier: 'catalog:'
-        version: 2.1.3(electron@45.6.1)
+        version: 2.1.3(electron@45.6.2)
       '@floating-ui/react':
         specifier: 'catalog:'
         version: 0.27.20(react-dom@18.3.1)(react@18.3.1)
@@ -4825,7 +4825,7 @@ importers:
         version: https://codeload.github.com/TanninOne/drivelist/tar.gz/720d1890db11482ec05fc0f6aa176cfa6e6844dd(supports-color@10.2.2)
       electron:
         specifier: 'catalog:'
-        version: 45.6.1(supports-color@10.2.2)
+        version: 45.6.2(supports-color@10.2.2)
       electron-context-menu:
         specifier: 'catalog:'
         version: 3.6.1
@@ -9301,8 +9301,8 @@ packages:
   electron-updater@6.8.9:
     resolution: {integrity: sha512-ZhVxM9iGONUpZGI1FxdMRgJjUFXi7AYGVa5PwKlO1tV1/4zDxQmfKpXOHVztKrd6L9rLcFjERvi1Mf2vxyTkig==}
 
-  electron@45.6.1:
-    resolution: {integrity: sha512-HgOQLBBGC7adDbgrU/d75XczdR/MFledQootE+nLeXieizOCKaY32LmSb5yzz8MD7R4ILv8FF4ygkl8YmXk8Lw==}
+  electron@45.6.2:
+    resolution: {integrity: sha512-n6NrlspY+su2gB3NlYQF7Vk1Mn0Je88eH9ccUyIaAxp2j5JwmFkzQn0Pmw6rPwJOD0tFpTQJps8E5fZv2bbuhA==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -9720,6 +9720,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
@@ -13942,9 +13943,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@electron/remote@2.1.3(electron@45.6.1)':
+  '@electron/remote@2.1.3(electron@45.6.2)':
     dependencies:
-      electron: 45.6.1(supports-color@10.2.2)
+      electron: 45.6.2(supports-color@10.2.2)
 
   '@electron/universal@1.5.1(supports-color@10.2.2)':
     dependencies:
@@ -17159,9 +17160,9 @@ snapshots:
       pupa: 2.1.1
       unused-filename: 2.1.0
 
-  electron-extension-installer@2.0.1(electron@45.6.1):
+  electron-extension-installer@2.0.1(electron@45.6.2):
     dependencies:
-      electron: 45.6.1(supports-color@10.2.2)
+      electron: 45.6.2(supports-color@10.2.2)
       jszip: 3.10.1
 
   electron-is-dev@2.0.0: {}
@@ -17201,7 +17202,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@45.6.1(supports-color@10.2.2):
+  electron@45.6.2(supports-color@10.2.2):
     dependencies:
       '@electron-internal/extract-zip': 1.0.4
       '@electron/get': 5.0.0(supports-color@10.2.2)

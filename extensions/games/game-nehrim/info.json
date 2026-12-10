@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Nehrim: At Fate's Edge",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for Nehrim: At Fate's Edge (an Oblivion Total Conversion)",
+  "contributes": {
+    "games": {
+      "nehrim": {
+        "name": "Nehrim: At Fate's Edge",
+        "nexusGameId": 3312,
+        "gameUid": "dc7d901d-caf1-5b16-bfba-ad7314ed39c7"
+      }
+    }
+  }
+}

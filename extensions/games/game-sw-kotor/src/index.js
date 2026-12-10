@@ -101,12 +101,12 @@ function isKotorGame(gameId) {
   return Object.keys(KOTOR_GAMES).includes(gameId);
 }
 
-function main(context) {
+function main(context, declaration) {
   Object.keys(KOTOR_GAMES).forEach((key) => {
     const game = KOTOR_GAMES[key];
     context.registerGame({
       id: game.id,
-      name: game.shortName,
+      name: declaration.games[game.id].name,
       mergeMods: true,
       queryPath: () => findGame(game),
       queryModPath: () => OVERRIDE_FOLDER,

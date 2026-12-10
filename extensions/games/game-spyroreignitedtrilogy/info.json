@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Spyro Reignited Trilogy",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Spyro Reignited Trilogy",
+  "contributes": {
+    "games": {
+      "spyroreignitedtrilogy": {
+        "name": "Spyro Reignited Trilogy",
+        "nexusGameId": 2943,
+        "gameUid": "b7d43050-5982-537a-9852-dbecee49be76"
+      }
+    }
+  }
+}

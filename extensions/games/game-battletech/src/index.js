@@ -40,10 +40,10 @@ function resolveGameVersion(discoveryPath) {
   });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "BattleTech",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

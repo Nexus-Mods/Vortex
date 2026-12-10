@@ -69,7 +69,6 @@ function getGameVersion(gamePath) {
 
 const gameParameters = {
   id: GAME_ID,
-  name: "GreedFall",
   logo: "gameart.jpg",
   mergeMods: true,
   queryPath: findGame,
@@ -86,8 +85,8 @@ const gameParameters = {
   setup: prepareForModding,
 };
 
-function main(context) {
-  context.registerGame(gameParameters);
+function main(context, declaration) {
+  context.registerGame({ ...gameParameters, name: declaration.games[GAME_ID].name });
   context.registerInstaller("greedfall-mod", 25, testMod, installMod);
 
   context.once(() => {

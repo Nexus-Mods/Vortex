@@ -166,12 +166,12 @@ function testMod(files, gameId) {
   });
 }
 
-function main(context) {
+function main(context, declaration) {
   _API = context.api;
   context.requireExtension("modtype-umm");
   context.registerGame({
     id: GAME_ID,
-    name: "Dawn of Man",
+    name: declaration.games[GAME_ID].name,
     logo: "gameart.jpg",
     mergeMods: true,
     queryPath: findGame,

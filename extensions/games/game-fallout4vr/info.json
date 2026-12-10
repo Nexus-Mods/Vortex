@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Fallout 4 VR",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.3",
+  "description": "Support for the VR variant of Fallout 4",
+  "contributes": {
+    "games": {
+      "fallout4vr": {
+        "name": "Fallout 4 VR",
+        "nexusGameId": 1151,
+        "gameUid": "48afcb13-dae4-53b0-a165-63a18c5a3fa9"
+      }
+    }
+  }
+}

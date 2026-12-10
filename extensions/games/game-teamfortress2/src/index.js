@@ -88,10 +88,10 @@ function getGameVersion(discoveryPath) {
     });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Team Fortress 2",
+    name: declaration.games[GAME_ID].name,
     shortName: "TF2",
     mergeMods: true,
     queryPath: findGame,

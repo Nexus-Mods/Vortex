@@ -399,11 +399,11 @@ function getExecutable(discoveryPath) {
   return execFile;
 }
 
-function main(context) {
+function main(context, declaration) {
   _API = context.api;
   context.registerGame({
     id: GAME_ID,
-    name: "Darkest Dungeon",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "mods",

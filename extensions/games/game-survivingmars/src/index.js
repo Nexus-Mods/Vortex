@@ -106,13 +106,13 @@ function getExecutable(discoveryPath) {
   return STEAM_EXE;
 }
 
-function main(context) {
+function main(context, declaration) {
   // We're going to register the game with the steam
   //  executable by default as theoretically we expect more users
   //  to have the Steam version installed.
   context.registerGame({
     id: SURVIVINGMARS_ID,
-    name: "Surviving Mars",
+    name: declaration.games[SURVIVINGMARS_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

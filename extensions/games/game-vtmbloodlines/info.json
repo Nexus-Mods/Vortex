@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Vampire: The Masquerade - Bloodlines",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for Vampire: The Masquerade - Bloodlines",
+  "contributes": {
+    "games": {
+      "vampirebloodlines": {
+        "name": "Vampire: The Masquerade Bloodlines",
+        "nexusGameId": 437,
+        "gameUid": "68dc5856-bcac-598c-aa30-035a7caa1ae5"
+      }
+    }
+  }
+}

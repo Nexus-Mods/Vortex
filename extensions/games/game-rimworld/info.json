@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: RimWorld",
+  "author": "Chloe S.",
+  "version": "0.1.2",
+  "description": "Support for RimWorld",
+  "contributes": {
+    "games": {
+      "rimworld": {
+        "name": "RimWorld",
+        "nexusGameId": 424,
+        "gameUid": "fa36f3cf-549e-514c-ba82-ffbc4fa4a09b"
+      }
+    }
+  }
+}

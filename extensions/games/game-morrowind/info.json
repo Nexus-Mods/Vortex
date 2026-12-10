@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Morrowind",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.8",
+  "description": "Support for The Elder Scrolls III: Morrowind",
+  "contributes": {
+    "games": {
+      "morrowind": {
+        "name": "Morrowind",
+        "nexusGameId": 100,
+        "gameUid": "f22c5897-37db-5781-b5a4-d6aaf9ad7716"
+      }
+    }
+  }
+}

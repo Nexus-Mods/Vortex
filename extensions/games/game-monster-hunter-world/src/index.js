@@ -122,7 +122,7 @@ function prepareForModding(discovery, api) {
     );
 }
 
-function main(context) {
+function main(context, declaration) {
   const missingReshade = (api) =>
     new Promise((resolve, reject) => {
       api.store.dispatch(
@@ -171,7 +171,7 @@ function main(context) {
 
   context.registerGame({
     id: GAME_ID,
-    name: "Monster Hunter: World",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: tools,

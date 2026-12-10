@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Fallout 4",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.8",
+  "description": "Support for Fallout 4",
+  "contributes": {
+    "games": {
+      "fallout4": {
+        "name": "Fallout 4",
+        "nexusGameId": 1151,
+        "gameUid": "7d3a0eac-7db2-5dad-acbb-ac242150895f"
+      }
+    }
+  }
+}

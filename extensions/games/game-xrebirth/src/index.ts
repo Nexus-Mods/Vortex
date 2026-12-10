@@ -11,10 +11,10 @@ import {
 } from "./installers";
 import { XREBIRTH_STOP_PATTERNS } from "./stopPatterns";
 
-function main(context: types.IExtensionContext): boolean {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration): boolean {
   context.registerGame({
     id: XREBIRTH_GAME_ID,
-    name: "X Rebirth",
+    name: declaration.games[XREBIRTH_GAME_ID]!.name,
     queryArgs: { steam: "2870" },
     queryModPath: () => "extensions",
     logo: "gameart.webp",

@@ -20,10 +20,10 @@ function prepareForModding() {
   return fs.ensureDirAsync(modPath());
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "factorio",
-    name: "Factorio",
+    name: declaration.games.factorio.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

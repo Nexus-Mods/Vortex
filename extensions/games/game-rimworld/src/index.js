@@ -109,10 +109,10 @@ async function installSteamMod(files, destinationPath, gameId) {
   return Promise.resolve({ instructions });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "RimWorld",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "Mods",
