@@ -31,7 +31,8 @@ export interface ITableRowClick {
  *
  * A right-click selects just the row it's on, unless that's selected already, so a menu
  * opened there is for what's selected; `only` selects just one row, as a double-click on it
- * does; `add` and `remove` change the selection by rows.
+ * does; `all` selects every row, as the header's checkbox does; `add` and `remove` change the
+ * selection by rows.
  *
  * Kept here unless `controlled` is given, with `onChange` to take each change.
  */
@@ -71,11 +72,13 @@ export const useTableSelection = (
     [selected, setSelected],
   );
 
+  const all = useCallback(() => setSelected(new Set(rowIds)), [rowIds, setSelected]);
+
   const header: ITableCheckboxProps = {
     label: t("Select all"),
     checked: rowIds.length > 0 && count === rowIds.length,
     indeterminate: count > 0 && count < rowIds.length,
-    onChange: (checked) => setSelected(new Set(checked ? rowIds : [])),
+    onChange: (checked) => (checked ? all() : setSelected(new Set())),
   };
 
   const checkbox = useCallback(
@@ -154,5 +157,5 @@ export const useTableSelection = (
     [selected, setSelected],
   );
 
-  return { header, checkbox, click, clear, contextClick, only, add, remove, selected };
+  return { header, checkbox, click, clear, contextClick, only, all, add, remove, selected };
 };

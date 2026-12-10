@@ -338,6 +338,16 @@ describe("Table with selectable rows", () => {
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 
+  it("takes focus from a click, out of the Tab order, only when its rows are selectable", () => {
+    const { rerender } = renderTable();
+    expect(layoutOf(screen.getByRole("grid"))).not.toHaveAttribute("tabindex");
+
+    rerender(
+      <Table selectable columns={COLUMNS} getRowId={(row) => row.id} label="Files" rows={ROWS} />,
+    );
+    expect(layoutOf(screen.getByRole("grid"))).toHaveAttribute("tabindex", "-1");
+  });
+
   it("selects a row from its checkbox, leaving the header's part-ticked", async () => {
     renderSelectable();
 
@@ -559,6 +569,97 @@ describe("Table with selectable rows", () => {
       await userEvent.click(screen.getByText("Name"));
 
       expect(selected()).toEqual(["Alpha"]);
+    });
+
+    describe("with Ctrl+A", () => {
+      const renderWithFields = () =>
+        render(
+          <Table
+            selectable
+            aside={<button type="button">Panel</button>}
+            columns={WITH_CONTROL}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+            toolbar={<input aria-label="Filter" />}
+          />,
+        );
+
+      it("selects every row once a row is clicked", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("does the same with Cmd", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Meta>}a{/Meta}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("selects every row from a control in a row", async () => {
+        renderFive();
+
+        await userEvent.click(screen.getByRole("button", { name: "Open Beta" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("leaves a text field's own Ctrl+A to it", async () => {
+        renderWithFields();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.type(screen.getByRole("textbox", { name: "Filter" }), "be");
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves the aside's Ctrl+A to it", async () => {
+        renderWithFields();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Panel" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves a panel portalled out of the table to itself", async () => {
+        render(
+          <Table
+            selectable
+            columns={[
+              {
+                ...COLUMNS[0],
+                cell: (row) => (
+                  <>
+                    {row.name}
+                    {row.id === "alpha" &&
+                      createPortal(<button type="button">Portalled</button>, document.body)}
+                  </>
+                ),
+              },
+            ]}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Portalled" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
     });
 
     describe("double-clicked", () => {

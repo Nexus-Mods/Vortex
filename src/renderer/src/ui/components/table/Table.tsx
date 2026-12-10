@@ -1,6 +1,7 @@
 import React, {
   type CSSProperties,
   Fragment,
+  type KeyboardEvent,
   type MouseEvent,
   useCallback,
   useEffect,
@@ -47,6 +48,15 @@ const ROW_HEIGHT = 40;
 const GROUP_ROW_HEIGHT = 48;
 const GROUP_ROW_GAP = 4;
 
+const isSelectAll = (event: KeyboardEvent) =>
+  (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key === "a";
+
+// Where Ctrl+A already means something: a text field's text, or whatever the aside holds.
+const ownsSelectAll = (target: Element) =>
+  target.closest(
+    'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .nxm-table-aside',
+  ) !== null;
+
 /**
  * A column-driven table drawn as one CSS grid: the columns' widths make its tracks, and
  * every row is a subgrid of them, so cells line up across rows without a `<table>`.
@@ -74,6 +84,9 @@ const GROUP_ROW_GAP = 4;
  *
  * The grid role sits on a `display: contents` wrapper, so an `aside` shares the layout but not
  * the grid. A click on its empty space, not the head or the aside, clears the selection.
+ *
+ * With selectable rows, a click focuses the table, out of the Tab order, and Ctrl+A (Cmd+A on
+ * macOS) then selects every row, except from a text field or the aside, which keep their own.
  */
 export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   columns,
@@ -471,6 +484,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           gridTemplateColumns: savedTemplate,
         } as CSSProperties
       }
+      tabIndex={selectable ? -1 : undefined}
       onClick={(event) => {
         const target = event.target as Element;
         if (
@@ -479,6 +493,18 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           target.closest('[role="row"], .nxm-table-head, .nxm-table-aside') === null
         ) {
           selection.clear();
+        }
+      }}
+      onKeyDown={(event) => {
+        const target = event.target as Element;
+        if (
+          selectable &&
+          isSelectAll(event) &&
+          event.currentTarget.contains(target) &&
+          !ownsSelectAll(target)
+        ) {
+          event.preventDefault();
+          selection.all();
         }
       }}
     >
