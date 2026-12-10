@@ -192,6 +192,47 @@ function expectStatus<S extends ResumeResult["status"]>(
 }
 
 describe("apply", () => {
+  test("a failed step rolls back the steps of its batch that finished", async () => {
+    const files = Array.from({ length: 6 }, (_, index) => `file${index}.dll`);
+    const fs = seed({ staged: files });
+    for (const name of files) {
+      await fs.createLink(qualified(inStaging(name)), qualified(inGame(name)), "hardlink");
+    }
+    const before = await snapshot(fs);
+    const deleteFile = fs.delete.bind(fs);
+    vi.spyOn(fs, "delete").mockImplementation((filePath) =>
+      filePath.path === inGame(files[3]) ? Promise.reject(busy()) : deleteFile(filePath),
+    );
+
+    const result = await runApply(fs, files.map(unlink), await newJournal());
+
+    expectStatus(result, ApplyStatus.RolledBack);
+    expect(result.failedAt?.index).toBe(3);
+    expect(await snapshot(fs)).toEqual(before);
+  });
+
+  test("a rolled back run removes the folders its steps made, whichever step made them", async () => {
+    const fs = seed({ staged: ["p/q/a.dll", "p/b.dll"] });
+    const before = await snapshot(fs);
+    const createLink = fs.createLink.bind(fs);
+    // the first step's link is slow, so the second makes the folder both share
+    vi.spyOn(fs, "createLink").mockImplementation(async (source, target, type) => {
+      if (target.path === inGame("p/q/a.dll")) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      return createLink(source, target, type);
+    });
+
+    const result = await runApply(
+      fs,
+      [link("p/q/a.dll"), link("p/b.dll"), link("missing.dll")],
+      await newJournal(),
+    );
+
+    expectStatus(result, ApplyStatus.RolledBack);
+    expect(await snapshot(fs)).toEqual(before);
+  });
+
   test("keeps a finished run when its journal can't be removed, for a resume to end", async () => {
     const fs = seed({ staged: ["a.dll"] });
     const journal = await newJournal();
