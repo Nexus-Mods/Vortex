@@ -3,6 +3,7 @@ import {
   KeptReason,
   OperationKind,
   parentFolders,
+  pathKeyOf,
   type FileSource,
   type Operation,
 } from "@nexusmods/mod-pipeline";
@@ -722,6 +723,11 @@ async function rollBack(
   }
 
   try {
+    // deepest first, once every step is undone, as steps don't run in index order
+    const created = new Set([...run.createdFolders.values()].flat());
+    for (const folder of [...created].toSorted((lhs, rhs) => rhs.length - lhs.length)) {
+      await removeFolderIfEmpty(run.fs, folder, run.folderTag);
+    }
     await run.writer.finish();
   } catch (cause) {
     return stopped({ cause });
@@ -729,18 +735,64 @@ async function rollBack(
   return { status: ApplyStatus.RolledBack, failedAt };
 }
 
+/** The most steps a run has under way at once. */
+const STEP_BATCH = 64;
+
+/**
+ * The entries not done, in batches of up to {@link STEP_BATCH} that run at once. A batch holds one
+ * operation kind and the kinds keep their order. Only an UNLINK batch takes several entries in one
+ * folder, as Windows creates several files in one folder at once far slower than one at a time.
+ */
+function* batchesOf(run: Run): Generator<number[]> {
+  const pending = [...run.entries.keys()].filter((index) => !run.done.has(index));
+  const kindOf = (index: number) => run.entries[index].operation.kind;
+  // a batch takes the next entry of each of its lanes: an UNLINK is a lane of its own
+  const laneOf = (index: number) => {
+    const [folder = ""] = parentFolders(destinationOf(run.entries[index].operation));
+    return kindOf(index) === OperationKind.Unlink ? index : pathKeyOf(folder);
+  };
+  for (let start = 0; start < pending.length; ) {
+    let end = start + 1;
+    while (end < pending.length && kindOf(pending[end]) === kindOf(pending[start])) {
+      end += 1;
+    }
+    // the longest first, so a big folder doesn't finish alone
+    let lanes = [...Map.groupBy(pending.slice(start, end), laneOf).values()]
+      .toSorted((lhs, rhs) => rhs.length - lhs.length)
+      .map((lane) => ({ lane, next: 0 }));
+    while (lanes.length > 0) {
+      yield lanes.slice(0, STEP_BATCH).map((cursor) => cursor.lane[cursor.next++]);
+      lanes = lanes.filter((cursor) => cursor.next < cursor.lane.length);
+    }
+    start = end;
+  }
+}
+
+/** Runs a batch's steps at once, marking each that finished done; the first that failed, if any. */
+async function runBatch(run: Run, batch: readonly number[]): Promise<FailedStep | undefined> {
+  // every step settles first, so none changes the disk under the rollback
+  const failures = await Promise.all(
+    batch.map(async (index): Promise<FailedStep | undefined> => {
+      const entry = run.entries[index];
+      try {
+        await applyEntry(run, index, entry);
+        await run.writer.markDone(index, run.kept.has(index));
+        run.done.add(index);
+        return undefined;
+      } catch (cause) {
+        return { cause, index, operation: entry.operation };
+      }
+    }),
+  );
+  return failures.find((failure) => failure !== undefined);
+}
+
 /** Runs what isn't marked done; a failed step stops the run and rolls it back. */
 async function runForward(run: Run): Promise<ApplyResult> {
-  for (const [index, entry] of run.entries.entries()) {
-    if (run.done.has(index)) {
-      continue;
-    }
-    try {
-      await applyEntry(run, index, entry);
-      await run.writer.markDone(index, run.kept.has(index));
-      run.done.add(index);
-    } catch (cause) {
-      return rollBack(run, { cause, index, operation: entry.operation });
+  for (const batch of batchesOf(run)) {
+    const failed = await runBatch(run, batch);
+    if (failed !== undefined) {
+      return rollBack(run, failed);
     }
     run.onProgress?.(run.done.size, run.entries.length, JournalPhase.Applying);
   }
