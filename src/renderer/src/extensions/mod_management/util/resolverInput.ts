@@ -27,7 +27,6 @@ import { NativePathResolver, type FileStatus } from "@vortex/shared/filesystem";
 import type { IExtensionApi } from "../../../types/IExtensionContext";
 import type { IGame } from "../../../types/IGame";
 import type { IState } from "../../../types/IState";
-import { fileMD5 } from "../../../util/checksum";
 import getNormalizeFunc from "../../../util/getNormalizeFunc";
 import { numericNexusGameId } from "../../analytics/mixpanel/numericGameId";
 import { scanInstall } from "../../analytics/utils/storeGameVersionEvent";
@@ -166,8 +165,24 @@ interface IStagedSource {
   nexusFileId?: NexusFileId;
   /** relative to its mod's staging folder */
   relPath: RelativePath;
-  size: number;
+  fingerprint: StagedFileFingerprint;
 }
+
+/** Whether a staged file is still the same file, from its staging folder's listing, not its content. */
+export type StagedFileFingerprint = Pick<FileStatus, "size" | "modifiedTime" | "deviceId" | "id">;
+
+const fingerprintOf = ({
+  size,
+  modifiedTime,
+  deviceId,
+  id,
+}: FileStatus): StagedFileFingerprint => ({ size, modifiedTime, deviceId, id });
+
+/** Hashes a staged file, given the fingerprint its staging folder's listing gave. */
+export type HashStagedFile = (
+  stagedPath: string,
+  fingerprint: StagedFileFingerprint,
+) => Promise<string>;
 
 /**
  * The MD5 a staged file has in its archive: the entries at its path, or under a folder the installer
@@ -177,7 +192,10 @@ function archiveMd5(
   source: IStagedSource,
   archiveFiles: ArchiveFiles | undefined,
 ): string | undefined {
-  const { relPath, size } = source;
+  const {
+    relPath,
+    fingerprint: { size },
+  } = source;
   const md5s = new Set(
     (archiveFiles?.get(relPath.slice(relPath.lastIndexOf("/") + 1)) ?? [])
       .filter(
@@ -225,7 +243,7 @@ const nexusFileIds = (origins: Iterable<ResolverMod["origin"]>): NexusFileId[] =
 async function addHashedFiles(
   sources: IStagedSource[],
   pendingArchiveFiles: Promise<ReadonlyMap<string, ArchiveFiles>>,
-  hashFile: (filePath: string) => Promise<string>,
+  hashFile: HashStagedFile,
 ): Promise<FileEntry[]> {
   const archiveFilesByVersion = await pendingArchiveFiles;
   const fileHashes = await mapWithConcurrency(
@@ -235,7 +253,7 @@ async function addHashedFiles(
         source.nexusFileId !== undefined
           ? archiveFilesByVersion.get(source.nexusFileId)
           : undefined;
-      return archiveMd5(source, archiveFiles) ?? hashFile(source.stagedPath);
+      return archiveMd5(source, archiveFiles) ?? hashFile(source.stagedPath, source.fingerprint);
     },
     HASH_CONCURRENCY,
   );
@@ -313,7 +331,7 @@ function stagedFileLookup(
 export async function gatherResolverInput(
   api: IExtensionApi,
   profileId: VortexProfileId,
-  hashFile: (filePath: string) => Promise<string> = fileMD5,
+  hashFile: HashStagedFile,
   lookupArchiveFiles: ArchiveFilesLookup = fetchArchiveFilesFor(api),
 ): Promise<{
   input: ResolverInput;
@@ -366,7 +384,7 @@ export async function gatherResolverInput(
           into: resolverMod.stagedFiles,
           nexusFileId,
           relPath,
-          size: status.size,
+          fingerprint: fingerprintOf(status),
           origin,
           portableStagedPath: stagedFile.path,
         });
@@ -402,7 +420,7 @@ interface DeployedEntry {
   stagedFile: QualifiedPath;
   /** relative to its mod's staging folder */
   relPath: RelativePath;
-  size: number;
+  fingerprint: StagedFileFingerprint;
   destinationPath: string;
 }
 
@@ -525,7 +543,7 @@ export async function gatherDeployed(
 export async function gatherDeployedInput(
   api: IExtensionApi,
   gameMode: VortexGameId,
-  hashFile: (filePath: string) => Promise<string> = fileMD5,
+  hashFile: HashStagedFile,
   lookupArchiveFiles: ArchiveFilesLookup = fetchArchiveFilesFor(api),
 ): Promise<{ input: ResolverInput; notes: string[]; stagedFiles: StagedFiles }> {
   const state: IState = api.getState();
@@ -537,22 +555,23 @@ export async function gatherDeployedInput(
   // the manifests download while the staging folders are walked
   const pendingArchiveFiles = lookupArchiveFiles(nexusFileIds(originByMod.values()));
 
-  const sizesByFolder = new Map<string, ReadonlyMap<RelativePath, number>>();
+  const fingerprintsByFolder = new Map<string, ReadonlyMap<RelativePath, StagedFileFingerprint>>();
   const deployed: DeployedEntry[] = [];
   for (const { mod, file, deployPath } of listed) {
     const modPath = stagingPath.join(mod.installationPath);
-    let sizes = sizesByFolder.get(mod.installationPath);
-    if (sizes === undefined) {
-      sizes = new Map(
+    let fingerprints = fingerprintsByFolder.get(mod.installationPath);
+    if (fingerprints === undefined) {
+      fingerprints = new Map(
         (await stagedFiles(modPath)).map(
-          ([stagedPath, { size }]) => [stagedPath.relativeTo(modPath), size] as const,
+          ([stagedPath, status]) =>
+            [stagedPath.relativeTo(modPath), fingerprintOf(status)] as const,
         ),
       );
-      sizesByFolder.set(mod.installationPath, sizes);
+      fingerprintsByFolder.set(mod.installationPath, fingerprints);
     }
     const relPath = relativePath(file.relPath);
-    const size = sizes.get(relPath);
-    if (size === undefined) {
+    const fingerprint = fingerprints.get(relPath);
+    if (fingerprint === undefined) {
       notes.push(`${file.relPath} is not staged in "${mod.installationPath}"`);
       continue;
     }
@@ -560,7 +579,7 @@ export async function gatherDeployedInput(
       mod,
       stagedFile: modPath.join(relPath),
       relPath,
-      size,
+      fingerprint,
       destinationPath: toPortablePath(deployedFilePath(deployPath, file.target, file.relPath)),
     });
   }
@@ -586,7 +605,7 @@ export async function gatherDeployedInput(
           ? resolverMod.origin.nexusFileId
           : undefined,
       relPath: entry.relPath,
-      size: entry.size,
+      fingerprint: entry.fingerprint,
     });
   }
   await addHashedFiles(sources, pendingArchiveFiles, hashFile);

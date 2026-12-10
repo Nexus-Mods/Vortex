@@ -38,7 +38,8 @@ function combineRootsFromPaths(
 }
 
 /** An entry's identity, shared by every path that reaches it. */
-export const entryIdOf = (status: Status) => `${status.deviceId}:${status.id}`;
+export const entryIdOf = (status: Pick<Status, "deviceId" | "id">) =>
+  `${status.deviceId}:${status.id}`;
 
 /**
  * Recursively adds all files to entries parameter under a folder. Also walking into links to folders;

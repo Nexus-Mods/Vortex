@@ -21,9 +21,14 @@ import { getGame } from "../../gamemode_management/util/getGame";
 import LinkingActivator, { BACKUP_TAG, FOLDER_TAG_CONTENTS } from "../LinkingDeployment";
 import type { DeployedOperation } from "./appliedManifests";
 import { type FolderTag, type StagedFiles } from "./apply/apply";
-import { scanDeploymentTargets } from "./diskScan";
+import { entryIdOf, scanDeploymentTargets } from "./diskScan";
 import { countByOperation } from "./planTree";
-import { gatherDeployedInput, gatherResolverInput } from "./resolverInput";
+import {
+  gatherDeployedInput,
+  gatherResolverInput,
+  type HashStagedFile,
+  type StagedFileFingerprint,
+} from "./resolverInput";
 
 /** A lockfile, and where its files are staged. */
 export interface StagedLockfile {
@@ -40,8 +45,6 @@ export interface DeploymentPlan {
   stagedFiles: StagedFiles;
 }
 
-type HashFile = (filePath: string) => Promise<string>;
-
 /** Where a BACKUP moves the game's original, and a RESTORE finds it. */
 export const backupPathOf = (destinationPath: string) => destinationPath + BACKUP_TAG;
 
@@ -55,15 +58,28 @@ async function timed<T>(run: () => Promise<T>): Promise<{ result: T; ms: number 
   return { result, ms: elapsedMsSince(startedAt) };
 }
 
-/** `hashFile`, hashing each path once. */
-export function hashingOnce(hashFile: HashFile): HashFile {
-  const hashes = new Map<string, Promise<string>>();
-  return (filePath) => {
-    let hash = hashes.get(filePath);
-    if (hash === undefined) {
-      hash = hashFile(filePath);
-      hashes.set(filePath, hash);
+const fingerprintKeyOf = (fingerprint: StagedFileFingerprint) =>
+  `${fingerprint.size}:${fingerprint.modifiedTime.epochNanoseconds}:${entryIdOf(fingerprint)}`;
+
+/** `hashFile`, hashing a staged file again only once its fingerprint changes. */
+export function hashingChangedFilesOnly(
+  hashFile: (filePath: string) => Promise<string>,
+): HashStagedFile {
+  const hashByPath = new Map<string, { fingerprintKey: string; hash: Promise<string> }>();
+  return (stagedPath, fingerprint) => {
+    const fingerprintKey = fingerprintKeyOf(fingerprint);
+    const known = hashByPath.get(stagedPath);
+    if (known?.fingerprintKey === fingerprintKey) {
+      return known.hash;
     }
+    const hash = hashFile(stagedPath);
+    hashByPath.set(stagedPath, { fingerprintKey, hash });
+    // a file that couldn't be hashed is hashed again next time
+    hash.catch(() => {
+      if (hashByPath.get(stagedPath)?.hash === hash) {
+        hashByPath.delete(stagedPath);
+      }
+    });
     return hash;
   };
 }
@@ -72,7 +88,7 @@ export function hashingOnce(hashFile: HashFile): HashFile {
 export async function seededLockfile(
   api: IExtensionApi,
   gameMode: VortexGameId,
-  hashFile: HashFile,
+  hashFile: HashStagedFile,
 ): Promise<StagedLockfile> {
   const startedAt = Temporal.Now.instant();
   const { input, notes, stagedFiles } = await gatherDeployedInput(api, gameMode, hashFile);
@@ -147,7 +163,7 @@ export async function resolveAndScan(
   gameMode: VortexGameId,
   profileId: VortexProfileId,
   previous: Lockfile,
-  hashFile: HashFile,
+  hashFile: HashStagedFile,
 ): Promise<{
   current: StagedLockfile;
   resolveMs: number;

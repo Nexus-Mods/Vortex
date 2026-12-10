@@ -425,6 +425,28 @@ test("a deployment after a plan that failed plans from the manifests that deploy
   expect(operationsOf(await deploy())).toEqual([]);
 });
 
+test("a staged file is hashed once across deployments", async () => {
+  const { hashStagedFile, deploy } = await makeGameWithStagedMod(true);
+  await deploy();
+
+  await deploy();
+
+  expect(hashStagedFile).toHaveBeenCalledOnce();
+});
+
+test("a staged file is hashed again once it changes", async () => {
+  const { disk, mod, stagedPathOf, hashStagedFile, deploy } = await makeGameWithStagedMod(true);
+  await deploy();
+
+  await disk.fs.writeFile(
+    QualifiedPath.fromNative(stagedPathOf(mod)),
+    new TextEncoder().encode("changed mod"),
+  );
+  await deploy();
+
+  expect(hashStagedFile).toHaveBeenCalledTimes(2);
+});
+
 test("a plan run reports its figures for its game, without paths", async () => {
   const { game, deployedPath, deploy } = await makeGameWithStagedMod(true);
   vi.mocked(emitPlannerPlanEvent).mockClear();
