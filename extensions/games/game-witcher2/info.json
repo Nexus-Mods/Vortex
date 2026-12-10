@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: The Witcher 2",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for The Witcher 2",
+  "contributes": {
+    "games": {
+      "witcher2": {
+        "name": "The Witcher 2",
+        "nexusGameId": 153,
+        "gameUid": "956828db-f018-543f-9c18-03cee474bf9c"
+      }
+    }
+  }
+}

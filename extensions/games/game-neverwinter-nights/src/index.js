@@ -170,10 +170,10 @@ function prepareForModding(discovery, context) {
   ).then(() => testModsPath());
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: NWN_GAME_ID,
-    name: "Neverwinter Nights",
+    name: declaration.games[NWN_GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => modPath(context),
@@ -188,7 +188,7 @@ function main(context) {
 
   context.registerGame({
     id: NWNEE_GAME_ID,
-    name: "Neverwinter Nights:\tEnhanced Edition",
+    name: declaration.games[NWNEE_GAME_ID].name,
     mergeMods: true,
     queryPath: findGameEE,
     queryModPath: modPathEE,

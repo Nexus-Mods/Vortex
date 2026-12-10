@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Bloodstained: Ritual of the Night",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.4",
+  "description": "Support for Bloodstained: Ritual of the Night",
+  "contributes": {
+    "games": {
+      "bloodstainedritualofthenight": {
+        "name": "Bloodstained: Ritual of the Night",
+        "nexusGameId": 2874,
+        "gameUid": "ada4ce3d-1783-562e-abc5-4bdee155a7ac"
+      }
+    }
+  }
+}

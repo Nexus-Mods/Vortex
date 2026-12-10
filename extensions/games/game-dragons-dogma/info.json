@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Dragon's Dogma: Dark Arisen",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.3",
+  "description": "Support for Dragon's Dogma: Dark Arisen",
+  "contributes": {
+    "games": {
+      "dragonsdogma": {
+        "name": "Dragon's Dogma",
+        "nexusGameId": 1249,
+        "gameUid": "785d0678-354b-553b-8de0-57c4d8e6e602"
+      }
+    }
+  }
+}

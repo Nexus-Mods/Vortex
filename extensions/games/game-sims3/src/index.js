@@ -61,10 +61,10 @@ async function getGameVersion(gamePath) {
   }
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "thesims3",
-    name: "The Sims 3",
+    name: declaration.games.thesims3.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

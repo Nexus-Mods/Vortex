@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Starbound",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for Starbound",
+  "contributes": {
+    "games": {
+      "starbound": {
+        "name": "Starbound",
+        "nexusGameId": 242,
+        "gameUid": "6cd21832-7ae9-566f-abba-752dae012d3a"
+      }
+    }
+  }
+}

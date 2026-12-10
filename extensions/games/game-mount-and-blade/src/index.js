@@ -116,12 +116,12 @@ function prepareForModding(discovery) {
   return fs.ensureDirAsync(path.join(discovery.path, "modules"));
 }
 
-function main(context) {
+function main(context, declaration) {
   Object.keys(MAB_GAMES).map((key) => {
     const mabGame = MAB_GAMES[key];
     context.registerGame({
       id: mabGame.id,
-      name: mabGame.name,
+      name: declaration.games[mabGame.id].name,
       mergeMods: true,
       queryPath: () => findGame(mabGame),
       queryModPath: () => "modules",

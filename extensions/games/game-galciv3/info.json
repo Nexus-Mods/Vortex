@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Galactic Civilizations III",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "0.1.1",
+  "description": "Support for Galactic Civilizations III",
+  "contributes": {
+    "games": {
+      "galacticcivilizations3": {
+        "name": "Galactic Civilizations III",
+        "nexusGameId": 965,
+        "gameUid": "3f960e08-bd6c-5792-b38c-70fd95402806"
+      }
+    }
+  }
+}

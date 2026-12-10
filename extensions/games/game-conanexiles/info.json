@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Conan Exiles",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for Conan Exiles",
+  "contributes": {
+    "games": {
+      "conanexiles": {
+        "name": "Conan Exiles",
+        "nexusGameId": 2358,
+        "gameUid": "7225310b-4b4c-52d9-8124-137d3553018b"
+      }
+    }
+  }
+}

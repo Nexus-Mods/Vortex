@@ -1,6 +1,6 @@
 import * as path from "path";
 
-import { fs, log, selectors, types, util } from "@nexusmods/vortex-api";
+import { fs, log, selectors, types, util, VortexGameId } from "@nexusmods/vortex-api";
 import Promise from "bluebird";
 
 import { getLoadOrder, setLoadOrder, startWatch, stopWatch } from "./sync";
@@ -117,10 +117,10 @@ function requiresLauncher(gamePath: string, store?: string) {
 }
 
 const emptyObj = {};
-function init(context: types.IExtensionContext) {
+function init(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   (context as any).registerGame({
     id: "pillarsofeternity2",
-    name: "Pillars of Eternity II:\tDeadfire",
+    name: declaration.games[VortexGameId("pillarsofeternity2")].name,
     mergeMods: false,
     queryPath: findGame,
     queryModPath: (discoveryPath) => modPath(discoveryPath),

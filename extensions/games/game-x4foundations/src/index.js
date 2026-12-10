@@ -313,10 +313,10 @@ async function prepareForModding(discovery) {
   }
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "X4: Foundations",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "extensions",

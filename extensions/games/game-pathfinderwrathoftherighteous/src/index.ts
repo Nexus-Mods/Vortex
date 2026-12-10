@@ -3,7 +3,6 @@ import path from "node:path";
 import { fs, types, util } from "@nexusmods/vortex-api";
 
 const GAME_ID = "pathfinderwrathoftherighteous";
-const NAME = "Pathfinder: Wrath\tof the Righteous";
 const STEAM_ID = "1184370";
 const GOG_ID = "1207187357";
 
@@ -28,11 +27,11 @@ async function resolveGameVersion(discoveryPath: string) {
   }
 }
 
-export default function main(context) {
+export default function main(context, declaration: types.ExtensionDeclaration) {
   context.requireExtension("modtype-umm");
   context.registerGame({
     id: GAME_ID,
-    name: NAME,
+    name: declaration.games[GAME_ID].name,
     logo: "gameart.jpg",
     mergeMods: true,
     queryPath: findGame,

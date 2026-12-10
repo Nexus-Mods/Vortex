@@ -62,10 +62,10 @@ function testSupportedContent(files, gameId) {
   });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: ELEX_ID,
-    name: "Elex",
+    name: declaration.games[ELEX_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [],

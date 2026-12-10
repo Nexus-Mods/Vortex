@@ -720,12 +720,12 @@ let tools = [];
 
 let prevLoadOrder;
 
-function main(context) {
+function main(context, declaration) {
   if (process.platform === "win32") {
     // only supported on windows I guess
     context.registerGame({
       id: GAME_ID,
-      name: "Microsoft Flight Simulator",
+      name: declaration.games[GAME_ID].name,
       mergeMods: makeModDeployedName(context.api),
 
       queryPath: findGame,

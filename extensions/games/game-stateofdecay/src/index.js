@@ -11,10 +11,10 @@ function findGame() {
     .then((game) => game.gamePath);
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "stateofdecay",
-    name: "State of Decay",
+    name: declaration.games.stateofdecay.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "game",

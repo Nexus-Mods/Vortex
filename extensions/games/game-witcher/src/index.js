@@ -38,10 +38,10 @@ function gameExecutable() {
   return "system/witcher.exe";
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "witcher",
-    name: "The Witcher",
+    name: declaration.games.witcher.name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [],

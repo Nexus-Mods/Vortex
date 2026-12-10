@@ -79,10 +79,10 @@ let tools = [
   },
 ];
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "skyrim",
-    name: "Skyrim",
+    name: declaration.games.skyrim.name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: tools,

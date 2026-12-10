@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: A Hat in Time",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for A Hat in Time",
+  "contributes": {
+    "games": {
+      "ahatintime": {
+        "name": "A Hat in Time",
+        "nexusGameId": 2361,
+        "gameUid": "05367d94-05fd-5879-a83e-08245bad5d19"
+      }
+    }
+  }
+}

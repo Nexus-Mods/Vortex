@@ -347,10 +347,10 @@ function migrate200(api, oldVersion) {
     });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "thesims4",
-    name: "The Sims 4",
+    name: declaration.games.thesims4.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

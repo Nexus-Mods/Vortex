@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Garden Paws",
+  "author": "m0nster",
+  "version": "0.1.1",
+  "description": "Support for Garden Paws",
+  "contributes": {
+    "games": {
+      "gardenpaws": {
+        "name": "Garden Paws",
+        "nexusGameId": 2680,
+        "gameUid": "89c4e186-873c-5bcc-99ba-fee6941ee037"
+      }
+    }
+  }
+}

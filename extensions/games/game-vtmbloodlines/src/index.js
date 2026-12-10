@@ -76,10 +76,10 @@ function getGameVersion(discoveryPath) {
   });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Vampire: The Masquerade\tBloodlines",
+    name: declaration.games[GAME_ID].name,
     shortName: "VTMB",
     logo: "gameart.jpg",
     mergeMods: true,
