@@ -2,7 +2,8 @@ import * as nodeFs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { VortexGameId } from "@vortex/shared";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from "vitest";
 
 const paths = vi.hoisted(() => ({
   pluginDir: "",
@@ -10,6 +11,11 @@ const paths = vi.hoisted(() => ({
   native: [] as string[],
   format: "fallout4",
 }));
+
+// the listener of the last plugin directory watch started, for a test to report a change through
+const watched = vi.hoisted(
+  (): { onChange?: (event: string, fileName: string | null) => void } => ({}),
+);
 
 // resolve the persistor's game paths into per-test temp dirs
 vi.mock("./gameSupport", () => ({
@@ -24,12 +30,23 @@ vi.mock("./gameSupport", () => ({
 // dirs fires on the tests' own writes and holds the vitest worker open
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof nodeFs>();
-  const watch = () =>
-    ({ close: () => undefined, on: () => undefined }) as unknown as nodeFs.FSWatcher;
+  const watch = (
+    _dir: string,
+    _options: unknown,
+    onChange: (event: string, fileName: string | null) => void,
+  ) => {
+    watched.onChange = onChange;
+    return { close: () => undefined, on: () => undefined } as unknown as nodeFs.FSWatcher;
+  };
   return { ...actual, default: { ...actual, watch }, watch };
 });
 
 import { settle } from "../../../test-utils/async";
+import { makeNodeFileError } from "../../../test-utils/builders";
+import {
+  GeneratedFilesWriteStatus,
+  type GeneratedFilesWriteOutcome,
+} from "../../mod_management/util/generatedFilesWrite";
 import type { IPluginLoadOrderEntry } from "../types/IPluginLoadOrderEntry";
 import PluginPersistor, { PluginFileConflict } from "./PluginPersistor";
 
@@ -45,7 +62,9 @@ describe("PluginPersistor", () => {
   let hive: Record<string, Partial<IPluginLoadOrderEntry>>;
   let hydrateSpy: Mock;
 
-  const settleWrites = () => persistor.loadFiles("not-a-supported-game");
+  /** Waits out the writes `of` scheduled, behind which a load for another game queues. */
+  const settleWrites = (of: PluginPersistor = persistor) =>
+    of.loadFiles(VortexGameId("not-a-supported-game"));
 
   // mirrors ExtensionManager.hydrateFromPersistor: enumerate getAllKeys, getItem each,
   // REPLACE the hive wholesale with the result
@@ -66,8 +85,8 @@ describe("PluginPersistor", () => {
   };
 
   const persistors: PluginPersistor[] = [];
-  const makePersistor = async (controlOrder: boolean = false) => {
-    const made = new PluginPersistor(vi.fn(), () => controlOrder);
+  const makePersistor = async (controlOrder: boolean = false, onError: Mock = vi.fn()) => {
+    const made = new PluginPersistor(onError, () => controlOrder);
     made.setResetCallback(vi.fn(() => Promise.resolve()));
     await made.loadFiles("skyrimse");
     persistors.push(made);
@@ -462,6 +481,21 @@ describe("PluginPersistor", () => {
     expect(nodeFs.readFileSync(pluginsFile, "latin1")).toBe(before);
   });
 
+  it("keeps writing once loaded again after dropping a write scheduled while it was being disabled", async () => {
+    const disabled = persistor.disable();
+    await persistor.setItem(["old.esp"], JSON.stringify({ enabled: false, loadOrder: 0 }));
+    await disabled;
+    await settle(250);
+
+    await persistor.loadFiles(VortexGameId("skyrimse"));
+    persistor.setKnownPlugins({ "old.esp": "Old.esp", "multi.esp": "Multi.esp" });
+    await settleWrites();
+
+    expect(nodeFs.readFileSync(path.join(paths.pluginDir, "loadorder.txt"), "utf8")).toContain(
+      "Multi.esp",
+    );
+  });
+
   it("syncFromState makes the hive queryable from the persistor and reaches the file", async () => {
     hive["multi.esp"] = { enabled: true, loadOrder: 1 };
 
@@ -765,5 +799,177 @@ describe("PluginPersistor", () => {
     expect(onError).toHaveBeenCalledTimes(1);
     const attributes = record.mock.calls[0]?.[2] as Record<string, unknown>;
     expect(attributes["error.code"]).toBe("EISDIR");
+  });
+
+  describe("a game whose plugin lists are written through Apply", () => {
+    const SKYRIM_SE = VortexGameId("skyrimse");
+    const pluginsFile = () => path.join(paths.pluginDir, "plugins.txt");
+    const loadOrderFile = () => path.join(paths.pluginDir, "loadorder.txt");
+
+    // outlasts the wait before the watcher looks at a change
+    const WATCH_SETTLE_MS = 700;
+    // outlasts the wait before a load order change is rendered
+    const RENDER_SETTLE_MS = 300;
+
+    const WRITTEN: GeneratedFilesWriteOutcome = { status: GeneratedFilesWriteStatus.Written };
+    const FAILED: GeneratedFilesWriteOutcome = {
+      status: GeneratedFilesWriteStatus.Failed,
+      error: makeNodeFileError({ code: "ENOSPC" }),
+      allowReport: false,
+    };
+
+    /**
+     * A persistor whose plugin lists Apply writes, once it knows Old.esp and Multi.esp; each write
+     * it asks for is written until a test says otherwise.
+     */
+    const makePersistorWritingThroughApply = async (writesThroughApply: boolean = true) => {
+      const requestWrite = vi.fn<(gameMode: VortexGameId) => Promise<GeneratedFilesWriteOutcome>>(
+        () => Promise.resolve(WRITTEN),
+      );
+      const onError = vi.fn();
+      const onExternalChange = vi.fn(() => Promise.resolve<"keep" | "revert">("keep"));
+      const made = await makePersistor(false, onError);
+      made.setExternalChangeCallback(onExternalChange);
+      made.setApplyWriter({ writesThroughApply: () => writesThroughApply, requestWrite });
+      made.setKnownPlugins({ "old.esp": "Old.esp", "multi.esp": "Multi.esp" });
+      await settleWrites(made);
+      return { made, requestWrite, onError, onExternalChange };
+    };
+
+    /**
+     * A write that ends once the test releases it; a test releases every write it holds, since the
+     * persistor waits for it when it is disabled after the test.
+     */
+    const heldWrite = () => {
+      const { promise: outcome, resolve: release } =
+        Promise.withResolvers<GeneratedFilesWriteOutcome>();
+      return { outcome, release };
+    };
+
+    /** Settles `promise` into a flag a test can read before and after it resolves. */
+    const tracked = (promise: Promise<unknown>) => {
+      const state = { resolved: false };
+      void promise.then(() => (state.resolved = true));
+      return state;
+    };
+
+    it("renders its plugin lists and asks for them to be written, leaving the files alone", async () => {
+      const before = nodeFs.readFileSync(pluginsFile(), "latin1");
+
+      const { made, requestWrite } = await makePersistorWritingThroughApply();
+
+      expect(requestWrite).toHaveBeenCalledWith(SKYRIM_SE);
+      expect(nodeFs.readFileSync(pluginsFile(), "latin1")).toBe(before);
+      expect(made.renderedFiles(SKYRIM_SE)?.map(({ destinationPath }) => destinationPath)).toEqual([
+        loadOrderFile(),
+        pluginsFile(),
+      ]);
+    });
+
+    it("keeps the render of the plugin lists it writes itself", async () => {
+      persistor.setKnownPlugins({ "old.esp": "Old.esp", "multi.esp": "Multi.esp" });
+      await settleWrites();
+
+      expect(persistor.renderedFiles(SKYRIM_SE)).toEqual([
+        { destinationPath: loadOrderFile(), content: nodeFs.readFileSync(loadOrderFile()) },
+        { destinationPath: pluginsFile(), content: nodeFs.readFileSync(pluginsFile()) },
+      ]);
+    });
+
+    it("writes the plugin lists itself while the game isn't written through Apply", async () => {
+      const { requestWrite } = await makePersistorWritingThroughApply(false);
+
+      expect(requestWrite).not.toHaveBeenCalled();
+      expect(nodeFs.readFileSync(loadOrderFile(), "utf8")).toContain("Multi.esp");
+    });
+
+    it("has no render for a game it hasn't rendered", async () => {
+      const { made } = await makePersistorWritingThroughApply();
+
+      expect(made.renderedFiles(VortexGameId("fallout4"))).toBeUndefined();
+    });
+
+    /** Changes the load order, then runs `then` while the change's write is pending. */
+    const afterLoadOrderChange =
+      (then: (made: PluginPersistor) => Promise<void>) => async (made: PluginPersistor) => {
+        made.setKnownPlugins({ "old.esp": "Old.esp" });
+        await settleWrites(made);
+        await then(made);
+      };
+
+    it.each([
+      {
+        action: "syncing from state",
+        run: (made: PluginPersistor) =>
+          made.syncFromState(SKYRIM_SE, { "multi.esp": { enabled: true, loadOrder: 1 } }),
+      },
+      { action: "being disabled", run: afterLoadOrderChange((made) => made.disable()) },
+      { action: "flushing", run: afterLoadOrderChange((made) => made.flush()) },
+    ])("$action waits for the plugin lists to be written", async ({ run }) => {
+      const { made, requestWrite } = await makePersistorWritingThroughApply();
+      const write = heldWrite();
+      requestWrite.mockReturnValueOnce(write.outcome);
+
+      const running = run(made);
+      const ran = tracked(running);
+      await settle(SETTLE_MS);
+      expect(ran.resolved).toBe(false);
+
+      write.release(WRITTEN);
+      await running;
+    });
+
+    it("tells the user once about writes that keep failing", async () => {
+      const { made, requestWrite, onError } = await makePersistorWritingThroughApply();
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      requestWrite.mockClear();
+      requestWrite.mockResolvedValue(FAILED);
+
+      made.setKnownPlugins({ "old.esp": "Old.esp" });
+      await vi.advanceTimersByTimeAsync(RENDER_SETTLE_MS);
+      made.setKnownPlugins({ "old.esp": "Old.esp", "multi.esp": "Multi.esp" });
+      await vi.advanceTimersByTimeAsync(RENDER_SETTLE_MS + 300_000);
+
+      expect(requestWrite).toHaveBeenCalledTimes(2);
+      expect(onError).toHaveBeenCalledOnce();
+      expect(onError).toHaveBeenCalledWith(expect.any(String), FAILED.error, {
+        allowReport: false,
+      });
+    });
+
+    it("has a plugin list changed outside Vortex written over through Apply once, without asking", async () => {
+      const { requestWrite, onExternalChange } = await makePersistorWritingThroughApply();
+      nodeFs.writeFileSync(pluginsFile(), `# edited by hand\r\n*Edited.esp\r\n`, {
+        encoding: "latin1",
+      });
+      requestWrite.mockClear();
+
+      // the game names the file in its own letter case, and one edit reports several changes
+      watched.onChange?.("rename", "Plugins.txt");
+      watched.onChange?.("change", "Plugins.txt");
+      await settle(WATCH_SETTLE_MS);
+
+      expect(requestWrite).toHaveBeenCalledOnce();
+      expect(requestWrite).toHaveBeenCalledWith(SKYRIM_SE);
+      expect(onExternalChange).not.toHaveBeenCalled();
+    });
+
+    it("leaves alone its own render of a plugin name outside latin1", async () => {
+      const { made, requestWrite } = await makePersistorWritingThroughApply();
+      made.setKnownPlugins({ "old.esp": "Old.esp", "ōkami.esp": "Ōkami.esp" });
+      await settleWrites(made);
+      for (const { destinationPath, content } of made.renderedFiles(SKYRIM_SE) ?? []) {
+        nodeFs.writeFileSync(destinationPath, content);
+      }
+      requestWrite.mockClear();
+
+      watched.onChange?.("change", "plugins.txt");
+      await settle(WATCH_SETTLE_MS);
+
+      expect(requestWrite).not.toHaveBeenCalled();
+    });
   });
 });

@@ -13,6 +13,7 @@ import {
 import { VortexDeploymentMethodId } from "@vortex/shared";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
+import { makeGeneratedFileSource } from "../../../../test-utils/lockfileBuilders";
 import { journalStorageAt } from "../journalStorage";
 import {
   createJournal,
@@ -120,6 +121,7 @@ describe("readJournal", () => {
       undone: new Set(),
       createdFolders: [],
       removedFolders: [],
+      writesMovingReplacedFile: new Set(),
     });
   });
 
@@ -135,6 +137,15 @@ describe("readJournal", () => {
     expect((await foundJournal()).manifestSaveDetails).toEqual(manifestSaveDetails);
   });
 
+  test("reads back the generated files its run records", async () => {
+    const generatedFiles = [makeGeneratedFileSource()];
+
+    const writer = await startJournal(makeEntries(), RUN_ID, { generatedFiles });
+    await writer.close();
+
+    expect((await foundJournal()).generatedFiles).toEqual(generatedFiles);
+  });
+
   test("reads back what a run recorded, without it being closed", async () => {
     const writer = await startJournal();
 
@@ -146,6 +157,7 @@ describe("readJournal", () => {
     await writer.markChanging(2);
     await writer.markDone(2, true);
     await writer.recordRemovedFolder({ path: "/fixture-root/game/emptied" });
+    await writer.recordWriteMovingReplacedFile(0);
 
     expect(await foundJournal()).toMatchObject({
       phase: JournalPhase.Applying,
@@ -154,6 +166,7 @@ describe("readJournal", () => {
       kept: new Set([2]),
       createdFolders: [{ index: 1, path: "/fixture-root/game/sub" }],
       removedFolders: [{ index: 1 }, { path: "/fixture-root/game/emptied" }],
+      writesMovingReplacedFile: new Set([0]),
     });
     await writer.close();
   });

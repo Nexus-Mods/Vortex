@@ -4,6 +4,7 @@ import type { DiskEntry, DiskScan } from "./diskScan";
 import {
   FileSourceKind,
   FileSourceSchema,
+  isGeneratedFile,
   type FileOrigin,
   type FileSource,
   type Lockfile,
@@ -15,13 +16,14 @@ import { z } from "./zodJitless";
 
 /**
  * What the Apply step does at one destination; Apply picks the deployment method. Declared in the
- * order inApplyOrder runs them: LINK last, since it needs its destination cleared first.
+ * order inApplyOrder runs them: LINK and WRITE last, since they need their destination cleared first.
  */
 export const OperationKind = {
   Backup: "BACKUP",
   Unlink: "UNLINK",
   Restore: "RESTORE",
   Link: "LINK",
+  Write: "WRITE",
 } as const;
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
 
@@ -89,7 +91,9 @@ export type Operation =
   /** deploys the current lockfile's file to its destination */
   | { kind: typeof OperationKind.Link; file: FileSource; reason: DestinationState }
   /** removes the previous lockfile's file from its destination */
-  | { kind: typeof OperationKind.Unlink; file: FileSource; reason: DestinationState };
+  | { kind: typeof OperationKind.Unlink; file: FileSource; reason: DestinationState }
+  /** writes the current lockfile's generated file over whatever is at its destination */
+  | { kind: typeof OperationKind.Write; file: FileSource; reason: DestinationState };
 
 const reasonSchema = z.enum(DestinationState);
 
@@ -107,6 +111,7 @@ const operationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal(OperationKind.Link), file: FileSourceSchema, reason: reasonSchema }),
   z.object({ kind: z.literal(OperationKind.Unlink), file: FileSourceSchema, reason: reasonSchema }),
+  z.object({ kind: z.literal(OperationKind.Write), file: FileSourceSchema, reason: reasonSchema }),
 ]);
 
 export interface PlanOptions {
@@ -147,6 +152,31 @@ const OPERATIONS_BY_STATE = {
   [DestinationState.RemovedEdited]: [OperationKind.Backup],
   // trusted to be the removed file
   [DestinationState.RemovedUnhashed]: [OperationKind.Unlink],
+} as const satisfies Record<DestinationState, readonly OperationKind[]>;
+
+/**
+ * The operations a generated file's destination needs: it is Vortex's, so it is written over unless
+ * it holds the current content, and never backed up. A generated file the current lockfile no longer
+ * lists is left out of the plan, so the Removed rows are never used.
+ */
+const GENERATED_OPERATIONS_BY_STATE = {
+  [DestinationState.NewFile]: [OperationKind.Write],
+  [DestinationState.NewOverIdentical]: [],
+  [DestinationState.NewOverOther]: [OperationKind.Write],
+  [DestinationState.NewOverUnhashed]: [OperationKind.Write],
+  [DestinationState.DeployedMissing]: [OperationKind.Write],
+  [DestinationState.Unchanged]: [],
+  [DestinationState.DeployedEdited]: [OperationKind.Write],
+  [DestinationState.DeployedUnhashed]: [OperationKind.Write],
+  [DestinationState.UpdatedMissing]: [OperationKind.Write],
+  [DestinationState.UpdatedOverIdentical]: [],
+  [DestinationState.Updated]: [OperationKind.Write],
+  [DestinationState.UpdatedOverEdited]: [OperationKind.Write],
+  [DestinationState.UpdatedOverUnhashed]: [OperationKind.Write],
+  [DestinationState.RemovedMissing]: [],
+  [DestinationState.Removed]: [],
+  [DestinationState.RemovedEdited]: [],
+  [DestinationState.RemovedUnhashed]: [],
 } as const satisfies Record<DestinationState, readonly OperationKind[]>;
 
 const sameContent = (
@@ -309,7 +339,7 @@ function checkFolders(
 }
 
 function operationOf(
-  kind: (typeof OPERATIONS_BY_STATE)[DestinationState][number],
+  kind: Exclude<OperationKind, typeof OperationKind.Restore>,
   reason: DestinationState,
   files: LockfileFilesAt,
   setAside: SetAsideReason | undefined,
@@ -323,8 +353,9 @@ function operationOf(
         ...(setAside === undefined ? {} : { setAside }),
       };
     case OperationKind.Link:
+    case OperationKind.Write:
       if (files.current === undefined) {
-        throw new Error(`no current file to link at ${destinationPathOf(files)}`);
+        throw new Error(`no current file to ${kind} at ${destinationPathOf(files)}`);
       }
       return { kind, file: files.current, reason };
     case OperationKind.Unlink:
@@ -361,7 +392,12 @@ export function planDestinations(
     throw new Error(`the lockfiles are for games ${previous.gameId} and ${current.gameId}`);
   }
   const currentByKey = filesByKey(current.files);
-  const previousByKey = filesByKey(previous?.files ?? []);
+  // a previous generated file is planned only where the current lockfile lists a generated file
+  const previousByKey = new Map(
+    [...filesByKey(previous?.files ?? [])].filter(
+      ([key, file]) => !isGeneratedFile(file) || isGeneratedFile(currentByKey.get(key)),
+    ),
+  );
   const filesByDestinationKey = new Map<string, LockfileFilesAt>();
   for (const [key, previousFile] of previousByKey) {
     filesByDestinationKey.set(key, { current: undefined, previous: previousFile });
@@ -385,7 +421,9 @@ export function planDestinations(
     const entry = diskByKey.get(key);
     const state = destinationStateOf(entry, files);
     const destinationPath = destinationPathOf(files);
-    const kinds = OPERATIONS_BY_STATE[state];
+    const kinds = (
+      isGeneratedFile(files.current) ? GENERATED_OPERATIONS_BY_STATE : OPERATIONS_BY_STATE
+    )[state];
     const backsUp = kinds.some((kind) => kind === OperationKind.Backup);
     // the operations empty a destination no current file takes
     const clears = cleared.has(key) && kinds.length > 0;
@@ -409,12 +447,15 @@ export function planDestinations(
 }
 
 /**
- * Operations in the order Apply runs them: LINK last, the others keeping their order, so a file can
- * replace a folder of ours and a folder can replace a file of ours.
+ * Operations in the order Apply runs them: LINK then WRITE last, the others keeping their order, so
+ * a file can replace a folder of ours and a folder can replace a file of ours.
  */
 export const inApplyOrder = (operations: readonly Operation[]): Operation[] => [
-  ...operations.filter((operation) => operation.kind !== OperationKind.Link),
+  ...operations.filter(
+    (operation) => operation.kind !== OperationKind.Link && operation.kind !== OperationKind.Write,
+  ),
   ...operations.filter((operation) => operation.kind === OperationKind.Link),
+  ...operations.filter((operation) => operation.kind === OperationKind.Write),
 ];
 
 /** The operations that bring the disk from the previous lockfile to the current one, in Apply's order. */

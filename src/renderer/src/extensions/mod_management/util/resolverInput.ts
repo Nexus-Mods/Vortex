@@ -8,6 +8,7 @@ import {
   NexusFileId,
   NexusGameId,
   pathKeyOf,
+  resolve,
   sameFile,
   SteamAppId,
   SteamBuildId,
@@ -16,6 +17,7 @@ import {
   type FileOrigin,
   type FileSource,
   type GameInstall,
+  type Lockfile,
   type ResolverInput,
   type ResolverMod,
   type FileEntry,
@@ -207,6 +209,12 @@ function resolvableGame(state: IState, gameMode: VortexGameId) {
     throw new Error(`${gameMode} has no store recorded`);
   }
   return { game, discovery, gamePath: discovery.path, gameId: NexusGameId(gameId) };
+}
+
+/** A lockfile of the game with no files, for planning files it holds without resolving mods. */
+export async function emptyLockfileOf(state: IState, gameMode: VortexGameId): Promise<Lockfile> {
+  const { discovery, gameId } = resolvableGame(state, gameMode);
+  return resolve({ gameId, install: await gameInstall(gameMode, discovery), mods: [] });
 }
 
 /** The Nexus file versions to look archive manifests up for. */

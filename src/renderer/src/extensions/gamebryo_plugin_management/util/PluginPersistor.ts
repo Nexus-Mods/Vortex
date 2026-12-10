@@ -2,7 +2,12 @@ import { watch, type FSWatcher } from "node:fs";
 import { mkdir, readdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
 import * as path from "path";
 
-import { getErrorCode, getErrorMessageOrDefault, unknownToError } from "@vortex/shared";
+import {
+  getErrorCode,
+  getErrorMessageOrDefault,
+  unknownToError,
+  VortexGameId,
+} from "@vortex/shared";
 import update from "immutability-helper";
 
 import { log } from "../../../logging";
@@ -10,6 +15,7 @@ import type { IErrorOptions, IPersistor } from "../../../types/IExtensionContext
 import { recordErrorSpan } from "../../../util/errorHandling";
 import { withFileRetry } from "../../../util/fileRetry";
 import { delayed } from "../../../util/util";
+import type { IGeneratedFile } from "../../mod_management/util/lockfileContributions";
 import type { IPluginLoadOrderEntry } from "../types/IPluginLoadOrderEntry";
 import {
   gameDataPath,
@@ -19,6 +25,9 @@ import {
   pluginPath,
 } from "../util/gameSupport";
 import toPluginId from "../util/toPluginId";
+import { PluginListApplyCoordinator } from "./PluginListApplyCoordinator";
+import type { PluginListApplyWriter } from "./pluginListApplyWriter";
+import { listEntriesOf, sameEntries } from "./pluginListEntries";
 import { definedAttributes, SpanAttribute } from "./spanAttributes";
 
 export type PluginFormat = "original" | "fallout4";
@@ -37,6 +46,12 @@ interface IPluginMap {
   [id: string]: IPluginLoadOrderEntry;
 }
 
+/** The plugin lists rendered for a game, and the entries each lists. */
+interface RenderedPluginLists {
+  files: IGeneratedFile[];
+  written: { loadorder: string[]; plugins: string[] };
+}
+
 const retryCount = 3;
 
 /** How long writes are collected before they go to disk together. */
@@ -53,7 +68,7 @@ class PluginPersistor implements IPersistor {
   private mPluginPath: string;
   private mPluginFormat: PluginFormat;
   private mNativePlugins: string[];
-  private mGameId: string;
+  private mGameId: VortexGameId;
   private mResetCallback: () => PromiseLike<void>;
 
   private mWatch: FSWatcher;
@@ -78,9 +93,13 @@ class PluginPersistor implements IPersistor {
   private mControlOrder: () => boolean;
   private mOnExternalChange: (reason: PluginFileConflict) => PromiseLike<"keep" | "revert">;
   private mExternalChoicePending: boolean = false;
-  // the entries of each plugin file as this persistor last wrote them
-  private mWritten: { loadorder: string[]; plugins: string[] } | undefined;
+  // the entries of each plugin file as this persistor last wrote them, or rendered them for Apply
+  private mWritten: RenderedPluginLists["written"] | undefined;
   private mRecord: typeof recordErrorSpan;
+  /** writes the plugin lists of a game deployed through Apply */
+  private mApplyCoordinator: PluginListApplyCoordinator | undefined;
+  /** the plugin lists last rendered, and the game they are for */
+  private mRendered: { gameMode: VortexGameId; files: IGeneratedFile[] } | undefined;
 
   constructor(
     onError: (message: string, details: Error, options?: IErrorOptions) => void,
@@ -95,34 +114,30 @@ class PluginPersistor implements IPersistor {
 
   public disable(): Promise<void> {
     log("debug", "PluginPersistor.disable called");
-    return this.enqueue(
-      () =>
-        new Promise<void>((resolve) => {
-          this.mPlugins = {};
-          this.mPluginPath = undefined;
-          this.mPluginFormat = undefined;
-          this.mNativePlugins = undefined;
-          this.mLoaded = false;
-          this.mExternalChoicePending = false;
-          this.mWritten = undefined;
-          let prom = Promise.resolve();
-          if (this.mResetCallback) {
-            prom = this.reset();
-          }
-          prom
-            .then(() => {
-              this.stopWatch();
-              resolve();
-            })
-            .catch((err: unknown) => {
-              log("error", "failed to disable plugin persistor", {
-                error: getErrorMessageOrDefault(err),
-              });
-              this.stopWatch();
-              resolve();
-            });
-        }),
-    );
+    return this.enqueue(async () => {
+      await this.mApplyCoordinator?.lastWriteEnded();
+      this.mPlugins = {};
+      this.mPluginPath = undefined;
+      this.mPluginFormat = undefined;
+      this.mNativePlugins = undefined;
+      this.mLoaded = false;
+      this.mExternalChoicePending = false;
+      this.mWritten = undefined;
+      this.mRendered = undefined;
+      this.mApplyCoordinator?.stop();
+      // reset reports its own failure
+      if (this.mResetCallback) {
+        await this.reset();
+      }
+      this.stopWatch();
+    });
+  }
+
+  /** Resolves once every load order change made so far is written, through Apply or not. */
+  public flush(): Promise<void> {
+    return this.enqueue(async () => {
+      await this.mApplyCoordinator?.lastWriteEnded();
+    });
   }
 
   public loadFiles(gameMode: string): Promise<void> {
@@ -134,7 +149,7 @@ class PluginPersistor implements IPersistor {
       this.mPluginPath = pluginPath(gameMode);
       this.mPluginFormat = pluginFormat(gameMode);
       this.mNativePlugins = nativePlugins(gameMode);
-      this.mGameId = gameMode;
+      this.mGameId = VortexGameId(gameMode);
       this.updateNative();
       // ensure that the native plugins are always included
       log("debug", "synching plugins", { pluginsPath: this.mPluginPath });
@@ -171,6 +186,28 @@ class PluginPersistor implements IPersistor {
 
   public setResetCallback(cb: () => PromiseLike<void>) {
     this.mResetCallback = cb;
+  }
+
+  public setApplyWriter(writer: PluginListApplyWriter) {
+    this.mApplyCoordinator = new PluginListApplyCoordinator(writer, {
+      reportError: (message, error, options) => this.reportError(message, error, options),
+      writeSucceeded: () => {
+        this.mFailed = false;
+      },
+    });
+  }
+
+  /** The plugin lists last rendered for the game; undefined while none were. */
+  public renderedFiles(gameMode: VortexGameId): IGeneratedFile[] | undefined {
+    return this.mRendered?.gameMode === gameMode ? this.mRendered.files : undefined;
+  }
+
+  /** Whether Apply writes the loaded game's plugin lists. */
+  private writesThroughApply(): boolean {
+    return (
+      this.mGameId !== undefined &&
+      this.mApplyCoordinator?.writesThroughApply(this.mGameId) === true
+    );
   }
 
   /**
@@ -218,7 +255,9 @@ class PluginPersistor implements IPersistor {
           };
         });
         this.mPlugins = next;
-        return this.doSerialize();
+        return this.doSerialize().then(async () => {
+          await this.mApplyCoordinator?.lastWriteEnded();
+        });
       } catch (err) {
         // doSerialize reports its own write failures, so reaching here is our own mistake
         this.recordFailure("failed to merge the plugin state", unknownToError(err));
@@ -426,6 +465,8 @@ class PluginPersistor implements IPersistor {
   }
 
   private doSerialize(): Promise<void> {
+    // cleared first: a write this drops must not keep later ones from being scheduled
+    this.mSerializeScheduled = false;
     if (this.mPluginPath === undefined || this.mDataPath === undefined) {
       return Promise.resolve();
     }
@@ -436,9 +477,6 @@ class PluginPersistor implements IPersistor {
       return Promise.resolve();
     }
     const destPath = this.mPluginPath;
-
-    this.mSerializing = true;
-    this.mSerializeScheduled = false;
 
     // we need a list that includes all deployed plugins and only those,
     // sorted by their load order
@@ -456,8 +494,17 @@ class PluginPersistor implements IPersistor {
       .filter((pluginId) => pluginId !== undefined)
       .map((pluginId) => this.mKnownPlugins[pluginId]);
 
+    const rendered = this.renderFiles(destPath, sorted);
+    this.mRendered = { gameMode: this.mGameId, files: rendered.files };
+    if (this.writesThroughApply()) {
+      this.mWritten = rendered.written;
+      this.mApplyCoordinator.write(this.mGameId, rendered.files);
+      return Promise.resolve();
+    }
+
+    this.mSerializing = true;
     const pluginsFile = path.join(destPath, "plugins.txt");
-    return this.writeFiles(destPath, sorted)
+    return this.writeFiles(destPath, rendered)
       .then((writtenAt) => {
         this.mFailed = false;
         this.mLastWriteTime = writtenAt;
@@ -483,34 +530,50 @@ class PluginPersistor implements IPersistor {
       });
   }
 
+  /** loadorder.txt and plugins.txt, in that order, listing the plugins in `sorted`. */
+  private renderFiles(destPath: string, sorted: string[]): RenderedPluginLists {
+    const filtered: string[] = this.toPluginList(sorted);
+    return {
+      files: [
+        {
+          destinationPath: path.join(destPath, "loadorder.txt"),
+          content: Buffer.from(
+            "# Automatically generated by Vortex\r\n" + sorted.join("\r\n"),
+            "utf8",
+          ),
+        },
+        {
+          destinationPath: path.join(destPath, "plugins.txt"),
+          content: Buffer.from(
+            "# Automatically generated by Vortex\r\n" + filtered.join("\r\n") + "\r\n",
+            "latin1",
+          ),
+        },
+      ],
+      written: { loadorder: sorted, plugins: filtered },
+    };
+  }
+
   /**
    * Writes both list files, then stamps the plugins so the game reads them in this order.
    * Resolves with the time plugins.txt was written.
    */
-  private async writeFiles(destPath: string, sorted: string[]): Promise<Date> {
-    const loadOrderFile = path.join(destPath, "loadorder.txt");
+  private async writeFiles(
+    destPath: string,
+    { files, written }: RenderedPluginLists,
+  ): Promise<Date> {
     const pluginsFile = path.join(destPath, "plugins.txt");
     // this mkdir should not be necessary
     await mkdir(destPath, { recursive: true });
-    await withFileRetry(() =>
-      writeFile(loadOrderFile, "# Automatically generated by Vortex\r\n" + sorted.join("\r\n"), {
-        encoding: "utf8",
-      }),
-    );
-    const filtered: string[] = this.toPluginList(sorted);
-    await withFileRetry(() =>
-      writeFile(
-        pluginsFile,
-        "# Automatically generated by Vortex\r\n" + filtered.join("\r\n") + "\r\n",
-        { encoding: "latin1" },
-      ),
-    );
-    this.mWritten = { loadorder: sorted, plugins: filtered };
+    for (const { destinationPath, content } of files) {
+      await withFileRetry(() => writeFile(destinationPath, content));
+    }
+    this.mWritten = written;
 
     if (this.mPluginFormat === "original" && this.mControlOrder()) {
       const offset = 946684800;
       const oneDay = 24 * 60 * 60;
-      for (const [idx, fileName] of sorted.entries()) {
+      for (const [idx, fileName] of written.loadorder.entries()) {
         const mtime = offset + oneDay * idx;
         try {
           await withFileRetry(() => utimes(path.join(this.mDataPath, fileName), mtime, mtime));
@@ -529,12 +592,7 @@ class PluginPersistor implements IPersistor {
   /** Whether a file still holds exactly the entries this persistor last wrote into it. */
   private holdsOurLastWrite(entries: string[], plugins: boolean): boolean {
     const ours = this.mWritten?.[plugins ? "plugins" : "loadorder"];
-    return (
-      ours !== undefined &&
-      ours.length > 0 &&
-      entries.length === ours.length &&
-      entries.every((entry, idx) => entry.toLowerCase() === ours[idx].toLowerCase())
-    );
+    return ours !== undefined && ours.length > 0 && sameEntries(entries, ours);
   }
 
   private filterFileData(
@@ -544,9 +602,7 @@ class PluginPersistor implements IPersistor {
   ): string[] {
     const lines = input.split(/\r?\n/);
 
-    const res = lines.filter((value: string) => {
-      return !value.startsWith("#") && value.length > 0;
-    });
+    const res = listEntriesOf(input);
 
     // the game stamps its own header into plugins.txt as it starts without touching the list,
     // so a header alone is not a change the user has anything to decide about
@@ -756,9 +812,17 @@ class PluginPersistor implements IPersistor {
         if (
           !this.mSerializing &&
           fileName !== null &&
-          ["loadorder.txt", "plugins.txt"].includes(fileName) &&
+          // the game names them in its own letter case
+          ["loadorder.txt", "plugins.txt"].includes(fileName.toLowerCase()) &&
           this.mPluginPath !== undefined
         ) {
+          if (this.writesThroughApply()) {
+            // while the user decides about the files, whatever they decide writes them
+            if (!this.mExternalChoicePending) {
+              this.mApplyCoordinator.outsideChangeSeen();
+            }
+            return;
+          }
           withFileRetry(() => stat(path.join(this.mPluginPath, fileName)))
             .then((stats) => {
               if (stats.mtime > this.mLastWriteTime) {
