@@ -141,16 +141,6 @@ export function planAndLogOperations(
     planMs,
   });
 
-  // If we are doing the planing with the previous lockfile from one session the ops should reflect what needs
-  // to be passes to the apply step to create a correct disk state of the game. If the prevoious lockfile is
-  // created from the manifest then there should be no ops to do, and that is expected.
-  operationsInApplyOrder(destinations).forEach((o) =>
-    log("debug", "planner operations ", {
-      operation: o.kind,
-      path: "file" in o ? o.file.destinationPath : o.destinationPath,
-    }),
-  );
-
   return { planMs, counts, destinations };
 }
 
