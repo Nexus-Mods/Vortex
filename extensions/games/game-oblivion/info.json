@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Oblivion",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.4",
+  "description": "Support for The Elder Scrolls IV: Oblivion",
+  "contributes": {
+    "games": {
+      "oblivion": {
+        "name": "Oblivion",
+        "nexusGameId": 101,
+        "gameUid": "d4e43ffc-0598-5897-a6c0-147d52ffb24b"
+      }
+    }
+  }
+}

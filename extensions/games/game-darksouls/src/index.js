@@ -6,10 +6,10 @@ const { actions, fs, util } = require("@nexusmods/vortex-api");
 const STEAM_DLL = "steam_api.dll";
 
 class DarkSouls {
-  constructor(context) {
+  constructor(context, declaration) {
     this.context = context;
     this.id = "darksouls";
-    this.name = "Dark Souls";
+    this.name = declaration.games.darksouls.name;
     this.mergeMods = true;
     this.logo = "gameart.jpg";
     this.details = {
@@ -70,8 +70,8 @@ class DarkSouls {
   }
 }
 
-function main(context) {
-  context.registerGame(new DarkSouls(context));
+function main(context, declaration) {
+  context.registerGame(new DarkSouls(context, declaration));
 
   return true;
 }

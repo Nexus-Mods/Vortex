@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: The Sims 4",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "2.0.2",
+  "description": "Support for The Sims 4",
+  "contributes": {
+    "games": {
+      "thesims4": {
+        "name": "The Sims 4",
+        "nexusGameId": 641,
+        "gameUid": "f28e5780-baab-5a7d-bbea-616bcb513fd3"
+      }
+    }
+  }
+}

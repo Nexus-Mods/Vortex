@@ -48,10 +48,13 @@ function prepareForModding(discovery: types.IDiscoveryResult) {
   );
 }
 
-export default function main(context: types.IExtensionContext) {
+export default function main(
+  context: types.IExtensionContext,
+  declaration: types.ExtensionDeclaration,
+) {
   context.registerGame({
     id: GAME_ID,
-    name: "Untitled Goose Game",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

@@ -26,10 +26,10 @@ function modPath() {
   return path.join(util.getVortexPath("documents"), "Elder Scrolls Online", "live", "Addons");
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "teso",
-    name: "The Elder Scrolls Online",
+    name: declaration.games.teso.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

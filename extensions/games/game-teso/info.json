@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: The Elder Scrolls Online",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for The Elder Scrolls Online",
+  "contributes": {
+    "games": {
+      "teso": {
+        "name": "The Elder Scrolls Online",
+        "nexusGameId": 419,
+        "gameUid": "4a3407b8-c7af-5aea-b894-39311b39e253"
+      }
+    }
+  }
+}

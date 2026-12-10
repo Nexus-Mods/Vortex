@@ -236,12 +236,12 @@ function migrate101(api, oldVersion) {
 // haven't figured out why yet.
 const mergeNames = ["game_main.arc", "title.arc" /*, 'bbsrpg_core.arc', 'bbs_rpg.arc'*/];
 
-function main(context) {
+function main(context, declaration) {
   context.requireExtension("mtframework-arc-support");
 
   context.registerGame({
     id: GAME_ID,
-    name: "Dragon's Dogma",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     mergeArchive: (filePath) => mergeNames.includes(path.basename(filePath.toLowerCase())),
     queryPath: findGame,

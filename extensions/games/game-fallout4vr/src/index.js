@@ -130,10 +130,10 @@ const sortAndResolve = (api) => {
   return Promise.resolve();
 };
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Fallout 4 VR",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: tools,

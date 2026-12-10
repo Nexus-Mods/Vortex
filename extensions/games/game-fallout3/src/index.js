@@ -180,10 +180,10 @@ async function requiresLauncher(gamePath, store) {
   }
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Fallout 3",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     setup: (discovery) => prepareForModding(context.api, discovery),
     queryPath: findGame,

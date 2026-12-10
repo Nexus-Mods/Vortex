@@ -50,10 +50,10 @@ class DarkSouls2 implements types.IGame {
   public requiredFiles: string[];
   public supportedTools: types.ITool[];
 
-  constructor(context: types.IExtensionContext) {
+  constructor(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
     this.context = context;
     this.id = DARKSOULS2_GAME_ID;
-    this.name = "Dark Souls II";
+    this.name = declaration.games[DARKSOULS2_GAME_ID]!.name;
     this.mergeMods = true;
     this.logo = "gameart.jpg";
     this.environment = {
@@ -117,8 +117,8 @@ function isGedosatoInstalled(api: types.IExtensionApi): boolean {
   }
 }
 
-function main(context: types.IExtensionContext): boolean {
-  context.registerGame(new DarkSouls2(context));
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration): boolean {
+  context.registerGame(new DarkSouls2(context, declaration));
 
   context.registerInstaller(
     "darksouls2-gamedir",

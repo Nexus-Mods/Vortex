@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: 7 Days to Die",
+  "author": "nelson3219 & Senjay",
+  "version": "1.1.1",
+  "description": "Support for 7 Days to Die",
+  "contributes": {
+    "games": {
+      "7daystodie": {
+        "name": "7 Days to Die",
+        "nexusGameId": 1059,
+        "gameUid": "3f874e69-44da-56aa-85e8-f85163473af0"
+      }
+    }
+  }
+}

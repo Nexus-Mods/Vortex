@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Kingdom Come: Deliverance",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.1.2",
+  "description": "Support for Kingdom Come: Deliverance",
+  "contributes": {
+    "games": {
+      "kingdomcomedeliverance": {
+        "name": "Kingdom Come: Deliverance",
+        "nexusGameId": 2298,
+        "gameUid": "423ed066-f045-580d-9082-71910e21853b"
+      }
+    }
+  }
+}

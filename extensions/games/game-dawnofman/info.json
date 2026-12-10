@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Dawn of Man",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Dawn of Man",
+  "contributes": {
+    "games": {
+      "dawnofman": {
+        "name": "Dawn of Man",
+        "nexusGameId": 2748,
+        "gameUid": "1e0a70c4-17a9-5b8b-b35b-a6eba950ea79"
+      }
+    }
+  }
+}

@@ -67,10 +67,10 @@ function setup(discovery) {
   return fs.ensureDirWritableAsync(MODS_LOCAL, () => Promise.resolve());
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Prison Architect",
+    name: declaration.games[GAME_ID].name,
     logo: "gameart.jpg",
     mergeMods: true,
     queryPath: findGame,

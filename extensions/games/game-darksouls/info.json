@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Dark Souls",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Dark Souls",
+  "contributes": {
+    "games": {
+      "darksouls": {
+        "name": "Dark Souls",
+        "nexusGameId": 162,
+        "gameUid": "4d32f91a-8b24-5133-90d4-350d801ed898"
+      }
+    }
+  }
+}

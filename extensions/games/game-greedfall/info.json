@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Greedfall",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for Greedfall",
+  "contributes": {
+    "games": {
+      "greedfall": {
+        "name": "GreedFall",
+        "nexusGameId": 2945,
+        "gameUid": "a8fd0fce-30c6-5d5c-8e0b-41b318456473"
+      }
+    }
+  }
+}

@@ -6,10 +6,10 @@ function findGame() {
   return util.GameStoreHelper.findByName("Breaking Wheel", "steam").then((game) => game.gamePath);
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "breakingwheel",
-    name: "Breaking Wheel",
+    name: declaration.games.breakingwheel.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "ModdingTools",

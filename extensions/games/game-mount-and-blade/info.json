@@ -1,0 +1,26 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Mount and Blade",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Mount and Blade games.",
+  "contributes": {
+    "games": {
+      "mountandblade": {
+        "name": "Mount & Blade",
+        "nexusGameId": 190,
+        "gameUid": "09d9a0e4-58bb-5639-aad2-533ed56087d3"
+      },
+      "mbwarband": {
+        "name": "Mount & Blade: Warband",
+        "nexusGameId": 191,
+        "gameUid": "04dd3b9e-f158-5ad2-9092-e1185dc46302"
+      },
+      "mbwithfireandsword": {
+        "name": "Mount & Blade: With Fire and Sword",
+        "nexusGameId": 192,
+        "gameUid": "176ab102-c9a9-530a-b4f8-13bf724bb452"
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Skyrim",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for The Elder Scrolls V: Skyrim",
+  "contributes": {
+    "games": {
+      "skyrim": {
+        "name": "Skyrim",
+        "nexusGameId": 110,
+        "gameUid": "2831a5b3-99f3-5d7e-bdc9-75251d937301"
+      }
+    }
+  }
+}

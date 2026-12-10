@@ -12,11 +12,11 @@ const Name = "Garden Paws";
 const ExeName = "GardenPaws";
 const SteamId = 840010;
 
-function main(context) {
+function main(context, declaration) {
   context.requireExtension("modtype-umm");
   context.registerGame({
     id: NexusId,
-    name: Name,
+    name: declaration.games[NexusId].name,
     logo: "gameart.jpg",
     mergeMods: true,
     queryPath: findGame,
