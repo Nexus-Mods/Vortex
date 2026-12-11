@@ -108,3 +108,60 @@ export type VortexProfileId = Brand<string, "VortexProfileId">;
  * @public */
 export const VortexProfileId: Brander<VortexProfileId> =
   make<VortexProfileId>(validateNonEmptyString);
+
+const GAME_STORE_IDS = ["steam", "gog", "epic", "xbox", "uplay", "origin", "registry"] as const;
+
+/** The raw value of a {@link GameStoreId}. */
+type GameStoreIdValue = (typeof GAME_STORE_IDS)[number];
+
+/**
+ * The id of a game store Vortex can discover games through: one of the stores Vortex ships
+ * (Steam, GOG, Epic, Xbox, Ubisoft Connect, Origin), or "registry" for a game found through the
+ * Windows registry rather than a store. The set is closed: extensions can't add stores.
+ *
+ * The base is the union of the values, so comparing against a misspelled literal is a type error.
+ * Use the {@link GameStoreId} constants, and {@link toGameStoreId} where a raw string comes in.
+ *
+ * @public */
+export type GameStoreId = Brand<GameStoreIdValue, "GameStoreId">;
+
+function brandStore<V extends GameStoreIdValue>(value: V): Brand<V, "GameStoreId"> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return value as unknown as Brand<V, "GameStoreId">;
+}
+
+/**
+ * The {@link GameStoreId} of each store. Each constant keeps its own value in its type, so a
+ * union of them (`typeof GameStoreId.Steam | typeof GameStoreId.Gog`) names a subset of stores.
+ *
+ * @public */
+export const GameStoreId: {
+  readonly Steam: Brand<"steam", "GameStoreId">;
+  readonly Gog: Brand<"gog", "GameStoreId">;
+  readonly Epic: Brand<"epic", "GameStoreId">;
+  readonly Xbox: Brand<"xbox", "GameStoreId">;
+  readonly Uplay: Brand<"uplay", "GameStoreId">;
+  readonly Origin: Brand<"origin", "GameStoreId">;
+  readonly Registry: Brand<"registry", "GameStoreId">;
+} = {
+  Steam: brandStore("steam"),
+  Gog: brandStore("gog"),
+  Epic: brandStore("epic"),
+  Xbox: brandStore("xbox"),
+  Uplay: brandStore("uplay"),
+  Origin: brandStore("origin"),
+  Registry: brandStore("registry"),
+} as const;
+
+const isGameStoreIdValue = (value: string): value is GameStoreIdValue =>
+  (GAME_STORE_IDS as readonly string[]).includes(value);
+
+/**
+ * Brands a raw store id from outside (persisted state, an extension, an action payload) as a
+ * {@link GameStoreId}. Anything that isn't a known store, including an empty value, is `undefined`:
+ * callers treat it like a game with no store.
+ *
+ * @public */
+export function toGameStoreId(value: string | null | undefined): GameStoreId | undefined {
+  return typeof value === "string" && isGameStoreIdValue(value) ? brandStore(value) : undefined;
+}

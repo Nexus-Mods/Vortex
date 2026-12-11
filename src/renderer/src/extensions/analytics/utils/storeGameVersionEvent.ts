@@ -1,5 +1,5 @@
 import type { StoreGameVersionPayload } from "@vortex/nexus-api-v3";
-import { getErrorMessageOrDefault } from "@vortex/shared";
+import { GameStoreId, getErrorMessageOrDefault } from "@vortex/shared";
 import { v4 as uuid } from "uuid";
 
 import { setStoreGameVersionCache } from "@/extensions/analytics/actions/telemetry.action";
@@ -16,6 +16,7 @@ import {
   type GogInstallBlock,
   type InstallBlock,
   type InstallRecord,
+  isInstallStore,
   type SteamInstallBlock,
   type StoreId,
 } from "../../gamemode_management/util/store_install/storeInstall";
@@ -73,7 +74,7 @@ const asPayload = (
   storeId: StoreId,
   install: InstallBlock,
 ): StoreGameVersionPayload =>
-  storeId === "steam"
+  storeId === GameStoreId.Steam
     ? { ...base, store: "steam", steam: install as SteamInstallBlock }
     : { ...base, store: "gog", gog: install as GogInstallBlock };
 
@@ -117,11 +118,12 @@ export async function emitStoreGameVersionEvent(
   }
 
   const discovery = discoveryByGame(state, internalGameId);
-  if (discovery?.path === undefined || (discovery.store !== "steam" && discovery.store !== "gog")) {
+  const storeId = discovery?.store;
+  if (discovery?.path === undefined || !isInstallStore(storeId)) {
     return;
   }
 
-  const record = await scanInstall(internalGameId, discovery);
+  const record = await scanInstall(internalGameId, discovery, storeId);
   const stableKey = stableKeyOf(gameId, record);
   const cached = api.getState().persistent.analyticsTelemetry.storeGameVersions[internalGameId];
   if (cached !== undefined && cached.stableKey === stableKey) {
@@ -213,9 +215,7 @@ export async function emitStoreGameVersions(api: IExtensionApi): Promise<void> {
       return false;
     }
     const discovery = discoveryByGame(state, gameId);
-    return (
-      discovery?.path !== undefined && (discovery.store === "steam" || discovery.store === "gog")
-    );
+    return discovery?.path !== undefined && isInstallStore(discovery.store);
   });
 
   // sequential on purpose
