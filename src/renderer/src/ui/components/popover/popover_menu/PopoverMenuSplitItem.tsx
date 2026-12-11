@@ -11,6 +11,7 @@ import { joinClasses } from "@/ui/utils/joinClasses";
 import { PopoverMenu } from "./PopoverMenu";
 import type { IMenuAction, IPopoverMenuItemProps } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
+import { useRowHover } from "./safe_area/safeArea";
 import { takeFocus } from "./takeFocus";
 import { PanelSideContext, useSubmenu } from "./use_submenu/useSubmenu.hook";
 
@@ -59,9 +60,11 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
       cancelHover,
       toggleByHover,
       closeAfterHover,
+      rowHover,
       setPanelElement,
       openedSide,
     } = useSubmenu({ buttonRef: moreRef });
+    const labelHover = useRowHover((row) => takeFocus({ row, onTakeFocus }));
     const [placement, setPlacement] = useState<ISubmenuPlacement>({
       side: "right",
       gap: SUBMENU_GAP,
@@ -104,7 +107,7 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
             event.preventDefault();
             moreRef.current?.click();
           }}
-          onMouseEnter={(event) => takeFocus({ row: event.currentTarget, onTakeFocus })}
+          {...labelHover}
         >
           <PopoverMenuItemContent
             action={action}
@@ -140,14 +143,11 @@ export const PopoverMenuSplitItem = forwardRef<HTMLButtonElement, ISplitItemProp
               event.preventDefault();
             }
           }}
-          onMouseEnter={() => {
-            cancelHover();
-
+          {...rowHover(() => {
             if (!isOpen()) {
               toggleByHover();
             }
-          }}
-          onMouseLeave={closeAfterHover}
+          })}
         >
           <Icon name="more_horiz" size="none" />
         </HeadlessPopoverButton>

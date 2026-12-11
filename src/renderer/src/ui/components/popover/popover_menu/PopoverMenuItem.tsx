@@ -7,6 +7,7 @@ import type { IPopoverMenuItemProps } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
 import { PopoverMenuPanelItem } from "./PopoverMenuPanelItem";
 import { PopoverMenuSplitItem } from "./PopoverMenuSplitItem";
+import { useRowHover } from "./safe_area/safeArea";
 import { menuInputOf, takeFocus } from "./takeFocus";
 
 /** The row's role: a checkbox, one of a choice, or a plain item. */
@@ -44,6 +45,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
     const disabled = !!action.disabled || !!action.isLoading;
     // A disabled row with a pin stays reachable, so it can still be pinned: only its action is off.
     const keepsPin = disabled && !!action.pin;
+    const rowHover = useRowHover((row) => takeFocus({ row, onTakeFocus }));
 
     if (action.menu) {
       return (
@@ -114,7 +116,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
             event.preventDefault();
           }
         }}
-        onMouseEnter={(event) => takeFocus({ row: event.currentTarget, onTakeFocus })}
+        {...rowHover}
       >
         <PopoverMenuItemContent
           action={action}

@@ -65,7 +65,7 @@
             color: var(--color-neutral-moderate);
         }
 
-        &:hover,
+        &:hover:not(:where([data-safe-area] *)),
         &:focus-visible {
             outline: none;
             color: var(--color-neutral-strong);
@@ -80,8 +80,13 @@
     }
 
     /* A row's checkbox, hidden but holding its place until the row is hovered or focused, unless
-       it's ticked. Include and exclude toggles always show. */
-    .nxm-dropdown-item[data-shows-box-on-hover]:not(.nxm-dropdown-item-focus, :hover)
+       it's ticked. Include and exclude toggles always show. Hover doesn't count in a menu marked
+       `data-safe-area`, which the pointer is crossing on its way to a submenu, and the same goes
+       for every hover style a row has. */
+    .nxm-dropdown-item[data-shows-box-on-hover]:not(
+            .nxm-dropdown-item-focus,
+            :hover:not(:where([data-safe-area] *))
+        )
         .nxm-checkbox:not([data-checked]) {
         visibility: hidden;
     }
@@ -110,7 +115,7 @@
         transition-timing-function: var(--default-transition-timing-function);
         transition-duration: var(--default-transition-duration);
 
-        &:hover,
+        &:hover:not(:where([data-safe-area] *)),
         &:focus-visible {
             outline: none;
             border-color: var(--color-stroke-moderate);
@@ -151,7 +156,7 @@
         }
 
         &:has(> .nxm-dropdown-item-focus),
-        &:has(> .nxm-dropdown-item-more:hover),
+        &:has(> .nxm-dropdown-item-more:hover):not(:where([data-safe-area] *)),
         &[data-open] {
             background-color: var(--color-surface-translucent-low);
         }
@@ -175,7 +180,7 @@
         color: var(--color-translucent-moderate);
         outline: none;
 
-        &:hover,
+        &:hover:not(:where([data-safe-area] *)),
         &[data-open] {
             color: var(--color-translucent-strong);
             background-color: var(--color-surface-translucent-mid);
@@ -231,7 +236,7 @@
         }
 
         &.nxm-dropdown-item-focus,
-        &.nxm-dropdown-item-hoverable:enabled:hover {
+        &.nxm-dropdown-item-hoverable:enabled:hover:not(:where([data-safe-area] *)) {
             background-color: var(--color-surface-translucent-low);
         }
 
@@ -311,7 +316,7 @@
             color: var(--color-danger-strong);
 
             &.nxm-dropdown-item-focus,
-            &.nxm-dropdown-item-hoverable:enabled:hover {
+            &.nxm-dropdown-item-hoverable:enabled:hover:not(:where([data-safe-area] *)) {
                 color: var(--color-danger-strong);
             }
         }
