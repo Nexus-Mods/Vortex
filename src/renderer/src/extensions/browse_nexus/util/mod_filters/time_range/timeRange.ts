@@ -38,6 +38,7 @@ export const timeRangeFilter: IModFilter<"timeRange", "time_range"> = {
     { value: "all", label: t("All time"), short: t("All time") },
   ],
   resetLabel: (t) => t("Reset date to default"),
+  clearChangesLabel: (t) => t("Clear unsaved date"),
   removeLabel: (t) => t("Remove time range filter"),
   toSearch: (filters, { sortField, rangeFrom }) =>
     timeRangeSearch(filters.timeRange, sortField, rangeFrom),

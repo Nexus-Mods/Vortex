@@ -12,7 +12,7 @@ const renderMenu = (status: ModsTableStatus[], onReset?: () => void) => {
     <ModsTableStatusMenu
       status={status}
       onChange={onChange}
-      onReset={onReset}
+      reset={onReset && { label: "Reset", onReset }}
       onSelect={vi.fn()}
     />,
   );

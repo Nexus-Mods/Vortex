@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import type { VortexGameId } from "@vortex/shared";
+import { useCallback, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import { activeGameId } from "@/extensions/profile_management/selectors";
@@ -16,9 +17,12 @@ import {
   setModsTableViewColumnWidths,
   setModsTableViewGrouping,
   resetModsTableViewFilters,
+  resetModsTableViewUnsaved,
   setModsTableViewFilters,
   setModsTableViewSort,
+  setModsTableViewUnsaved,
 } from "../../actions/modsTableViews";
+import { setModsTableUnselectedView } from "../../actions/session";
 import type {
   IModsTableCustomView,
   IModsTableViewChanges,
@@ -36,6 +40,7 @@ import {
 } from "../../util/mods_table_filters/modsTableFilters";
 import {
   availableViews,
+  type IModsTableUnselectedView,
   type IModsTableView,
   type ModsTableGrouping,
   NEW_VIEW_DEFAULTS,
@@ -49,16 +54,91 @@ const NO_CUSTOM: IModsTableCustomView[] = [];
 const NO_CHANGES: IModsTableViewChanges = {};
 const NO_WIDTHS: { [columnId: string]: number } = {};
 const NO_COLLAPSED: string[] = [];
+const NO_CHANGED_FILTERS: Array<keyof IModsTableFilters> = [];
 
 const viewsState = (state: IState) => state.settings.modsTableViews;
+const unselectedViewState = (state: IState) => state.session.mods?.unselectedView;
 
 /** No game's ids ticked, shared so it's stable between renders. */
 const NO_STORED_IDS: IdsByGame = {};
+
+interface IResolveFiltersOptions {
+  /** The filters the stored ones change. */
+  base: IModsTableFilters;
+  /** The stored filters, with categories and collections per game. */
+  stored: Partial<ModsTableStoredFilters> | undefined;
+  /** The active game, whose categories and collections apply. */
+  gameId: VortexGameId;
+}
+
+/** The filters a view shows: the stored ones over the base, with the active game's ticks. */
+const resolveFilters = ({ base, stored, gameId }: IResolveFiltersOptions): IModsTableFilters => {
+  const { category, collection, ...rest } = stored ?? {};
+
+  return {
+    ...base,
+    ...rest,
+    category: category?.[gameId] ?? base.category,
+    collection: collection?.[gameId] ?? base.collection,
+  };
+};
+
+interface IForGameOptions {
+  /** The filters to store. */
+  change: Partial<IModsTableFilters>;
+  /** What's stored already, whose other games' categories and collections stay. */
+  stored: Partial<ModsTableStoredFilters> | undefined;
+  /** The active game, whose ticks the change holds. */
+  gameId: VortexGameId;
+}
+
+/** Filters as a view stores them: its categories and collections for the active game alone. */
+const forGame = ({ change, stored, gameId }: IForGameOptions): Partial<ModsTableStoredFilters> => {
+  const { category, collection, ...rest } = change;
+  const ofGame = (key: PerGameFilter, ids: string[] | undefined) =>
+    ids && { [key]: { ...(stored?.[key] ?? NO_STORED_IDS), [gameId]: ids } };
+
+  return { ...rest, ...ofGame("category", category), ...ofGame("collection", collection) };
+};
+
+interface IOtherGamesOptions {
+  /** What's stored. */
+  stored: Partial<ModsTableStoredFilters> | undefined;
+  /** The active game, whose ticks are left out. */
+  gameId: VortexGameId;
+  /** The filters being dropped; `undefined`, all of them. */
+  keys: Array<keyof IModsTableFilters> | undefined;
+}
+
+/** Other games' categories and collections among the dropped filters; undefined if none. */
+const otherGames = ({
+  stored,
+  gameId,
+  keys,
+}: IOtherGamesOptions): Partial<ModsTableStoredFilters> | undefined => {
+  const kept = Object.fromEntries(
+    PER_GAME_FILTERS.filter((key) => !keys || keys.includes(key))
+      .map((key) => [key, withoutGame(stored?.[key] ?? NO_STORED_IDS, gameId)] as const)
+      .filter(([, others]) => !!Object.keys(others).length),
+  );
+
+  return Object.keys(kept).length ? kept : undefined;
+};
 
 /** How a change to the filters is reported. */
 export interface ISetFiltersOptions {
   /** The filters the user chose to change, which alone send analytics; unset, every one changed. */
   track?: Array<keyof IModsTableFilters>;
+}
+
+/** What the table is asked to show, leaving no view selected. */
+export interface IShowUnselectedOptions {
+  /** The filters to show, over none. */
+  filters: Partial<IModsTableFilters>;
+  /** The filters the user chose, which alone send analytics; unset, none. */
+  track?: Array<keyof IModsTableFilters>;
+  /** A group to open, if it's collapsed. */
+  expand?: string;
 }
 
 interface IUseModsTableViewOptions {
@@ -77,14 +157,18 @@ interface IUseModsTableViewOptions {
  * as on Browse.
  *
  * A built-in view is edited while its filters differ from its defaults, which the bar's reset puts
- * back. View options' reset puts back its grouping and its choice of the table's columns, keeping
- * its sort, collapsed groups, widths and filters. The user's own views have no defaults to go
- * back to.
+ * back. One of the user's own is edited while its filters differ from those it saved, which it
+ * keeps apart until the user updates the view with them or clears them. Either way, the active
+ * game's categories and collections are what's reset, saved or cleared. View options' reset puts
+ * back a built-in view's grouping and its choice of the table's columns, keeping its sort,
+ * collapsed groups, widths and filters.
  *
- * Filters can be suspended for a visit, as when the table is asked to show a mod they hide: the
- * view shows every mod, unedited, saving nothing, until they change or the open view does. A
- * built-in view that groups keeps to its grouping, which is what it's for. An open view that's no
- * longer offered, such as Updates once there are none, gives way to the first.
+ * Asked to show a mod or a collection, the table leaves no view selected: it shows what was asked,
+ * looking as the open view did, and changes to it are saved to no view. Picking a view, saving a
+ * new one or switching game ends it; leaving the page doesn't. Every view stays as the user left it.
+ *
+ * An open view that's no longer offered, such as Updates once there are none, gives way to the
+ * first.
  */
 export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTableViewOptions) => {
   const dispatch = useDispatch();
@@ -108,10 +192,13 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
 
   const view = views.find(({ id }) => id === state?.selected) ?? views[0];
   const changes = state?.changes[view.id] ?? NO_CHANGES;
-  const groupingLocked = !view.isCustom && view.defaults.grouping !== "none";
-  const grouping = groupingLocked
+  const unselectedView = useSelector(unselectedViewState);
+  const unselected = unselectedView?.gameId === gameId ? unselectedView : undefined;
+  const groupingLocked = !unselected && !view.isCustom && view.defaults.grouping !== "none";
+  const viewGrouping = groupingLocked
     ? view.defaults.grouping
     : (changes.grouping ?? view.defaults.grouping);
+  const grouping = unselected?.grouping ?? viewGrouping;
 
   const isShownByDefault = useCallback(
     (columnId: string) =>
@@ -120,67 +207,73 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
   );
 
   const isColumnShown = useCallback(
-    (columnId: string) => changes.columns?.[columnId] ?? isShownByDefault(columnId),
-    [changes, isShownByDefault],
+    (columnId: string) => (unselected ?? changes).columns?.[columnId] ?? isShownByDefault(columnId),
+    [changes, isShownByDefault, unselected],
   );
 
-  const columnWidths = changes.widths ?? NO_WIDTHS;
-  const sort = changes.sort ?? view.defaults.sort;
-  const collapsed = changes.collapsed ?? NO_COLLAPSED;
-  const [suspendedViewId, setSuspendedViewId] = useState<string>();
+  const columnWidths = unselected?.widths ?? changes.widths ?? NO_WIDTHS;
+  const sort = unselected?.sort ?? changes.sort ?? view.defaults.sort;
+  const collapsed = unselected?.collapsed ?? changes.collapsed ?? NO_COLLAPSED;
 
-  if (suspendedViewId && suspendedViewId !== view.id) {
-    setSuspendedViewId(undefined);
-  }
+  /** Changes what's shown while no view is selected. */
+  const changeUnselected = useCallback(
+    (shown: IModsTableUnselectedView, change: Partial<IModsTableUnselectedView>) =>
+      dispatch(setModsTableUnselectedView({ ...shown, ...change })),
+    [dispatch],
+  );
+  /**
+   * Where the view keeps the filters the user changes: a built-in view over its defaults, one of
+   * the user's own apart from those it saved, until they're updated or cleared.
+   */
+  const editSlot = view.isCustom ? "unsaved" : "filters";
+  const edits = changes[editSlot];
+  const savedFilters = useMemo(
+    () =>
+      view.isCustom
+        ? resolveFilters({ base: view.defaults.filters, stored: changes.filters, gameId })
+        : view.defaults.filters,
+    [changes.filters, gameId, view.defaults.filters, view.isCustom],
+  );
+  const filters = useMemo<IModsTableFilters>(
+    () => unselected?.filters ?? resolveFilters({ base: savedFilters, stored: edits, gameId }),
+    [edits, gameId, savedFilters, unselected],
+  );
 
-  const isSuspended = suspendedViewId === view.id;
-  const storedFilters = changes.filters;
-  const filters = useMemo<IModsTableFilters>(() => {
-    if (isSuspended) {
-      return NO_MODS_TABLE_FILTERS;
-    }
-
-    const { category, collection, ...stored } = storedFilters ?? {};
-
-    return {
-      ...view.defaults.filters,
-      ...stored,
-      category: category?.[gameId] ?? view.defaults.filters.category,
-      collection: collection?.[gameId] ?? view.defaults.filters.collection,
-    };
-  }, [storedFilters, gameId, isSuspended, view.defaults.filters]);
-
-  /** Filters as the view saves them: a change to categories or collections, for the active game alone. */
+  /** Edits as the view keeps them: a change to categories or collections, for the active game alone. */
   const toStored = useCallback(
-    (change: Partial<IModsTableFilters>): Partial<ModsTableStoredFilters> => {
-      const { category, collection, ...rest } = change;
-      const forGame = (key: PerGameFilter, ids: string[] | undefined) =>
-        ids && { [key]: { ...(storedFilters?.[key] ?? NO_STORED_IDS), [gameId]: ids } };
-
-      return { ...rest, ...forGame("category", category), ...forGame("collection", collection) };
-    },
-    [gameId, storedFilters],
+    (change: Partial<IModsTableFilters>): Partial<ModsTableStoredFilters> =>
+      forGame({ change, stored: edits, gameId }),
+    [edits, gameId],
   );
 
-  /** Puts filters back as the view has them, keeping other games' categories and collections. */
+  /**
+   * Drops edits, back to the defaults or the saved filters, keeping other games' categories and
+   * collections.
+   */
   const resetStored = useCallback(
     (viewId: string, keys: Array<keyof IModsTableFilters> | undefined) => {
-      dispatch(resetModsTableViewFilters(viewId, keys));
-      const kept = Object.fromEntries(
-        PER_GAME_FILTERS.filter((key) => !keys || keys.includes(key))
-          .map((key) => [key, withoutGame(storedFilters?.[key] ?? NO_STORED_IDS, gameId)] as const)
-          .filter(([, others]) => !!Object.keys(others).length),
-      );
-      if (Object.keys(kept).length) {
+      if (editSlot === "unsaved") {
+        dispatch(resetModsTableViewUnsaved({ viewId, keys }));
+      } else {
+        dispatch(resetModsTableViewFilters(viewId, keys));
+      }
+      const kept = otherGames({ stored: edits, gameId, keys });
+      if (!kept) {
+        return;
+      }
+      if (editSlot === "unsaved") {
+        dispatch(setModsTableViewUnsaved({ viewId, filters: kept }));
+      } else {
         dispatch(setModsTableViewFilters(viewId, kept));
       }
     },
-    [dispatch, gameId, storedFilters],
+    [dispatch, editSlot, edits, gameId],
   );
-  const changedFilters = view.isCustom ? [] : changedFilterKeys(filters, view.defaults.filters);
+  const changedFilters = unselected ? NO_CHANGED_FILTERS : changedFilterKeys(filters, savedFilters);
   const isEdited = changedFilters.length > 0;
 
   const canReset =
+    !unselected &&
     !view.isCustom &&
     (grouping !== view.defaults.grouping ||
       Object.entries(changes.columns ?? {}).some(
@@ -190,12 +283,15 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
   const select = useCallback(
     (viewId: string) => {
       const next = views.find(({ id }) => id === viewId);
-      if (next !== undefined && next.id !== view.id) {
+      if (next !== undefined && (next.id !== view.id || !!unselected)) {
         analytics.onViewSelected(next);
+      }
+      if (unselected) {
+        dispatch(setModsTableUnselectedView(undefined));
       }
       dispatch(selectModsTableView(viewId));
     },
-    [analytics, dispatch, view.id, views],
+    [analytics, dispatch, unselected, view.id, views],
   );
 
   const setGrouping = useCallback(
@@ -203,9 +299,13 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
       if (next !== grouping) {
         analytics.onGroupingChanged(next);
       }
+      if (unselected) {
+        changeUnselected(unselected, { grouping: next });
+        return;
+      }
       dispatch(setModsTableViewGrouping(view.id, next));
     },
-    [analytics, dispatch, grouping, view.id],
+    [analytics, changeUnselected, dispatch, grouping, unselected, view.id],
   );
 
   const setColumnVisible = useCallback(
@@ -213,18 +313,20 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
       if (visible !== isColumnShown(columnId)) {
         analytics.onColumnToggled(columnId, visible);
       }
+      if (unselected) {
+        changeUnselected(unselected, { columns: { ...unselected.columns, [columnId]: visible } });
+        return;
+      }
       dispatch(setModsTableViewColumn(view.id, columnId, visible));
     },
-    [analytics, dispatch, isColumnShown, view.id],
+    [analytics, changeUnselected, dispatch, isColumnShown, unselected, view.id],
   );
 
-  const setFilters = useCallback(
-    (change: Partial<IModsTableFilters>, options?: ISetFiltersOptions) => {
-      const next = { ...filters, ...change };
+  /** Reports the filters the user chose to change, of those that differ from what's shown. */
+  const trackFilters = useCallback(
+    (next: IModsTableFilters, track: Array<keyof IModsTableFilters> | undefined) => {
       const changed = changedFilterKeys(next, filters);
-      const tracked = options?.track
-        ? changed.filter((key) => options.track?.includes(key))
-        : changed;
+      const tracked = track ? changed.filter((key) => track.includes(key)) : changed;
       tracked.forEach((key) => {
         if (key === "category") {
           analytics.onCategoryFilterChanged(next.category);
@@ -238,43 +340,127 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
 
         analytics.onFilterChanged(key, key === "update" ? [next.update] : next.status);
       });
-      setSuspendedViewId(undefined);
-      // The reducer merges over the stored filters, which suspended ones would bring back.
-      dispatch(setModsTableViewFilters(view.id, toStored(isSuspended ? next : change)));
     },
-    [analytics, dispatch, filters, isSuspended, toStored, view.id],
+    [analytics, filters],
+  );
+
+  const setFilters = useCallback(
+    (change: Partial<IModsTableFilters>, options?: ISetFiltersOptions) => {
+      const next = { ...filters, ...change };
+      trackFilters(next, options?.track);
+      if (unselected) {
+        changeUnselected(unselected, { filters: next });
+        return;
+      }
+      const stored = toStored(change);
+      if (editSlot === "unsaved") {
+        dispatch(setModsTableViewUnsaved({ viewId: view.id, filters: stored }));
+      } else {
+        dispatch(setModsTableViewFilters(view.id, stored));
+      }
+    },
+    [changeUnselected, dispatch, editSlot, filters, toStored, trackFilters, unselected, view.id],
+  );
+
+  /** Shows what the table's asked to, over no filters, leaving no view selected. */
+  const showUnselected = useCallback(
+    ({ filters: change, track = [], expand }: IShowUnselectedOptions) => {
+      const next = { ...NO_MODS_TABLE_FILTERS, ...change };
+      trackFilters(next, track);
+      dispatch(
+        setModsTableUnselectedView({
+          gameId,
+          filters: next,
+          sort,
+          grouping,
+          columns: Object.fromEntries([...columnIds].map((id) => [id, isColumnShown(id)])),
+          widths: columnWidths,
+          collapsed: expand ? collapsed.filter((id) => id !== expand) : collapsed,
+        }),
+      );
+    },
+    [
+      collapsed,
+      columnIds,
+      columnWidths,
+      dispatch,
+      gameId,
+      grouping,
+      isColumnShown,
+      sort,
+      trackFilters,
+    ],
   );
 
   const resetFilters = useCallback(
     (source: ModsTableViewSource, keys?: Array<keyof IModsTableFilters>) => {
-      analytics.onViewChanged("reset", source);
-      setSuspendedViewId(undefined);
+      if (view.isCustom) {
+        analytics.onViewChangesCleared(source);
+      } else {
+        analytics.onViewChanged("reset", source);
+      }
       resetStored(view.id, keys);
     },
-    [analytics, resetStored, view.id],
+    [analytics, resetStored, view.id, view.isCustom],
   );
 
-  const suspendFilters = useCallback(() => setSuspendedViewId(view.id), [view.id]);
+  const updateView = useCallback(
+    (source: ModsTableViewSource) => {
+      if (!view.isCustom) {
+        return;
+      }
+
+      analytics.onViewUpdated(source);
+      dispatch(
+        setModsTableViewFilters(
+          view.id,
+          forGame({ change: filters, stored: changes.filters, gameId }),
+        ),
+      );
+      resetStored(view.id, undefined);
+    },
+    [analytics, changes.filters, dispatch, filters, gameId, resetStored, view.id, view.isCustom],
+  );
 
   const setSort = useCallback(
     (next: ITableSort) => {
       if (next.columnId !== sort.columnId || next.direction !== sort.direction) {
         analytics.onSortChanged(next);
       }
+      if (unselected) {
+        changeUnselected(unselected, { sort: next });
+        return;
+      }
       dispatch(setModsTableViewSort(view.id, next));
     },
-    [analytics, dispatch, sort, view.id],
+    [analytics, changeUnselected, dispatch, sort, unselected, view.id],
   );
 
   const setCollapsed = useCallback(
-    (next: string[]) => dispatch(setModsTableViewCollapsed({ viewId: view.id, collapsed: next })),
-    [dispatch, view.id],
+    (next: string[]) => {
+      if (unselected) {
+        changeUnselected(unselected, { collapsed: next });
+        return;
+      }
+      dispatch(setModsTableViewCollapsed({ viewId: view.id, collapsed: next }));
+    },
+    [changeUnselected, dispatch, unselected, view.id],
   );
 
   const setColumnWidths = useCallback(
-    (widths: { [columnId: string]: number | undefined }) =>
-      dispatch(setModsTableViewColumnWidths(view.id, widths)),
-    [dispatch, view.id],
+    (widths: { [columnId: string]: number | undefined }) => {
+      if (unselected) {
+        const next = Object.fromEntries(
+          Object.entries({ ...unselected.widths, ...widths }).filter(
+            (entry): entry is [string, number] => entry[1] !== undefined,
+          ),
+        );
+        changeUnselected(unselected, { widths: next });
+        return;
+      }
+      dispatch(setModsTableViewColumnWidths(view.id, widths));
+    },
+    [changeUnselected, dispatch, unselected, view.id],
   );
 
   const reset = useCallback(
@@ -288,10 +474,25 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
   const addView = useCallback(
     (name: string, source: ModsTableViewSource) => {
       const id = `custom-${crypto.randomUUID()}`;
-      const columns = { ...changes.columns };
+      const columns = { ...(unselected ? undefined : changes.columns) };
       columnIds.forEach((columnId) => {
         columns[columnId] = isColumnShown(columnId);
       });
+      /** The stored filters behind what's shown, whose other games' ticks the new view keeps. */
+      const shownStored = () => {
+        if (unselected) {
+          return undefined;
+        }
+        if (!view.isCustom) {
+          return changes.filters;
+        }
+        return Object.fromEntries(
+          PER_GAME_FILTERS.map((key) => [
+            key,
+            { ...changes.filters?.[key], ...changes.unsaved?.[key] },
+          ]),
+        );
+      };
       analytics.onViewChanged("created", source);
       analytics.onViewSelected({ id, label: name, defaults: NEW_VIEW_DEFAULTS, isCustom: true });
       dispatch(
@@ -300,10 +501,14 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
           grouping,
           columns,
           widths: columnWidths,
-          filters: toStored(filters),
+          filters: forGame({ change: filters, stored: shownStored(), gameId }),
           collapsed,
         }),
       );
+      if (unselected) {
+        dispatch(setModsTableUnselectedView(undefined));
+        return;
+      }
       if (isEdited) {
         resetStored(view.id, undefined);
       }
@@ -316,13 +521,15 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
       columnWidths,
       dispatch,
       filters,
+      gameId,
       grouping,
       isColumnShown,
       isEdited,
       resetStored,
       sort,
-      toStored,
+      unselected,
       view.id,
+      view.isCustom,
     ],
   );
 
@@ -348,6 +555,8 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
   return {
     views,
     view,
+    /** The selected view's id; unset while none is. */
+    selectedViewId: unselected ? undefined : view.id,
     grouping,
     groupingLocked,
     isColumnShown,
@@ -363,8 +572,9 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
     setSort,
     setCollapsed,
     setFilters,
+    showUnselected,
     resetFilters,
-    suspendFilters,
+    updateView,
     setColumnVisible,
     setColumnWidths,
     reset,

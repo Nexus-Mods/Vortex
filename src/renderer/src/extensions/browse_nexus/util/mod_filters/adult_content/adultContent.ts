@@ -36,6 +36,7 @@ export const adultContentFilter: IModFilter<"adult", "adult"> = {
     { value: "only", label: t("Show only adult content"), short: t("Adult content only") },
   ],
   resetLabel: (t) => t("Reset adult content to default"),
+  clearChangesLabel: (t) => t("Clear unsaved adult content"),
   removeLabel: (t) => t("Remove adult content filter"),
   lockedReason: adultContentLockedReason,
   toSearch: (filters) => (filters.adult === "include" ? {} : { adult: filters.adult }),

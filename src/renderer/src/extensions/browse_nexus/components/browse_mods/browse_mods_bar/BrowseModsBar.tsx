@@ -21,13 +21,7 @@ import type { IBrowseModsPanelRefs } from "../../../hooks/use_browse_mods_views/
 import { useChangeModFilters } from "../../../hooks/use_change_mod_filters/useChangeModFilters.hook";
 import type { IModSearch } from "../../../hooks/use_mod_search/useModSearch.hook";
 import { MOD_FILTERS } from "../../../util/mod_filters/modFilterList";
-import {
-  type IModFilters,
-  isPreset,
-  NO_FILTERS,
-  PRESET_FILTERS,
-  PRESET_SORTS,
-} from "../../../util/mod_views/modViews";
+import { type IModFilters, NO_FILTERS } from "../../../util/mod_views/modViews";
 import { ModFilterChip } from "../mod_filters/ModFilterChip";
 import { ModFilterMenu } from "../mod_filters/ModFilterMenu";
 import { ModFilters } from "../mod_filters/ModFilters";
@@ -64,14 +58,9 @@ export const BrowseModsBar = ({
   const split = useSplitRoom();
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
-  /** Puts one filter back as the open preset has it, counting it as a change from its reset. */
-  const resetFilter = (key: keyof IModFilters) => {
-    if (!isPreset(view)) {
-      return;
-    }
-
-    changeFilters({ [key]: PRESET_FILTERS[view][key] }, "filter_reset");
-  };
+  /** Puts one filter back as the open view has it, as it comes or as saved, counting it as a change from its reset. */
+  const resetFilter = (key: keyof IModFilters) =>
+    changeFilters({ [key]: search.baseFilters[key] }, "filter_reset");
 
   const feedbackAction: IToolbarAction = {
     id: "feedback",
@@ -94,6 +83,7 @@ export const BrowseModsBar = ({
         changedFilters={search.changedFilters}
         filters={search.filters}
         isLoggedIn={search.isLoggedIn}
+        isOwnView={view === "custom"}
         onChange={(change) => changeFilters(change, "filter_menu")}
         onReset={() => {
           search.resetFilters();
@@ -108,6 +98,7 @@ export const BrowseModsBar = ({
   const displayOptions = useDisplayOptionsAction({
     label: t("View options"),
     canReset: search.canResetSort,
+    resetLabel: view === "custom" ? t("Clear unsaved sort") : undefined,
     children: (
       <ModSortOptions
         sort={search.sort}
@@ -129,15 +120,11 @@ export const BrowseModsBar = ({
       />
     ),
     onReset: () => {
-      if (!isPreset(view)) {
-        return;
-      }
-
       search.resetSort();
       tracker.trackSortChanged({
         view,
-        sort_field: PRESET_SORTS[view].field,
-        sort_direction: PRESET_SORTS[view].direction,
+        sort_field: search.baseSort.field,
+        sort_direction: search.baseSort.direction,
         is_reset: true,
       });
     },

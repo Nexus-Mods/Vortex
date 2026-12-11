@@ -22,6 +22,8 @@ interface IModFiltersProps {
   onResetFilter: (key: keyof IModFilters) => void;
   /** Puts them all back as the view has them. */
   onReset: () => void;
+  /** Whether the open view is the user's own, whose resets clear changes since its last save. */
+  isOwnView: boolean;
   /** Dismisses the filters once one's been picked. */
   onSelect: () => void;
 }
@@ -39,9 +41,23 @@ export const ModFilters = ({
   onResetFilter,
   onReset,
   onSelect,
+  isOwnView,
 }: IModFiltersProps) => {
   const { t } = useTranslation();
   const changedCount = changedFilters.length;
+
+  /** The reset for all of them: back to the defaults, or on the user's own view, to its last save. */
+  const resetLabel = () => {
+    if (isOwnView) {
+      return changedCount === 1
+        ? t("Clear 1 unsaved filter")
+        : t("Clear {{count}} unsaved filters", { count: changedCount });
+    }
+
+    return changedCount === 1
+      ? t("Reset 1 filter to default")
+      : t("Reset {{count}} filters to default", { count: changedCount });
+  };
 
   return (
     <FilterMenu
@@ -58,19 +74,20 @@ export const ModFilters = ({
             isLoggedIn={isLoggedIn}
             onChange={onChange}
             onClose={close}
-            onReset={
-              changedFilters.includes(filter.key) ? () => onResetFilter(filter.key) : undefined
+            reset={
+              changedFilters.includes(filter.key)
+                ? {
+                    label: isOwnView ? filter.clearChangesLabel(t) : filter.resetLabel(t),
+                    onReset: () => onResetFilter(filter.key),
+                  }
+                : undefined
             }
             onSelect={dismiss}
           />
         ),
       }))}
       label={t("Filters")}
-      resetLabel={
-        changedCount === 1
-          ? t("Reset 1 filter to default")
-          : t("Reset {{count}} filters to default", { count: changedCount })
-      }
+      resetLabel={resetLabel()}
       onReset={changedCount ? onReset : undefined}
       onSelect={onSelect}
     />

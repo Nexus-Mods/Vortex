@@ -7,11 +7,13 @@ import type { IState } from "@/types/IState";
 
 import {
   addBrowseModsView,
+  clearBrowseModsViewChanges,
   removeBrowseModsView,
   renameBrowseModsView,
   resetBrowseModsView,
   selectBrowseModsView,
   setBrowseModsViewSearch,
+  updateBrowseModsView,
 } from "../../actions/modsViews";
 import type { IBrowseModsView } from "../../reducers/mods_views/modsViews";
 import {
@@ -19,8 +21,6 @@ import {
   type IModFilters,
   type IModSort,
   isPreset,
-  PRESET_FILTERS,
-  PRESET_SORTS,
   resolveModView,
 } from "../../util/mod_views/modViews";
 
@@ -88,18 +88,25 @@ export const useModViews = () => {
     setSort,
     setFilters,
     selectView,
-    /** Puts the open preset's sort back as it comes. */
-    resetSort: () => isPreset(view.viewId) && setSort(PRESET_SORTS[view.viewId]),
-    /** Puts the open preset's filters back as they come. */
-    resetFilters: () => isPreset(view.viewId) && setFilters(PRESET_FILTERS[view.viewId]),
+    /** Puts the open view's sort back as a preset comes, or as the user's own was saved. */
+    resetSort: () => setSort(view.baseSort),
+    /** Puts the open view's filters back as a preset's come, or as the user's own's were saved. */
+    resetFilters: () => setFilters(view.baseFilters),
+    /** Saves the open view of the user's own's unsaved changes to it. */
+    updateView: () => dispatch(updateBrowseModsView(view.viewId)),
+    /** Drops the open view of the user's own's unsaved changes, back to how it was saved. */
+    clearChanges: () => {
+      dispatch(clearBrowseModsViewChanges(view.viewId));
+      setRangeFrom(rangeStart());
+    },
     /** Puts the open preset's sort and filters back as they come. */
     resetView: () => {
       dispatch(resetBrowseModsView(view.viewId));
       setRangeFrom(rangeStart());
     },
     /**
-     * Saves what's showing as a view of the user's own, by name, and opens it; a preset it was made
-     * from goes back as it comes, its changes now the new view's. Saves the filters as stored, so
+     * Saves what's showing as a view of the user's own, by name, and opens it; a view it was made
+     * from goes back as it comes or was saved, its changes now the new view's. Saves the filters as stored, so
      * adult content left out only because the user can't see it isn't saved as their choice.
      */
     addView: (name: string) => {
@@ -114,6 +121,8 @@ export const useModViews = () => {
 
       if (isPreset(view.viewId)) {
         dispatch(resetBrowseModsView(view.viewId));
+      } else {
+        dispatch(clearBrowseModsViewChanges(view.viewId));
       }
     },
     /** Renames a view of the user's own. */

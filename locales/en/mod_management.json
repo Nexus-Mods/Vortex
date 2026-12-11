@@ -209,7 +209,7 @@
       "body": "Are you sure you want to delete \"{{name}}\"? This won't delete any mods, but the view and its customisations will be permanently removed."
     },
     "viewName": {
-      "createIntro": "Give your view a name. It keeps the filters, sort, grouping and columns showing now, and saves any you change after.",
+      "createIntro": "Give your view a name. It keeps the filters, sort, grouping and columns showing now. Sort, grouping and columns save as you change them; use Update view to save filter changes.",
       "renameIntro": "Give your view a new name. Your columns, grouping and filters won't change.",
       "placeholder": "e.g. Author view"
     },
@@ -277,6 +277,9 @@
       "resetCount": "Reset {{count}} filter to default",
       "resetCount_plural": "Reset {{count}} filters to default",
       "resetStatus": "Reset status to default",
+      "clearCountChanges": "Clear {{count}} unsaved filter",
+      "clearCountChanges_plural": "Clear {{count}} unsaved filters",
+      "clearStatusChanges": "Clear unsaved status",
       "clearStatus": "Clear status filter",
       "more": "+{{count}} more",
       "moreMenu": "More filters",
@@ -291,6 +294,7 @@
         "available": "Mods with updates available",
         "current": "Up-to-date mods",
         "reset": "Reset update status to default",
+        "clearChanges": "Clear unsaved update status",
         "clear": "Clear update status filter",
         "chip": {
           "available": "Update available",
@@ -308,6 +312,7 @@
         "loading": "Loading categories…",
         "unavailable": "Categories aren't available",
         "reset": "Reset category to default",
+        "clearChanges": "Clear unsaved category",
         "clear": "Clear category filter",
         "count": "{{count}} category",
         "count_plural": "{{count}} categories"
@@ -321,6 +326,7 @@
         "noMatches": "No matches",
         "none": "No collections",
         "reset": "Reset collection to default",
+        "clearChanges": "Clear unsaved collection",
         "clear": "Clear collection filter",
         "count": "{{count}} collection",
         "count_plural": "{{count}} collections"
@@ -328,7 +334,9 @@
     },
     "editedView": {
       "resetHint": "Discards your changes and returns this view to its defaults.",
-      "saveHint": "Saves your current filters, sort, grouping and columns as a view you can return to."
+      "saveHint": "Saves your current filters, sort, grouping and columns as a view you can return to.",
+      "clearHint": "Discards your changes to the filters and returns this view to how you last saved it.",
+      "updateHint": "Saves your current filters to this view."
     }
   },
   "modsDropTarget": {

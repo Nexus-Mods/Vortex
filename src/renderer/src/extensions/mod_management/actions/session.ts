@@ -3,6 +3,7 @@ import type { VortexModId, VortexModStagingFolder } from "@vortex/shared";
 import safeCreateAction from "../../../actions/safeCreateAction";
 import { UserCanceled } from "../../../util/CustomErrors";
 import type { FileAction, IFileEntry } from "../types/IFileEntry";
+import type { IModsTableUnselectedView } from "../util/mods_table_views/modsTableViews";
 
 export interface IDeploymentProblem {
   activator: string;
@@ -99,6 +100,15 @@ export function confirmExternalChanges(changes: IFileEntry[], canceled: boolean)
 export const focusModsTableMod = safeCreateAction(
   "FOCUS_MODS_TABLE_MOD",
   (modId: VortexModId | undefined) => modId,
+);
+
+/**
+ * What the new Mods table shows while no view is selected, as after it was asked to show a mod or
+ * a collection; undefined once a view is.
+ */
+export const setModsTableUnselectedView = safeCreateAction(
+  "SET_MODS_TABLE_UNSELECTED_VIEW",
+  (view: IModsTableUnselectedView | undefined) => view,
 );
 
 /**

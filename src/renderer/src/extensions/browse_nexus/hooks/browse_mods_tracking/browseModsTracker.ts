@@ -108,6 +108,13 @@ export const createBrowseModsTracker = (api: IExtensionApi) => {
     // The edited strip's Reset to default, putting a preset's sort and filters back.
     trackViewReset: (props: { view: TrackedView }) => track("browse_mods_view_reset", props),
 
+    // The edited strip's Update view, saving a view of the user's own's changes to it.
+    trackViewUpdated: (props: { view: TrackedView }) => track("browse_mods_view_updated", props),
+
+    // The edited strip's Clear changes, putting a view of the user's own back as it was saved.
+    trackViewChangesCleared: (props: { view: TrackedView }) =>
+      track("browse_mods_view_changes_cleared", props),
+
     // The sort as it is after the change; `is_reset` when View options' reset put it back.
     trackSortChanged: (props: {
       view: TrackedView;
