@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 
-import type { IAdultContentAccess, IModFilter } from "../modFilter.types";
+import type { IAdultContentAccess, IModChoiceFilter } from "../modFilter.types";
 
 /**
  * Why a user can't see adult content, as the website words it: logged out, or turned off in their
@@ -26,7 +26,8 @@ export const adultContentLockedReason = (
  * on leaving them out for a user who can't see them, as on the website. The search leaves the
  * default out, so it asks as it did before there was a choice.
  */
-export const adultContentFilter: IModFilter<"adult", "adult"> = {
+export const adultContentFilter: IModChoiceFilter<"adult", "adult"> = {
+  kind: "choice",
   key: "adult",
   label: (t) => t("Adult content"),
   icon: "blur_on",

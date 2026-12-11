@@ -203,6 +203,7 @@ const searched = {
   has_search: false,
   time_range: "7",
   adult: "include",
+  categories: [],
 };
 
 const renderComponent = (initial: IModSearch, isInitiallyShown = true) => {

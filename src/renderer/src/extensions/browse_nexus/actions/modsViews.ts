@@ -1,12 +1,24 @@
+import type { NexusGameDomain } from "@vortex/shared";
 import { createAction } from "redux-act";
 
 import type { IBrowseModsView } from "../reducers/mods_views/modsViews";
 import type { IModViewChange } from "../util/mod_views/modViews";
 
-/** Opens a view of Browse's mods, a preset's or the user's own, by id. */
+/** A view, and the game whose categories a change to it is for. */
+export interface IBrowseModsViewOfGame {
+  /** The view's id. */
+  viewId: string;
+  /** The active game; other games' categories are left as they are, and all of them with none. */
+  gameDomain: NexusGameDomain | undefined;
+}
+
+/**
+ * Opens a view of Browse's mods, a preset's or the user's own, by id; a preset's filters go back as
+ * they come, the active game's categories alone.
+ */
 export const selectBrowseModsView = createAction(
   "SELECT_BROWSE_MODS_VIEW",
-  (viewId: string) => viewId,
+  (payload: IBrowseModsViewOfGame) => payload,
 );
 
 /** Adds a view of the user's own, with its name, sort and filters, and opens it. */
@@ -30,22 +42,22 @@ export const setBrowseModsViewSearch = createAction(
   (viewId: string, change: IModViewChange) => ({ viewId, change }),
 );
 
-/** Puts a preset's sort and filters back as they come. */
+/** Puts a preset's sort and filters back as they come, the active game's categories alone. */
 export const resetBrowseModsView = createAction(
   "RESET_BROWSE_MODS_VIEW",
-  (viewId: string) => viewId,
+  (payload: IBrowseModsViewOfGame) => payload,
 );
 
-/** Saves a view of the user's own's unsaved changes to it. */
+/** Saves a view of the user's own's unsaved changes to it, the active game's categories alone. */
 export const updateBrowseModsView = createAction(
   "UPDATE_BROWSE_MODS_VIEW",
-  (viewId: string) => viewId,
+  (payload: IBrowseModsViewOfGame) => payload,
 );
 
-/** Drops a view of the user's own's unsaved changes, back to how it was saved. */
+/** Drops a view of the user's own's unsaved changes, the active game's categories alone. */
 export const clearBrowseModsViewChanges = createAction(
   "CLEAR_BROWSE_MODS_VIEW_CHANGES",
-  (viewId: string) => viewId,
+  (payload: IBrowseModsViewOfGame) => payload,
 );
 
 /** Deletes a view of the user's own. */

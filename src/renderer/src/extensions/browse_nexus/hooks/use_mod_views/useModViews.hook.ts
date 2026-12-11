@@ -21,8 +21,11 @@ import {
   type IModFilters,
   type IModSort,
   isPreset,
+  newViewFilters,
   resolveModView,
+  toStoredFilters,
 } from "../../util/mod_views/modViews";
+import { activeGameDomain } from "../use_game_domain_name/useGameDomainName.hook";
 
 const NO_VIEWS: IBrowseModsView[] = [];
 
@@ -44,10 +47,29 @@ const openView = createSelector(
     customViews,
     (state: IState) => state.session.browse?.presetChanges,
     canSeeAdultContent,
+    activeGameDomain,
   ],
-  (selected, custom, presetChanges, canSeeAdult) =>
-    resolveModView(selected, custom, presetChanges ?? {}, canSeeAdult),
+  (selected, custom, presetChanges, canSeeAdult, gameDomain) =>
+    resolveModView({
+      selected,
+      custom,
+      presetChanges: presetChanges ?? {},
+      canSeeAdult,
+      gameDomain,
+    }),
 );
+
+/** The open view's changes as kept: a view of the user's own's unsaved ones, or a preset's. */
+const openChanges = (state: IState) => {
+  const selected = state.settings.browseModsViews?.selected;
+  const custom = customViews(state).find((view) => view.id === selected);
+
+  if (custom) {
+    return custom.unsaved;
+  }
+
+  return state.session.browse?.presetChanges?.[isPreset(selected) ? selected : DEFAULT_PRESET];
+};
 
 /**
  * Browse's mods views: the open one, resolved, the user's own, and changing, saving and picking
@@ -61,17 +83,23 @@ export const useModViews = () => {
   const views = useSelector(customViews);
   const canSeeAdult = useSelector(canSeeAdultContent);
   const loggedIn = useSelector(isLoggedIn);
+  const gameDomain = useSelector(activeGameDomain);
+  const changes = useSelector(openChanges);
   const [rangeFrom, setRangeFrom] = useState(rangeStart);
 
-  /** Changes how the open view filters, starting its time range again. */
+  /** Changes how the open view filters, starting its time range again; categories for this game. */
   const setFilters = (change: Partial<IModFilters>) => {
-    dispatch(setBrowseModsViewSearch(view.viewId, { filters: change }));
+    const filters = toStoredFilters({ change, stored: changes?.filters, gameDomain });
+    dispatch(setBrowseModsViewSearch(view.viewId, { filters }));
     setRangeFrom(rangeStart());
   };
 
-  /** Opens a view; a preset with its filters as they come, its time range starting again. */
+  /**
+   * Opens a view; a preset with its filters as they come but for other games' categories, its time
+   * range starting again.
+   */
   const selectView = (viewId: string) => {
-    dispatch(selectBrowseModsView(viewId));
+    dispatch(selectBrowseModsView({ viewId, gameDomain }));
     setRangeFrom(rangeStart());
   };
 
@@ -92,22 +120,23 @@ export const useModViews = () => {
     resetSort: () => setSort(view.baseSort),
     /** Puts the open view's filters back as a preset's come, or as the user's own's were saved. */
     resetFilters: () => setFilters(view.baseFilters),
-    /** Saves the open view of the user's own's unsaved changes to it. */
-    updateView: () => dispatch(updateBrowseModsView(view.viewId)),
-    /** Drops the open view of the user's own's unsaved changes, back to how it was saved. */
+    /** Saves the user's own view's unsaved changes to it, the active game's categories alone. */
+    updateView: () => dispatch(updateBrowseModsView({ viewId: view.viewId, gameDomain })),
+    /** Drops the user's own view's unsaved changes, the active game's categories alone. */
     clearChanges: () => {
-      dispatch(clearBrowseModsViewChanges(view.viewId));
+      dispatch(clearBrowseModsViewChanges({ viewId: view.viewId, gameDomain }));
       setRangeFrom(rangeStart());
     },
-    /** Puts the open preset's sort and filters back as they come. */
+    /** Puts the open preset's sort and filters back as they come, the active game's categories alone. */
     resetView: () => {
-      dispatch(resetBrowseModsView(view.viewId));
+      dispatch(resetBrowseModsView({ viewId: view.viewId, gameDomain }));
       setRangeFrom(rangeStart());
     },
     /**
      * Saves what's showing as a view of the user's own, by name, and opens it; a view it was made
-     * from goes back as it comes or was saved, its changes now the new view's. Saves the filters as stored, so
-     * adult content left out only because the user can't see it isn't saved as their choice.
+     * from goes back as it comes or was saved, its changes now the new view's, but for other games'
+     * unsaved categories, which stay with it. Saves the filters as stored, so adult content left out
+     * only because the user can't see it isn't saved as their choice.
      */
     addView: (name: string) => {
       dispatch(
@@ -115,14 +144,18 @@ export const useModViews = () => {
           id: `custom-${crypto.randomUUID()}`,
           name,
           sort: view.sort,
-          filters: view.storedFilters,
+          filters: newViewFilters({
+            stored: view.storedFilters,
+            saved: views.find(({ id }) => id === view.viewId)?.filters,
+            gameDomain,
+          }),
         }),
       );
 
       if (isPreset(view.viewId)) {
-        dispatch(resetBrowseModsView(view.viewId));
+        dispatch(resetBrowseModsView({ viewId: view.viewId, gameDomain }));
       } else {
-        dispatch(clearBrowseModsViewChanges(view.viewId));
+        dispatch(clearBrowseModsViewChanges({ viewId: view.viewId, gameDomain }));
       }
     },
     /** Renames a view of the user's own. */

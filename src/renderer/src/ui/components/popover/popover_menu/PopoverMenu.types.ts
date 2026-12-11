@@ -24,8 +24,13 @@ interface IMenuActionBase {
   label: string;
   /** The icon before the label: a symbol or SVG path to draw, or a node, such as a logo. */
   icon?: IIconProp;
-  /** Turns the action off; a row with a pin stays reachable so it can still be pinned. */
+  /**
+   * Turns the action off; a row with a pin stays reachable so it can still be pinned, and one with
+   * a tooltip so it can still show it.
+   */
   disabled?: boolean;
+  /** Shown as the row's tooltip while it's hovered or focused, such as why it's off. */
+  tooltip?: string;
   /** Turns the action off while something it started is under way, as `disabled` does. */
   isLoading?: boolean;
   /** What the panel is, for `aria-haspopup`: a "menu" opens as a submenu, a "dialog" by default. */

@@ -8,6 +8,8 @@ import type {
   paths as internalPaths,
 } from "./generated/nexus-api-v3-internal";
 
+// Ids and domains are plain strings here, as this package has no `@vortex/shared`; callers brand them.
+
 export interface NexusV3ClientOptions {
   baseUrl: string;
   /** User-Agent header, e.g. `Vortex/1.2.3`. The caller supplies the app version. */
@@ -268,6 +270,17 @@ export function createNexusV3Client(options: NexusV3ClientOptions) {
       );
       if (error) throw toV3Error(error, response);
       return data.data;
+    },
+
+    /** A game's mod categories, each with its parent's id; none for a top-level one. */
+    async getGameModCategories(
+      gameDomain: string,
+    ): Promise<components["schemas"]["GameModCategory"][]> {
+      const { data, error, response } = await client.GET("/games/{game_domain}/mod-categories", {
+        params: { path: { game_domain: gameDomain } },
+      });
+      if (error) throw toV3Error(error, response);
+      return Array.from(data.data.categories);
     },
 
     /**
