@@ -1,3 +1,4 @@
+import type { GameStoreId } from "@vortex/shared";
 import React, { type ButtonHTMLAttributes, type FC } from "react";
 
 import type { IIconSource } from "@/ui/components/icon/Icon";
@@ -45,7 +46,7 @@ interface GameButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   isActive?: boolean;
   preferred?: string;
   sources?: string[];
-  store?: string;
+  store?: GameStoreId;
   title: string;
 }
 

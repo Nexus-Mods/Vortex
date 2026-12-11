@@ -80,8 +80,9 @@ id in the Nexus Mods game catalogue; it is opaque, so compare it and never parse
   new field next to a raw `number` or `string` is still branded: existing raw fields are
   debt, not precedent. Brand once where the value enters from outside, from data that
   genuinely is that kind, then keep the brand flowing.
-- Before finishing a change or a plan, grep it for `gameId: number`, `gameDomain: string` and
-  `gameId: string`. Each hit is a bug unless it is the boundary that brands the value.
+- Before finishing a change or a plan, grep it for `gameId: number`, `gameDomain: string`,
+  `gameId: string`, `store: string` and `storeId: string`. Each hit is a bug unless it is the
+  boundary that brands the value.
 - Don't cast across brands (`NexusGameDomain(someVortexGameId)`). A branded type says where the value came from; guessing the origin defeats it.
 - Comparisons between different brands are a type error **on purpose**. When you hit one, it means "find the real join", not "cast it", the type checker is pointing at data you don't actually have.
 - Look games up and convert between the three with `findGame` and `convertId` (`src/renderer/src/extensions/gamemode_management/queries.ts`, see `docs/state.md`). Don't write ad-hoc lookups over the games list; if a join is missing, add it there.

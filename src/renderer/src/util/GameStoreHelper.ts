@@ -1,3 +1,4 @@
+import type { GameStoreId } from "@vortex/shared";
 import Bluebird from "bluebird";
 
 import { log } from "@/logging";
@@ -21,13 +22,17 @@ import * as storeLookup from "./storeLookup";
  * undefined, launch reports an error notification.
  */
 export interface IGameStoreHelper {
-  isGameInstalled(id: string, storeId?: string): Bluebird<string | undefined>;
+  isGameInstalled(id: string, storeId?: GameStoreId): Bluebird<string | undefined>;
 
-  findByName(name: string | string[], storeId?: string): Bluebird<IGameStoreEntry>;
+  findByName(name: string | string[], storeId?: GameStoreId): Bluebird<IGameStoreEntry>;
 
-  findByAppId(appId: string | string[], storeId?: string): Bluebird<IGameStoreEntry>;
+  findByAppId(appId: string | string[], storeId?: GameStoreId): Bluebird<IGameStoreEntry>;
 
-  launchGameStore(api: IExtensionApi, gameStoreId: string, parameters?: string[]): Bluebird<void>;
+  launchGameStore(
+    api: IExtensionApi,
+    gameStoreId: GameStoreId,
+    parameters?: string[],
+  ): Bluebird<void>;
 }
 
 export class GameStoreHelper implements IGameStoreHelper {
@@ -41,14 +46,14 @@ export class GameStoreHelper implements IGameStoreHelper {
     this.#getStores = getStores;
   }
 
-  public isGameInstalled(id: string, storeId?: string): Bluebird<string | undefined> {
+  public isGameInstalled(id: string, storeId?: GameStoreId): Bluebird<string | undefined> {
     if (this.#getStores === undefined) {
       return Bluebird.resolve(undefined);
     }
     return storeLookup.isGameInstalled(this.#getStores(), id, storeId);
   }
 
-  public findByName(name: string | string[], storeId?: string): Bluebird<IGameStoreEntry> {
+  public findByName(name: string | string[], storeId?: GameStoreId): Bluebird<IGameStoreEntry> {
     if (this.#getStores === undefined) {
       log("debug", "stores have yet to load");
       return Bluebird.reject(new GameEntryNotFound(String(name), ""));
@@ -56,7 +61,7 @@ export class GameStoreHelper implements IGameStoreHelper {
     return storeLookup.findByName(this.#getStores(), name, storeId);
   }
 
-  public findByAppId(appId: string | string[], storeId?: string): Bluebird<IGameStoreEntry> {
+  public findByAppId(appId: string | string[], storeId?: GameStoreId): Bluebird<IGameStoreEntry> {
     if (this.#getStores === undefined) {
       log("debug", "stores have yet to load");
       return Bluebird.reject(new GameEntryNotFound(String(appId), ""));
@@ -66,7 +71,7 @@ export class GameStoreHelper implements IGameStoreHelper {
 
   public launchGameStore(
     api: IExtensionApi,
-    gameStoreId: string,
+    gameStoreId: GameStoreId,
     parameters?: string[],
   ): Bluebird<void> {
     if (this.#getStores === undefined) {

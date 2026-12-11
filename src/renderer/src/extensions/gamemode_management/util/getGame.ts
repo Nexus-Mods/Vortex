@@ -1,6 +1,6 @@
 import * as path from "path";
 
-import type { VortexGameId } from "@vortex/shared";
+import type { GameStoreId, VortexGameId } from "@vortex/shared";
 
 import type { IExtensionDownloadInfo } from "../../../types/extensions";
 import type { IGame } from "../../../types/IGame";
@@ -113,6 +113,6 @@ export function getGameStoresSafe(): IGameStore[] {
   }
 }
 
-export function getGameStore(id: string): IGameStore {
+export function getGameStore(id: GameStoreId): IGameStore {
   return $.gameModeManager.gameStores.find((store) => store.id === id);
 }

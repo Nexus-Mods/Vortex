@@ -1,6 +1,6 @@
 import * as path from "path";
 
-import { fs, log, selectors, types, util, VortexGameId } from "@nexusmods/vortex-api";
+import { fs, GameStoreId, log, selectors, types, util, VortexGameId } from "@nexusmods/vortex-api";
 import Promise from "bluebird";
 
 import { getLoadOrder, setLoadOrder, startWatch, stopWatch } from "./sync";
@@ -50,7 +50,9 @@ function genAttributeExtractor(api: types.IExtensionApi) {
 
 function findGame(): Promise<string> {
   return util.GameStoreHelper.findByAppId([STEAM_ID, MS_ID])
-    .catch(() => util.GameStoreHelper.findByName("Pillars of Eternity II: Deadfire", "steam"))
+    .catch(() =>
+      util.GameStoreHelper.findByName("Pillars of Eternity II: Deadfire", GameStoreId.Steam),
+    )
     .then((game) => game.gamePath);
 }
 

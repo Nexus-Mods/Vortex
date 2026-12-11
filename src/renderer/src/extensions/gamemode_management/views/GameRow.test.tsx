@@ -4,6 +4,7 @@
  */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { GameStoreId } from "@vortex/shared";
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -104,7 +105,7 @@ describe("GameRow", () => {
   });
 
   it("reports its own button as the section's lead action", () => {
-    renderRow({ discovery: { path: "C:/Games/Skyrim", store: "steam" } });
+    renderRow({ discovery: { path: "C:/Games/Skyrim", store: GameStoreId.Steam } });
 
     leadBar()?.onAction?.({ title: "Manage", position: 50 } as IActionDefinition, 0);
 
@@ -124,7 +125,7 @@ describe("GameRow", () => {
   });
 
   it("names the detected store for a game discovery hasn't found, as its tile does", () => {
-    renderRow({ detectedStore: "epic" });
+    renderRow({ detectedStore: GameStoreId.Epic });
 
     leadBar()?.onAction?.({ title: "Manage", position: 50 } as IActionDefinition, 0);
 
@@ -151,7 +152,7 @@ describe("GameRow", () => {
   ])(
     "reports the popover's Hide toggle on a game hidden: %s as %s, as a tile's menu does",
     async (hidden, action) => {
-      renderRow({ discovery: { path: "C:/Games/Skyrim", store: "steam", hidden } });
+      renderRow({ discovery: { path: "C:/Games/Skyrim", store: GameStoreId.Steam, hidden } });
 
       await userEvent.click(screen.getByRole("button"));
 

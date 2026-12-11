@@ -1,6 +1,6 @@
 import * as path from "path";
 
-import type { NexusGameId } from "@vortex/shared";
+import type { GameStoreId, NexusGameId } from "@vortex/shared";
 import { NexusGameDomain, type VortexGameId } from "@vortex/shared";
 import PromiseBB from "bluebird";
 import * as _ from "lodash";
@@ -313,7 +313,7 @@ export class GameModeManager {
    * the snapshot of a known store, readable synchronously.
    * undefined if no store with that id is known.
    */
-  public gameStoreSnapshot(storeId: string): IGameStoreSnapshot | undefined {
+  public gameStoreSnapshot(storeId: GameStoreId): IGameStoreSnapshot | undefined {
     return this.mKnownGameStores.find((store) => store.id === storeId)?.snapshot();
   }
 

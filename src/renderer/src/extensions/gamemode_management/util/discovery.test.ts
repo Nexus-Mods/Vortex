@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
-import { VortexGameId } from "@vortex/shared";
+import { GameStoreId, VortexGameId } from "@vortex/shared";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IGame } from "@/types/IGame";
@@ -52,7 +52,7 @@ const pathGame = {
   executable: () => "BladeAndSorcery.exe",
 } as unknown as IGame;
 
-const discover = (game: IGame, preference?: { gameId: string; store: string }) => {
+const discover = (game: IGame, preference?: { gameId: string; store: GameStoreId }) => {
   const onDiscoveredGame = vi.fn();
   const result = quickDiscovery(
     [game],
@@ -91,7 +91,7 @@ describe("quickDiscovery", () => {
     it("takes the install in the picked store, whatever ranks higher", async () => {
       const { onDiscoveredGame, result } = discover(argsGame, {
         gameId: "fallout4",
-        store: "steam",
+        store: GameStoreId.Steam,
       });
 
       await expect(result).resolves.toEqual(["fallout4"]);
@@ -104,7 +104,7 @@ describe("quickDiscovery", () => {
     it("finds nothing rather than another store's install when the picked one has none", async () => {
       const { onDiscoveredGame, result } = discover(argsGame, {
         gameId: "fallout4",
-        store: "epic",
+        store: GameStoreId.Epic,
       });
 
       await expect(result).resolves.toEqual([]);
@@ -114,7 +114,7 @@ describe("quickDiscovery", () => {
     it("only holds the game the store was picked for to it", async () => {
       const { onDiscoveredGame, result } = discover(argsGame, {
         gameId: "skyrimse",
-        store: "steam",
+        store: GameStoreId.Steam,
       });
 
       await expect(result).resolves.toEqual(["fallout4"]);
@@ -127,7 +127,7 @@ describe("quickDiscovery", () => {
 
   describe("a game found through queryPath", () => {
     it("takes the path as found when no store was picked", async () => {
-      vi.mocked(identifyStore).mockResolvedValue("gog");
+      vi.mocked(identifyStore).mockResolvedValue(GameStoreId.Gog);
 
       const { onDiscoveredGame, result } = discover(pathGame);
 
@@ -139,11 +139,11 @@ describe("quickDiscovery", () => {
     });
 
     it("takes the path when it's in the picked store", async () => {
-      vi.mocked(identifyStore).mockResolvedValue("steam");
+      vi.mocked(identifyStore).mockResolvedValue(GameStoreId.Steam);
 
       const { onDiscoveredGame, result } = discover(pathGame, {
         gameId: "bladeandsorcery",
-        store: "steam",
+        store: GameStoreId.Steam,
       });
 
       await expect(result).resolves.toEqual(["bladeandsorcery"]);
@@ -154,11 +154,11 @@ describe("quickDiscovery", () => {
     });
 
     it("rejects a path that's in another store than the picked one", async () => {
-      vi.mocked(identifyStore).mockResolvedValue("gog");
+      vi.mocked(identifyStore).mockResolvedValue(GameStoreId.Gog);
 
       const { onDiscoveredGame, result } = discover(pathGame, {
         gameId: "bladeandsorcery",
-        store: "steam",
+        store: GameStoreId.Steam,
       });
 
       await expect(result).resolves.toEqual([]);
@@ -168,7 +168,10 @@ describe("quickDiscovery", () => {
     it("keeps a path no store claims, which can't be told apart from the picked one", async () => {
       vi.mocked(identifyStore).mockResolvedValue(undefined);
 
-      const { result } = discover(pathGame, { gameId: "bladeandsorcery", store: "steam" });
+      const { result } = discover(pathGame, {
+        gameId: "bladeandsorcery",
+        store: GameStoreId.Steam,
+      });
 
       await expect(result).resolves.toEqual(["bladeandsorcery"]);
     });

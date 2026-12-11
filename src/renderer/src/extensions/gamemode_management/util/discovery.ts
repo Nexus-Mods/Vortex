@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import * as path from "node:path";
 
-import type { VortexGameId } from "@vortex/shared";
+import type { GameStoreId, VortexGameId } from "@vortex/shared";
 import { getErrorCode, getErrorMessageOrDefault, unknownToError } from "@vortex/shared";
 import Bluebird from "bluebird";
 import * as fsExtra from "fs-extra";
@@ -18,6 +18,7 @@ import type { ITool } from "../../../types/ITool";
 import { ProcessCanceled, SetupError } from "../../../util/CustomErrors";
 import extractExeIcon from "../../../util/exeIcon";
 import * as fs from "../../../util/fs";
+import { gameStoreIdFrom } from "../../../util/gameStoreId";
 import type { Normalize } from "../../../util/getNormalizeFunc";
 import getNormalizeFunc from "../../../util/getNormalizeFunc";
 import { getVolumePath } from "../../../util/getVolumePath";
@@ -130,13 +131,13 @@ async function updateManuallyConfigured(
  */
 export interface IStorePreference {
   gameId: VortexGameId;
-  store: string;
+  store: GameStoreId;
 }
 
 async function queryByArgs(
   discoveredGames: { [id: string]: IDiscoveryResult },
   game: IGame,
-  store?: string,
+  store?: GameStoreId,
 ): Promise<IGameStoreEntry | undefined> {
   const results = await storeLookup.find(getGameStoresSafe(), game.queryArgs);
   const filtered = (
@@ -194,7 +195,7 @@ async function queryByCB(
   }
 
   let resolvedPath: string;
-  let store: string | undefined;
+  let store: GameStoreId | undefined;
   if (typeof resolvedInfo === "string") {
     try {
       store = await identifyStore(resolvedInfo, getGameStores());
@@ -206,7 +207,8 @@ async function queryByCB(
       resolvedPath = resolvedInfo;
     }
   } else {
-    store = resolvedInfo.gameStoreId;
+    // queryPath is the game extension's, so its store id is a raw value
+    store = gameStoreIdFrom(resolvedInfo.gameStoreId, "queryPath");
     resolvedPath = resolvedInfo.gamePath;
   }
 
@@ -241,7 +243,7 @@ async function queryByCB(
 async function handleDiscoveredGame(
   game: IGame,
   resolvedPath: string | undefined,
-  store: string,
+  store: GameStoreId | undefined,
   discoveredGames: { [id: string]: IDiscoveryResult },
   onDiscoveredGame: DiscoveredCB,
   onDiscoveredTool: DiscoveredToolCB,

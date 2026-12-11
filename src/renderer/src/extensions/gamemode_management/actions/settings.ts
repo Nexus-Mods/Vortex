@@ -1,4 +1,7 @@
+import type { GameStoreId } from "@vortex/shared";
 import { createAction } from "redux-act";
+
+import { gameStoreIdFrom } from "@/util/gameStoreId";
 
 import type { IDiscoveredTool } from "../../../types/IDiscoveredTool";
 import type { IDiscoveryResult } from "../types/IDiscoveryResult";
@@ -8,7 +11,14 @@ import type { IDiscoveryResult } from "../types/IDiscoveryResult";
  */
 export const addDiscoveredGame = createAction(
   "ADD_DISCOVERED_GAME",
-  (id: string, result: IDiscoveryResult) => ({ id, result }),
+  (id: string, result: IDiscoveryResult) => ({
+    id,
+    // extensions dispatch this too, and a JS one can pass any string as the store
+    result:
+      result.store === undefined
+        ? result
+        : { ...result, store: gameStoreIdFrom(result.store, "addDiscoveredGame") },
+  }),
 );
 
 // undiscover game that's no longer found
@@ -19,10 +29,10 @@ export const clearDiscoveredGame = createAction("UNDISCOVER_GAME", (id: string) 
  */
 export const setGamePath = createAction(
   "SET_GAME_PATH",
-  (gameId: string, gamePath: string, store: string, exePath: string) => ({
+  (gameId: string, gamePath: string, store: GameStoreId | undefined, exePath: string) => ({
     gameId,
     gamePath,
-    store,
+    store: gameStoreIdFrom(store, "setGamePath"),
     exePath,
   }),
 );

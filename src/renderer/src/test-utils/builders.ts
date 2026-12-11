@@ -686,7 +686,7 @@ export function makeStarterInfo(overrides: Partial<IStarterInfo> = {}): IStarter
     exclusive: false,
     detach: true,
     shell: false,
-    store: "",
+    store: undefined,
     environment: {},
     extensionPath: "",
     logoName: "",

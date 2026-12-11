@@ -1,3 +1,4 @@
+import type { GameStoreId } from "@vortex/shared";
 import React, { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -45,7 +46,7 @@ export interface IGameTileProps {
   name: string;
   primaryAction?: ReactNode;
   revealPrimaryAction?: boolean;
-  store?: string;
+  store?: GameStoreId;
 }
 
 /**
