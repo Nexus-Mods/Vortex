@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { extend } from "../ExtensionProvider";
 import type { IDynDivOptions } from "../types/IDynDivOptions";
+import type { IExtensionContext } from "../types/IExtensionContext";
 import type { IExtensibleProps } from "../types/IExtensionProvider";
 import { connect } from "./ComponentEx";
 
@@ -75,6 +76,8 @@ function mapStateToProps(): IConnectedProps {
 export type ExportType = IDynDivProps & IExtensibleProps & React.HTMLAttributes<any> & any;
 
 export default extend(
+  // A UI API added at runtime through `extend`, not declared on IExtensionContext.
+  "registerDynDiv" as keyof IExtensionContext,
   registerDynDiv,
   "group",
 )(connect(mapStateToProps)(DynDiv) as any) as React.ComponentClass<ExportType>;

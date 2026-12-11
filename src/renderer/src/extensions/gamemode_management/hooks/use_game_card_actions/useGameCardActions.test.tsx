@@ -16,8 +16,12 @@ const { dispatch, hidden, objects } = vi.hoisted(() => ({
 /** The registrations under test, answered for the group the tile asks for. */
 vi.mock("@/ExtensionProvider", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useExtensionObjects: (_registerFunc: unknown, _static: unknown, group: string) =>
-    group === "game-managed-buttons" ? objects.current : [],
+  useExtensionObjects: (
+    _apiName: unknown,
+    _registerFunc: unknown,
+    _static: unknown,
+    group: string,
+  ) => (group === "game-managed-buttons" ? objects.current : []),
 }));
 
 vi.mock("react-redux", async () => {

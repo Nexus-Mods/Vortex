@@ -32,7 +32,7 @@ const renderOverlay: FC<React.PropsWithChildren<IExtOverlay>> = (overlay) => {
 };
 
 export const OverlayContainer: FC<React.PropsWithChildren<unknown>> = () => {
-  const overlays = useExtensionObjects<IExtOverlay>(registerOverlay);
+  const overlays = useExtensionObjects<IExtOverlay>("registerOverlay", registerOverlay);
 
   return <div>{overlays.map((overlay) => renderOverlay(overlay))}</div>;
 };

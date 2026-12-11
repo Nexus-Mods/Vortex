@@ -56,7 +56,7 @@ export const DialogContainer: React.FC<React.PropsWithChildren<IBaseProps>> = ({
   visibleDialog,
   onHideDialog,
 }) => {
-  const dialogs = useExtensionObjects<IExtDialog>(registerDialog);
+  const dialogs = useExtensionObjects<IExtDialog>("registerDialog", registerDialog);
 
   return (
     <div id="dialog-container">

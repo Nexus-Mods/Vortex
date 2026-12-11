@@ -68,7 +68,13 @@ const byPosition = (lhs: IPositionedAction, rhs: IPositionedAction) => lhs.posit
  */
 const useRegisteredActions = (group: string, gameId: string): IPositionedAction[] => {
   const { t } = useTranslation();
-  const objects = useExtensionObjects<IActionDefinition>(registerAction, undefined, group, true);
+  const objects = useExtensionObjects<IActionDefinition>(
+    "registerAction",
+    registerAction,
+    undefined,
+    group,
+    true,
+  );
   const instanceIds = useMemo(() => [gameId], [gameId]);
 
   return objects.reduce<IPositionedAction[]>((prev, definition) => {

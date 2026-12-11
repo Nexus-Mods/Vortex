@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta
             http-equiv="Content-Security-Policy"
-            content="script-src 'self' 'sha256-bFRIEmBXWkB30lOfVGw1yYX8VUoq6PSmi6cNnDehTqU='"
+            content="script-src 'self' 'sha256-48biqBnPGFF1tPXLvioDJqd53yfZjT21H8okEh62v9o='"
         />
         <title>Vortex</title>
         <link rel="stylesheet" href="assets/css/loadingScreen.css" />
@@ -37,6 +37,8 @@
         // object zod bound at load, do not replace it. jitless keeps zod off
         // new Function, which this page's CSP forbids.
         (globalThis.__zod_globalConfig ??= {}).jitless = true;
-        require("./renderer.js");
     </script>
+    <!-- An ES module (see src/renderer/build.mjs). It runs once the page is
+         parsed, so after the script above. -->
+    <script type="module" src="./renderer.mjs"></script>
 </html>

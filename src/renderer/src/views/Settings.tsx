@@ -57,7 +57,7 @@ export const Settings: React.FC<React.PropsWithChildren<{ active?: boolean; page
   const dispatch = useDispatch();
 
   // Get extension objects using the hook instead of HOC
-  const allSettingPages = useExtensionObjects<ISettingsPage>(registerSettings);
+  const allSettingPages = useExtensionObjects<ISettingsPage>("registerSettings", registerSettings);
 
   const useModernLayout = useSelector((state: IState) => state.settings.window.useModernLayout);
 

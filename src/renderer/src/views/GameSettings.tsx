@@ -54,7 +54,7 @@ export const GameSettings: FC<React.PropsWithChildren<{ active?: boolean; pageId
   const dispatch = useDispatch();
 
   // Get extension objects using the hook instead of HOC
-  const settingsPages = useExtensionObjects<ISettingsPage>(registerSettings);
+  const settingsPages = useExtensionObjects<ISettingsPage>("registerSettings", registerSettings);
 
   const settingsPage = useSelector((state: IState) => state.session.base.settingsPage || undefined);
   const gameName = useSelector(currentGame)?.name;

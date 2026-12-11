@@ -317,6 +317,7 @@ export const useRegisteredModsColumns = (
   const { t } = useTranslation("common");
   const gameId = useSelector(activeGameId);
   const attributes = useExtensionObjects<ITableAttribute>(
+    "registerTableAttribute",
     registerTableAttribute as (...args: unknown[]) => ITableAttribute | undefined,
     undefined,
     "mods",

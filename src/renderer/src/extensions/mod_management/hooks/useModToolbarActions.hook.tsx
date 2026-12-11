@@ -566,7 +566,13 @@ const NEW_TABLE_ICONS: Partial<Record<string, IIconSource>> = { categories: "lab
  * in brackets after its title — see {@link IActionOptions.notice}.
  */
 const useRegisteredActions = (group: string): IPositionedAction[] => {
-  const objects = useExtensionObjects<IActionDefinition>(registerAction, undefined, group, true);
+  const objects = useExtensionObjects<IActionDefinition>(
+    "registerAction",
+    registerAction,
+    undefined,
+    group,
+    true,
+  );
   const newTable = useSelector((state: IState) => state.settings.mods?.betaTable === true);
 
   // Read through the store, so a notice and a brand can follow state rather than be

@@ -40,4 +40,4 @@ function registerControlWrapper(
   }
 }
 
-export default extend(registerControlWrapper, "group")(ExtensibleControl);
+export default extend("registerControlWrapper", registerControlWrapper, "group")(ExtensibleControl);
