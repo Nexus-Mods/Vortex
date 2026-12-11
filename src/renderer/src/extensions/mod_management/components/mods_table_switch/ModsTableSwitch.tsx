@@ -55,6 +55,7 @@ import {
   type PropertiesOpenedVia,
   useModsTableAnalytics,
 } from "../../hooks/use_mods_table_analytics/useModsTableAnalytics.hook";
+import { useModsTableCollectionRequest } from "../../hooks/use_mods_table_collection_request/useModsTableCollectionRequest.hook";
 import {
   type IModsTableColumn,
   useModsTableColumns,
@@ -77,6 +78,7 @@ import type { IModWithState } from "../../types/IModProps";
 import { filterMods, isFilteringMods } from "../../util/mods_table_filters/modsTableFilters";
 import {
   allModRows,
+  filterGroups,
   type IModGroup,
   type IModRow,
 } from "../../util/mods_table_views/modsTableViews";
@@ -522,8 +524,8 @@ export const ModsTableSwitch = ({
   const { visibleColumns, toggles, groupable } = useModsTableColumns(allColumns, isColumnShown);
 
   const filteredMods = useMemo(
-    () => filterMods({ mods: tableMods, filters, isEnabled, categories }),
-    [categories, filters, isEnabled, tableMods],
+    () => filterMods({ mods: tableMods, filters, isEnabled, categories, memberships }),
+    [categories, filters, isEnabled, memberships, tableMods],
   );
   const allRows = useMemo(() => allModRows(tableMods), [tableMods]);
   const isFiltering = isFilteringMods(filters);
@@ -536,7 +538,11 @@ export const ModsTableSwitch = ({
     setSelected(new Set([...selected].filter((id) => !tableMods[id] || !!filteredMods[id])));
   }
 
-  const groups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t);
+  const allGroups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t);
+  const groups = useMemo(
+    () => filterGroups({ groups: allGroups, grouping, filters }),
+    [allGroups, filters, grouping],
+  );
 
   const { search, setSearch, changeSearch, isSearching, shownRows, shownGroups } =
     useModsTableSearch({
@@ -549,8 +555,7 @@ export const ModsTableSwitch = ({
       textChanges: registered.textChanges,
     });
 
-  const { focusGroupId, onGroupFocused, focusModId, onModFocused } = useModsTableFocusRequest({
-    groups,
+  const { focusModId, onModFocused } = useModsTableFocusRequest({
     rows: allRows,
     search,
     setSearch,
@@ -558,6 +563,7 @@ export const ModsTableSwitch = ({
     clearFilters: suspendFilters,
   });
   useModsTableNameFilter(setSearch, newTable);
+  useModsTableCollectionRequest({ setFilters, setSearch, collapsed, setCollapsed });
 
   const displayOptions = useDisplayOptionsAction({
     label: t("modsTable::toolbar::viewOptions"),
@@ -619,8 +625,6 @@ export const ModsTableSwitch = ({
   };
 
   const tableProps = {
-    focusGroupId,
-    onGroupFocused,
     focusRowId: focusModId,
     onRowFocused: onModFocused,
     className: "min-w-0 flex-1 [--nxm-table-end-padding:--spacing(2)]",
@@ -630,6 +634,7 @@ export const ModsTableSwitch = ({
         displayOptions={displayOptions}
         filters={filters}
         isEdited={isEdited}
+        memberships={memberships}
         mods={tableMods}
         search={search}
         selectedView={view.id}

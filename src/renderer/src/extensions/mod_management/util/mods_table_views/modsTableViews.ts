@@ -9,6 +9,8 @@ import { modHasUpdate } from "../mod_has_update/modHasUpdate";
 import modName from "../modName";
 import {
   type IModsTableFilters,
+  isFilteringMods,
+  NO_COLLECTION,
   NO_MODS_TABLE_FILTERS,
 } from "../mods_table_filters/modsTableFilters";
 import { uploaderAvatar } from "../uploaderAvatar";
@@ -138,9 +140,13 @@ export const MODS_TABLE_VIEWS: IBuiltInModsTableView[] = [
       grouping: "collection",
       columns: ["version", "collection", "installTime"],
     },
-    isAvailable: (mods) => Object.values(mods).some((mod) => mod.type === COLLECTION_TYPE),
+    isAvailable: (mods) => hasCollections(mods),
   },
 ];
+
+/** Whether the game has a collection, installed or being made in the workshop. */
+export const hasCollections = (mods: { [id: string]: IModWithState }): boolean =>
+  Object.values(mods).some((mod) => mod.type === COLLECTION_TYPE);
 
 /** The built-in views to offer for these mods, in order. */
 export const availableViews = (mods: { [id: string]: IModWithState }): IModsTableView[] =>
@@ -176,6 +182,9 @@ const addRow = (groups: Map<string, IModRow[]>, key: string, row: IModRow) => {
 // A group for the mods that fit no other, first, when there are any.
 const ungroupedFirst = (id: string, label: string, rows: IModRow[]): IModGroup[] =>
   rows.length > 0 ? [{ id, label, rows }] : [];
+
+/** The id of the Collection grouping's group of mods in no collection. */
+export const NO_COLLECTION_GROUP = "no-collection";
 
 /**
  * The mods from no collection, then the mods grouped by the collections they came from.
@@ -218,7 +227,7 @@ const groupByCollection = (
   }
 
   return [
-    ...ungroupedFirst("no-collection", t("modsTable::groups::noCollection"), ungrouped),
+    ...ungroupedFirst(NO_COLLECTION_GROUP, t("modsTable::groups::noCollection"), ungrouped),
     ...collectionGroups,
   ];
 };
@@ -373,4 +382,31 @@ export const sharedMods = (
   });
 
   return { rows, collections: Array.from(collections.values()).sort((a, b) => a.localeCompare(b)) };
+};
+
+/** The groups to filter, and what by. */
+export interface IFilterGroupsOptions {
+  /** The table's groups for the filtered mods; undefined for a flat list. */
+  groups: IModGroup[] | undefined;
+  /** What the table is grouped by. */
+  grouping: ModsTableGrouping;
+  /** The open view's filters. */
+  filters: IModsTableFilters;
+}
+
+/**
+ * The groups to show: while a filter narrows the mods, those it leaves rows in, and grouped by
+ * collection with collections ticked, only theirs, Not in a collection's being the no-collection
+ * group, as others list only the ticked collections' mods they share.
+ */
+export const filterGroups = ({ groups, grouping, filters }: IFilterGroupsOptions) => {
+  if (!groups || !isFilteringMods(filters)) {
+    return groups;
+  }
+
+  const byCollection = grouping === "collection" && !!filters.collection.length;
+  const isTicked = (id: string) =>
+    filters.collection.includes(id === NO_COLLECTION_GROUP ? NO_COLLECTION : id);
+
+  return groups.filter((group) => !!group.rows.length && (!byCollection || isTicked(group.id)));
 };

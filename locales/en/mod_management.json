@@ -311,6 +311,19 @@
         "clear": "Clear category filter",
         "count": "{{count}} category",
         "count_plural": "{{count}} categories"
+      },
+      "collection": {
+        "label": "Collection",
+        "noCollection": "Not in a collection",
+        "unknown": "Removed collection",
+        "search": "Filter collections",
+        "searchPlaceholder": "Type to filter…",
+        "noMatches": "No matches",
+        "none": "No collections",
+        "reset": "Reset collection to default",
+        "clear": "Clear collection filter",
+        "count": "{{count}} collection",
+        "count_plural": "{{count}} collections"
       }
     },
     "editedView": {
