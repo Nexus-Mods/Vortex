@@ -1,8 +1,9 @@
-import { render, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import React, { type ReactNode } from "react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
 
+import { makeModRow } from "@/test-utils/builders";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
 vi.mock("../../util/modSource", () => ({
@@ -20,17 +21,22 @@ import type { IModRow } from "../../util/mods_table_views/modsTableViews";
 import type { IModsTableColumn } from "../use_mods_table_columns/useModsTableColumns.hook";
 import { useModsTableDataColumns } from "./useModsTableDataColumns.hook";
 
-const row = (mod: object): IModRow => ({
-  mod: { id: "a", type: "", attributes: {}, ...mod } as unknown as IModWithState,
-  name: "Alpha",
-});
+const row = (mod: object): IModRow =>
+  makeModRow({ id: "a", type: "", attributes: {}, ...mod } as unknown as IModWithState, {
+    name: "Alpha",
+  });
 
 const collection = (name: string) => ({ id: name, attributes: { name } }) as unknown as IMod;
 
 const renderColumns = (memberships: { [modId: string]: IMod[] } = {}) => {
   const store = makeModsTableStore({
     downloads: {
-      archive: { localPath: "alpha-1.0.zip", fileTime: Date.now() - 60_000, size: 3 * 1024 * 1024 },
+      archive: {
+        state: "finished",
+        localPath: "alpha-1.0.zip",
+        fileTime: Date.now() - 60_000,
+        size: 3 * 1024 * 1024,
+      },
     },
     categories: { "95": { name: "Armour", parentCategory: undefined, order: 0 } },
   });
@@ -43,8 +49,11 @@ const renderColumns = (memberships: { [modId: string]: IMod[] } = {}) => {
 const columnById = (columns: IModsTableColumn[], id: string) =>
   columns.find((column) => column.id === id)!;
 
+const renderCell = (column: IModsTableColumn, modRow: IModRow) =>
+  render(<Provider store={makeModsTableStore({})}>{column.cell(modRow)}</Provider>).container;
+
 const cellText = (column: IModsTableColumn, modRow: IModRow) =>
-  render(<>{column.cell(modRow)}</>).container.textContent;
+  renderCell(column, modRow).textContent;
 
 describe("useModsTableDataColumns", () => {
   // The legacy table's ids and order, so the two share the user's column choices.
@@ -72,8 +81,7 @@ describe("useModsTableDataColumns", () => {
     const modRow = row({ attributes: { author: "Ada", category: "95" } });
 
     for (const column of columns) {
-      const { container } = render(<>{column.cell(modRow)}</>);
-      expect(container.firstElementChild, column.id).toHaveClass(
+      expect(renderCell(column, modRow).firstElementChild, column.id).toHaveClass(
         "text-translucent-subdued",
         "in-data-sorted:text-neutral-moderate",
       );
@@ -95,6 +103,24 @@ describe("useModsTableDataColumns", () => {
 
     expect(cellText(columnById(columns, "archiveName"), modRow)).toBe("alpha-1.0.zip");
     expect(cellText(columnById(columns, "downloadTime"), modRow)).toMatch(/minute/);
+  });
+
+  // A row is drawn again only when its mod changes, so its times keep up on their own.
+  it("keeps a time up to date while it's shown", () => {
+    vi.useFakeTimers();
+    try {
+      const columns = renderColumns();
+      const cell = renderCell(columnById(columns, "enabledTime"), row({ enabledTime: Date.now() }));
+      const before = cell.textContent;
+
+      act(() => {
+        vi.advanceTimersByTime(2 * 60_000);
+      });
+
+      expect(cell.textContent).not.toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // A mod's category can hold several ids; the legacy table names the first.
