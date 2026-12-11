@@ -206,6 +206,7 @@ import { InstallPhaseTracker, type IDeploymentDetails } from "./util/InstallPhas
 import { isFuzzyVersion } from "./util/isFuzzyVersion";
 import metaLookupMatch from "./util/metaLookupMatch";
 import modName, { renderModReference } from "./util/modName";
+import { isWindowsGame, normalizeModDirectoryCase } from "./util/normalizeModCase";
 import queryGameId from "./util/queryGameId";
 import { reconcileOrphanedArchive } from "./util/reconcileOrphanedArchive";
 import { selectRequeueCandidates } from "./util/requeueCandidates";
@@ -5060,6 +5061,39 @@ class InstallManager {
       .then(() =>
         this.processSetModType(api, installContext, instructionGroups.setmodtype, gameId, modId),
       )
+      .then(() => {
+        if (process.platform !== "win32") {
+          const game = getGame(gameId);
+          const state = api.getState();
+          const discovery = discoveryByGame(state, gameId);
+          if (isWindowsGame(game, discovery?.path)) {
+            const setTypeInstr =
+              instructionGroups.setmodtype[instructionGroups.setmodtype.length - 1];
+            const modType =
+              setTypeInstr?.value ??
+              getSafe(state, ["persistent", "mods", gameId, modId, "type"], "");
+            const modPaths = game.getModPaths(discovery.path);
+            const deployTarget = modPaths?.[modType] ?? modPaths?.[""];
+            return normalizeModDirectoryCase(destinationPath, deployTarget)
+              .then((normalizedCount) => {
+                if (normalizedCount > 0) {
+                  log("info", "normalized mod path casing for Linux/Proton", {
+                    modId,
+                    normalizedCount,
+                    deployTarget,
+                  });
+                }
+              })
+              .catch((normErr) => {
+                log("warn", "failed to normalize mod path casing", {
+                  modId,
+                  error: getErrorMessageOrDefault(normErr),
+                });
+              });
+          }
+        }
+        return Promise.resolve();
+      })
       .then(() => {
         this.processRule(api, instructionGroups.rule, gameId, modId);
         return Promise.resolve();
