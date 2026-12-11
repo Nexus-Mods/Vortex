@@ -4727,6 +4727,7 @@ class InstallManager {
           choices,
           unattended,
           details,
+          { submodule: true },
         );
         if (mod.submoduleType !== undefined) {
           api.store.dispatch(setModType(gameId, modId, mod.submoduleType));
@@ -4871,6 +4872,7 @@ class InstallManager {
     choices: IChoiceType,
     unattended: boolean,
     details: IInstallationDetails,
+    options: { submodule?: boolean } = {},
   ) {
     if (result.instructions === null) {
       // this is the signal that the installer has already reported what went
@@ -5053,6 +5055,20 @@ class InstallManager {
           details,
         ),
       )
+      .then(async () => {
+        // A submodule may return only metadata while its parent or a sibling creates the
+        // staging directory. Validate the directory once after the top-level file operations.
+        if (!options.submodule) {
+          try {
+            await fs.statAsync(destinationPath);
+          } catch (err) {
+            if (getErrorCode(err) === "ENOENT") {
+              throw new ProcessCanceled("Empty archive or no options selected");
+            }
+            throw err;
+          }
+        }
+      })
       .then(() => this.processAttribute(api, instructionGroups.attribute, gameId, modId))
       .then(() =>
         this.processEnableAllPlugins(api, instructionGroups.enableallplugins, gameId, modId),
