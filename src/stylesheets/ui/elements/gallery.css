@@ -1,0 +1,260 @@
+@layer components {
+    /* A gallery: the picked picture large over a strip of them all. The large picture is never a
+       scroll anchor: a new one sits higher or lower in its frame, and the browser would scroll
+       the page to follow it. */
+    .nxm-gallery {
+        display: flex;
+        flex-direction: column;
+        row-gap: calc(var(--spacing) * 2);
+
+        & .nxm-gallery-main {
+            position: relative;
+        }
+
+        & .nxm-gallery-placeholder {
+            width: 100%;
+            aspect-ratio: var(--aspect-video);
+            border-radius: var(--radius-sm);
+            background-color: var(--color-surface-translucent-mid);
+
+            &.nxm-gallery-loading {
+                animation: var(--animate-pulse);
+            }
+        }
+
+        & .nxm-gallery-picture {
+            width: 100%;
+            aspect-ratio: var(--aspect-video);
+            border-radius: var(--radius-sm);
+            overflow-anchor: none;
+
+            &.nxm-gallery-picture-zoomable {
+                cursor: zoom-in;
+            }
+        }
+
+        /* Out of sight until the main picture is hovered or holds focus, but still reachable. */
+        & .nxm-gallery-expand {
+            position: absolute;
+            top: calc(var(--spacing) * 2.5);
+            right: calc(var(--spacing) * 2.5);
+            opacity: 0;
+            transition-property: opacity;
+            transition-timing-function: var(--default-transition-timing-function);
+            transition-duration: var(--default-transition-duration);
+        }
+
+        & .nxm-gallery-main:is(:hover, :focus-within) .nxm-gallery-expand {
+            opacity: 1;
+        }
+    }
+
+    /* A row of thumbnails that scrolls sideways, five to a view, with arrows over its ends. */
+    .nxm-gallery-strip {
+        display: flex;
+        position: relative;
+        align-items: center;
+
+        & .nxm-gallery-strip-track {
+            display: flex;
+            flex: 1;
+            min-width: 0;
+            margin: calc(var(--spacing) * -1);
+            padding: calc(var(--spacing) * 1);
+            column-gap: calc(var(--spacing) * 1.5);
+            overflow-x: auto;
+            scroll-snap-type: x proximity;
+            scroll-padding-inline: calc(var(--spacing) * 1);
+            scrollbar-width: none;
+        }
+
+        /* A fifth of the strip less its gaps, a placeholder until its thumbnail fades in over it. */
+        & .nxm-gallery-strip-slot {
+            flex-shrink: 0;
+            position: relative;
+            width: calc((100% - 4 * var(--spacing) * 1.5) / 5);
+            aspect-ratio: var(--aspect-video);
+            border-radius: var(--radius-xs);
+            background-color: var(--color-surface-translucent-mid);
+            scroll-snap-align: start;
+
+            &.nxm-gallery-loading {
+                animation: var(--animate-pulse);
+            }
+        }
+
+        & .nxm-gallery-strip-thumbnail {
+            display: block;
+            width: 100%;
+            border-radius: var(--radius-xs);
+            animation: var(--animate-fade-in);
+
+            &[aria-pressed="true"] .nxm-image-frame {
+                border-color: var(--color-neutral-strong);
+            }
+        }
+
+        /* Framed over its slot's background, rather than adding its own. */
+        & .nxm-gallery-strip-picture {
+            width: 100%;
+            aspect-ratio: var(--aspect-video);
+            border-radius: var(--radius-xs);
+
+            &.nxm-image-styled {
+                background-color: transparent;
+            }
+        }
+
+        & .nxm-gallery-strip-compare-pill {
+            position: absolute;
+            top: calc(var(--spacing) * 1);
+            left: calc(var(--spacing) * 1);
+            pointer-events: none;
+        }
+
+        & .nxm-gallery-strip-back {
+            position: absolute;
+            left: calc(var(--spacing) * 1);
+        }
+
+        & .nxm-gallery-strip-forward {
+            position: absolute;
+            right: calc(var(--spacing) * 1);
+        }
+    }
+
+    /* A gallery filling the window over a solid background, so nothing behind shows through. */
+    .nxm-gallery-viewer {
+        display: flex;
+        position: fixed;
+        inset: 0;
+        z-index: var(--z-index-modal);
+
+        & .nxm-gallery-viewer-backdrop {
+            position: fixed;
+            inset: 0;
+            background-color: var(--color-surface-base);
+        }
+
+        /* Takes focus so the arrow keys reach it, without a ring around the whole window. */
+        & .nxm-gallery-viewer-panel {
+            display: flex;
+            position: relative;
+            flex-direction: column;
+            row-gap: calc(var(--spacing) * 3);
+            width: 100%;
+            height: 100%;
+            padding: calc(var(--spacing) * 4);
+
+            &:focus-visible {
+                outline-style: none;
+            }
+        }
+
+        & .nxm-gallery-viewer-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        & .nxm-gallery-viewer-counter {
+            color: var(--color-neutral-strong);
+        }
+
+        & .nxm-gallery-viewer-stage {
+            display: flex;
+            position: relative;
+            flex: 1;
+            align-items: center;
+            justify-content: center;
+            min-height: 0;
+            column-gap: calc(var(--spacing) * 3);
+        }
+
+        & .nxm-gallery-viewer-side {
+            display: flex;
+            flex-shrink: 0;
+            width: calc(var(--spacing) * 8);
+
+            &.nxm-gallery-viewer-side-next {
+                justify-content: flex-end;
+            }
+        }
+
+        /* A size container, so a comparison takes the largest 16:9 box that fits. */
+        & .nxm-gallery-viewer-frame {
+            container-type: size;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+        }
+
+        & .nxm-gallery-viewer-compare {
+            width: min(100cqw, calc(100cqh * 16 / 9));
+        }
+
+        & .nxm-gallery-viewer-picture {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Past five pictures, half of the next thumbnail peeks out, faded, on each side with more.
+           The picked one is scrolled clear of the fade. */
+        & .nxm-gallery-viewer-strip {
+            --nxm-gallery-viewer-fade: calc(var(--spacing) * 16);
+
+            width: 100%;
+            max-width: var(--container-3xl);
+            margin-inline: auto;
+
+            & .nxm-gallery-strip:has(.nxm-gallery-strip-slot:nth-child(6)) {
+                & .nxm-gallery-strip-track {
+                    scroll-padding-inline: var(--nxm-gallery-viewer-fade);
+                }
+
+                & .nxm-gallery-strip-slot {
+                    width: calc((100% - 5 * var(--spacing) * 1.5) / 5.5);
+                }
+            }
+
+            /* Fewer than five pictures sit centred, with no empty slots: the viewer only opens once
+               they've all loaded, so its placeholders would only ever be filler. */
+            & .nxm-gallery-strip-track:has([data-gallery-placeholder]) {
+                justify-content: center;
+            }
+
+            & .nxm-gallery-strip-slot[data-gallery-placeholder] {
+                display: none;
+            }
+
+            & .nxm-gallery-strip[data-more-forward] .nxm-gallery-strip-track {
+                mask-image: linear-gradient(
+                    to right,
+                    black calc(100% - var(--nxm-gallery-viewer-fade)),
+                    transparent
+                );
+            }
+
+            & .nxm-gallery-strip[data-more-back] .nxm-gallery-strip-track {
+                mask-image: linear-gradient(
+                    to left,
+                    black calc(100% - var(--nxm-gallery-viewer-fade)),
+                    transparent
+                );
+            }
+
+            & .nxm-gallery-strip[data-more-back][data-more-forward] .nxm-gallery-strip-track {
+                mask-image: linear-gradient(
+                    to right,
+                    transparent,
+                    black var(--nxm-gallery-viewer-fade),
+                    black calc(100% - var(--nxm-gallery-viewer-fade)),
+                    transparent
+                );
+            }
+        }
+    }
+}

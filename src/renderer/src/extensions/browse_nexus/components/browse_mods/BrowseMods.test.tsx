@@ -52,8 +52,13 @@ vi.mock("@/extensions/nexus_integration/nexusV3Client", () => ({
 vi.mock("./mod_details/ModDetails", () => ({
   ModDetails: React.forwardRef<
     HTMLDivElement,
-    { mod: ModSummary; gallery: Array<{ large_thumbnail_url: string }>; onFocusList: () => void }
-  >(({ mod, gallery, onFocusList }, ref) => {
+    {
+      mod: ModSummary;
+      images: Array<{ url: string }>;
+      onPick: (index: number) => void;
+      onFocusList: () => void;
+    }
+  >(({ mod, images, onPick, onFocusList }, ref) => {
     React.useEffect(() => {
       mounts.push(mod.id);
     }, []);
@@ -62,11 +67,12 @@ vi.mock("./mod_details/ModDetails", () => ({
       <div aria-label={`Details of ${mod.name}`} ref={ref} role="region" tabIndex={-1}>
         <p data-testid="details">{mod.name}</p>
         <p data-testid="details-position">{React.useContext(ShownModPositionContext)}</p>
-        {gallery.map(({ large_thumbnail_url }) => (
-          <p data-testid="gallery-image" key={large_thumbnail_url}>
-            {large_thumbnail_url}
+        {images.map(({ url }) => (
+          <p data-testid="gallery-image" key={url}>
+            {url}
           </p>
         ))}
+        <button data-testid="pick-second" onClick={() => onPick(1)} />
         <button onClick={onFocusList}>Back to the list</button>
       </div>
     );
@@ -303,10 +309,10 @@ describe("BrowseMods", () => {
     expect(screen.getAllByTestId("gallery-image").map((image) => image.textContent)).toEqual([
       "thumb.png",
     ]);
-    expect(await screen.findByText("b-large.png")).toBeInTheDocument();
+    expect(await screen.findByText("b.png")).toBeInTheDocument();
     expect(screen.getAllByTestId("gallery-image").map((image) => image.textContent)).toEqual([
-      "a-large.png",
-      "b-large.png",
+      "a.png",
+      "b.png",
     ]);
   });
 
@@ -316,8 +322,20 @@ describe("BrowseMods", () => {
     };
     renderComponent(search([mod("1", "thumb.png")]));
 
-    expect(await screen.findByText("a-large.png")).toBeInTheDocument();
+    expect(await screen.findByText("a.png")).toBeInTheDocument();
     expect(screen.getByTestId("backdrop")).toHaveTextContent("a-large.png a-blurred-large.png");
+  });
+
+  it("puts the picture picked in the details behind", async () => {
+    mocks.mods = {
+      "1": { primary_image: null, gallery_images: [image("a"), image("b")] } as unknown as Mod,
+    };
+    renderComponent(search([mod("1", "thumb.png")]));
+    expect(await screen.findByText("b.png")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("pick-second"));
+
+    expect(screen.getByTestId("backdrop")).toHaveTextContent("b-large.png b-blurred-large.png");
   });
 
   it("moves focus to the open mod in the list when the details ask", async () => {
