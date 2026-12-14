@@ -6,15 +6,11 @@ import { log } from "../../../logging";
 import type { IErrorOptions } from "../../../types/IExtensionContext";
 import Debouncer from "../../../util/Debouncer";
 import { withFileRetry } from "../../../util/fileRetry";
-import {
-  GeneratedFilesWriteStatus,
-  type GeneratedFilesWriteOutcome,
-} from "../../mod_management/util/generatedFilesWrite";
-import type { IGeneratedFile } from "../../mod_management/util/lockfileContributions";
-import type { PluginListApplyWriter } from "./pluginListApplyWriter";
-import { listEntriesOf, pluginListText, sameEntries } from "./pluginListEntries";
+import type { GeneratedFilesApplyWriter } from "./generatedFilesApplyWriter";
+import { GeneratedFilesWriteStatus, type GeneratedFilesWriteOutcome } from "./generatedFilesWrite";
+import type { IGeneratedFile } from "./lockfileContributions";
 
-/** How long the change events of one edit to the plugin lists are collected before a look. */
+/** How long the change events of one edit to the files are collected before a look. */
 const OUTSIDE_CHANGE_DELAY_MS = 500;
 
 /** How long to wait before each retry of a write a held file stopped; later ones wait the last. */
@@ -23,8 +19,8 @@ const HELD_FILE_RETRY_DELAYS_MS = [5_000, 30_000];
 /** How long writes a held file stops are retried before the user is told. */
 const HELD_FILE_RETRY_LIMIT_MS = 120_000;
 
-/** A game's plugin lists as the persistor rendered them. */
-interface PluginListRender {
+/** A game's generated files as their module rendered them. */
+interface GeneratedFilesRender {
   gameMode: VortexGameId;
   files: IGeneratedFile[];
 }
@@ -41,22 +37,30 @@ const sameRender = (
       Buffer.compare(file.content, rhs[idx].content) === 0,
   );
 
-/** How the coordinator tells the persistor how its writes end; the persistor reports a streak once. */
-export interface PluginListWriteReporting {
+/** How the coordinator tells its module how writes end; the module reports a streak once. */
+export interface GeneratedFilesWriteReporting {
   reportError(message: string, error: Error, options?: IErrorOptions): void;
   writeSucceeded(): void;
 }
 
+export interface GeneratedFilesApplyCoordinatorOptions {
+  /** what the files are, in reports and logs: "plugin list" */
+  label: string;
+  /** whether a file on disk differs from its render; without it, changes made outside Vortex are left */
+  isOutsideChange?: (destinationPath: string, onDisk: Uint8Array, rendered: Uint8Array) => boolean;
+}
+
 /**
- * Keeps a game's plugin lists written through Apply: asks for each new render to be written,
+ * Keeps a game's generated files written through Apply: asks for each new render to be written,
  * retries a write a held file stopped, reports one that failed, and writes over changes made
  * outside Vortex.
  */
-export class PluginListApplyCoordinator {
-  readonly #writer: PluginListApplyWriter;
-  readonly #reporting: PluginListWriteReporting;
+export class GeneratedFilesApplyCoordinator {
+  readonly #writer: GeneratedFilesApplyWriter;
+  readonly #reporting: GeneratedFilesWriteReporting;
+  readonly #options: GeneratedFilesApplyCoordinatorOptions;
   /** the render handed over last */
-  #render: PluginListRender | undefined;
+  #render: GeneratedFilesRender | undefined;
   /** the render Apply last confirmed on disk, which needs no further write */
   #renderOnDisk: IGeneratedFile[] | undefined;
   /** the render whose write hasn't ended */
@@ -70,12 +74,17 @@ export class PluginListApplyCoordinator {
     OUTSIDE_CHANGE_DELAY_MS,
   );
 
-  constructor(writer: PluginListApplyWriter, reporting: PluginListWriteReporting) {
+  constructor(
+    writer: GeneratedFilesApplyWriter,
+    reporting: GeneratedFilesWriteReporting,
+    options: GeneratedFilesApplyCoordinatorOptions,
+  ) {
     this.#writer = writer;
     this.#reporting = reporting;
+    this.#options = options;
   }
 
-  /** Whether Apply writes the game's plugin lists. */
+  /** Whether Apply writes the game's generated files. */
   public writesThroughApply(gameMode: VortexGameId): boolean {
     return this.#writer.writesThroughApply(gameMode);
   }
@@ -91,7 +100,7 @@ export class PluginListApplyCoordinator {
     this.#requestWrite(render);
   }
 
-  /** Looks at the plugin lists once a change to them settles, and writes over one made outside Vortex. */
+  /** Looks at the files once a change to them settles, and writes over one made outside Vortex. */
   public outsideChangeSeen(): void {
     this.#outsideChangeCheck.schedule();
   }
@@ -109,7 +118,7 @@ export class PluginListApplyCoordinator {
     this.#outsideChangeCheck.clear();
   }
 
-  #requestWrite({ gameMode, files }: PluginListRender): void {
+  #requestWrite({ gameMode, files }: GeneratedFilesRender): void {
     this.#renderOnDisk = undefined;
     this.#requestedRender = files;
     this.#pendingWrite = this.#writer.requestWrite(gameMode).then(
@@ -139,9 +148,9 @@ export class PluginListApplyCoordinator {
         this.#retryHeldFileWrite(outcome.error);
         return;
       case GeneratedFilesWriteStatus.Failed:
-        // retrying can't fix it; the next load order change tries again
+        // retrying can't fix it; the next render tries again
         this.#stopHeldFileRetries();
-        this.#reporting.reportError("failed to write plugin list", outcome.error, {
+        this.#reporting.reportError(`failed to write ${this.#options.label}`, outcome.error, {
           allowReport: outcome.allowReport,
         });
         return;
@@ -162,7 +171,9 @@ export class PluginListApplyCoordinator {
     const retryEndsAt = retry.firstFailedAt + HELD_FILE_RETRY_LIMIT_MS;
     if (now >= retryEndsAt) {
       this.#stopHeldFileRetries();
-      this.#reporting.reportError("failed to write plugin list", error, { allowReport: false });
+      this.#reporting.reportError(`failed to write ${this.#options.label}`, error, {
+        allowReport: false,
+      });
       return;
     }
     const delay =
@@ -187,11 +198,12 @@ export class PluginListApplyCoordinator {
     this.#heldFileRetry = undefined;
   }
 
-  /**
-   * Asks Apply to write the plugin lists over a change to their entries made outside Vortex; a
-   * header the game stamps leaves the entries as rendered.
-   */
+  /** Asks Apply to write the files over a change made outside Vortex. */
   async #writeOverOutsideChange(): Promise<void> {
+    const { isOutsideChange, label } = this.#options;
+    if (isOutsideChange === undefined) {
+      return;
+    }
     const render = this.#render;
     // nothing is rendered yet, or a write of ours is under way: whatever happens next writes them
     if (
@@ -203,13 +215,12 @@ export class PluginListApplyCoordinator {
       return;
     }
     for (const { destinationPath, content } of render.files) {
-      let entries: string[] | undefined;
+      let onDisk: Uint8Array | undefined;
       try {
-        const onDisk = await withFileRetry(() => readFile(destinationPath));
-        entries = listEntriesOf(pluginListText(destinationPath, onDisk));
+        onDisk = await withFileRetry(() => readFile(destinationPath));
       } catch (err) {
         // a file that is gone or unreadable is written over all the same
-        log("info", "couldn't read a changed plugin list", {
+        log("info", `couldn't read a changed ${label}`, {
           destinationPath,
           error: getErrorMessageOrDefault(err),
         });
@@ -218,10 +229,7 @@ export class PluginListApplyCoordinator {
       if (this.#render !== render) {
         return;
       }
-      if (
-        entries === undefined ||
-        !sameEntries(entries, listEntriesOf(pluginListText(destinationPath, content)))
-      ) {
+      if (onDisk === undefined || isOutsideChange(destinationPath, onDisk, content)) {
         this.#requestWrite(render);
         return;
       }

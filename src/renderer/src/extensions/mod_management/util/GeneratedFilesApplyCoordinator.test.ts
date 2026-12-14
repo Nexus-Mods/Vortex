@@ -8,16 +8,22 @@ import { settle } from "../../../test-utils/async";
 import { makeNodeFileError } from "../../../test-utils/builders";
 import { makeTempDir } from "../../../test-utils/tempDir";
 import {
-  GeneratedFilesWriteStatus,
-  type GeneratedFilesWriteOutcome,
-} from "../../mod_management/util/generatedFilesWrite";
-import type { IGeneratedFile } from "../../mod_management/util/lockfileContributions";
-import { PluginListApplyCoordinator } from "./PluginListApplyCoordinator";
+  GeneratedFilesApplyCoordinator,
+  type GeneratedFilesApplyCoordinatorOptions,
+} from "./GeneratedFilesApplyCoordinator";
+import { GeneratedFilesWriteStatus, type GeneratedFilesWriteOutcome } from "./generatedFilesWrite";
+import type { IGeneratedFile } from "./lockfileContributions";
 
 const SKYRIM_SE = VortexGameId("skyrimse");
 
-// outlasts the wait before a change to the plugin lists is looked at
+// outlasts the wait before a change to the files is looked at
 const OUTSIDE_CHANGE_SETTLE_MS = 700;
+
+/** Any byte that differs is a change. */
+const BYTE_COMPARING: GeneratedFilesApplyCoordinatorOptions = {
+  label: "plugin list",
+  isOutsideChange: (_destinationPath, onDisk, rendered) => Buffer.compare(onDisk, rendered) !== 0,
+};
 
 const WRITTEN: GeneratedFilesWriteOutcome = { status: GeneratedFilesWriteStatus.Written };
 const HELD_FILE: GeneratedFilesWriteOutcome = {
@@ -30,7 +36,7 @@ const FAILED: GeneratedFilesWriteOutcome = {
   allowReport: false,
 };
 
-/** plugins.txt in `folder` listing `entries`, as the persistor renders it. */
+/** plugins.txt in `folder` listing `entries`. */
 const makePluginsTxt = (folder: string, entries: string[]): IGeneratedFile => ({
   destinationPath: path.join(folder, "plugins.txt"),
   content: Buffer.from(
@@ -40,14 +46,15 @@ const makePluginsTxt = (folder: string, entries: string[]): IGeneratedFile => ({
 });
 
 /** A coordinator for a game deployed through Apply; each write it asks for is written. */
-const makeCoordinator = () => {
+const makeCoordinator = (options = BYTE_COMPARING) => {
   const requestWrite = vi.fn<(gameMode: VortexGameId) => Promise<GeneratedFilesWriteOutcome>>(() =>
     Promise.resolve(WRITTEN),
   );
   const reporting = { reportError: vi.fn(), writeSucceeded: vi.fn() };
-  const coordinator = new PluginListApplyCoordinator(
+  const coordinator = new GeneratedFilesApplyCoordinator(
     { writesThroughApply: () => true, requestWrite },
     reporting,
+    options,
   );
   onTestFinished(() => {
     coordinator.stop();
@@ -69,7 +76,7 @@ const useFakeTimers = () => {
   });
 };
 
-describe("PluginListApplyCoordinator", () => {
+describe("GeneratedFilesApplyCoordinator", () => {
   it("writes a new render", async () => {
     const { coordinator, requestWrite, reporting } = makeCoordinator();
 
@@ -113,6 +120,22 @@ describe("PluginListApplyCoordinator", () => {
     expect(reporting.reportError).toHaveBeenCalledWith(expect.any(String), FAILED.error, {
       allowReport: false,
     });
+  });
+
+  it("reports with its label", async () => {
+    const { coordinator, requestWrite, reporting } = makeCoordinator({
+      label: "game settings file",
+    });
+    requestWrite.mockResolvedValueOnce(FAILED);
+
+    coordinator.write(SKYRIM_SE, [makePluginsTxt("/plugins", ["*Old.esp"])]);
+    await coordinator.lastWriteEnded();
+
+    expect(reporting.reportError).toHaveBeenCalledWith(
+      "failed to write game settings file",
+      FAILED.error,
+      { allowReport: false },
+    );
   });
 
   it("writes again a render whose write failed", async () => {
@@ -176,8 +199,8 @@ describe("PluginListApplyCoordinator", () => {
 
   describe("a change made outside Vortex", () => {
     /** A coordinator whose render of plugins.txt is on disk. */
-    const makeCoordinatorWithRenderOnDisk = async () => {
-      const made = makeCoordinator();
+    const makeCoordinatorWithRenderOnDisk = async (options = BYTE_COMPARING) => {
+      const made = makeCoordinator(options);
       const pluginsTxt = makePluginsTxt(await makeTempDir("plugin-lists-"), ["*Old.esp"]);
       await writeFile(pluginsTxt.destinationPath, pluginsTxt.content);
       made.coordinator.write(SKYRIM_SE, [pluginsTxt]);
@@ -208,13 +231,11 @@ describe("PluginListApplyCoordinator", () => {
       expect(requestWrite).not.toHaveBeenCalled();
     });
 
-    it("is left alone when it only stamps a header", async () => {
-      const { coordinator, requestWrite, pluginsTxt } = await makeCoordinatorWithRenderOnDisk();
-      await writeFile(
-        pluginsTxt.destinationPath,
-        "# This file is used by the game\r\n*Old.esp\r\n",
-        "latin1",
-      );
+    it("is left alone without isOutsideChange", async () => {
+      const { coordinator, requestWrite, pluginsTxt } = await makeCoordinatorWithRenderOnDisk({
+        label: "game settings file",
+      });
+      await writeFile(pluginsTxt.destinationPath, "# edited by hand\r\n*Edited.esp\r\n", "latin1");
 
       coordinator.outsideChangeSeen();
       await settle(OUTSIDE_CHANGE_SETTLE_MS);

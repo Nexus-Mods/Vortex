@@ -15,6 +15,8 @@ import type { IErrorOptions, IPersistor } from "../../../types/IExtensionContext
 import { recordErrorSpan } from "../../../util/errorHandling";
 import { withFileRetry } from "../../../util/fileRetry";
 import { delayed } from "../../../util/util";
+import { GeneratedFilesApplyCoordinator } from "../../mod_management/util/GeneratedFilesApplyCoordinator";
+import type { GeneratedFilesApplyWriter } from "../../mod_management/util/generatedFilesApplyWriter";
 import type { IGeneratedFile } from "../../mod_management/util/lockfileContributions";
 import type { IPluginLoadOrderEntry } from "../types/IPluginLoadOrderEntry";
 import {
@@ -25,9 +27,7 @@ import {
   pluginPath,
 } from "../util/gameSupport";
 import toPluginId from "../util/toPluginId";
-import { PluginListApplyCoordinator } from "./PluginListApplyCoordinator";
-import type { PluginListApplyWriter } from "./pluginListApplyWriter";
-import { listEntriesOf, sameEntries } from "./pluginListEntries";
+import { isPluginListOutsideChange, listEntriesOf, sameEntries } from "./pluginListEntries";
 import { definedAttributes, SpanAttribute } from "./spanAttributes";
 
 export type PluginFormat = "original" | "fallout4";
@@ -97,7 +97,7 @@ class PluginPersistor implements IPersistor {
   private mWritten: RenderedPluginLists["written"] | undefined;
   private mRecord: typeof recordErrorSpan;
   /** writes the plugin lists of a game deployed through Apply */
-  private mApplyCoordinator: PluginListApplyCoordinator | undefined;
+  private mApplyCoordinator: GeneratedFilesApplyCoordinator | undefined;
   /** the plugin lists last rendered, and the game they are for */
   private mRendered: { gameMode: VortexGameId; files: IGeneratedFile[] } | undefined;
 
@@ -188,13 +188,17 @@ class PluginPersistor implements IPersistor {
     this.mResetCallback = cb;
   }
 
-  public setApplyWriter(writer: PluginListApplyWriter) {
-    this.mApplyCoordinator = new PluginListApplyCoordinator(writer, {
-      reportError: (message, error, options) => this.reportError(message, error, options),
-      writeSucceeded: () => {
-        this.mFailed = false;
+  public setApplyWriter(writer: GeneratedFilesApplyWriter) {
+    this.mApplyCoordinator = new GeneratedFilesApplyCoordinator(
+      writer,
+      {
+        reportError: (message, error, options) => this.reportError(message, error, options),
+        writeSucceeded: () => {
+          this.mFailed = false;
+        },
       },
-    });
+      { label: "plugin list", isOutsideChange: isPluginListOutsideChange },
+    );
   }
 
   /** The plugin lists last rendered for the game; undefined while none were. */
