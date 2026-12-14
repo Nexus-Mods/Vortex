@@ -53,7 +53,7 @@ const isRowClick = (event: MouseEvent<HTMLDivElement>) => {
   return event.currentTarget.contains(target) && target.closest(CONTROL) === null;
 };
 
-/** Whether Ctrl, Cmd or Shift is held, which makes a click change the selection, not open it. */
+/** Whether Ctrl, Cmd or Shift is held, which makes a click only change the selection. */
 const isModified = (event: MouseEvent<HTMLDivElement>) =>
   event.ctrlKey || event.metaKey || event.shiftKey;
 
@@ -126,8 +126,8 @@ const TableRowView = <T, G extends ITableGroup<T>>({
     selected={checked ?? false}
     role="row"
     onClick={(event) => {
-      // A double-click's second click, which would deselect the row it's opening. A modified
-      // click never opens the row, so each one is its own toggle or range.
+      // A double-click's second click, which would deselect the row it acts on. A modified
+      // click never acts on the row, so each one is its own toggle or range.
       const isRepeat = onDoubleClick !== undefined && event.detail > 1 && !isModified(event);
       if (onClick !== undefined && !isRepeat && isRowClick(event)) {
         onClick(rowKey, rowId, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
