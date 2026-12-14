@@ -68,9 +68,9 @@ const GROUP_ROW_GAP = 4;
  * The heading's toolbar counts every click through `groupTracking`, as a row's toolbar counts its
  * own; the built-ins say in `trackingProperties` which way they went.
  *
- * Given `focusGroupId`, it opens that group and scrolls it to the top once it has it; the group
- * opens while rendering, so its rows are counted before it's scrolled to. `focusRowId` does the
- * same for a row, opening the first group it's in, then selecting it alone.
+ * Given `focusRowId`, it opens the first group that row is in and scrolls the row into view once
+ * it has it, then selects it alone; the group opens while rendering, so its rows are counted
+ * before it's scrolled to.
  *
  * The grid role sits on a `display: contents` wrapper, so an `aside` shares the layout but not
  * the grid. A click on its empty space, not the head or the aside, clears the selection.
@@ -103,8 +103,6 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   rowMenu,
   groupMenu,
   groupTracking,
-  focusGroupId,
-  onGroupFocused,
   focusRowId,
   onRowFocused,
   onMenuOpen,
@@ -122,8 +120,6 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     [getRowId, groups, rows],
   );
 
-  const hasFocusGroup = !!focusGroupId && !!groups?.some((group) => group.id === focusGroupId);
-
   const focusRowGroup = focusRowId
     ? groups?.find((group) => group.rows.some((row) => getRowId(row) === focusRowId))
     : undefined;
@@ -131,10 +127,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   const { collapsed, toggle, setAllExpanded } = useTableCollapse({
     collapsed: givenCollapsed,
     onCollapsedChange,
-    opening: useMemo(
-      () => [hasFocusGroup ? focusGroupId : undefined, focusRowGroup?.id],
-      [focusGroupId, focusRowGroup?.id, hasFocusGroup],
-    ),
+    opening: useMemo(() => [focusRowGroup?.id], [focusRowGroup?.id]),
   });
 
   const [menu, setMenu] = useState<
@@ -239,20 +232,6 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   useScrollableRight(virtual.scroller, virtual.tableRef);
 
   const { ready, scrollToIndex } = virtual;
-
-  useEffect(() => {
-    if (!hasFocusGroup || !ready) {
-      return;
-    }
-
-    const index = items.findIndex((item) => item.key === `group:${focusGroupId}`);
-    if (index === -1) {
-      return;
-    }
-
-    scrollToIndex(index);
-    onGroupFocused?.();
-  }, [focusGroupId, hasFocusGroup, items, onGroupFocused, ready, scrollToIndex]);
 
   useEffect(() => {
     if (!focusRowId || !ready) {

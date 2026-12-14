@@ -7,12 +7,15 @@ vi.mock("../modSource", () => ({
 
 import { collectionsByMod } from "../../../collections/util/collectionsByMod";
 import type { IModWithState } from "../../types/IModProps";
+import { NO_COLLECTION, NO_MODS_TABLE_FILTERS } from "../mods_table_filters/modsTableFilters";
 import {
   allModRows,
   availableViews,
+  filterGroups,
   groupMods,
   type IModRowState,
   makeModRowCache,
+  NO_COLLECTION_GROUP,
   sharedMods,
 } from "./modsTableViews";
 
@@ -304,5 +307,49 @@ describe("makeModRowCache", () => {
     rowFor.forget({ a: MODS.a });
 
     expect(rowFor(MODS.a, state())).toBe(first);
+  });
+});
+
+describe("filterGroups", () => {
+  const groups = groupMods(MODS, "collection", t, collectionsByMod(MODS));
+  const empty = { ...groups[0], id: "empty", rows: [] };
+  const ids = (shown: ReturnType<typeof filterGroups>) => shown?.map((g) => g.id);
+
+  it("keeps every group, empty ones too, while no filter narrows the mods", () => {
+    const all = [...groups, empty];
+
+    expect(
+      filterGroups({ groups: all, grouping: "collection", filters: NO_MODS_TABLE_FILTERS }),
+    ).toBe(all);
+  });
+
+  it("drops the groups a filter leaves empty", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, status: ["enabled" as const] };
+
+    expect(
+      ids(filterGroups({ groups: [...groups, empty], grouping: "collection", filters })),
+    ).toEqual(ids(groups));
+  });
+
+  it("grouped by collection, keeps only the ticked collections' groups", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, collection: ["y", NO_COLLECTION] };
+
+    expect(ids(filterGroups({ groups, grouping: "collection", filters }))).toEqual(
+      ids(groups).filter((id) => id === "y" || id === NO_COLLECTION_GROUP),
+    );
+  });
+
+  it("grouped by collection, keeps a ticked collection's group with no rows", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, collection: ["empty"] };
+
+    expect(
+      ids(filterGroups({ groups: [...groups, empty], grouping: "collection", filters })),
+    ).toEqual(["empty"]);
+  });
+
+  it("grouped by another column, keeps every group with rows", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, collection: ["y"] };
+
+    expect(ids(filterGroups({ groups, grouping: "author", filters }))).toEqual(ids(groups));
   });
 });
