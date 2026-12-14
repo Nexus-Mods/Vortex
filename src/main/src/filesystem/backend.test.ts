@@ -8,6 +8,8 @@ import { NodeFileSystemBackendImpl } from "./backend";
 
 // The `close` of every directory the backend opens, so the tests can see when it's released.
 const closeSpies = vi.hoisted(() => [] as MockInstance[]);
+// Paths whose status can't be read, as a file denied to Vortex.
+const unreadablePaths = vi.hoisted(() => new Set<string>());
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof nodeFs>();
@@ -19,6 +21,14 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       closeSpies.push(vi.spyOn(dir, "close"));
       return dir;
     },
+    stat: (async (...args: Parameters<typeof actual.stat>) => {
+      if (unreadablePaths.has(String(args[0]))) {
+        throw Object.assign(new Error(`EACCES: permission denied, stat '${String(args[0])}'`), {
+          code: "EACCES",
+        });
+      }
+      return actual.stat(...args);
+    }) as typeof actual.stat,
   };
 });
 
@@ -28,6 +38,7 @@ describe("NodeFileSystemBackendImpl.enumerateDirectory", () => {
 
   beforeEach(async () => {
     closeSpies.length = 0;
+    unreadablePaths.clear();
     root = await nodeFs.mkdtemp(join(tmpdir(), "node-fs-backend-"));
     backend = new NodeFileSystemBackendImpl();
   });
@@ -95,6 +106,53 @@ describe("NodeFileSystemBackendImpl.enumerateDirectory", () => {
     }
 
     await expect(iterator.return?.(undefined)).resolves.toEqual({ done: true, value: undefined });
+  });
+
+  it("lists every entry with its status, in listing order", async () => {
+    // more entries than the statuses read at once
+    await Promise.all(
+      Array.from({ length: 150 }, (_, index) =>
+        nodeFs.writeFile(join(root, `file-${index}`), "x".repeat(index)),
+      ),
+    );
+    const listedPaths = await Array.fromAsync(await backend.enumerateDirectory(root));
+
+    const entries = await Array.fromAsync(
+      await backend.enumerateDirectory(root, { includeStatus: true }),
+    );
+
+    expect(entries.map(([entryPath, status]) => [entryPath, status.isFile && status.size])).toEqual(
+      listedPaths.map((entryPath) => [entryPath, Number(entryPath.split("-").at(-1))]),
+    );
+  });
+
+  it("hands out the entries before one whose status can't be read, then rejects", async () => {
+    await Promise.all(["a", "b", "c"].map((name) => nodeFs.writeFile(join(root, name), name)));
+    unreadablePaths.add(join(root, "b"));
+    const iterator = await backend.enumerateDirectory(root, { includeStatus: true });
+
+    const first = await iterator.next();
+
+    assert(first.done !== true);
+    expect(first.value[0]).toBe(join(root, "a"));
+    await expect(iterator.next()).rejects.toThrow("permission denied");
+    await iterator.return?.(undefined);
+  });
+
+  it("closes the directory and hands out nothing more once stopped partway", async () => {
+    // more entries than the statuses read at once, so some are still queued
+    await Promise.all(
+      Array.from({ length: 100 }, (_, index) => nodeFs.writeFile(join(root, `file-${index}`), "x")),
+    );
+    const iterator = await backend.enumerateDirectory(root, { includeStatus: true });
+    await iterator.next();
+
+    await iterator.return?.(undefined);
+
+    const [close] = closeSpies;
+    assert(close !== undefined);
+    expect(close).toHaveBeenCalledTimes(1);
+    await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined });
   });
 
   it("reports done on every call after the listing is exhausted", async () => {

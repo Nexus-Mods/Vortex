@@ -28,6 +28,9 @@ import type { Pattern, ResolvedPath } from "@vortex/shared/filesystem";
 import type { FileSystemBackend as NodeFileSystemBackend } from "@vortex/shared/filesystem";
 import { matches } from "@vortex/shared/filesystem";
 
+// statuses a listing reads at once, see enumerateDirectory
+const STATUS_READ_AHEAD = 64;
+
 /**
  * Node-backed implementation of {@link NodeFileSystemBackend}. Operates on
  * native {@link ResolvedPath} values; path resolution from
@@ -388,41 +391,72 @@ export class NodeFileSystemBackendImpl implements NodeFileSystemBackend {
       }
     };
 
+    /** The next listed path the filters keep; undefined once the listing ends. */
+    const nextListedPath = async (): Promise<ResolvedPath | undefined> => {
+      while (true) {
+        if (isClosed) return undefined;
+        const entry = await dir.read();
+        if (entry === null) {
+          // `for await` doesn't call return() once an iterator reports done, and
+          // `Dir.read()` doesn't close the directory at the end, so release it here.
+          await closeDir();
+          return undefined;
+        }
+
+        if (types === "files" && !entry.isFile()) continue;
+        if (types === "directories" && !entry.isDirectory()) continue;
+
+        const resolvedPath: ResolvedPath = join(entry.parentPath, entry.name);
+        if (include && !matches(resolvedPath, include)) continue;
+        if (exclude && matches(resolvedPath, exclude)) continue;
+
+        return resolvedPath;
+      }
+    };
+
+    // Statuses are read up to STATUS_READ_AHEAD at a time and handed out in listing order: on
+    // Windows a stat opens the file, so reading them one at a time takes most of a large listing's
+    // time. A status that can't be read fails the listing when its entry is reached.
+    const statusReads: Array<{ path: ResolvedPath; status: Promise<StatResult> }> = [];
+    const readStatusesAhead = async () => {
+      while (statusReads.length < STATUS_READ_AHEAD) {
+        // oxlint-disable-next-line no-await-in-loop -- the listing yields one entry at a time
+        const listedPath = await nextListedPath();
+        if (listedPath === undefined) return;
+        const status = this.stat(listedPath, { parseSymLink: parseSymLinks });
+        status.catch(() => undefined);
+        statusReads.push({ path: listedPath, status });
+      }
+    };
+
     const iterator: AsyncIterableIterator<ResolvedPath | [ResolvedPath, Status], undefined> = {
       [Symbol.asyncIterator]() {
         return iterator;
       },
       next: async () => {
-        if (isClosed) return { done: true, value: undefined };
+        if (!includeStatus) {
+          const listedPath = await nextListedPath();
+          return listedPath === undefined
+            ? { done: true, value: undefined }
+            : { done: false, value: listedPath };
+        }
 
         while (true) {
-          const entry = await dir.read();
-          if (entry === null) {
-            // `for await` doesn't call return() once an iterator reports done, and
-            // `Dir.read()` doesn't close the directory at the end, so release it here.
-            await closeDir();
-            return { done: true, value: undefined };
-          }
+          // oxlint-disable-next-line no-await-in-loop -- entries are handed out in listing order
+          await readStatusesAhead();
+          const statusRead = statusReads.shift();
+          if (statusRead === undefined) return { done: true, value: undefined };
 
-          if (types === "files" && !entry.isFile()) continue;
-          if (types === "directories" && !entry.isDirectory()) continue;
-
-          const resolvedPath: ResolvedPath = join(entry.parentPath, entry.name);
-          if (include && !matches(resolvedPath, include)) continue;
-          if (exclude && matches(resolvedPath, exclude)) continue;
-
-          if (!includeStatus) return { done: false, value: resolvedPath };
-
-          const status = await this.stat(resolvedPath, {
-            parseSymLink: parseSymLinks,
-          });
-
+          const status = await statusRead.status;
           if (!status.exists) continue;
-          return { done: false, value: [resolvedPath, status] };
+          return { done: false, value: [statusRead.path, status] };
         }
       },
       return: async () => {
+        const unread = statusReads.splice(0).map(({ status }) => status);
         await closeDir();
+        // a stat holds its file open on Windows, and the caller may change the folder next
+        await Promise.allSettled(unread);
 
         return { done: true, value: undefined };
       },

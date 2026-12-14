@@ -284,6 +284,11 @@ const usePurgeAction = (t: TFunction): IPositionedAction => {
           return;
         }
 
+        // the purge has told the user it's busy
+        if (parseError(err).data.kind === "deployment:busy") {
+          return;
+        }
+
         if (err instanceof TemporaryError) {
           api.showErrorNotification("Failed to purge mods, please try again", err.message, {
             allowReport: false,

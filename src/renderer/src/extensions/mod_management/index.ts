@@ -1462,7 +1462,8 @@ function once(api: IExtensionApi) {
 
   api.onAsync("purge-mods-in-path", (gameId: string, modType: string, modPath: string) => {
     return purgeModsInPath(api, gameId, modType, modPath).catch((err) => {
-      if (err instanceof UserCanceled) {
+      // a busy purge has told the user so
+      if (err instanceof UserCanceled || parseError(err).data.kind === "deployment:busy") {
         return Promise.resolve();
       }
       if (err instanceof NoDeployment) {
@@ -1490,8 +1491,13 @@ function once(api: IExtensionApi) {
   api.events.on("purge-mods", (allowFallback: boolean, callback: (err: Error) => void) => {
     purgeMods(api)
       .catch(async (err) => {
-        // the disk after a failed Apply run is Apply's to settle
-        if (!allowFallback || APPLY_RUN_FAILURE_KINDS.has(parseError(err).data.kind)) {
+        // the disk after a failed Apply run is Apply's to settle, and a busy one isn't free yet
+        const errorKind = parseError(err).data.kind;
+        if (
+          !allowFallback ||
+          APPLY_RUN_FAILURE_KINDS.has(errorKind) ||
+          errorKind === "deployment:busy"
+        ) {
           throw err;
         }
         await fallbackPurge(api);

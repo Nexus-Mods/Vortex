@@ -413,10 +413,29 @@ export async function fallbackPurge(api: IExtensionApi, gameId?: string): Promis
   }
 }
 
+declare module "@vortex/shared/errors" {
+  interface VortexErrorKindMap {
+    /** A purge was requested while another deployment or purge held the activation lock. */
+    "deployment:busy": {};
+  }
+}
+
 const activationQueue = makeQueue();
 
-export function withActivationLock(func: () => PromiseLike<any>, tryOnly: boolean = false) {
-  return activationQueue(func, tryOnly);
+/** Runs `func` once nothing else holds the lock; with `tryOnly`, refuses while something does. */
+export async function withActivationLock(func: () => PromiseLike<any>, tryOnly: boolean = false) {
+  if (!tryOnly) {
+    return activationQueue(func, false);
+  }
+  let ran = false;
+  const result = await activationQueue(() => {
+    ran = true;
+    return func();
+  }, true);
+  if (!ran) {
+    throw new VortexError("Vortex is still deploying or purging", { kind: "deployment:busy" });
+  }
+  return result;
 }
 
 /** What a mod type's manifest says this instance deployed, or why it can't be used. */

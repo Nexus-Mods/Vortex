@@ -59,7 +59,7 @@ import {
   deployedOperationsOf,
   deploymentPlanOf,
   generatedFilesOf,
-  hashingOnce,
+  hashingChangedFilesOnly,
   operationsInApplyOrder,
   planAndLogOperations,
   resolveAndScan,
@@ -75,7 +75,12 @@ import { GeneratedFilesWriteStatus, type GeneratedFilesWriteOutcome } from "./ge
 import { journalStorageAt } from "./journalStorage";
 import { keepLastPlan, PlanRun } from "./lastPlans";
 import { type LockfileContributions } from "./lockfileContributions";
-import { emptyLockfileOf, toPortablePath, type ManifestFiles } from "./resolverInput";
+import {
+  emptyLockfileOf,
+  toPortablePath,
+  type HashStagedFile,
+  type ManifestFiles,
+} from "./resolverInput";
 import { compareWithManifests } from "./shadowComparison";
 
 /** A generated file on disk as Vortex wrote it, and the hash of its content. */
@@ -468,7 +473,7 @@ export interface PlannedDeployment {
  */
 export class DeployOrchestrator {
   readonly #api: IExtensionApi;
-  readonly #hashFile: (filePath: string) => Promise<string>;
+  readonly #hashFile: HashStagedFile;
   readonly #contributions: LockfileContributions;
   /**
    * By game, the lockfile of what is deployed: the mod files its last deployment or purge deployed
@@ -487,7 +492,7 @@ export class DeployOrchestrator {
     contributions: LockfileContributions,
   ) {
     this.#api = api;
-    this.#hashFile = hashFile;
+    this.#hashFile = hashingChangedFilesOnly(hashFile);
     this.#contributions = contributions;
   }
 
@@ -501,18 +506,16 @@ export class DeployOrchestrator {
       return undefined;
     }
     const figures: PlannerPlanFigures = {};
-    // a seed and the resolve that follows it hash mostly the same staged files
-    const hashOnce = hashingOnce(this.#hashFile);
     try {
       const previous =
         this.#previousLockfiles.get(gameMode) ??
-        (await seededLockfile(this.#api, gameMode, hashOnce));
+        (await seededLockfile(this.#api, gameMode, this.#hashFile));
       // out until the deployment is confirmed: one that fails or never finishes may have changed
       // the disk, and the next plan then reseeds
       this.#previousLockfiles.delete(gameMode);
 
       const [{ current, resolveMs, diskScan, scanMs }, manifestFilesBefore] = await Promise.all([
-        resolveAndScan(this.#api, gameMode, profileId, previous.lockfile, hashOnce),
+        resolveAndScan(this.#api, gameMode, profileId, previous.lockfile, this.#hashFile),
         readManifestFiles(this.#api, gameMode),
       ]);
       const { lockfile } = current;

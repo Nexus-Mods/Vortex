@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
+import { parseError } from "@vortex/shared";
 import { expect, vi } from "vitest";
 
 // util/Steam reads paths at import time and there is no ApplicationData here
@@ -11,6 +12,7 @@ import { makeHalfPurgedGame } from "../../../test-utils/deployedGame";
 import { test } from "../../../test-utils/harnessTest";
 import { ProcessCanceled } from "../../../util/CustomErrors";
 import { deploymentReducer } from "../reducers/deployment";
+import { withActivationLock } from "./activationStore";
 import { purgeMods, purgeModsInPath } from "./deploy";
 import { registerDeploymentMethod } from "./deploymentMethods";
 
@@ -72,4 +74,44 @@ test("a cancelled purge doesn't mark the game as purged", async () => {
   await purgeMods(game.api, game.gameId);
 
   expect(game.api.getState().persistent.deployment.purged[game.gameId]).toBeFalsy();
+});
+
+// runs `purge` while a deployment holds the activation lock, and says how it ended
+async function purgeDuringDeployment(purge: () => Promise<void>): Promise<string> {
+  let finishDeployment = () => {};
+  const deploying = withActivationLock(
+    () => new Promise<void>((resolve) => (finishDeployment = resolve)),
+  );
+  const outcome = await purge().then(
+    () => "purged",
+    (err: unknown) => parseError(err).data.kind,
+  );
+  finishDeployment();
+  await deploying;
+  return outcome;
+}
+
+test("a purge while another deployment runs is refused as busy", async () => {
+  const game = await makeHalfPurgedGame(leavingMethod.id, withDeploymentState);
+
+  const outcome = await purgeDuringDeployment(() => purgeMods(game.api, game.gameId));
+
+  expect(outcome).toBe("deployment:busy");
+  expect(game.api.getState().persistent.deployment.purged[game.gameId]).toBeFalsy();
+  expect(game.notifications.map(({ message }) => message)).toEqual([
+    "Already deploying or purging",
+  ]);
+});
+
+test("purging one mod type's folder while another deployment runs is refused as busy", async () => {
+  const game = await makeHalfPurgedGame(leavingMethod.id);
+
+  const outcome = await purgeDuringDeployment(() =>
+    purgeModsInPath(game.api, game.gameId, "", game.dataPath),
+  );
+
+  expect(outcome).toBe("deployment:busy");
+  expect(game.notifications.map(({ message }) => message)).toEqual([
+    "Already deploying or purging",
+  ]);
 });
