@@ -21,6 +21,7 @@ vi.mock("@/controls/ExtensionGate", () => ({
 import { VortexGameId } from "@vortex/shared";
 
 import { setAttributeVisible } from "@/actions/tables";
+import { makeModRow } from "@/test-utils/builders";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 import type { ITableAttribute } from "@/types/ITableAttribute";
 
@@ -46,7 +47,7 @@ const attribute = (attr: Partial<ITableAttribute<IModWithState>>): ITableAttribu
   }) as ITableAttribute;
 
 const row = (mod: object = {}): IModRow => ({
-  mod: { id: "a", type: "", attributes: {}, ...mod } as unknown as IModWithState,
+  ...makeModRow({ id: "a", type: "", attributes: {}, ...mod } as unknown as IModWithState),
   name: "Alpha",
 });
 

@@ -87,6 +87,7 @@ export const makeModsTableStore = ({
       profiles: { activeProfileId: "profile" },
       mods: { betaTable, propertiesOpen, installPath: {} },
       gameMode: { discovered },
+      interface: { language: "en" },
     },
     session: {
       base: { activity },

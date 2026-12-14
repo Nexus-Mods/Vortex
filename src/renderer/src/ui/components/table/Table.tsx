@@ -38,7 +38,7 @@ import { TableRow } from "./TableRow";
 import { TableSpacer } from "./TableSpacer";
 import { useScrollableRight } from "./use_scrollable_right/useScrollableRight.hook";
 import { useTableCollapse } from "./use_table_collapse/useTableCollapse.hook";
-import { useTableSelection } from "./useTableSelection.hook";
+import { type ITableRowClick, useTableSelection } from "./useTableSelection.hook";
 import { useTableSort } from "./useTableSort.hook";
 import { useTableVirtualizer } from "./useTableVirtualizer.hook";
 
@@ -360,6 +360,44 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   // rows don't render for every move, and kept in one change once it's let go of.
   const dragWidthsRef = useRef<{ [columnId: string]: number }>(undefined);
 
+  // What the row handlers below read, kept current so the handlers stay the same between
+  // renders and an unchanged row isn't drawn again.
+  const latest = useRef({ getRowId, selection, selectable, onMenuOpen, onRowDoubleClick });
+  latest.current = { getRowId, selection, selectable, onMenuOpen, onRowDoubleClick };
+
+  const checkRow = useCallback((key: string, id: string, checked: boolean) => {
+    latest.current.selection.checkbox({ key, id }).onChange(checked);
+  }, []);
+
+  const clickRow = useCallback((key: string, id: string, click: ITableRowClick) => {
+    latest.current.selection.click({ key, id }, click);
+  }, []);
+
+  const doubleClickRow = useCallback((key: string, row: T) => {
+    const { getRowId: idOf, selection: current, selectable: canSelect } = latest.current;
+    if (canSelect) {
+      current.only({ key, id: idOf(row) });
+    }
+    latest.current.onRowDoubleClick?.(row);
+  }, []);
+
+  const openRowMenu = useCallback((key: string, row: T, event: MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const {
+      getRowId: idOf,
+      selection: current,
+      selectable: canSelect,
+      onMenuOpen: opened,
+    } = latest.current;
+    const id = idOf(row);
+    const inSelection = canSelect && current.selected.has(id) && current.selected.size > 1;
+    opened?.(inSelection ? "selection" : "row", openedFromKeyboard(event) ? "keyboard" : "pointer");
+    if (canSelect) {
+      current.contextClick({ key, id });
+    }
+    setMenu({ position: contextMenuPosition(event), kind: "row", rowId: id });
+  }, []);
+
   const renderItem = (index: number) => {
     const item = items[index];
 
@@ -390,58 +428,28 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
       );
     }
 
+    const rowId = getRowId(item.row);
+    const box = selectable
+      ? selection.checkbox({ key: item.key, id: rowId }, getRowLabel?.(item.row))
+      : undefined;
+
     return (
       <TableRow
-        checkbox={
-          selectable
-            ? selection.checkbox({ key: item.key, id: getRowId(item.row) }, getRowLabel?.(item.row))
-            : undefined
-        }
+        checkboxLabel={box?.label}
+        checked={box?.checked}
         className={getRowClassName?.(item.row)}
         columns={columns}
         index={index}
         level={item.level}
         row={item.row}
-        rowId={getRowId(item.row)}
+        rowId={rowId}
         rowIndex={index + headRows + 1}
+        rowKey={item.key}
         sortedColumnId={sort?.columnId}
-        onClick={
-          selectable
-            ? (click) => selection.click({ key: item.key, id: getRowId(item.row) }, click)
-            : undefined
-        }
-        onDoubleClick={
-          onRowDoubleClick
-            ? () => {
-                if (selectable) {
-                  selection.only({ key: item.key, id: getRowId(item.row) });
-                }
-                onRowDoubleClick(item.row);
-              }
-            : undefined
-        }
-        onContextMenu={
-          rowMenu
-            ? (event) => {
-                event.preventDefault();
-                const id = getRowId(item.row);
-                const inSelection =
-                  selectable && selection.selected.has(id) && selection.selected.size > 1;
-                onMenuOpen?.(
-                  inSelection ? "selection" : "row",
-                  openedFromKeyboard(event) ? "keyboard" : "pointer",
-                );
-                if (selectable) {
-                  selection.contextClick({ key: item.key, id });
-                }
-                setMenu({
-                  position: contextMenuPosition(event),
-                  kind: "row",
-                  rowId: getRowId(item.row),
-                });
-              }
-            : undefined
-        }
+        onCheck={selectable ? checkRow : undefined}
+        onClick={selectable ? clickRow : undefined}
+        onContextMenu={rowMenu ? openRowMenu : undefined}
+        onDoubleClick={onRowDoubleClick ? doubleClickRow : undefined}
       />
     );
   };

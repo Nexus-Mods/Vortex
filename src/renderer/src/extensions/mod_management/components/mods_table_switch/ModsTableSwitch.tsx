@@ -79,13 +79,14 @@ import {
   allModRows,
   type IModGroup,
   type IModRow,
+  makeModRowCache,
 } from "../../util/mods_table_views/modsTableViews";
 import { CollectionHoverCard } from "../collection_hover_card/CollectionHoverCard";
 import { CollectionRevision } from "../collection_revision/CollectionRevision";
 import { DisableSharedModsModal } from "../disable_shared_mods_modal/DisableSharedModsModal";
 import { ModHoverCard } from "../mod_hover_card/ModHoverCard";
 import { ModPropertiesPanel } from "../mod_properties_panel/ModPropertiesPanel";
-import { actionsWidth, ModRowActions, PINNED_ACTION_WIDTH } from "../mod_row_actions/ModRowActions";
+import { actionsWidth, PINNED_ACTION_WIDTH } from "../mod_row_actions/ModRowActions";
 import {
   MOD_VERSION_GROUPS,
   ModVersion,
@@ -95,6 +96,10 @@ import {
 } from "../mod_version/ModVersion";
 import { ModsTableColumnToggles } from "../mods_table_column_toggles/ModsTableColumnToggles";
 import { ModsTableGroupBy } from "../mods_table_group_by/ModsTableGroupBy";
+import {
+  ModsTableRowActions,
+  ModsTableRowActionsContext,
+} from "../mods_table_row_actions/ModsTableRowActions";
 import { ModsTableToolbar } from "../mods_table_toolbar/ModsTableToolbar";
 
 interface IModsTableSwitchProps {
@@ -374,24 +379,24 @@ export const ModsTableSwitch = ({
         resizable: false,
         revealWidth: shownPins ? `${PINNED_ACTION_WIDTH * shownPins}px` : undefined,
         sticky: "end",
-        groupBy: ({ mod }) => {
+        groupBy: ({ mod, enabled }) => {
           if (mod.state === "downloaded") {
             return mod.attributes?.wasInstalled ? "uninstalled" : "never-installed";
           }
           if (mod.state === "installing") {
             return "installing";
           }
-          return isEnabled(mod) ? "enabled" : "disabled";
+          return enabled ? "enabled" : "disabled";
         },
         groupOrder: STATUS_GROUPS,
         groupValueLabel: groupNames.status,
-        cell: ({ mod, name }) => (
-          <ModRowActions
-            actions={rowActionsFor(mod)}
-            enabled={isEnabled(mod)}
+        cell: ({ mod, name, enabled, changing: isChanging }) => (
+          <ModsTableRowActions
+            enabled={enabled}
             installLabel={t("modsTable::rowActions::installMod", { name })}
-            isLoading={changing.has(mod.id)}
+            isLoading={isChanging}
             label={t("modsTable::rowActions::enabled", { name })}
+            mod={mod}
             modId={mod.id}
             modState={mod.state}
             switchOnly={multiSelected}
@@ -406,7 +411,7 @@ export const ModsTableSwitch = ({
          * switches.
          */
         groupCell: (group) => {
-          const enabled = group.rows.filter(({ mod }) => isEnabled(mod)).length;
+          const enabled = group.rows.filter((row) => row.enabled).length;
 
           return (
             <div className="flex min-w-0 flex-1 items-center justify-end">
@@ -414,7 +419,7 @@ export const ModsTableSwitch = ({
                 aria-label={t("modsTable::rowActions::enabled", { name: group.label })}
                 checked={group.rows.length > 0 && enabled === group.rows.length}
                 indeterminate={enabled > 0 && enabled < group.rows.length}
-                isLoading={group.rows.some(({ mod }) => changing.has(mod.id))}
+                isLoading={group.rows.some((row) => row.changing)}
                 onChange={(checked) => setGroupEnabled(group, checked)}
               />
             </div>
@@ -428,13 +433,13 @@ export const ModsTableSwitch = ({
         width: "160px",
         isToggleable: true,
         position: 40,
-        searchText: ({ mod }) => modVersionText(mod, alternatives[mod.id], t),
+        searchText: ({ mod, alternatives: versions }) => modVersionText(mod, versions, t),
         groupBy: ({ mod }) => modVersionGroup(mod),
         groupOrder: MOD_VERSION_GROUPS,
         groupValueLabel: groupNames.version,
-        cell: ({ mod }) => (
+        cell: ({ mod, alternatives: versions }) => (
           <ModVersion
-            alternatives={alternatives[mod.id]}
+            alternatives={versions}
             mod={mod}
             onRemove={removeVersion}
             onSelect={onSelectVersion}
@@ -447,16 +452,12 @@ export const ModsTableSwitch = ({
       ...dataColumns,
     ],
     [
-      alternatives,
-      changing,
       dataColumns,
       groupNames,
       install,
-      isEnabled,
       multiSelected,
       onSelectVersion,
       removeVersion,
-      rowActionsFor,
       setEnabled,
       setGroupEnabled,
       shownPins,
@@ -525,18 +526,30 @@ export const ModsTableSwitch = ({
     () => filterMods({ mods: tableMods, filters, isEnabled, categories }),
     [categories, filters, isEnabled, tableMods],
   );
-  const allRows = useMemo(() => allModRows(tableMods), [tableMods]);
+  const [rowCache] = useState(makeModRowCache);
+  const rowFor = useCallback(
+    (mod: IModWithState) =>
+      rowCache(mod, {
+        enabled: isEnabled(mod),
+        changing: changing.has(mod.id),
+        alternatives: alternatives[mod.id],
+      }),
+    [alternatives, changing, isEnabled, rowCache],
+  );
+  const rowActionsLookup = useMemo(() => ({ actionsFor: rowActionsFor }), [rowActionsFor]);
+  const allRows = useMemo(() => allModRows(tableMods, rowFor), [tableMods, rowFor]);
+  useEffect(() => rowCache.forget(tableMods), [rowCache, tableMods]);
   const isFiltering = isFilteringMods(filters);
   const rows = useMemo(
-    () => (isFiltering ? allModRows(filteredMods) : allRows),
-    [allRows, filteredMods, isFiltering],
+    () => (isFiltering ? allModRows(filteredMods, rowFor) : allRows),
+    [allRows, filteredMods, isFiltering, rowFor],
   );
 
   if ([...selected].some((id) => !!tableMods[id] && !filteredMods[id])) {
     setSelected(new Set([...selected].filter((id) => !tableMods[id] || !!filteredMods[id])));
   }
 
-  const groups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t);
+  const groups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t, rowFor);
 
   const { search, setSearch, changeSearch, isSearching, shownRows, shownGroups } =
     useModsTableSearch({
@@ -727,43 +740,45 @@ export const ModsTableSwitch = ({
       >
         <RegisteredModsInputsProvider value={registered.inputs}>
           <LegacyTitleTooltips>
-            <Table
-              {...tableProps}
-              {...data}
-              aside={
-                <div
-                  className={joinClasses([
-                    "absolute top-(--properties-top) right-0 h-[calc(100cqb-var(--properties-top))]",
-                    "pointer-events-auto overflow-x-clip bg-surface-low transition-[width]",
-                    "before:absolute before:inset-y-0 before:left-0 before:w-px",
-                    "before:bg-[linear-gradient(to_bottom,transparent,var(--color-stroke-weak)_3rem)]",
-                    showProperties ? "w-(--properties-width)" : "w-0",
-                  ])}
-                  data-testid="mod-properties-slot"
-                  onTransitionEnd={(event) => {
-                    if (event.target === event.currentTarget && !showProperties) {
-                      setPanelMounted(false);
-                    }
-                  }}
-                >
-                  {(showProperties || panelMounted) && (
-                    <ErrorBoundary
-                      className="w-(--properties-width)"
-                      resetKey={selectedIds.join("\n")}
-                      visible
-                      onHide={() => setPropertiesOpen(false)}
-                    >
-                      <ModPropertiesPanel
-                        className="max-h-[calc(100%-0.5rem)] w-(--properties-width)"
-                        memberships={memberships}
-                        mods={selectedMods}
-                        registered={registeredDetails}
-                      />
-                    </ErrorBoundary>
-                  )}
-                </div>
-              }
-            />
+            <ModsTableRowActionsContext.Provider value={rowActionsLookup}>
+              <Table
+                {...tableProps}
+                {...data}
+                aside={
+                  <div
+                    className={joinClasses([
+                      "absolute top-(--properties-top) right-0 h-[calc(100cqb-var(--properties-top))]",
+                      "pointer-events-auto overflow-x-clip bg-surface-low transition-[width]",
+                      "before:absolute before:inset-y-0 before:left-0 before:w-px",
+                      "before:bg-[linear-gradient(to_bottom,transparent,var(--color-stroke-weak)_3rem)]",
+                      showProperties ? "w-(--properties-width)" : "w-0",
+                    ])}
+                    data-testid="mod-properties-slot"
+                    onTransitionEnd={(event) => {
+                      if (event.target === event.currentTarget && !showProperties) {
+                        setPanelMounted(false);
+                      }
+                    }}
+                  >
+                    {(showProperties || panelMounted) && (
+                      <ErrorBoundary
+                        className="w-(--properties-width)"
+                        resetKey={selectedIds.join("\n")}
+                        visible
+                        onHide={() => setPropertiesOpen(false)}
+                      >
+                        <ModPropertiesPanel
+                          className="max-h-[calc(100%-0.5rem)] w-(--properties-width)"
+                          memberships={memberships}
+                          mods={selectedMods}
+                          registered={registeredDetails}
+                        />
+                      </ErrorBoundary>
+                    )}
+                  </div>
+                }
+              />
+            </ModsTableRowActionsContext.Provider>
           </LegacyTitleTooltips>
         </RegisteredModsInputsProvider>
       </div>

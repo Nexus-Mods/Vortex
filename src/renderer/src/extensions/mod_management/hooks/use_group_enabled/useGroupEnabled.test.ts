@@ -1,6 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { makeModRow } from "@/test-utils/builders";
+
 import type { IMod } from "../../types/IMod";
 import type { IModWithState } from "../../types/IModProps";
 import type { IModGroup } from "../../util/mods_table_views/modsTableViews";
@@ -20,13 +22,14 @@ const xenonGroup: IModGroup = {
   id: "x",
   label: "Xenon",
   collection: XENON,
-  rows: [
-    { mod: mod("a"), name: "a" },
-    { mod: mod("b"), name: "b" },
-  ],
+  rows: [makeModRow(mod("a"), { name: "a" }), makeModRow(mod("b"), { name: "b" })],
 };
 
-const loneGroup: IModGroup = { id: "lone", label: "Lone", rows: [{ mod: mod("c"), name: "c" }] };
+const loneGroup: IModGroup = {
+  id: "lone",
+  label: "Lone",
+  rows: [makeModRow(mod("c"), { name: "c" })],
+};
 
 const render = () => {
   const setEnabled = vi.fn();

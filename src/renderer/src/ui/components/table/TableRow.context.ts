@@ -9,3 +9,13 @@ export const TableRowEngagedContext = createContext(false);
  * False outside a row.
  */
 export const useTableRowEngaged = () => useContext(TableRowEngagedContext);
+
+/** Whether a row is pointed at, has focus within it, or is selected. */
+export const TableRowActiveContext = createContext(false);
+
+/**
+ * Whether the row a cell is in is pointed at, has focus within it, or is selected, as it is
+ * now: so a cell can keep what only shows then up to date only while it does. False outside a
+ * row.
+ */
+export const useTableRowActive = () => useContext(TableRowActiveContext);
