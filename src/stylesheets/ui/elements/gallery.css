@@ -27,10 +27,10 @@
             aspect-ratio: var(--aspect-video);
             border-radius: var(--radius-sm);
             overflow-anchor: none;
+        }
 
-            &.nxm-gallery-picture-zoomable {
-                cursor: zoom-in;
-            }
+        & .nxm-gallery-picture-zoomable {
+            cursor: zoom-in;
         }
 
         /* Out of sight until the main picture is hovered or holds focus, but still reachable. */
