@@ -144,6 +144,10 @@ export const NEW_VIEW_DEFAULTS: IModsTableViewDefaults = {
   columns: BASE_COLUMNS,
 };
 
+/** Whether the game has a collection, installed or being made in the workshop. */
+export const hasCollections = (mods: { [id: string]: IModWithState }): boolean =>
+  Object.values(mods).some((mod) => mod.type === COLLECTION_TYPE);
+
 /** The views every user has, in order, each offered while it has anything to show. */
 export const MODS_TABLE_VIEWS: IBuiltInModsTableView[] = [
   {
@@ -197,13 +201,9 @@ export const MODS_TABLE_VIEWS: IBuiltInModsTableView[] = [
       grouping: "collection",
       columns: ["version", "collection", "installTime"],
     },
-    isAvailable: (mods) => hasCollections(mods),
+    isAvailable: hasCollections,
   },
 ];
-
-/** Whether the game has a collection, installed or being made in the workshop. */
-export const hasCollections = (mods: { [id: string]: IModWithState }): boolean =>
-  Object.values(mods).some((mod) => mod.type === COLLECTION_TYPE);
 
 /** The built-in views to offer for these mods, in order. */
 export const availableViews = (mods: { [id: string]: IModWithState }): IModsTableView[] =>
@@ -466,18 +466,21 @@ export interface IFilterGroupsOptions {
 }
 
 /**
- * The groups to show: while a filter narrows the mods, those it leaves rows in, and grouped by
+ * The groups to show: while a filter narrows the mods, those it leaves rows in. Grouped by
  * collection with collections ticked, only theirs, Not in a collection's being the no-collection
- * group, as others list only the ticked collections' mods they share.
+ * group, as others list only the ticked collections' mods they share; a ticked collection's group
+ * stays with no rows, so one not yet installed still shows.
  */
 export const filterGroups = ({ groups, grouping, filters }: IFilterGroupsOptions) => {
   if (!groups || !isFilteringMods(filters)) {
     return groups;
   }
 
-  const byCollection = grouping === "collection" && !!filters.collection.length;
-  const isTicked = (id: string) =>
-    filters.collection.includes(id === NO_COLLECTION_GROUP ? NO_COLLECTION : id);
+  if (grouping === "collection" && !!filters.collection.length) {
+    return groups.filter((group) =>
+      filters.collection.includes(group.id === NO_COLLECTION_GROUP ? NO_COLLECTION : group.id),
+    );
+  }
 
-  return groups.filter((group) => !!group.rows.length && (!byCollection || isTicked(group.id)));
+  return groups.filter((group) => !!group.rows.length);
 };

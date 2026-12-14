@@ -339,6 +339,14 @@ describe("filterGroups", () => {
     );
   });
 
+  it("grouped by collection, keeps a ticked collection's group with no rows", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, collection: ["empty"] };
+
+    expect(
+      ids(filterGroups({ groups: [...groups, empty], grouping: "collection", filters })),
+    ).toEqual(["empty"]);
+  });
+
   it("grouped by another column, keeps every group with rows", () => {
     const filters = { ...NO_MODS_TABLE_FILTERS, collection: ["y"] };
 
