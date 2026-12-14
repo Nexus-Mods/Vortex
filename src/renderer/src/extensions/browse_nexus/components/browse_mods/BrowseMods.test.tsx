@@ -10,7 +10,7 @@ import type { ModSummary } from "@/extensions/nexus_integration/queries/mod_sear
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
 import type { IExtensionApi } from "@/types/IExtensionContext";
 import type { ListingStatus } from "@/ui/components/listing/listing_status/listingStatus";
-import { queryClient } from "@/util/queryClient";
+import { queryClient } from "@/util/query_client/queryClient";
 
 import { ShownModPositionContext } from "../../hooks/use_browse_website_link/useBrowseWebsiteLink.hook";
 import type { IModSearch } from "../../hooks/use_mod_search/useModSearch.hook";
@@ -203,6 +203,7 @@ const searched = {
   has_search: false,
   time_range: "7",
   adult: "include",
+  categories: [],
 };
 
 const renderComponent = (initial: IModSearch, isInitiallyShown = true) => {

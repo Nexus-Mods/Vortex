@@ -8,7 +8,7 @@ import type { Mod } from "@/extensions/nexus_integration/queries/mod/mod.query";
 import type { ModSummary } from "@/extensions/nexus_integration/queries/mod_search/modSearch.query";
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
 import type { IExtensionApi } from "@/types/IExtensionContext";
-import { queryClient } from "@/util/queryClient";
+import { queryClient } from "@/util/query_client/queryClient";
 
 const mocks = vi.hoisted(() => ({
   pending: [] as Array<{ resolve: (mod: unknown) => void; reject: (error: Error) => void }>,
