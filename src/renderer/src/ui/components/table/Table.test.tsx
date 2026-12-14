@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { createPortal } from "react-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // jsdom loads no pictures, so every picture's colour is the same, known one.
 vi.mock("@/ui/components/image/useImageColour.hook", () => ({
@@ -375,6 +375,16 @@ describe("Table with selectable rows", () => {
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 
+  it("takes focus from a click, out of the Tab order, only when its rows are selectable", () => {
+    const { rerender } = renderTable();
+    expect(layoutOf(screen.getByRole("grid"))).not.toHaveAttribute("tabindex");
+
+    rerender(
+      <Table selectable columns={COLUMNS} getRowId={(row) => row.id} label="Files" rows={ROWS} />,
+    );
+    expect(layoutOf(screen.getByRole("grid"))).toHaveAttribute("tabindex", "-1");
+  });
+
   it("selects a row from its checkbox, leaving the header's part-ticked", async () => {
     renderSelectable();
 
@@ -596,6 +606,243 @@ describe("Table with selectable rows", () => {
       await userEvent.click(screen.getByText("Name"));
 
       expect(selected()).toEqual(["Alpha"]);
+    });
+
+    describe("with Ctrl+A", () => {
+      const renderWithToolbarAndAside = () =>
+        render(
+          <Table
+            selectable
+            aside={
+              <>
+                <p>Notes</p>
+                <button type="button">Panel</button>
+              </>
+            }
+            columns={WITH_CONTROL}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+            toolbar={
+              <>
+                <input aria-label="Filter" />
+                <button type="button" onMouseDown={(event) => event.preventDefault()}>
+                  Clear
+                </button>
+                <input aria-label="Pinned only" type="checkbox" />
+              </>
+            }
+          />,
+        );
+
+      const onMacOS = () => {
+        const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+        Object.defineProperty(process, "platform", { value: "darwin" });
+        onTestFinished(() => {
+          Object.defineProperty(process, "platform", platform);
+        });
+      };
+
+      it("selects every row once a row is clicked", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("does the same with Cmd on macOS", async () => {
+        onMacOS();
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Meta>}a{/Meta}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("leaves Ctrl+A alone on macOS, where it moves to the line's start", async () => {
+        onMacOS();
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("changes nothing more while held down", async () => {
+        const onSelectedIdsChange = vi.fn();
+        render(
+          <Table
+            selectable
+            columns={COLUMNS}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        onSelectedIdsChange.mockClear();
+        fireEvent.keyDown(document.activeElement!, { key: "a", ctrlKey: true });
+        fireEvent.keyDown(document.activeElement!, { key: "a", ctrlKey: true, repeat: true });
+
+        expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
+      });
+
+      it("leaves out the rows of a collapsed group", async () => {
+        const onSelectedIdsChange = vi.fn();
+        render(
+          <Table
+            selectable
+            columns={COLUMNS}
+            getRowId={(row) => row.id}
+            groups={[
+              { id: "first", label: "First", rows: FIVE.slice(0, 2) },
+              { id: "second", label: "Second", rows: FIVE.slice(2) },
+            ]}
+            label="Files"
+            onSelectedIdsChange={onSelectedIdsChange}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole("button", { name: "Second" }));
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(onSelectedIdsChange).toHaveBeenLastCalledWith(new Set(["alpha", "beta"]));
+      });
+
+      it("does the same with Caps Lock on", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        fireEvent.keyDown(document.activeElement!, { key: "A", ctrlKey: true });
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("does the same on a non-Latin layout", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        fireEvent.keyDown(document.activeElement!, { key: "ф", code: "KeyA", ctrlKey: true });
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("follows the letter, not the key, on a Latin layout", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        // AZERTY puts Q where QWERTY has A.
+        fireEvent.keyDown(document.activeElement!, { key: "q", code: "KeyA", ctrlKey: true });
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("selects every row after a Ctrl+click from a text field", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(screen.getByRole("textbox", { name: "Filter" }));
+        await clickWith("Beta", "Control");
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("selects every row from a control in a row", async () => {
+        renderFive();
+
+        await userEvent.click(screen.getByRole("button", { name: "Open Beta" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("selects every row from a checkbox, which has no text of its own", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(screen.getByRole("checkbox", { name: "Pinned only" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("leaves focus in a text field when a button that keeps it there is pressed", async () => {
+        renderWithToolbarAndAside();
+        const filter = screen.getByRole("textbox", { name: "Filter" });
+
+        await userEvent.click(filter);
+        await userEvent.pointer({
+          keys: "[MouseLeft>]",
+          target: screen.getByRole("button", { name: "Clear" }),
+        });
+
+        expect(filter).toHaveFocus();
+      });
+
+      it("leaves a text field's own Ctrl+A to it", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.type(screen.getByRole("textbox", { name: "Filter" }), "be");
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves the aside's Ctrl+A to it", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Panel" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves the aside's Ctrl+A to it after a click on its text", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByText("Notes"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves a panel portalled out of the table to itself", async () => {
+        render(
+          <Table
+            selectable
+            columns={[
+              {
+                ...COLUMNS[0],
+                cell: (row) => (
+                  <>
+                    {row.name}
+                    {row.id === "alpha" &&
+                      createPortal(<button type="button">Portalled</button>, document.body)}
+                  </>
+                ),
+              },
+            ]}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Portalled" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
     });
 
     describe("double-clicked", () => {

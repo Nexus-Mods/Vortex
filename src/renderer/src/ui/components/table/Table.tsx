@@ -1,6 +1,7 @@
 import React, {
   type CSSProperties,
   Fragment,
+  type KeyboardEvent,
   type MouseEvent,
   useCallback,
   useEffect,
@@ -47,6 +48,20 @@ const ROW_HEIGHT = 40;
 const GROUP_ROW_HEIGHT = 48;
 const GROUP_ROW_GAP = 4;
 
+const isSelectAll = (event: KeyboardEvent) =>
+  // On macOS, Ctrl+A moves to the line's start; select-all is Cmd+A.
+  (process.platform === "darwin" ? event.metaKey : event.ctrlKey) &&
+  !event.shiftKey &&
+  !event.altKey &&
+  // A non-Latin layout reports its own letter, so fall back to where A is.
+  (event.key.toLowerCase() === "a" || (!/^[a-z]$/i.test(event.key) && event.code === "KeyA"));
+
+// Where Ctrl+A already means something: a text field's text, or whatever the aside holds.
+const ownsSelectAll = (target: Element) =>
+  !!target.closest(
+    'input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"], [type="image"]), textarea, select, [contenteditable]:not([contenteditable="false"]), .nxm-table-aside',
+  );
+
 /**
  * A column-driven table drawn as one CSS grid: the columns' widths make its tracks, and
  * every row is a subgrid of them, so cells line up across rows without a `<table>`.
@@ -74,6 +89,11 @@ const GROUP_ROW_GAP = 4;
  *
  * The grid role sits on a `display: contents` wrapper, so an `aside` shares the layout but not
  * the grid. A click on its empty space, not the head or the aside, clears the selection.
+ *
+ * With selectable rows, a click focuses the table, out of the Tab order, and Ctrl+A (Cmd+A on
+ * macOS) then selects every row on show, not those in a collapsed group, except from a text
+ * field or the aside, which keep their own. The aside is focusable, so a click on its plain text
+ * focuses it rather than the table.
  */
 export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   columns,
@@ -439,6 +459,32 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     starts,
   );
 
+  /** A row's Ctrl/Shift mousedown is prevented to keep text unselected, which also blocks focus. */
+  const focusOnRowPress = (event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (
+      selectable &&
+      event.defaultPrevented &&
+      event.currentTarget.contains(target) &&
+      !!target.closest(".nxm-table-row")
+    ) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
+  };
+
+  const selectAllOnKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (
+      selectable &&
+      isSelectAll(event) &&
+      event.currentTarget.contains(target) &&
+      !ownsSelectAll(target)
+    ) {
+      event.preventDefault();
+      selection.allShown();
+    }
+  };
+
   return (
     <div
       className={joinClasses(["nxm-table", className])}
@@ -458,6 +504,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           gridTemplateColumns: savedTemplate,
         } as CSSProperties
       }
+      tabIndex={selectable ? -1 : undefined}
       onClick={(event) => {
         const target = event.target as Element;
         if (
@@ -468,6 +515,8 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           selection.clear();
         }
       }}
+      onKeyDown={selectAllOnKey}
+      onMouseDown={focusOnRowPress}
     >
       <div
         aria-label={label}
@@ -601,7 +650,11 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
 
       {!!stickyEnd && <div aria-hidden className="nxm-table-end" />}
 
-      {!!aside && <div className="nxm-table-aside">{aside}</div>}
+      {!!aside && (
+        <div className="nxm-table-aside" tabIndex={-1}>
+          {aside}
+        </div>
+      )}
     </div>
   );
 };
