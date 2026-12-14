@@ -22,7 +22,7 @@ export type FilterSource =
   | "applied_filter_clear"
   | "empty_state";
 
-/** How a mod or picture was picked: clicked, or moved to with the keys. */
+/** How a mod was picked: clicked, or moved to with the keys. */
 export type SelectionInput = "pointer" | "keyboard";
 
 /** The filters as the events name them; each filter gives its own. */
