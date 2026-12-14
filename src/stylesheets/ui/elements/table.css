@@ -164,6 +164,10 @@
         width: 0;
         height: 0;
         pointer-events: none;
+
+        &:focus {
+            outline: none;
+        }
     }
 
     /* As tall as its controls, not stretched to the row, so the table can measure it as they

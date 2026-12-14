@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { createPortal } from "react-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // jsdom loads no pictures, so every picture's colour is the same, known one.
 vi.mock("@/ui/components/image/useImageColour.hook", () => ({
@@ -576,14 +576,35 @@ describe("Table with selectable rows", () => {
         render(
           <Table
             selectable
-            aside={<button type="button">Panel</button>}
+            aside={
+              <>
+                <p>Notes</p>
+                <button type="button">Panel</button>
+              </>
+            }
             columns={WITH_CONTROL}
             getRowId={(row) => row.id}
             label="Files"
             rows={FIVE}
-            toolbar={<input aria-label="Filter" />}
+            toolbar={
+              <>
+                <input aria-label="Filter" />
+                <button type="button" onMouseDown={(event) => event.preventDefault()}>
+                  Clear
+                </button>
+                <input aria-label="Pinned only" type="checkbox" />
+              </>
+            }
           />,
         );
+
+      const onMacOS = () => {
+        const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+        Object.defineProperty(process, "platform", { value: "darwin" });
+        onTestFinished(() => {
+          Object.defineProperty(process, "platform", platform);
+        });
+      };
 
       it("selects every row once a row is clicked", async () => {
         renderFive();
@@ -594,13 +615,68 @@ describe("Table with selectable rows", () => {
         expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
       });
 
-      it("does the same with Cmd", async () => {
+      it("does the same with Cmd on macOS", async () => {
+        onMacOS();
         renderFive();
 
         await userEvent.click(cell("Beta"));
         await userEvent.keyboard("{Meta>}a{/Meta}");
 
         expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("leaves Ctrl+A alone on macOS, where it moves to the line's start", async () => {
+        onMacOS();
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("changes nothing more while held down", async () => {
+        const onSelectedIdsChange = vi.fn();
+        render(
+          <Table
+            selectable
+            columns={COLUMNS}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        onSelectedIdsChange.mockClear();
+        fireEvent.keyDown(document.activeElement!, { key: "a", ctrlKey: true });
+        fireEvent.keyDown(document.activeElement!, { key: "a", ctrlKey: true, repeat: true });
+
+        expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
+      });
+
+      it("leaves out the rows of a collapsed group", async () => {
+        const onSelectedIdsChange = vi.fn();
+        render(
+          <Table
+            selectable
+            columns={COLUMNS}
+            getRowId={(row) => row.id}
+            groups={[
+              { id: "first", label: "First", rows: FIVE.slice(0, 2) },
+              { id: "second", label: "Second", rows: FIVE.slice(2) },
+            ]}
+            label="Files"
+            onSelectedIdsChange={onSelectedIdsChange}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole("button", { name: "Second" }));
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(onSelectedIdsChange).toHaveBeenLastCalledWith(new Set(["alpha", "beta"]));
       });
 
       it("does the same with Caps Lock on", async () => {
@@ -650,6 +726,28 @@ describe("Table with selectable rows", () => {
         expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
       });
 
+      it("selects every row from a checkbox, which has no text of its own", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(screen.getByRole("checkbox", { name: "Pinned only" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("leaves focus in a text field when a button that keeps it there is pressed", async () => {
+        renderWithToolbarAndAside();
+        const filter = screen.getByRole("textbox", { name: "Filter" });
+
+        await userEvent.click(filter);
+        await userEvent.pointer({
+          keys: "[MouseLeft>]",
+          target: screen.getByRole("button", { name: "Clear" }),
+        });
+
+        expect(filter).toHaveFocus();
+      });
+
       it("leaves a text field's own Ctrl+A to it", async () => {
         renderWithToolbarAndAside();
 
@@ -665,6 +763,16 @@ describe("Table with selectable rows", () => {
 
         await userEvent.click(cell("Beta"));
         await userEvent.click(screen.getByRole("button", { name: "Panel" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves the aside's Ctrl+A to it after a click on its text", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByText("Notes"));
         await userEvent.keyboard("{Control>}a{/Control}");
 
         expect(selected()).toEqual(["Beta"]);

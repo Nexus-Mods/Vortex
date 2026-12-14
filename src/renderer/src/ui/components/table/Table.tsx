@@ -49,7 +49,8 @@ const GROUP_ROW_HEIGHT = 48;
 const GROUP_ROW_GAP = 4;
 
 const isSelectAll = (event: KeyboardEvent) =>
-  (event.ctrlKey || event.metaKey) &&
+  // On macOS, Ctrl+A moves to the line's start; select-all is Cmd+A.
+  (process.platform === "darwin" ? event.metaKey : event.ctrlKey) &&
   !event.shiftKey &&
   !event.altKey &&
   // A non-Latin layout reports its own letter, so fall back to where A is.
@@ -57,9 +58,9 @@ const isSelectAll = (event: KeyboardEvent) =>
 
 // Where Ctrl+A already means something: a text field's text, or whatever the aside holds.
 const ownsSelectAll = (target: Element) =>
-  target.closest(
-    'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .nxm-table-aside',
-  ) !== null;
+  !!target.closest(
+    'input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"], [type="image"]), textarea, select, [contenteditable]:not([contenteditable="false"]), .nxm-table-aside',
+  );
 
 /**
  * A column-driven table drawn as one CSS grid: the columns' widths make its tracks, and
@@ -90,7 +91,8 @@ const ownsSelectAll = (target: Element) =>
  * the grid. A click on its empty space, not the head or the aside, clears the selection.
  *
  * With selectable rows, a click focuses the table, out of the Tab order, and Ctrl+A (Cmd+A on
- * macOS) then selects every row, except from a text field or the aside, which keep their own.
+ * macOS) then selects every row on show, not those in a collapsed group, except from a text
+ * field or the aside, which keep their own.
  */
 export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   columns,
@@ -469,6 +471,32 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     starts,
   );
 
+  /** A row's Ctrl/Shift mousedown is prevented to keep text unselected, which also blocks focus. */
+  const focusOnRowPress = (event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (
+      selectable &&
+      event.defaultPrevented &&
+      event.currentTarget.contains(target) &&
+      !!target.closest(".nxm-table-row")
+    ) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
+  };
+
+  const selectAllOnKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (
+      selectable &&
+      isSelectAll(event) &&
+      event.currentTarget.contains(target) &&
+      !ownsSelectAll(target)
+    ) {
+      event.preventDefault();
+      selection.allShown();
+    }
+  };
+
   return (
     <div
       className={joinClasses(["nxm-table", className])}
@@ -499,28 +527,8 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           selection.clear();
         }
       }}
-      // A row's Ctrl/Shift mousedown is prevented to keep text unselected, which also blocks focus.
-      onMouseDown={(event) => {
-        if (
-          selectable &&
-          event.defaultPrevented &&
-          event.currentTarget.contains(event.target as Node)
-        ) {
-          event.currentTarget.focus({ preventScroll: true });
-        }
-      }}
-      onKeyDown={(event) => {
-        const target = event.target as Element;
-        if (
-          selectable &&
-          isSelectAll(event) &&
-          event.currentTarget.contains(target) &&
-          !ownsSelectAll(target)
-        ) {
-          event.preventDefault();
-          selection.all();
-        }
-      }}
+      onKeyDown={selectAllOnKey}
+      onMouseDown={focusOnRowPress}
     >
       <div
         aria-label={label}
@@ -654,7 +662,12 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
 
       {!!stickyEnd && <div aria-hidden className="nxm-table-end" />}
 
-      {!!aside && <div className="nxm-table-aside">{aside}</div>}
+      {!!aside && (
+        // Focusable, so a click on its plain text keeps focus, and Ctrl+A, in it.
+        <div className="nxm-table-aside" tabIndex={-1}>
+          {aside}
+        </div>
+      )}
     </div>
   );
 };
