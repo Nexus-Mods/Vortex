@@ -112,7 +112,7 @@ import { EventEmitter } from "events";
 import { readFile } from "node:fs/promises";
 import * as path from "path";
 
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 
 import "./util/application.electron";
 import {
@@ -938,6 +938,8 @@ function renderer(extensions: ExtensionManager | null) {
   ipcRenderer.send("show-window");
 
   store.dispatch(setNetworkConnected(navigator.onLine));
+  // TanStack assumes it starts online, so launched offline, it would refetch nothing on reconnect.
+  onlineManager.setOnline(navigator.onLine);
   window.addEventListener("online", () => {
     store.dispatch(setNetworkConnected(true));
   });
