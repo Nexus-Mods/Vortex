@@ -9,6 +9,9 @@ vi.mock("@/ui/components/image/useImageColour.hook", () => ({
   useImageColour: (src: string | undefined) => (src ? "rgb(1, 2, 3)" : undefined),
 }));
 
+import { Popover } from "@/ui/components/popover/Popover";
+import { PopoverButton } from "@/ui/components/popover/PopoverButton";
+import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 
 import { Table } from "./Table";
@@ -608,33 +611,39 @@ describe("Table with selectable rows", () => {
       expect(selected()).toEqual(["Alpha"]);
     });
 
-    describe("with Ctrl+A", () => {
-      const renderWithToolbarAndAside = () =>
-        render(
-          <Table
-            selectable
-            aside={
-              <>
-                <p>Notes</p>
-                <button type="button">Panel</button>
-              </>
-            }
-            columns={WITH_CONTROL}
-            getRowId={(row) => row.id}
-            label="Files"
-            rows={FIVE}
-            toolbar={
-              <>
-                <input aria-label="Filter" />
-                <button type="button" onMouseDown={(event) => event.preventDefault()}>
-                  Clear
-                </button>
-                <input aria-label="Pinned only" type="checkbox" />
-              </>
-            }
-          />,
-        );
+    const renderWithToolbarAndAside = () =>
+      render(
+        <Table
+          selectable
+          aside={
+            <>
+              <p>Notes</p>
+              <button type="button">Panel</button>
+            </>
+          }
+          columns={WITH_CONTROL}
+          getRowId={(row) => row.id}
+          label="Files"
+          rows={FIVE}
+          toolbar={
+            <>
+              <input aria-label="Filter" />
+              <button type="button" onMouseDown={(event) => event.preventDefault()}>
+                Clear
+              </button>
+              <input aria-label="Pinned only" type="checkbox" />
+              <Popover>
+                <PopoverButton>Options</PopoverButton>
+                <PopoverPanel>
+                  <button type="button">Inner action</button>
+                </PopoverPanel>
+              </Popover>
+            </>
+          }
+        />,
+      );
 
+    describe("with Ctrl+A", () => {
       const onMacOS = () => {
         const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
         Object.defineProperty(process, "platform", { value: "darwin" });
@@ -841,6 +850,110 @@ describe("Table with selectable rows", () => {
         await userEvent.click(screen.getByRole("button", { name: "Portalled" }));
         await userEvent.keyboard("{Control>}a{/Control}");
 
+        expect(selected()).toEqual(["Beta"]);
+      });
+    });
+
+    describe("with Escape", () => {
+      it("clears the selection", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await clickWith("Gamma", "Control");
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual([]);
+      });
+
+      it("clears it from a control in a row", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Open Gamma" }));
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual([]);
+      });
+
+      it("lets it through with nothing selected", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(cell("Beta"));
+
+        expect(fireEvent.keyDown(document.activeElement!, { key: "Escape" })).toBe(true);
+      });
+
+      it("changes nothing more while held down", async () => {
+        const onSelectedIdsChange = vi.fn();
+        render(
+          <Table
+            selectable
+            columns={COLUMNS}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        onSelectedIdsChange.mockClear();
+        fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        fireEvent.keyDown(document.activeElement!, { key: "Escape", repeat: true });
+
+        expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
+      });
+
+      it("leaves a text field's Escape to it", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.type(screen.getByRole("textbox", { name: "Filter" }), "be");
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves the aside's Escape to it", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Panel" }));
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("closes an open popover and keeps the selection", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Options" }));
+        await userEvent.click(screen.getByRole("button", { name: "Inner action" }));
+        await userEvent.keyboard("{Escape}");
+
+        expect(screen.queryByRole("button", { name: "Inner action" })).toBeNull();
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("closes a row's menu and keeps the selection", async () => {
+        render(
+          <Table
+            selectable
+            columns={COLUMNS}
+            getRowId={(row) => row.id}
+            label="Files"
+            rowMenu={(row) => <button type="button">Menu for {row.name}</button>}
+            rows={FIVE}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        fireEvent.contextMenu(cell("Beta"));
+        await userEvent.keyboard("{Escape}");
+
+        expect(screen.queryByRole("button", { name: "Menu for Beta" })).toBeNull();
         expect(selected()).toEqual(["Beta"]);
       });
     });
