@@ -7,6 +7,18 @@ import { type IGalleryImage, ModGallery } from "./ModGallery";
 // The user's adult content setting isn't needed here.
 vi.mock("react-redux", () => ({ useSelector: () => undefined }));
 vi.mock("@/extensions/nexus_integration/selectors", () => ({ userInfo: () => undefined }));
+vi.mock("./ModelPreview", () => ({
+  ModelPreview: ({ isInteractive, previewId }: { isInteractive?: boolean; previewId: string }) => (
+    <div data-interactive={isInteractive ? "yes" : "no"} data-testid={`model-${previewId}`} />
+  ),
+}));
+
+const model = (id: string, filename: string) => ({
+  id,
+  filename,
+  size_bytes: 1024,
+  format: "glb" as const,
+});
 
 /** A picture in each size the API sends, named for `name`. */
 const picture = (name: string, title?: string): IGalleryImage => ({
@@ -180,5 +192,58 @@ describe("ModGallery", () => {
     );
 
     expect(container.querySelector("img")).toHaveAttribute("alt", "The farm in spring");
+  });
+
+  it("adds a 3D thumbnail for each model after the pictures, and shows a picked model large", () => {
+    const onPick = vi.fn();
+    const { container, getAllByRole, getAllByText } = render(
+      <ModGallery
+        images={[picture("farm")]}
+        isAdult={false}
+        models={[model("sting", "sting.glb"), model("lowpoly", "sting_lowpoly.glb")]}
+        onPick={onPick}
+      />,
+    );
+    const thumbnails = getAllByRole("button", { name: /^3D model/ });
+    const viewers = () =>
+      [...container.querySelectorAll("[data-testid='model-sting']")].map((element) =>
+        element.getAttribute("data-interactive"),
+      );
+
+    expect(thumbnails).toHaveLength(2);
+    expect(getAllByText("3D")).toHaveLength(2);
+    expect(viewers()).toEqual(["no"]);
+
+    fireEvent.click(thumbnails[0]);
+
+    expect(thumbnails[0]).toHaveAttribute("aria-pressed", "true");
+    expect(viewers()).toEqual(["yes", "no"]);
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("steps from the last picture to the first model with the arrow keys", () => {
+    const { getByRole } = render(
+      <ModGallery
+        images={[picture("farm")]}
+        isAdult={false}
+        models={[model("sting", "sting.glb")]}
+      />,
+    );
+
+    fireEvent.keyDown(getByRole("toolbar", { name: "Images" }), { key: "ArrowRight" });
+
+    expect(getByRole("button", { name: /^3D model/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows a mod's only model large when it has no pictures", () => {
+    const { container } = render(
+      <ModGallery images={[]} isAdult={false} models={[model("sting", "sting.glb")]} />,
+    );
+
+    expect(
+      [...container.querySelectorAll("[data-testid='model-sting']")].map((element) =>
+        element.getAttribute("data-interactive"),
+      ),
+    ).toEqual(["yes", "no"]);
   });
 });

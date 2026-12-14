@@ -2,6 +2,7 @@ import React, { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ModImage } from "@/extensions/nexus_integration/queries/mod/mod.query";
+import type { IModModelPreview } from "@/extensions/nexus_integration/queries/mod_model_previews/modModelPreviews.query";
 import { Button } from "@/ui/components/button/Button";
 import { CompareSlider } from "@/ui/components/compare_slider/CompareSlider";
 import { AdultAwareImage } from "@/ui/components/image/AdultAwareImage";
@@ -12,6 +13,7 @@ import type {
   GalleryDirection,
   SelectionInput,
 } from "../../../../hooks/browse_mods_tracking/browseModsTracker";
+import { ModelPreview } from "./ModelPreview";
 
 /**
  * One picture in a mod's gallery, as the API sends it, with its title where it has one, and the
@@ -28,6 +30,8 @@ const FADE_STAGGER_MS = 60;
 /** A thumbnail's width, a fifth of the strip less its gaps. */
 const THUMBNAIL_WIDTH = "w-[calc((100%-4*0.375rem)/5)]";
 
+const NO_MODELS: IModModelPreview[] = [];
+
 interface IModGalleryProps {
   /** The pictures, the first shown large to begin with. */
   images: IGalleryImage[];
@@ -35,6 +39,7 @@ interface IModGalleryProps {
   isAdult: boolean;
   /** Pulses the placeholders, while more pictures are coming. */
   isLoading?: boolean;
+  models?: IModModelPreview[];
   /** Told the picture now shown large, its index and how it was picked, as another is picked. */
   onPick?: (image: IGalleryImage, index: number, input: SelectionInput) => void;
   /** Told which way the strip's arrows paged it. */
@@ -52,8 +57,16 @@ interface IModGalleryProps {
  * is never a scroll anchor: a new one sits higher or lower in its 16:9 frame, and the browser
  * would scroll the details to follow it.
  */
-export const ModGallery = ({ images, isAdult, isLoading, onPick, onPage }: IModGalleryProps) => {
+export const ModGallery = ({
+  images,
+  isAdult,
+  isLoading,
+  models = NO_MODELS,
+  onPick,
+  onPage,
+}: IModGalleryProps) => {
   const { t } = useTranslation();
+  const count = images.length + models.length;
   const stripRef = useRef<HTMLDivElement>(null);
   const thumbnailsRef = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -84,21 +97,25 @@ export const ModGallery = ({ images, isAdult, isLoading, onPick, onPage }: IModG
     observer.observe(strip);
 
     return () => observer.disconnect();
-  }, [images]);
+  }, [images, models]);
 
   const pick = (index: number, input: SelectionInput) => {
     setPicked(index);
-    onPick?.(images[index], index, input);
+
+    if (index < images.length) {
+      onPick?.(images[index], index, input);
+    }
+
     thumbnailsRef.current[index]?.focus();
     thumbnailsRef.current[index]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
   const pickByKey = (event: KeyboardEvent) => {
-    const next = { ArrowLeft: picked - 1, ArrowRight: picked + 1, Home: 0, End: images.length - 1 }[
+    const next = { ArrowLeft: picked - 1, ArrowRight: picked + 1, Home: 0, End: count - 1 }[
       event.key
     ];
 
-    if (next === undefined || next < 0 || next >= images.length) {
+    if (next === undefined || next < 0 || next >= count) {
       return;
     }
 
@@ -114,15 +131,23 @@ export const ModGallery = ({ images, isAdult, isLoading, onPick, onPage }: IModG
     onPage?.(direction === 1 ? "forward" : "back");
   };
 
-  const shown = images[picked] ?? images[0];
+  const shownModel = isLoading ? undefined : models[picked - images.length];
+  const shown = shownModel ? undefined : (images[picked] ?? images[0]);
 
-  if (!shown && !isLoading) {
+  if (!shown && !shownModel && !isLoading) {
     return null;
   }
 
   return (
     <div className="flex flex-col gap-y-2">
-      {shown?.before && !isLoading ? (
+      {shownModel ? (
+        <ModelPreview
+          className="block aspect-mod w-full rounded-sm bg-surface-translucent-low [overflow-anchor:none]"
+          isInteractive
+          key={shownModel.id}
+          previewId={shownModel.id}
+        />
+      ) : shown?.before && !isLoading ? (
         <CompareSlider
           after={{ src: shown.url, blurredSrc: shown.blurred_large_thumbnail_url }}
           before={{ src: shown.before.url, blurredSrc: shown.before.blurred_large_thumbnail_url }}
@@ -159,20 +184,22 @@ export const ModGallery = ({ images, isAdult, isLoading, onPick, onPage }: IModG
           onKeyDown={pickByKey}
           onScroll={updateCanScroll}
         >
-          {Array.from({ length: Math.max(STRIP_LENGTH, images.length) }, (_, index) => {
+          {Array.from({ length: Math.max(STRIP_LENGTH, count) }, (_, index) => {
             const image = images[index];
+            const model = models[index - images.length];
+            const isEmpty = !image && !model;
 
             return (
               <div
-                aria-hidden={!image || undefined}
+                aria-hidden={isEmpty || undefined}
                 className={joinClasses(
                   [
                     THUMBNAIL_WIDTH,
                     "relative aspect-mod shrink-0 snap-start rounded-xs bg-surface-translucent-mid",
                   ],
-                  { "animate-pulse": isLoading && !image },
+                  { "animate-pulse": isLoading && isEmpty },
                 )}
-                data-gallery-placeholder={!image || undefined}
+                data-gallery-placeholder={isEmpty || undefined}
                 key={index}
               >
                 {!!image && (
@@ -214,6 +241,39 @@ export const ModGallery = ({ images, isAdult, isLoading, onPick, onPage }: IModG
                     data-testid="mod-gallery-compare-pill"
                   >
                     {t("Compare")}
+                  </Pill>
+                )}
+
+                {!!model && (
+                  <button
+                    aria-label={t("3D model {{index}} of {{count}}", {
+                      index: index - images.length + 1,
+                      count: models.length,
+                    })}
+                    aria-pressed={index === picked}
+                    className={joinClasses(
+                      ["block w-full animate-fade-in rounded-xs border border-transparent"],
+                      { "border-neutral-strong": index === picked },
+                    )}
+                    ref={(element) => (thumbnailsRef.current[index] = element)}
+                    tabIndex={index === picked ? 0 : -1}
+                    type="button"
+                    onClick={() => pick(index, "pointer")}
+                  >
+                    <ModelPreview
+                      className="pointer-events-none block aspect-mod w-full rounded-xs"
+                      previewId={model.id}
+                    />
+                  </button>
+                )}
+
+                {!!model && (
+                  <Pill
+                    appearance="scrim"
+                    aria-hidden
+                    className="pointer-events-none absolute top-1 left-1"
+                  >
+                    {t("3D")}
                   </Pill>
                 )}
               </div>

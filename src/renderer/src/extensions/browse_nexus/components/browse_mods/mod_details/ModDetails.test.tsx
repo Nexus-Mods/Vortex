@@ -21,6 +21,12 @@ vi.mock("@/extensions/nexus_integration/nexusV3Client", () => ({
     getModById: () => new Promise((resolve, reject) => mocks.pending.push({ resolve, reject })),
   }),
 }));
+vi.mock("@/extensions/nexus_integration/queries/mod_model_previews/modModelPreviews.query", () => ({
+  modModelPreviewsQuery: (modUid: string) => ({
+    queryKey: ["nexus", "mods", "model-previews", "list", modUid],
+    queryFn: () => Promise.resolve([]),
+  }),
+}));
 
 // The install button has tests of its own.
 vi.mock("./mod_install_button/ModInstallButton", () => ({ ModInstallButton: () => null }));
