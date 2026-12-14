@@ -49,7 +49,10 @@ const GROUP_ROW_HEIGHT = 48;
 const GROUP_ROW_GAP = 4;
 
 const isSelectAll = (event: KeyboardEvent) =>
-  (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key === "a";
+  (event.ctrlKey || event.metaKey) &&
+  !event.shiftKey &&
+  !event.altKey &&
+  event.key.toLowerCase() === "a";
 
 // Where Ctrl+A already means something: a text field's text, or whatever the aside holds.
 const ownsSelectAll = (target: Element) =>
@@ -493,6 +496,16 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           target.closest('[role="row"], .nxm-table-head, .nxm-table-aside') === null
         ) {
           selection.clear();
+        }
+      }}
+      // A row's Ctrl/Shift mousedown is prevented to keep text unselected, which also blocks focus.
+      onMouseDown={(event) => {
+        if (
+          selectable &&
+          event.defaultPrevented &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          event.currentTarget.focus({ preventScroll: true });
         }
       }}
       onKeyDown={(event) => {

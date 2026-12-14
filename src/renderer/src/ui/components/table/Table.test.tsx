@@ -572,7 +572,7 @@ describe("Table with selectable rows", () => {
     });
 
     describe("with Ctrl+A", () => {
-      const renderWithFields = () =>
+      const renderWithToolbarAndAside = () =>
         render(
           <Table
             selectable
@@ -603,6 +603,25 @@ describe("Table with selectable rows", () => {
         expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
       });
 
+      it("does the same with Caps Lock on", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        fireEvent.keyDown(document.activeElement!, { key: "A", ctrlKey: true });
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("selects every row after a Ctrl+click from a text field", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(screen.getByRole("textbox", { name: "Filter" }));
+        await clickWith("Beta", "Control");
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
       it("selects every row from a control in a row", async () => {
         renderFive();
 
@@ -613,7 +632,7 @@ describe("Table with selectable rows", () => {
       });
 
       it("leaves a text field's own Ctrl+A to it", async () => {
-        renderWithFields();
+        renderWithToolbarAndAside();
 
         await userEvent.click(cell("Beta"));
         await userEvent.type(screen.getByRole("textbox", { name: "Filter" }), "be");
@@ -623,7 +642,7 @@ describe("Table with selectable rows", () => {
       });
 
       it("leaves the aside's Ctrl+A to it", async () => {
-        renderWithFields();
+        renderWithToolbarAndAside();
 
         await userEvent.click(cell("Beta"));
         await userEvent.click(screen.getByRole("button", { name: "Panel" }));
