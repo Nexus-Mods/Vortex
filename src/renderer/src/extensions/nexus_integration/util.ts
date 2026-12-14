@@ -1144,6 +1144,8 @@ export function resolveGraphError(t: TFunction, isLoggedIn: boolean, err: Error)
     NOT_DOWNLOADED_MOD: "You have not downloaded this mod from Nexus Mods yet.",
     TOO_SOON_AFTER_DOWNLOAD:
       "You have to wait {{waitingTime}} after downloading before you can endorse/rate things.",
+    CHANGED_TOO_RECENTLY:
+      "You changed your endorsement of this mod a few seconds ago. Please wait 15 seconds, then try again.",
     IS_OWN_MOD: "You can't endorse your own mods.",
     IS_OWN_CONTENT: "You can't endorse your own content.",
     UNAUTHORIZED: isLoggedIn

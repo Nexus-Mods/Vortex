@@ -1,4 +1,5 @@
 import type Nexus from "@nexusmods/nexus-api";
+import { NexusError } from "@nexusmods/nexus-api";
 import PromiseBB from "bluebird";
 import { beforeEach, describe, expect, vi } from "vitest";
 
@@ -92,6 +93,23 @@ describe("endorseThing", () => {
     endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Endorsed");
 
     await vi.waitFor(() => expect(endorsedOf(harness)).toBe("Endorsed"));
+  });
+
+  test("tells the user to wait, not that something broke, when they change an endorsement again too soon", async ({
+    makeApi,
+  }) => {
+    vi.mocked(endorseMod).mockReturnValue(
+      PromiseBB.reject(
+        new NexusError("CHANGED_TOO_RECENTLY", 403, "https://api/abstain", "CHANGED_TOO_RECENTLY"),
+      ),
+    );
+    const harness = setup(makeApi, { modId: 42, version: "1.0", endorsed: "Endorsed" });
+
+    endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Endorsed");
+
+    await vi.waitFor(() => expect(harness.notifications).toHaveLength(1));
+    expect(harness.notifications[0].type).toBe("info");
+    expect(endorsedOf(harness)).toBe("Endorsed");
   });
 
   test("leaves an answer a refresh wrote alone when the request fails late", async ({
