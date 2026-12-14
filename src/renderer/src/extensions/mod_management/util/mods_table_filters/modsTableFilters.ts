@@ -144,6 +144,25 @@ export const categoryIdOf = (
 const isAlwaysKept = (mod: IModWithState): boolean =>
   mod.type === COLLECTION_TYPE || mod.state === "installing";
 
+/** A mod, and the collections each mod belongs to. */
+interface ICollectionIdsOfOptions {
+  /** The mod. */
+  mod: IModWithState;
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
+}
+
+/** The ids of the collections a mod is in, each once, or {@link NO_COLLECTION} alone for none. */
+const collectionIdsOf = ({ mod, memberships }: ICollectionIdsOfOptions): string[] => {
+  const collections = memberships[mod.id] ?? [];
+
+  if (!collections.length) {
+    return [NO_COLLECTION];
+  }
+
+  return [...new Set(collections.map((coll) => coll.id))];
+};
+
 /** A mod, and the collections to look for it in. */
 interface IIsInCollectionOptions {
   /** The mod. */
@@ -158,15 +177,8 @@ interface IIsInCollectionOptions {
  * Whether a mod is in any of the collection ids, or in none when they hold
  * {@link NO_COLLECTION}.
  */
-const isInCollection = ({ mod, collection, memberships }: IIsInCollectionOptions): boolean => {
-  const collections = memberships[mod.id] ?? [];
-
-  if (!collections.length) {
-    return collection.includes(NO_COLLECTION);
-  }
-
-  return collections.some((coll) => collection.includes(coll.id));
-};
+const isInCollection = ({ mod, collection, memberships }: IIsInCollectionOptions): boolean =>
+  collectionIdsOf({ mod, memberships }).some((id) => collection.includes(id));
 
 /** The mods to filter, and what by. */
 export interface IFilterModsOptions {
@@ -265,14 +277,7 @@ export const countModsByCollection = ({
       return;
     }
 
-    const collections = memberships[mod.id] ?? [];
-
-    if (!collections.length) {
-      add(NO_COLLECTION);
-      return;
-    }
-
-    new Set(collections.map((coll) => coll.id)).forEach(add);
+    collectionIdsOf({ mod, memberships }).forEach(add);
   });
 
   return counts;

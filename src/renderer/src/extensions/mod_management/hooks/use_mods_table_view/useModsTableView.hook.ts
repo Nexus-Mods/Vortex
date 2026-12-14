@@ -1,3 +1,4 @@
+import * as _ from "lodash";
 import { useCallback, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
@@ -140,24 +141,27 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
       return NO_MODS_TABLE_FILTERS;
     }
 
-    const { category, collection, ...stored } = storedFilters ?? {};
+    const perGame = Object.fromEntries(
+      PER_GAME_FILTERS.map((key) => [
+        key,
+        storedFilters?.[key]?.[gameId] ?? view.defaults.filters[key],
+      ]),
+    ) as Pick<IModsTableFilters, PerGameFilter>;
 
-    return {
-      ...view.defaults.filters,
-      ...stored,
-      category: category?.[gameId] ?? view.defaults.filters.category,
-      collection: collection?.[gameId] ?? view.defaults.filters.collection,
-    };
+    return { ...view.defaults.filters, ..._.omit(storedFilters, PER_GAME_FILTERS), ...perGame };
   }, [storedFilters, gameId, isSuspended, view.defaults.filters]);
 
-  /** Filters as the view saves them: a change to categories or collections, for the active game alone. */
+  /** Filters as the view saves them: a change to a per-game filter, for the active game alone. */
   const toStored = useCallback(
     (change: Partial<IModsTableFilters>): Partial<ModsTableStoredFilters> => {
-      const { category, collection, ...rest } = change;
-      const forGame = (key: PerGameFilter, ids: string[] | undefined) =>
-        ids && { [key]: { ...(storedFilters?.[key] ?? NO_STORED_IDS), [gameId]: ids } };
+      const perGame = Object.fromEntries(
+        PER_GAME_FILTERS.filter((key) => !!change[key]).map((key) => [
+          key,
+          { ...(storedFilters?.[key] ?? NO_STORED_IDS), [gameId]: change[key] },
+        ]),
+      ) as Partial<Pick<ModsTableStoredFilters, PerGameFilter>>;
 
-      return { ...rest, ...forGame("category", category), ...forGame("collection", collection) };
+      return { ..._.omit(change, PER_GAME_FILTERS), ...perGame };
     },
     [gameId, storedFilters],
   );
