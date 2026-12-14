@@ -35,6 +35,15 @@ const primary = (name: string) => ({
 
 const image = (name: string, title = "") => ({ ...primary(name), id: name, title });
 
+/** The gallery's shape for one of the pictures above. */
+const shown = (name: string, title?: string) => ({
+  url: `${name}.png`,
+  thumbnailUrl: `${name}-thumb.png`,
+  blurredUrl: `${name}-blurred-large.png`,
+  blurredThumbnailUrl: `${name}-blurred.png`,
+  title,
+});
+
 const renderGallery = (mod?: ModSummary) => {
   const client = new QueryClient({ defaultOptions: queryClient.getDefaultOptions() });
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -52,9 +61,7 @@ const renderGallery = (mod?: ModSummary) => {
 /** Renders the mod's gallery and waits for its own images to arrive. */
 const loadedGallery = async (mod: ModSummary) => {
   const view = renderGallery(mod);
-  await waitFor(() =>
-    expect(view.result.current.gallery[0]?.large_thumbnail_url).not.toBe("thumb.png"),
-  );
+  await waitFor(() => expect(view.result.current.images[0]?.thumbnailUrl).not.toBe("thumb.png"));
   return view;
 };
 
@@ -66,21 +73,23 @@ describe("useModGallery", () => {
   it("has no gallery or backdrop without a mod", () => {
     const { result } = renderGallery();
 
-    expect(result.current.gallery).toEqual([]);
+    expect(result.current.images).toEqual([]);
     expect(result.current.backdrop).toBeUndefined();
   });
 
   it("shows the search's thumbnail until the mod's own images arrive", () => {
-    expect(renderGallery(summary("1")).result.current.gallery).toEqual([
+    const { result } = renderGallery(summary("1"));
+
+    expect(result.current.images).toEqual([
       {
         url: "thumb.png",
-        thumbnail_url: "thumb.png",
-        large_thumbnail_url: "thumb.png",
-        blurred_thumbnail_url: "thumb-blurred.png",
-        blurred_large_thumbnail_url: "thumb-blurred.png",
+        thumbnailUrl: "thumb.png",
+        blurredUrl: "thumb-blurred.png",
+        blurredThumbnailUrl: "thumb-blurred.png",
       },
     ]);
-    expect(renderGallery(summary("1", null)).result.current.gallery).toEqual([]);
+    expect(result.current.backdrop?.large_thumbnail_url).toBe("thumb.png");
+    expect(renderGallery(summary("1", null)).result.current.images).toEqual([]);
   });
 
   it("shows the gallery in the authors' order, titled, with the first behind", async () => {
@@ -91,8 +100,9 @@ describe("useModGallery", () => {
 
     const { result } = await loadedGallery(summary("1"));
 
-    expect(result.current.gallery).toEqual([image("a", "Front"), image("b")]);
-    expect(result.current.backdrop).toBe(result.current.gallery[0]);
+    expect(result.current.images).toEqual([shown("a", "Front"), shown("b", "")]);
+    expect(result.current.picked).toBe(0);
+    expect(result.current.backdrop?.large_thumbnail_url).toBe("a-large.png");
   });
 
   it("puts the primary image first when the gallery doesn't have it", async () => {
@@ -100,7 +110,7 @@ describe("useModGallery", () => {
 
     const { result } = await loadedGallery(summary("1"));
 
-    expect(result.current.gallery).toEqual([primary("p"), image("a")]);
+    expect(result.current.images).toEqual([shown("p"), shown("a", "")]);
   });
 
   it("pairs a comparison's after image with its before image, named in its title", async () => {
@@ -121,9 +131,16 @@ describe("useModGallery", () => {
 
     const { result } = await loadedGallery(summary("1"));
 
-    expect(result.current.gallery).toEqual([
-      { ...sizes("57-after.png"), id: "2", title: "At night", before: sizes("57-before.png") },
-      image("b", "[compare] isn't one"),
+    const gallerySizes = (file: string) => ({
+      url: `https://cdn/mods/1/images/57/${file}?v=2#top`,
+      thumbnailUrl: `https://cdn/mods/1/images/thumbnails/57/${file}`,
+      blurredUrl: `https://img/1/tb/large/5/57/${file}`,
+      blurredThumbnailUrl: `https://img/1/tb/med/5/57/${file}`,
+    });
+
+    expect(result.current.images).toEqual([
+      { ...gallerySizes("57-after.png"), title: "At night", before: gallerySizes("57-before.png") },
+      shown("b", "[compare] isn't one"),
     ]);
   });
 
@@ -135,7 +152,7 @@ describe("useModGallery", () => {
 
     const { result } = await loadedGallery(summary("1"));
 
-    expect(result.current.gallery.map(({ url }) => url)).toEqual(["https://cdn/57/after.png"]);
+    expect(result.current.images.map(({ url }) => url)).toEqual(["https://cdn/57/after.png"]);
   });
 
   it("shows nothing for a mod with no images", async () => {
@@ -143,7 +160,7 @@ describe("useModGallery", () => {
 
     const { result } = renderGallery(summary("1"));
 
-    await waitFor(() => expect(result.current.gallery).toEqual([]));
+    await waitFor(() => expect(result.current.images).toEqual([]));
     expect(result.current.backdrop).toBeUndefined();
   });
 
@@ -152,10 +169,38 @@ describe("useModGallery", () => {
     mocks.mods["2"] = { primary_image: null, gallery_images: [image("c")] };
     const { result, rerender } = await loadedGallery(summary("1"));
 
-    act(() => result.current.setBackdrop(result.current.gallery[1]));
+    act(() => result.current.setPicked(1));
+    expect(result.current.picked).toBe(1);
     expect(result.current.backdrop?.url).toBe("b.png");
 
     rerender({ mod: summary("2") });
     await waitFor(() => expect(result.current.backdrop?.url).toBe("c.png"));
+  });
+
+  it("starts a mod's gallery at its first picture when it's opened again", async () => {
+    mocks.mods["1"] = { primary_image: null, gallery_images: [image("a"), image("b"), image("c")] };
+    mocks.mods["2"] = { primary_image: null, gallery_images: [image("d")] };
+    const { result, rerender } = await loadedGallery(summary("1"));
+
+    act(() => result.current.setPicked(2));
+    rerender({ mod: summary("2") });
+    await waitFor(() => expect(result.current.backdrop?.url).toBe("d.png"));
+    rerender({ mod: summary("1") });
+
+    expect(result.current.picked).toBe(0);
+    expect(result.current.backdrop?.url).toBe("a.png");
+  });
+
+  it("starts another mod's gallery at its first picture", async () => {
+    mocks.mods["1"] = { primary_image: null, gallery_images: [image("a"), image("b"), image("c")] };
+    mocks.mods["2"] = { primary_image: null, gallery_images: [image("d"), image("e")] };
+    const { result, rerender } = await loadedGallery(summary("1"));
+
+    act(() => result.current.setPicked(2));
+    rerender({ mod: summary("2") });
+
+    expect(result.current.picked).toBe(0);
+    await waitFor(() => expect(result.current.backdrop?.url).toBe("d.png"));
+    expect(result.current.picked).toBe(0);
   });
 });
