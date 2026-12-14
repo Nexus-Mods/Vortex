@@ -92,7 +92,8 @@ const ownsSelectAll = (target: Element) =>
  *
  * With selectable rows, a click focuses the table, out of the Tab order, and Ctrl+A (Cmd+A on
  * macOS) then selects every row on show, not those in a collapsed group, except from a text
- * field or the aside, which keep their own.
+ * field or the aside, which keep their own. The aside is focusable, so a click on its plain text
+ * focuses it rather than the table.
  */
 export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   columns,
@@ -663,7 +664,6 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
       {!!stickyEnd && <div aria-hidden className="nxm-table-end" />}
 
       {!!aside && (
-        // Focusable, so a click on its plain text keeps focus, and Ctrl+A, in it.
         <div className="nxm-table-aside" tabIndex={-1}>
           {aside}
         </div>
