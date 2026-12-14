@@ -331,7 +331,7 @@ async function purgeModsImpl(
             onProgress: progressBarFor(
               (label, percent) => onProgress(percent, label),
               {
-                [JournalPhase.Applying]: "Removing links",
+                [JournalPhase.Applying]: "Removing files",
                 [JournalPhase.RollingBack]: "Undoing the purge",
               },
               25,

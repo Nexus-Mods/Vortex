@@ -64,7 +64,7 @@ const makeEntries = (): JournalEntry[] => [
   },
   {
     operation: {
-      kind: OperationKind.Link,
+      kind: OperationKind.Add,
       file: makeFileSource("plugin.dll"),
       reason: DestinationState.NewOverOther,
     },
@@ -198,7 +198,7 @@ describe("readJournal", () => {
     expect(await fs.readFile(journalFile, "utf8")).toBe(before);
   });
 
-  const header = JSON.stringify({ type: "header", version: 2, runId: "run", count: 0 });
+  const header = JSON.stringify({ type: "header", version: 3, runId: "run", count: 0 });
 
   test.each([
     ["is empty", ""],
@@ -209,16 +209,16 @@ describe("readJournal", () => {
     ],
     [
       "has an unknown version",
-      `${JSON.stringify({ type: "header", version: 3, runId: "run", count: 0 })}\n`,
+      `${JSON.stringify({ type: "header", version: 4, runId: "run", count: 0 })}\n`,
     ],
     [
       "has fewer entries than its header says",
-      `${JSON.stringify({ type: "header", version: 2, runId: "run", count: 1 })}\n`,
+      `${JSON.stringify({ type: "header", version: 3, runId: "run", count: 1 })}\n`,
     ],
     [
       "has a relative path",
       [
-        JSON.stringify({ type: "header", version: 2, runId: "run", count: 1 }),
+        JSON.stringify({ type: "header", version: 3, runId: "run", count: 1 }),
         JSON.stringify({
           operation: {
             kind: OperationKind.Restore,
@@ -256,7 +256,7 @@ describe("readJournal", () => {
       { length: count },
       (_, index): JournalEntry => ({
         operation: {
-          kind: OperationKind.Link,
+          kind: OperationKind.Add,
           file: makeFileSource(`textures/file_${index}.dds`),
           reason: DestinationState.NewFile,
         },

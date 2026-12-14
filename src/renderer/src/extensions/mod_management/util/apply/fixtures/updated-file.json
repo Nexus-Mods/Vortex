@@ -1,5 +1,5 @@
 {
-  "name": "an updated file is linked once its older version is deleted",
+  "name": "an updated file is added once its older version is deleted",
   "disk": {
     "files": {
       "/fixture-root/game/Data/SkyUI_SE.esp": "SkyUI esp v1",
@@ -13,7 +13,7 @@
   },
   "operations": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DBA",
       "file": {
         "source": "NEXUS",
@@ -24,7 +24,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "DBA",
       "file": {
         "source": "NEXUS",

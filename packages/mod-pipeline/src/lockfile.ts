@@ -55,7 +55,7 @@ const inFolderOf = (folderSource: string, nameSource: string) =>
 
 /**
  * A lockfile's files: one per destination key, in destination order. The later file wins under its
- * own file name, as a deployment links it, in the folder's first spelling, which is the case the
+ * own file name, as a deployment adds it, in the folder's first spelling, which is the case the
  * disk keeps.
  */
 export function lockfileFiles(files: Iterable<FileSource>): FileSource[] {

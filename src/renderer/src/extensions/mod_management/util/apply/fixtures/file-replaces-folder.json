@@ -1,5 +1,5 @@
 {
-  "name": "a file is linked over a folder the run emptied",
+  "name": "a file is added over a folder the run emptied",
   "disk": {
     "files": {
       "/fixture-root/game/Data/SkyUI/config.txt": "SkyUI config",
@@ -13,7 +13,7 @@
   },
   "operations": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DAx",
       "file": {
         "source": "NEXUS",
@@ -24,7 +24,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

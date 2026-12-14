@@ -17,11 +17,11 @@ export function makeRestoreOperation(
 }
 
 /** Deploys SkyUI's plugin. */
-export function makeLinkOperation(
-  overrides: Partial<OperationOf<typeof OperationKind.Link>> = {},
-): OperationOf<typeof OperationKind.Link> {
+export function makeAddOperation(
+  overrides: Partial<OperationOf<typeof OperationKind.Add>> = {},
+): OperationOf<typeof OperationKind.Add> {
   return {
-    kind: OperationKind.Link,
+    kind: OperationKind.Add,
     file: makeNexusFileSource(),
     reason: DestinationState.NewFile,
     ...overrides,
@@ -29,11 +29,11 @@ export function makeLinkOperation(
 }
 
 /** Removes SkyUI's plugin. */
-export function makeUnlinkOperation(
-  overrides: Partial<OperationOf<typeof OperationKind.Unlink>> = {},
-): OperationOf<typeof OperationKind.Unlink> {
+export function makeRemoveOperation(
+  overrides: Partial<OperationOf<typeof OperationKind.Remove>> = {},
+): OperationOf<typeof OperationKind.Remove> {
   return {
-    kind: OperationKind.Unlink,
+    kind: OperationKind.Remove,
     file: makeNexusFileSource(),
     reason: DestinationState.Removed,
     ...overrides,

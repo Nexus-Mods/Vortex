@@ -58,7 +58,7 @@
       "destinationPath": "/fixture-root/game/Data/SkyUI_SE.esp"
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "CBA",
       "file": {
         "source": "NEXUS",

@@ -13,9 +13,9 @@ import { describe, expect, test, vi } from "vitest";
 import { newJournal, startJournal, unreadableJournal } from "@/test-utils/journal";
 import { makeNexusFileSource } from "@/test-utils/lockfileBuilders";
 import {
-  makeLinkOperation,
+  makeAddOperation,
+  makeRemoveOperation,
   makeRestoreOperation,
-  makeUnlinkOperation,
 } from "@/test-utils/operationBuilders";
 
 import { BACKUP_TAG } from "../LinkingDeployment";
@@ -51,8 +51,8 @@ const keptPathOf = (_destinationPath: string, runId: string, entryIndex: number)
 const fileNamed = (name: string) =>
   makeNexusFileSource({ fileHash: name, destinationPath: inGame(name) });
 const restore = (name: string) => makeRestoreOperation({ destinationPath: inGame(name) });
-const unlink = (name: string) => makeUnlinkOperation({ file: fileNamed(name) });
-const link = (name: string) => makeLinkOperation({ file: fileNamed(name) });
+const remove = (name: string) => makeRemoveOperation({ file: fileNamed(name) });
+const add = (name: string) => makeAddOperation({ file: fileNamed(name) });
 
 const stagedFiles: StagedFiles = { pathOf: (file) => inStaging(file.fileHash) };
 
@@ -140,12 +140,12 @@ function heldTaggedFolder() {
   return { tagPath, withDeployedFile };
 }
 
-const unlinkInHeldFolder = (
+const removeInHeldFolder = (
   fs: FileSystem,
   journal: JournalStorage,
   recordDeployment?: () => Promise<void>,
 ) =>
-  apply([unlink("SkyUI/a.dll")], {
+  apply([remove("SkyUI/a.dll")], {
     ...optionsOn(fs, journal),
     backupPathOf,
     keptPathOf,
@@ -204,7 +204,7 @@ describe("apply", () => {
       filePath.path === inGame(files[3]) ? Promise.reject(busy()) : deleteFile(filePath),
     );
 
-    const result = await runApply(fs, files.map(unlink), await newJournal());
+    const result = await runApply(fs, files.map(remove), await newJournal());
 
     expectStatus(result, ApplyStatus.RolledBack);
     expect(result.failedAt?.index).toBe(3);
@@ -225,7 +225,7 @@ describe("apply", () => {
 
     const result = await runApply(
       fs,
-      [link("p/q/a.dll"), link("p/b.dll"), link("missing.dll")],
+      [add("p/q/a.dll"), add("p/b.dll"), add("missing.dll")],
       await newJournal(),
     );
 
@@ -238,7 +238,7 @@ describe("apply", () => {
     const journal = await newJournal();
     const failing = { ...journal, remove: () => Promise.reject(new Error("held by a scanner")) };
 
-    const result = await runApply(fs, [link("a.dll")], failing);
+    const result = await runApply(fs, [add("a.dll")], failing);
 
     expectStatus(result, ApplyStatus.Unfinished);
     const after = await snapshot(fs);
@@ -251,7 +251,7 @@ describe("apply", () => {
     const fs = seed({ staged: ["a.dll", "b.dll", "c.dll"] });
     const onProgress = vi.fn<NonNullable<RunOptions["onProgress"]>>();
 
-    await apply([link("a.dll"), link("b.dll"), link("c.dll")], {
+    await apply([add("a.dll"), add("b.dll"), add("c.dll")], {
       ...optionsOn(fs, await newJournal()),
       backupPathOf,
       keptPathOf,
@@ -270,7 +270,7 @@ describe("apply", () => {
     const fs = seed({ staged: ["a.dll", "b.dll"] });
     const onProgress = vi.fn<NonNullable<RunOptions["onProgress"]>>();
 
-    const result = await apply([link("a.dll"), link("missing.dll"), link("b.dll")], {
+    const result = await apply([add("a.dll"), add("missing.dll"), add("b.dll")], {
       ...optionsOn(fs, await newJournal()),
       backupPathOf,
       keptPathOf,
@@ -290,7 +290,7 @@ describe("apply", () => {
   test("a progress callback that fails leaves the step it reported in place", async () => {
     const fs = seed({ staged: ["a.dll"] });
 
-    const running = apply([link("a.dll")], {
+    const running = apply([add("a.dll")], {
       ...optionsOn(fs, await newJournal()),
       backupPathOf,
       keptPathOf,
@@ -310,7 +310,7 @@ describe("apply", () => {
     const journal = await newJournal();
     const recorded: unknown[] = [];
 
-    const result = await apply([link("a.dll")], {
+    const result = await apply([add("a.dll")], {
       ...optionsOn(fs, journal),
       backupPathOf,
       keptPathOf,
@@ -318,7 +318,7 @@ describe("apply", () => {
       recordDeployment: async (entries) => {
         recorded.push({
           entries,
-          linked: (await snapshot(fs))[inGame("a.dll")] !== undefined,
+          added: (await snapshot(fs))[inGame("a.dll")] !== undefined,
           journal: await journalStatusOf(journal),
         });
       },
@@ -327,8 +327,8 @@ describe("apply", () => {
     expectStatus(result, ApplyStatus.Applied);
     expect(recorded).toEqual([
       {
-        entries: [{ operation: link("a.dll"), stagedPath: inStaging("a.dll") }],
-        linked: true,
+        entries: [{ operation: add("a.dll"), stagedPath: inStaging("a.dll") }],
+        added: true,
         journal: JournalReadStatus.Found,
       },
     ]);
@@ -339,7 +339,7 @@ describe("apply", () => {
     const journal = await newJournal();
     const recorded: unknown[] = [];
 
-    const result = await apply([link("a.dll")], {
+    const result = await apply([add("a.dll")], {
       ...optionsOn(fs, journal),
       backupPathOf,
       keptPathOf,
@@ -354,7 +354,7 @@ describe("apply", () => {
       recordDeployment: (entries) => Promise.resolve(void recorded.push(entries)),
     });
     expectStatus(resumed, ApplyStatus.Applied);
-    expect(recorded).toEqual([[{ operation: link("a.dll"), stagedPath: inStaging("a.dll") }]]);
+    expect(recorded).toEqual([[{ operation: add("a.dll"), stagedPath: inStaging("a.dll") }]]);
     expect(await journalStatusOf(journal)).toBe(JournalReadStatus.None);
   });
 
@@ -362,7 +362,7 @@ describe("apply", () => {
     const fs = seed({ staged: ["a.dll"] });
     const recorded: unknown[] = [];
 
-    const result = await apply([link("a.dll"), link("missing.dll")], {
+    const result = await apply([add("a.dll"), add("missing.dll")], {
       ...optionsOn(fs, await newJournal()),
       backupPathOf,
       keptPathOf,
@@ -378,7 +378,7 @@ describe("apply", () => {
     const { tagPath, withDeployedFile } = heldTaggedFolder();
     const fs = await withDeployedFile();
 
-    const result = await unlinkInHeldFolder(fs, await newJournal());
+    const result = await removeInHeldFolder(fs, await newJournal());
 
     expectStatus(result, ApplyStatus.Applied);
     const after = await snapshot(fs);
@@ -392,7 +392,7 @@ describe("apply", () => {
     fs.tagWritesFail = true;
     const recordDeployment = vi.fn(() => Promise.resolve());
 
-    const result = await unlinkInHeldFolder(fs, await newJournal(), recordDeployment);
+    const result = await removeInHeldFolder(fs, await newJournal(), recordDeployment);
 
     expectStatus(result, ApplyStatus.Applied);
     expect(recordDeployment).toHaveBeenCalledOnce();
@@ -404,7 +404,7 @@ describe("apply", () => {
     fs.tagWritesFail = true;
     const journal = await newJournal();
     const failing = { ...journal, remove: () => Promise.reject(new Error("held by a scanner")) };
-    expectStatus(await unlinkInHeldFolder(fs, failing), ApplyStatus.Unfinished);
+    expectStatus(await removeInHeldFolder(fs, failing), ApplyStatus.Unfinished);
     fs.isHeld = false;
     fs.tagWritesFail = false;
 
@@ -422,7 +422,7 @@ describe("apply", () => {
     fs.tagWritesFail = true;
     const journal = await newJournal();
     const failing = { ...journal, remove: () => Promise.reject(new Error("held by a scanner")) };
-    expectStatus(await unlinkInHeldFolder(fs, failing), ApplyStatus.Unfinished);
+    expectStatus(await removeInHeldFolder(fs, failing), ApplyStatus.Unfinished);
     fs.isHeld = false;
     fs.tagWritesFail = false;
 
@@ -444,7 +444,7 @@ describe("apply", () => {
     const fs = new TwoDrivesFS(builder.dir(qualified(OTHER_DRIVE)).store);
     const before = await snapshot(fs);
 
-    const result = await apply([unlink("a.dll")], {
+    const result = await apply([remove("a.dll")], {
       ...optionsOn(fs, await newJournal()),
       backupPathOf,
       keptPathOf: () => keptPath,
@@ -462,7 +462,7 @@ describe("apply", () => {
       const before = await snapshot(fs);
       const journal = await newJournal();
 
-      const result = await apply([link("a.dll")], {
+      const result = await apply([add("a.dll")], {
         ...optionsOn(fs, journal),
         backupPathOf,
         keptPathOf,
@@ -481,7 +481,7 @@ describe("apply", () => {
       const journal = await newJournal();
       await (await startJournal(journal, [], RUN_ID)).close();
 
-      const result = await runApply(fs, [link("a.dll")], journal);
+      const result = await runApply(fs, [add("a.dll")], journal);
 
       expectStatus(result, ApplyStatus.Refused);
       expect(result.reason).toBe(RefusalReason.JournalExists);
@@ -495,7 +495,7 @@ describe("apply", () => {
       await (await startJournal(journal, [], RUN_ID)).close();
       const lookedTooEarly = { ...journal, read: () => Promise.resolve(undefined) };
 
-      const result = await runApply(fs, [link("a.dll")], lookedTooEarly);
+      const result = await runApply(fs, [add("a.dll")], lookedTooEarly);
 
       expectStatus(result, ApplyStatus.Refused);
       expect(result.reason).toBe(RefusalReason.JournalExists);
@@ -506,7 +506,7 @@ describe("apply", () => {
       const fs = seed({ staged: ["a.dll"] });
       const journal = await unreadableJournal();
 
-      const result = await runApply(fs, [link("a.dll")], journal);
+      const result = await runApply(fs, [add("a.dll")], journal);
 
       expectStatus(result, ApplyStatus.Refused);
       expect(result.reason).toBe(RefusalReason.JournalUnavailable);
@@ -543,8 +543,8 @@ describe("resumeApply", () => {
     const writer = await startJournal(
       journal,
       [
-        { operation: link("a.dll"), stagedPath: inStaging("a.dll") },
-        { operation: link("b.dll"), stagedPath: inStaging("b.dll") },
+        { operation: add("a.dll"), stagedPath: inStaging("a.dll") },
+        { operation: add("b.dll"), stagedPath: inStaging("b.dll") },
       ],
       RUN_ID,
     );
@@ -584,13 +584,13 @@ describe("resumeApply", () => {
   test.each([
     ["marked done as kept", true],
     ["moved before a kill, not marked", false],
-  ])("reports a file an UNLINK kept %s", async (_, markedDone) => {
+  ])("reports a file a REMOVE kept %s", async (_, markedDone) => {
     const keptPath = keptPathOf(inGame("a.dll"), RUN_ID, 0);
     const fs = seed({ staged: ["a.dll"], other: { [keptPath]: "my edit" } });
     const journal = await newJournal();
     const writer = await startJournal(
       journal,
-      [{ operation: unlink("a.dll"), stagedPath: inStaging("a.dll"), keptPath }],
+      [{ operation: remove("a.dll"), stagedPath: inStaging("a.dll"), keptPath }],
       RUN_ID,
     );
     if (markedDone) {
@@ -612,7 +612,7 @@ describe("resumeApply", () => {
     const journal = await newJournal();
     const writer = await startJournal(
       journal,
-      [{ operation: link("a.dll"), stagedPath: inStaging("a.dll") }],
+      [{ operation: add("a.dll"), stagedPath: inStaging("a.dll") }],
       RUN_ID,
     );
     await writer.startRollback();
@@ -631,7 +631,7 @@ describe("rollback", () => {
     const journal = await newJournal();
     const writer = await startJournal(
       journal,
-      [{ operation: link("new/a.dll"), stagedPath: inStaging("new/a.dll") }],
+      [{ operation: add("new/a.dll"), stagedPath: inStaging("new/a.dll") }],
       RUN_ID,
     );
     await writer.markChanging(0);
@@ -643,12 +643,12 @@ describe("rollback", () => {
     expect(await snapshot(fs)).toHaveProperty([inGame("new/mine.txt")]);
   });
 
-  test("fails and keeps the journal when a LINK's destination is no longer ours", async () => {
+  test("fails and keeps the journal when an ADD's destination is no longer ours", async () => {
     const fs = seed({ staged: ["a.dll"], other: { [inGame("a.dll")]: "someone else's" } });
     const journal = await newJournal();
     const writer = await startJournal(
       journal,
-      [{ operation: link("a.dll"), stagedPath: inStaging("a.dll") }],
+      [{ operation: add("a.dll"), stagedPath: inStaging("a.dll") }],
       RUN_ID,
     );
     await writer.markChanging(0);

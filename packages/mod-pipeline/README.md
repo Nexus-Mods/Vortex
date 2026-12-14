@@ -45,8 +45,8 @@ as decimal strings. `z.encode(DiskScanSchema, scan)` gives that form back, since
 `plan` is a three way merge per destination of the current lockfile, the previous
 lockfile (absent on a first run) and a `DiskScan` the caller takes beforehand; it
 never touches the disk. `OPERATIONS_BY_STATE` in `src/plan.ts` is the decision table and
-documents each state. LINK and UNLINK name no method: Apply deploys with the
-game's deployment method (hardlink, symlink or move). Each operation's `reason` is
+documents each state. ADD and REMOVE name no method: Apply picks how a file is
+added or removed. Each operation's `reason` is
 the `DestinationState` code of the destination that needs it.
 
 `planDestinations` gives every destination's state, inputs and operations, including
@@ -54,16 +54,16 @@ those that need none; `plan` flattens and reorders its operations.
 
 The rules the table encodes:
 
-- What the previous lockfile deployed is ours: it is unlinked, never backed up.
+- What the previous lockfile deployed is ours: it is removed, never backed up.
   Anything else in the way is backed up first, even when it has the current
   content, so a game file we take over is never lost when the mod goes.
 - A file is the same only when both its content and its origin are, so the same
-  bytes from another mod relink and a symlink never points into a removed mod.
+  bytes from another mod are added again and a symlink never points into a removed mod.
 - An entry the scan did not hash (`D`) counts as what the previous lockfile
   deployed there. The v1 scan hashes nothing, so in v1 an edit made outside
   Vortex is overwritten; the rows that compare disk content need a scan that
   hashes, and the fixtures cover them.
-- BACKUP and UNLINK run before every LINK, so each LINK lands on an empty path
+- BACKUP and REMOVE run before every ADD, so each ADD lands on an empty path
   and a file and a folder of ours can swap places.
 - Files on disk that neither lockfile lists are left alone.
 - Paths match ignoring letter case, as on Windows. A destination keeps the first

@@ -1,5 +1,5 @@
 {
-  "name": "an unhashed link to a removed file is unlinked",
+  "name": "an unhashed link to a file no longer in the lockfile is removed",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -44,7 +44,7 @@
   },
   "expected": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DAx",
       "file": {
         "source": "NEXUS",

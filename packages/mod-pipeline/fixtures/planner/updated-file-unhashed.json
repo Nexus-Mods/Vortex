@@ -1,5 +1,5 @@
 {
-  "name": "an updated file is linked once its unhashed older version is unlinked",
+  "name": "an updated file is added once its unhashed older version is removed",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -52,7 +52,7 @@
   },
   "expected": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DBA",
       "file": {
         "source": "NEXUS",
@@ -63,7 +63,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "DBA",
       "file": {
         "source": "NEXUS",

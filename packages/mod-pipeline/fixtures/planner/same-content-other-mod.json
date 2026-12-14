@@ -1,5 +1,5 @@
 {
-  "name": "the same content from another mod is relinked",
+  "name": "the same content from another mod is added again",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -53,7 +53,7 @@
   },
   "expected": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "BBA",
       "file": {
         "source": "NEXUS",
@@ -64,7 +64,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "BBA",
       "file": {
         "source": "NEXUS",

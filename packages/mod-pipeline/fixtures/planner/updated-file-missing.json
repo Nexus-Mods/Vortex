@@ -1,5 +1,5 @@
 {
-  "name": "an updated file whose older version is gone is linked",
+  "name": "an updated file whose older version is gone is added",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -45,7 +45,7 @@
   },
   "expected": [
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xBA",
       "file": {
         "source": "NEXUS",

@@ -51,7 +51,7 @@ export interface RunOptions {
     headerDetails: JournalHeaderDetails,
   ) => Promise<void>;
   /**
-   * the tag the run gives the folders a LINK makes; without it they are untagged and no folder the
+   * the tag the run gives the folders an ADD makes; without it they are untagged and no folder the
    * run empties is removed
    */
   folderTag?: FolderTag;
@@ -286,8 +286,8 @@ interface Run {
   removedFolders: RemovedFolder[];
 }
 
-/** Whether the LINK at `index` may have removed an empty folder at its destination. */
-const linkRemovedAFolder = (run: Run, index: number) =>
+/** Whether the ADD at `index` may have removed an empty folder at its destination. */
+const addMayHaveRemovedFolder = (run: Run, index: number) =>
   run.removedFolders.some((folder) => "index" in folder && folder.index === index);
 
 function addFolder(folders: Map<number, string[]>, index: number, path: string): void {
@@ -328,7 +328,7 @@ function entriesFor(
       case OperationKind.Restore:
         entries.push({ operation, backupPath: backupPathOf(destinationPath) });
         break;
-      case OperationKind.Link: {
+      case OperationKind.Add: {
         const stagedPath = stagedFiles.pathOf(operation.file);
         if (stagedPath === undefined) {
           return refused(RefusalReason.NoStagedFile, { path: destinationPath });
@@ -336,7 +336,7 @@ function entriesFor(
         entries.push({ operation, stagedPath });
         break;
       }
-      case OperationKind.Unlink:
+      case OperationKind.Remove:
         entries.push({
           operation,
           stagedPath: stagedFiles.pathOf(operation.file),
@@ -428,7 +428,7 @@ const isStagedFile = async (
   stagedPath !== undefined &&
   destinationId === (await idAt(fs, stagedPath));
 
-/** Settles a LINK that couldn't link straight away, from what was at its destination. */
+/** Settles an ADD that couldn't link straight away, from what was at its destination. */
 async function linkFromDisk(
   run: Run,
   index: number,
@@ -472,7 +472,7 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
       await moveInto(run, index, destinationPath, backupPathIn(entry));
       return;
     }
-    case OperationKind.Unlink: {
+    case OperationKind.Remove: {
       const destinationId = await idAt(fs, destinationPath);
       if (await isStagedFile(fs, destinationId, stagedPath)) {
         await markChanging(run, index);
@@ -490,9 +490,9 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
       }
       return;
     }
-    case OperationKind.Link: {
+    case OperationKind.Add: {
       if (stagedPath === undefined) {
-        throw new Error(`no staged file to link at ${destinationPath}`);
+        throw new Error(`no staged file to add at ${destinationPath}`);
       }
       const destinationId = await idAt(fs, destinationPath);
       if (!(await isStagedFile(fs, destinationId, stagedPath))) {
@@ -504,7 +504,7 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
           await linkFromDisk(run, index, destinationPath, stagedPath, destinationId);
         }
       }
-      // also when the link is already there, for a run killed before its folders were tagged
+      // also when the file is already there, for a run killed before its folders were tagged
       const { folderTag } = run;
       if (folderTag !== undefined) {
         for (const folder of run.createdFolders.get(index) ?? []) {
@@ -548,7 +548,7 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
   const { operation, stagedPath } = entry;
   const destinationPath = destinationOf(operation);
   switch (operation.kind) {
-    case OperationKind.Link: {
+    case OperationKind.Add: {
       const destinationId = await idAt(fs, destinationPath);
       if (destinationId === undefined) {
         return;
@@ -557,8 +557,8 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
         await fs.delete(qualified(destinationPath));
       } else if (
         run.done.has(index) &&
-        // a folder this LINK removed, put back by an undo a kill cut short
-        !linkRemovedAFolder(run, index)
+        // a folder this ADD removed, put back by an undo a kill cut short
+        !addMayHaveRemovedFolder(run, index)
       ) {
         throw new Error(`something else is at ${destinationPath}`);
       }
@@ -574,7 +574,7 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
       }
       return;
     }
-    case OperationKind.Unlink: {
+    case OperationKind.Remove: {
       const keptPath = keptPathIn(entry);
       if ((await idAt(fs, keptPath)) !== undefined) {
         await moveOnDrive(fs, keptPath, destinationPath);
@@ -629,7 +629,7 @@ async function undoFolders(run: Run, index: number, entry: JournalEntry): Promis
       await removeFolderIfEmpty(run.fs, folder, run.folderTag);
     }
   }
-  if (linkRemovedAFolder(run, index)) {
+  if (addMayHaveRemovedFolder(run, index)) {
     const folder = destinationOf(entry.operation);
     if ((await idAt(run.fs, folder)) === undefined) {
       await run.fs.createDirectory(qualified(folder));
@@ -699,7 +699,7 @@ const warnFolderStays = (message: string, folder: string, err: unknown) =>
   log("warn", message, { folder, error: getErrorMessageOrDefault(err) });
 
 /**
- * Removes the tagged folders the run's UNLINKs and BACKUPs left holding only their tag, deepest
+ * Removes the tagged folders the run's REMOVEs and BACKUPs left holding only their tag, deepest
  * first, recording each first. A folder whose listing or removal fails stays, tagged where it can
  * be, with the folders above it; a failure to record ends the run unfinished.
  */
@@ -717,7 +717,7 @@ async function removeEmptiedTaggedFolders(run: Run): Promise<void> {
   };
   for (const { operation } of run.entries) {
     const destinationPath = destinationOf(operation);
-    if (operation.kind === OperationKind.Unlink || operation.kind === OperationKind.Backup) {
+    if (operation.kind === OperationKind.Remove || operation.kind === OperationKind.Backup) {
       for (const folder of parentFolders(destinationPath)) {
         if (foldersAboveRemovedFiles.has(folder)) {
           break;
@@ -725,7 +725,7 @@ async function removeEmptiedTaggedFolders(run: Run): Promise<void> {
         foldersAboveRemovedFiles.add(folder);
       }
     } else {
-      // a LINK, RESTORE or WRITE leaves a file there
+      // an ADD, RESTORE or WRITE leaves a file there
       keepFoldersAbove(destinationPath);
     }
   }
@@ -849,16 +849,16 @@ const STEP_BATCH = 64;
 
 /**
  * The entries not done, in batches of up to {@link STEP_BATCH} that run at once. A batch holds one
- * operation kind and the kinds keep their order. Only an UNLINK batch takes several entries in one
+ * operation kind and the kinds keep their order. Only a REMOVE batch takes several entries in one
  * folder, as Windows creates several files in one folder at once far slower than one at a time.
  */
 function* batchesOf(run: Run): Generator<number[]> {
   const pending = [...run.entries.keys()].filter((index) => !run.done.has(index));
   const kindOf = (index: number) => run.entries[index].operation.kind;
-  // a batch takes the next entry of each of its lanes: an UNLINK is a lane of its own
+  // a batch takes the next entry of each of its lanes: a REMOVE is a lane of its own
   const laneOf = (index: number) => {
     const [folder = ""] = parentFolders(destinationOf(run.entries[index].operation));
-    return kindOf(index) === OperationKind.Unlink ? index : pathKeyOf(folder);
+    return kindOf(index) === OperationKind.Remove ? index : pathKeyOf(folder);
   };
   for (let start = 0; start < pending.length; ) {
     let end = start + 1;

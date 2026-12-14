@@ -297,7 +297,7 @@ type PluginsTxtFile = (typeof PluginsTxtFile)[keyof typeof PluginsTxtFile];
 /** The journal file the failure messages name. */
 const JOURNAL_FILE = path.join("userData", "skyrimse", "apply", "journal.ndjson");
 
-test("a deployment through Apply links the mod's files, saves their manifest and gives the entries saved", async () => {
+test("a deployment through Apply adds the mod's files, saves their manifest and gives the entries saved", async () => {
   const { game, planAndApplyWith, isModFileDeployed } = await makeGameWithUndeployedMod();
 
   const savedManifestFiles = await planAndApplyWith(await newJournal());
@@ -689,7 +689,7 @@ test("a deployment Apply rolls back fails, naming the step that failed", async (
   failEvery("createLink");
 
   await expect(planAndApplyWith(await newJournal())).rejects.toThrow(
-    /failed at step 1, LINK .*mod\.esp, .*, and was undone/,
+    /failed at step 1, ADD .*mod\.esp, .*, and was undone/,
   );
 
   expect(await isModFileDeployed()).toBe(false);
@@ -781,7 +781,7 @@ test("a purge Apply rolls back fails, naming the step, and leaves the deployment
   failEvery("delete");
 
   await expect(planAndApplyPurgeWith(await newJournal())).rejects.toThrow(
-    /failed at step 1, UNLINK .*mod\.esp, .*, and was undone/,
+    /failed at step 1, REMOVE .*mod\.esp, .*, and was undone/,
   );
 
   expect(await isModFileDeployed()).toBe(true);
@@ -804,7 +804,7 @@ test("settling reports the progress of the run it finishes", async () => {
   expect(onProgress).toHaveBeenLastCalledWith(1, 1, JournalPhase.Applying);
 });
 
-test("a deployment through Apply reports its progress as it links the mod's files", async () => {
+test("a deployment through Apply reports its progress as it adds the mod's files", async () => {
   const { planAndApplyWith } = await makeGameWithUndeployedMod();
   const onProgress = vi.fn<NonNullable<RunOptions["onProgress"]>>();
 

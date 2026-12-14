@@ -240,7 +240,7 @@ async function makeGameWithStagedMod(enabled: boolean, otherMods: IMod[] = []) {
 /** Where a plan says the file of each of its operations of `kind` is staged. */
 function stagedPathsOf(
   plan: DeploymentPlan | undefined,
-  kind: typeof OperationKind.Link | typeof OperationKind.Unlink,
+  kind: typeof OperationKind.Add | typeof OperationKind.Remove,
 ) {
   if (plan === undefined) {
     return [];
@@ -277,25 +277,25 @@ const operationsOf = (plan: DeploymentPlan | undefined) =>
     operations.map(({ kind }) => ({ kind, path: destinationPath })),
   );
 
-test("a deployment's plan says where each file it links is staged", async () => {
+test("a deployment's plan says where each file it adds is staged", async () => {
   const { mod, stagedPathOf, deploy } = await makeGameWithStagedMod(true);
 
   const plan = await deploy();
 
-  expect(stagedPathsOf(plan, OperationKind.Link)).toEqual([toPortablePath(stagedPathOf(mod))]);
+  expect(stagedPathsOf(plan, OperationKind.Add)).toEqual([toPortablePath(stagedPathOf(mod))]);
 });
 
-test("a deployment's plan says where each file it unlinks is staged", async () => {
+test("a deployment's plan says where each file it removes is staged", async () => {
   const { game, mod, stagedPathOf, deploy } = await makeGameWithStagedMod(true);
   await saveModManifest(game, mod);
   setModEnabled(game, MOD_ID, false);
 
   const plan = await deploy();
 
-  expect(stagedPathsOf(plan, OperationKind.Unlink)).toEqual([toPortablePath(stagedPathOf(mod))]);
+  expect(stagedPathsOf(plan, OperationKind.Remove)).toEqual([toPortablePath(stagedPathOf(mod))]);
 });
 
-test("a destination another mod takes over unlinks its old mod's copy and links the new one's", async () => {
+test("a destination another mod takes over removes its old mod's copy and adds the new one's", async () => {
   const otherMod = makeStagedMod(OTHER_MOD_ID, {
     rules: [{ type: "after", reference: { id: MOD_ID } }],
   });
@@ -305,8 +305,8 @@ test("a destination another mod takes over unlinks its old mod's copy and links 
 
   const plan = await deploy();
 
-  expect(stagedPathsOf(plan, OperationKind.Unlink)).toEqual([toPortablePath(stagedPathOf(mod))]);
-  expect(stagedPathsOf(plan, OperationKind.Link)).toEqual([toPortablePath(stagedPathOf(otherMod))]);
+  expect(stagedPathsOf(plan, OperationKind.Remove)).toEqual([toPortablePath(stagedPathOf(mod))]);
+  expect(stagedPathsOf(plan, OperationKind.Add)).toEqual([toPortablePath(stagedPathOf(otherMod))]);
 });
 
 test("a deployment after a mod was deployed on its own plans nothing for that mod", async () => {
@@ -342,7 +342,7 @@ test("a deployment after one that stopped partway plans from the manifests it le
 
   setModEnabled(game, MOD_ID, true);
   await plan();
-  // the deployment links the file and saves its manifest, then fails before it finishes
+  // the deployment adds the file and saves its manifest, then fails before it finishes
   await writeDeployed("mod");
   await saveModManifest(game, mod);
 
@@ -366,7 +366,7 @@ test("a deployment after one that couldn't place a file plans that file again", 
 
   expect(operationsOf(await deploy())).toEqual([
     { kind: OperationKind.Backup, path: toPortablePath(deployedPath) },
-    { kind: OperationKind.Link, path: toPortablePath(deployedPath) },
+    { kind: OperationKind.Add, path: toPortablePath(deployedPath) },
   ]);
 });
 
@@ -383,7 +383,7 @@ test("a deployment plans the mods of the profile it deploys, active or not", asy
   });
 
   expect(operationsOf(await deploy(otherProfileId))).toEqual([
-    { kind: OperationKind.Unlink, path: toPortablePath(deployedPath) },
+    { kind: OperationKind.Remove, path: toPortablePath(deployedPath) },
   ]);
 });
 
@@ -399,7 +399,7 @@ test("a deployment after a purge plans from the manifests the purge left", async
 
   expect(operationsOf(await deploy())).toEqual([
     { kind: OperationKind.Backup, path: toPortablePath(deployedPath) },
-    { kind: OperationKind.Link, path: toPortablePath(deployedPath) },
+    { kind: OperationKind.Add, path: toPortablePath(deployedPath) },
   ]);
 });
 
@@ -535,13 +535,13 @@ test("a failed plan run reports the kind of its error", async () => {
   expect(figures.error_kind).toBeDefined();
 });
 
-test("a purge plan unlinks the files a deployment through Apply linked", async () => {
+test("a purge plan removes the files a deployment through Apply added", async () => {
   const { game, deployedPath, applyDeploy, planPurge } = await makeGameWithStagedMod(false);
   setModEnabled(game, MOD_ID, true);
   await applyDeploy(await newJournal());
 
   expect(operationsOf((await planPurge())?.plan)).toEqual([
-    { kind: OperationKind.Unlink, path: toPortablePath(deployedPath) },
+    { kind: OperationKind.Remove, path: toPortablePath(deployedPath) },
   ]);
 });
 
@@ -558,7 +558,7 @@ test("an applied purge plan puts back the game file the deployment backed up", a
   expect(new TextDecoder().decode(contents)).toBe("original");
 });
 
-test("a deployment after a purge through Apply links the mod again", async () => {
+test("a deployment after a purge through Apply adds the mod again", async () => {
   const { game, deployedPath, applyDeploy, applyPurge, deploy } =
     await makeGameWithStagedMod(false);
   setModEnabled(game, MOD_ID, true);
@@ -566,7 +566,7 @@ test("a deployment after a purge through Apply links the mod again", async () =>
   await applyPurge(await newJournal());
 
   expect(operationsOf(await deploy())).toEqual([
-    { kind: OperationKind.Link, path: toPortablePath(deployedPath) },
+    { kind: OperationKind.Add, path: toPortablePath(deployedPath) },
   ]);
 });
 

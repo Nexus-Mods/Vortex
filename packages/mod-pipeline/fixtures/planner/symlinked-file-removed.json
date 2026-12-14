@@ -1,5 +1,5 @@
 {
-  "name": "a removed symlinked file is unlinked",
+  "name": "a symlinked file no longer in the lockfile is removed",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -45,7 +45,7 @@
   },
   "expected": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "AAx",
       "file": {
         "source": "NEXUS",

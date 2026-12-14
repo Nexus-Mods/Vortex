@@ -1,5 +1,5 @@
 {
-  "name": "a LINK over a file that appeared since the scan rolls the run back",
+  "name": "an ADD over a file that appeared since the scan rolls the run back",
   "disk": {
     "files": {
       "/fixture-root/game/Data/SkyUI_SE.esp": "someone else's esp",
@@ -13,7 +13,7 @@
   },
   "operations": [
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",
@@ -24,7 +24,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

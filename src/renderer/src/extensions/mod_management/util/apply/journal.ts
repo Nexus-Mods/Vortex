@@ -35,7 +35,7 @@ export interface JournalEntry {
   stagedPath?: string;
   /** where a BACKUP moves the game's original and a RESTORE finds it; resolved when the run starts */
   backupPath?: string;
-  /** where an UNLINK or a BACKUP sets its file aside; resolved when the run starts */
+  /** where a REMOVE or a BACKUP sets its file aside; resolved when the run starts */
   keptPath?: string;
 }
 
@@ -89,7 +89,7 @@ export interface Journal extends JournalHeaderDetails {
 }
 
 /**
- * A folder a run may have removed: an empty one at a LINK's destination, named by the LINK's
+ * A folder a run may have removed: an empty one at an ADD's destination, named by the ADD's
  * entry, or one that held only its tag once the run's steps emptied it, named by its path.
  */
 export type RemovedFolder = { index: number } | { path: string };
@@ -124,7 +124,7 @@ export interface JournalWriter {
   finish(): Promise<void>;
 }
 
-const JOURNAL_VERSION = 2;
+const JOURNAL_VERSION = 3;
 const NEWLINE = 0x0a;
 
 const LineType = {

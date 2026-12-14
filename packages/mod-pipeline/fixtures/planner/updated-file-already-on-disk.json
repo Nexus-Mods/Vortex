@@ -1,5 +1,5 @@
 {
-  "name": "an updated file the pipeline did not place is backed up before linking",
+  "name": "an updated file the pipeline did not place is backed up before adding",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -58,7 +58,7 @@
       "destinationPath": "/fixture-root/game/Data/SkyUI_SE.esp"
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "ABA",
       "file": {
         "source": "NEXUS",

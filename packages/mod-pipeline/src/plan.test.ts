@@ -206,7 +206,7 @@ describe("planDestinations", () => {
         disk: undefined,
         previous: undefined,
         current: added,
-        operations: [{ kind: OperationKind.Link, file: added, reason: DestinationState.NewFile }],
+        operations: [{ kind: OperationKind.Add, file: added, reason: DestinationState.NewFile }],
       },
     ]);
   });
@@ -240,7 +240,7 @@ describe("BACKUP", () => {
         destinationPath: added.destinationPath,
         reason: DestinationState.NewOverUnhashed,
       },
-      { kind: OperationKind.Link, file: added, reason: DestinationState.NewOverUnhashed },
+      { kind: OperationKind.Add, file: added, reason: DestinationState.NewOverUnhashed },
     ]);
   });
 
@@ -254,7 +254,7 @@ describe("BACKUP", () => {
         reason: DestinationState.NewOverUnhashed,
         setAside: KeptReason.LinkedElsewhere,
       },
-      { kind: OperationKind.Link, file: added, reason: DestinationState.NewOverUnhashed },
+      { kind: OperationKind.Add, file: added, reason: DestinationState.NewOverUnhashed },
     ]);
   });
 
@@ -266,7 +266,7 @@ describe("BACKUP", () => {
         reason: DestinationState.NewOverUnhashed,
         setAside: KeptReason.BackupTaken,
       },
-      { kind: OperationKind.Link, file: added, reason: DestinationState.NewOverUnhashed },
+      { kind: OperationKind.Add, file: added, reason: DestinationState.NewOverUnhashed },
     ]);
   });
 
@@ -297,9 +297,9 @@ describe("RESTORE", () => {
   const removed = makeFileSource("Data/a.esp");
   const backup = diskEntry("Data/a.esp.backup");
 
-  test("restores the original where it unlinks a removed file", () => {
+  test("restores the original where it removes a removed file", () => {
     expect(operationsFor([], [removed], diskScan(diskEntry("Data/a.esp"), backup))).toEqual([
-      { kind: OperationKind.Unlink, file: removed, reason: DestinationState.RemovedUnhashed },
+      { kind: OperationKind.Remove, file: removed, reason: DestinationState.RemovedUnhashed },
       {
         kind: OperationKind.Restore,
         destinationPath: removed.destinationPath,
@@ -312,8 +312,8 @@ describe("RESTORE", () => {
     const inside = makeFileSource("Data/a.esp/b.esp");
 
     expect(operationsFor([inside], [removed], diskScan(diskEntry("Data/a.esp"), backup))).toEqual([
-      { kind: OperationKind.Unlink, file: removed, reason: DestinationState.RemovedUnhashed },
-      { kind: OperationKind.Link, file: inside, reason: DestinationState.NewFile },
+      { kind: OperationKind.Remove, file: removed, reason: DestinationState.RemovedUnhashed },
+      { kind: OperationKind.Add, file: inside, reason: DestinationState.NewFile },
     ]);
   });
 
@@ -382,7 +382,7 @@ describe("WRITE", () => {
         destinationPath: modFile.destinationPath,
         reason: DestinationState.NewOverUnhashed,
       },
-      { kind: OperationKind.Link, file: modFile, reason: DestinationState.NewOverUnhashed },
+      { kind: OperationKind.Add, file: modFile, reason: DestinationState.NewOverUnhashed },
     ]);
   });
 
@@ -391,7 +391,7 @@ describe("WRITE", () => {
 
     expect(
       plan(lockfile([generated, added]), undefined, diskScan(), options).map(({ kind }) => kind),
-    ).toEqual([OperationKind.Link, OperationKind.Write]);
+    ).toEqual([OperationKind.Add, OperationKind.Write]);
   });
 });
 
@@ -405,8 +405,8 @@ describe("OperationKind", () => {
         destinationPath: file.destinationPath,
         reason,
       },
-      [OperationKind.Link]: { kind: OperationKind.Link, file, reason },
-      [OperationKind.Unlink]: { kind: OperationKind.Unlink, file, reason },
+      [OperationKind.Add]: { kind: OperationKind.Add, file, reason },
+      [OperationKind.Remove]: { kind: OperationKind.Remove, file, reason },
       [OperationKind.Restore]: {
         kind: OperationKind.Restore,
         destinationPath: file.destinationPath,

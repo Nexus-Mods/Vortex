@@ -15,14 +15,15 @@ import type { Assert, MutuallyAssignable } from "./typeChecks";
 import { z } from "./zodJitless";
 
 /**
- * What the Apply step does at one destination; Apply picks the deployment method. Declared in the
- * order inApplyOrder runs them: LINK and WRITE last, since they need their destination cleared first.
+ * What the Apply step does at one destination; Apply picks how a file is added or removed. Declared
+ * in the order inApplyOrder runs them: ADD and WRITE last, since they need their destination cleared
+ * first.
  */
 export const OperationKind = {
   Backup: "BACKUP",
-  Unlink: "UNLINK",
+  Remove: "REMOVE",
   Restore: "RESTORE",
-  Link: "LINK",
+  Add: "ADD",
   Write: "WRITE",
 } as const;
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
@@ -65,7 +66,7 @@ type _DestinationStateCodes = Assert<
 
 /** Why a run set a file aside. */
 export const KeptReason = {
-  /** an UNLINK's file isn't the staged one */
+  /** a REMOVE's file isn't the staged one */
   NotOurs: "not-ours",
   /** the file has another hardlink, so it isn't the game's original */
   LinkedElsewhere: "linked-elsewhere",
@@ -89,9 +90,9 @@ export type Operation =
   /** moves the destination's backup back to it */
   | { kind: typeof OperationKind.Restore; destinationPath: string; reason: DestinationState }
   /** deploys the current lockfile's file to its destination */
-  | { kind: typeof OperationKind.Link; file: FileSource; reason: DestinationState }
+  | { kind: typeof OperationKind.Add; file: FileSource; reason: DestinationState }
   /** removes the previous lockfile's file from its destination */
-  | { kind: typeof OperationKind.Unlink; file: FileSource; reason: DestinationState }
+  | { kind: typeof OperationKind.Remove; file: FileSource; reason: DestinationState }
   /** writes the current lockfile's generated file over whatever is at its destination */
   | { kind: typeof OperationKind.Write; file: FileSource; reason: DestinationState };
 
@@ -109,8 +110,8 @@ const operationSchema = z.discriminatedUnion("kind", [
     destinationPath: AbsolutePathSchema,
     reason: reasonSchema,
   }),
-  z.object({ kind: z.literal(OperationKind.Link), file: FileSourceSchema, reason: reasonSchema }),
-  z.object({ kind: z.literal(OperationKind.Unlink), file: FileSourceSchema, reason: reasonSchema }),
+  z.object({ kind: z.literal(OperationKind.Add), file: FileSourceSchema, reason: reasonSchema }),
+  z.object({ kind: z.literal(OperationKind.Remove), file: FileSourceSchema, reason: reasonSchema }),
   z.object({ kind: z.literal(OperationKind.Write), file: FileSourceSchema, reason: reasonSchema }),
 ]);
 
@@ -126,32 +127,32 @@ export const OperationSchema: z.ZodType<Operation> = operationSchema;
 
 /**
  * The operations each state needs; typecheck fails on a missing or extra row. Every
- * LINK lands on an empty destination: whatever is there is unlinked when it is ours, and backed up
+ * ADD lands on an empty destination: whatever is there is removed when it is ours, and backed up
  * otherwise, so Apply never writes through a hardlink into a staged file.
  */
 const OPERATIONS_BY_STATE = {
-  [DestinationState.NewFile]: [OperationKind.Link],
+  [DestinationState.NewFile]: [OperationKind.Add],
   // the same content, but not ours to take over
-  [DestinationState.NewOverIdentical]: [OperationKind.Backup, OperationKind.Link],
-  [DestinationState.NewOverOther]: [OperationKind.Backup, OperationKind.Link],
-  [DestinationState.NewOverUnhashed]: [OperationKind.Backup, OperationKind.Link],
-  [DestinationState.DeployedMissing]: [OperationKind.Link],
+  [DestinationState.NewOverIdentical]: [OperationKind.Backup, OperationKind.Add],
+  [DestinationState.NewOverOther]: [OperationKind.Backup, OperationKind.Add],
+  [DestinationState.NewOverUnhashed]: [OperationKind.Backup, OperationKind.Add],
+  [DestinationState.DeployedMissing]: [OperationKind.Add],
   [DestinationState.Unchanged]: [],
-  [DestinationState.DeployedEdited]: [OperationKind.Backup, OperationKind.Link],
+  [DestinationState.DeployedEdited]: [OperationKind.Backup, OperationKind.Add],
   // trusted to be what we deployed
   [DestinationState.DeployedUnhashed]: [],
-  [DestinationState.UpdatedMissing]: [OperationKind.Link],
+  [DestinationState.UpdatedMissing]: [OperationKind.Add],
   // the update's content, but not placed by us
-  [DestinationState.UpdatedOverIdentical]: [OperationKind.Backup, OperationKind.Link],
-  [DestinationState.Updated]: [OperationKind.Unlink, OperationKind.Link],
-  [DestinationState.UpdatedOverEdited]: [OperationKind.Backup, OperationKind.Link],
+  [DestinationState.UpdatedOverIdentical]: [OperationKind.Backup, OperationKind.Add],
+  [DestinationState.Updated]: [OperationKind.Remove, OperationKind.Add],
+  [DestinationState.UpdatedOverEdited]: [OperationKind.Backup, OperationKind.Add],
   // trusted to be our older file
-  [DestinationState.UpdatedOverUnhashed]: [OperationKind.Unlink, OperationKind.Link],
+  [DestinationState.UpdatedOverUnhashed]: [OperationKind.Remove, OperationKind.Add],
   [DestinationState.RemovedMissing]: [],
-  [DestinationState.Removed]: [OperationKind.Unlink],
+  [DestinationState.Removed]: [OperationKind.Remove],
   [DestinationState.RemovedEdited]: [OperationKind.Backup],
   // trusted to be the removed file
-  [DestinationState.RemovedUnhashed]: [OperationKind.Unlink],
+  [DestinationState.RemovedUnhashed]: [OperationKind.Remove],
 } as const satisfies Record<DestinationState, readonly OperationKind[]>;
 
 /**
@@ -196,7 +197,7 @@ export function sameOrigin(lhs: FileOrigin, rhs: FileOrigin): boolean {
   return exhausted;
 }
 
-// the same bytes from another mod still relink, so a symlink never points into a purged mod
+// the same bytes from another mod are still added again, so a symlink never points into a purged mod
 export const sameFile = (lhs: FileSource, rhs: FileSource): boolean =>
   sameContent(lhs, rhs) && sameOrigin(lhs, rhs);
 
@@ -243,7 +244,7 @@ function destinationStateOf(
   if (entry.contentHash === undefined) {
     return DestinationState.UpdatedOverUnhashed;
   }
-  // content matching our older file counts as that file, so an origin change still relinks
+  // content matching our older file counts as that file, so an origin change still re-adds it
   if (sameContent(entry.contentHash, previous)) {
     return DestinationState.Updated;
   }
@@ -352,15 +353,15 @@ function operationOf(
         reason,
         ...(setAside === undefined ? {} : { setAside }),
       };
-    case OperationKind.Link:
+    case OperationKind.Add:
     case OperationKind.Write:
       if (files.current === undefined) {
         throw new Error(`no current file to ${kind} at ${destinationPathOf(files)}`);
       }
       return { kind, file: files.current, reason };
-    case OperationKind.Unlink:
+    case OperationKind.Remove:
       if (files.previous === undefined) {
-        throw new Error(`no previous file to unlink at ${destinationPathOf(files)}`);
+        throw new Error(`no previous file to remove at ${destinationPathOf(files)}`);
       }
       return { kind, file: files.previous, reason };
   }
@@ -447,14 +448,14 @@ export function planDestinations(
 }
 
 /**
- * Operations in the order Apply runs them: LINK then WRITE last, the others keeping their order, so
+ * Operations in the order Apply runs them: ADD then WRITE last, the others keeping their order, so
  * a file can replace a folder of ours and a folder can replace a file of ours.
  */
 export const inApplyOrder = (operations: readonly Operation[]): Operation[] => [
   ...operations.filter(
-    (operation) => operation.kind !== OperationKind.Link && operation.kind !== OperationKind.Write,
+    (operation) => operation.kind !== OperationKind.Add && operation.kind !== OperationKind.Write,
   ),
-  ...operations.filter((operation) => operation.kind === OperationKind.Link),
+  ...operations.filter((operation) => operation.kind === OperationKind.Add),
   ...operations.filter((operation) => operation.kind === OperationKind.Write),
 ];
 

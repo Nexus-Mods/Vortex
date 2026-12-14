@@ -1,5 +1,5 @@
 {
-  "name": "a LINK whose destination is already the staged file does nothing",
+  "name": "a removed file of ours is deleted, leaving its untagged folder",
   "disk": {
     "files": {
       "/fixture-root/game/Data/SkyUI_SE.esp": "SkyUI esp v1",
@@ -9,8 +9,8 @@
   "staged": { "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp" },
   "operations": [
     {
-      "kind": "LINK",
-      "reason": "xxA",
+      "kind": "REMOVE",
+      "reason": "DAx",
       "file": {
         "source": "NEXUS",
         "nexusFileId": "7318624307791",
@@ -24,10 +24,8 @@
     "status": "applied",
     "kept": [],
     "disk": {
-      "files": {
-        "/fixture-root/game/Data/SkyUI_SE.esp": "SkyUI esp v1",
-        "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1"
-      }
+      "files": { "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1" },
+      "folders": ["/fixture-root/game/Data"]
     }
   }
 }

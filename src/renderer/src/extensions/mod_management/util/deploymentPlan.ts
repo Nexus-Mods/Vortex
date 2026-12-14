@@ -139,10 +139,11 @@ export function planAndLogOperations(
   });
   const planMs = elapsedMsSince(planStartedAt);
   const countsByKind = countByOperation(destinations);
+  // the telemetry schema keys ADD as link and REMOVE as unlink
   const counts: PlannerOperationCounts = {
     backup: countsByKind[OperationKind.Backup],
-    link: countsByKind[OperationKind.Link],
-    unlink: countsByKind[OperationKind.Unlink],
+    link: countsByKind[OperationKind.Add],
+    unlink: countsByKind[OperationKind.Remove],
   };
 
   log("info", "planner operations", {
@@ -151,8 +152,8 @@ export function planAndLogOperations(
     diskEntries: diskScan.entries.length,
     diskLinks: diskScan.entries.filter((entry) => entry.kind === DiskEntryKind.Link).length,
     backups: counts.backup,
-    unlinks: counts.unlink,
-    links: counts.link,
+    removes: countsByKind[OperationKind.Remove],
+    adds: countsByKind[OperationKind.Add],
     writes: countsByKind[OperationKind.Write],
     scanMs,
     planMs,
@@ -317,7 +318,7 @@ async function addGeneratedContentHashes(
 }
 
 /**
- * Where a plan's files are staged: a LINK's file where the current lockfile says, an UNLINK's where
+ * Where a plan's files are staged: an ADD's file where the current lockfile says, a REMOVE's where
  * the previous one does. Indexed on first use, so a plan Apply never runs costs nothing.
  */
 function stagedFilesOfPlan(current: StagedLockfile, previous: StagedLockfile): StagedFiles {
@@ -340,7 +341,7 @@ function stagedFilesOfPlan(current: StagedLockfile, previous: StagedLockfile): S
   };
 }
 
-/** A plan's operations in Apply's order, each LINK with where the current lockfile stages its file. */
+/** A plan's operations in Apply's order, each ADD with where the current lockfile stages its file. */
 export const deployedOperationsOf = (
   destinations: readonly PlannedDestination[],
   currentStagedFiles: StagedFiles,
@@ -348,10 +349,10 @@ export const deployedOperationsOf = (
   operationsInApplyOrder(destinations).map((operation) => ({
     operation,
     stagedPath:
-      operation.kind === OperationKind.Link ? currentStagedFiles.pathOf(operation.file) : undefined,
+      operation.kind === OperationKind.Add ? currentStagedFiles.pathOf(operation.file) : undefined,
   }));
 
-/** The destinations whose file left the lockfile and is gone from the disk, so nothing unlinks it. */
+/** The destinations whose file left the lockfile and is gone from the disk, so nothing removes it. */
 export const clearedDestinationsOf = (destinations: readonly PlannedDestination[]): string[] =>
   destinations
     .filter(({ state }) => state === DestinationState.RemovedMissing)

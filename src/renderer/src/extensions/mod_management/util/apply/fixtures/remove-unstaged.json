@@ -1,13 +1,12 @@
 {
-  "name": "an UNLINK whose file is gone since the scan does nothing",
+  "name": "a removed file with no staged file is set aside",
   "disk": {
-    "files": { "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1" },
-    "folders": ["/fixture-root/game/Data"]
+    "files": { "/fixture-root/game/Data/SkyUI_SE.esp": "SkyUI esp v1" }
   },
-  "staged": { "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp" },
+  "staged": {},
   "operations": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DAx",
       "file": {
         "source": "NEXUS",
@@ -20,9 +19,15 @@
   ],
   "expected": {
     "status": "applied",
-    "kept": [],
+    "kept": [
+      {
+        "destinationPath": "/fixture-root/game/Data/SkyUI_SE.esp",
+        "keptPath": "/fixture-root/kept/0",
+        "reason": "not-ours"
+      }
+    ],
     "disk": {
-      "files": { "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1" },
+      "files": { "/fixture-root/kept/0": "SkyUI esp v1" },
       "folders": ["/fixture-root/game/Data"]
     }
   }

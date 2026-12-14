@@ -1,5 +1,5 @@
 {
-  "name": "a backup stays when a LINK needs its destination as a folder",
+  "name": "a backup stays when an ADD needs its destination as a folder",
   "disk": {
     "files": {
       "/fixture-root/game/Data/SkyUI": "SkyUI file",
@@ -14,7 +14,7 @@
   },
   "operations": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DAx",
       "file": {
         "source": "NEXUS",
@@ -25,7 +25,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

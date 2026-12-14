@@ -16,7 +16,7 @@
       "setAside": "backup-taken"
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "DxA",
       "file": {
         "source": "NEXUS",

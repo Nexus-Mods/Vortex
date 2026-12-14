@@ -30,7 +30,7 @@
  * fail, then checks that the game and staging folders are as they were (content, file id and link
  * count of every file), that no journal or set-aside file is left, and that the next plan is the
  * same and made without reseeding. The run's journal and set-aside files go under <root>/work.
- *   --profile    the profile to plan (default: fake-other, which unlinks "Edge cases" and links one file)
+ *   --profile    the profile to plan (default: fake-other, which removes "Edge cases" and adds one file)
  *   --fail-at    the path the failing call names, relative to <root>/game (default: Data/other/only.txt)
  *   --call       the disk call that fails: createLink, delete or move (default: createLink)
  *
