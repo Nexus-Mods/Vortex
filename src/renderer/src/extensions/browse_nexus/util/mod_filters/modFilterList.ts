@@ -12,7 +12,7 @@ export const MOD_FILTERS: readonly IModFilter[] = [
   adultContentFilter,
 ];
 
-/** The filters the Filter menu offers: Category waits until the search API takes categories. */
+/** The Filter menu's filters: Category waits for the search API to take categories (LAZ-1936). */
 export const MENU_FILTERS = MOD_FILTERS.filter((filter) => filter !== categoryFilter);
 
 /** The search request's filters from every filter's part. */
