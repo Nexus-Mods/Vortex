@@ -1,6 +1,6 @@
 /**
  * Gallery Demo Component
- * Demonstrates a gallery of pictures of mixed shapes, opened full screen from the picture or its button
+ * Demonstrates pictures of mixed shapes, opened full screen from the picture or its button
  */
 
 import React, { useState } from "react";

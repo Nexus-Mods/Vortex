@@ -34,22 +34,33 @@ export const createGalleryTracker = (
   return {
     // The full-screen view opening, on the picture it opened on, by the picture or its button.
     trackViewerOpened: (props: {
+      /** Which picture it opened on, counting from 1. */
       image_index: number;
+      /** How many pictures the gallery has. */
       image_count: number;
+      /** Whether the picture or its button opened it. */
       trigger: GalleryTrigger;
     }) => track("app_gallery_viewer_opened", props),
 
-    // A picture picked, `image_index` counting from 1, in either view.
+    // A picture picked, in either view.
     trackImageSelected: (props: {
+      /** Which picture, counting from 1. */
       image_index: number;
+      /** How many pictures the gallery has. */
       image_count: number;
+      /** Whether it was clicked or picked with the keys. */
       input: GalleryInput;
+      /** Whether it was picked inline or full screen. */
       surface: GallerySurface;
     }) => track("app_gallery_image_selected", props),
 
     // A strip paged by its arrows, in either view.
-    trackPaged: (props: { direction: GalleryDirection; surface: GallerySurface }) =>
-      track("app_gallery_paged", props),
+    trackPaged: (props: {
+      /** Which way the strip was paged. */
+      direction: GalleryDirection;
+      /** Whether the strip was inline or full screen. */
+      surface: GallerySurface;
+    }) => track("app_gallery_paged", props),
   };
 };
 

@@ -97,16 +97,17 @@ const ViewerPicture = ({ image, isAdult }: IViewerPictureProps) => {
 };
 
 /**
- * A gallery filling the Vortex window over a solid background, so nothing behind shows through: a counter and a close button along
- * the top, the picture between previous and next arrows, and the strip along the bottom. The
- * picture is fitted to the space at its own shape, never past its natural size; a comparison is a
- * slider in its 16:9 box, as large as fits. The arrow keys move from anywhere in it, stopping at
- * the ends, except while the slider has focus, and never reach what's behind it. Escape, the
- * close button and a click on the background close it; a click between the strip's thumbnails or
- * on the counter doesn't. A side arrow that reaches an end hands focus to the panel, since the
- * arrow it was on goes, so the arrow keys keep working. It opens with focus on itself rather
- * than its first control, so no tooltip opens with it to swallow the first Escape. Built on Headless UI's `Dialog`, it tells
- * the legacy modals it's open so they leave Escape and focus to it.
+ * A gallery filling the Vortex window over a solid background, so nothing behind shows through: a
+ * counter and a close button along the top, the picture between previous and next arrows, and the
+ * strip along the bottom. The picture is fitted to the space at its own shape, never past its
+ * natural size; a comparison is a slider in its 16:9 box, as large as fits. The arrow keys move
+ * from anywhere in it, stopping at the ends, except while the slider has focus, and never reach
+ * what's behind it. Escape, the close button and a click on the background close it; a click
+ * between the strip's thumbnails or on the counter doesn't. A side arrow that reaches an end hands
+ * focus to the panel, since the arrow it was on goes, so the arrow keys keep working. It opens with
+ * focus on itself rather than its first control, so no tooltip opens with it to swallow the first
+ * Escape. Built on Headless UI's `Dialog`, it tells the legacy modals it's open so they leave
+ * Escape and focus to it.
  */
 export const GalleryViewer = ({
   images,

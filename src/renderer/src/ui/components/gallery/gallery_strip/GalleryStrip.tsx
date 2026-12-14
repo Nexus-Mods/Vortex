@@ -44,16 +44,16 @@ export interface IGalleryStripHandle {
 }
 
 /**
- * A gallery's thumbnails in a row that scrolls sideways, with arrows at its ends while there's
- * more to see. Clicking a thumbnail, or the arrow keys, Home and End on the strip, picks it; the
- * picked one is the strip's one tab stop, and the strip scrolls to it whenever it changes, however
- * it was picked: only itself, never the page, and by whole thumbnails, so its snapping leaves the
- * picked one clear of its scroll padding. The strip always holds at least five slots, each a placeholder until its thumbnail
- * fades in over it, one after another; the empty ones pulse while more pictures load. A
- * comparison's thumbnail, its after picture, carries a Compare pill. While hovered, the mouse wheel
- * scrolls it sideways as long as it can move that way; at its ends the wheel is left to the page.
- * It says which of its sides have more beyond them, for a use that wants to show it. A ref to it
- * can put focus on the picked thumbnail.
+ * A gallery's thumbnails in a row that scrolls sideways, with arrows at its ends while there's more
+ * to see. Clicking a thumbnail, or the arrow keys, Home and End on the strip, picks it; the picked
+ * one is the strip's one tab stop, and the strip scrolls to it whenever it changes, however it was
+ * picked: only itself, never the page, and by whole thumbnails, so its snapping leaves the picked
+ * one clear of its scroll padding. The strip always holds at least five slots, each a placeholder
+ * until its thumbnail fades in over it, one after another; the empty ones pulse while more pictures
+ * load. A comparison's thumbnail, its after picture, carries a Compare pill. While hovered, the
+ * mouse wheel scrolls it sideways as long as it can move that way; at its ends the wheel is left to
+ * the page. It says which of its sides have more beyond them, for a use that wants to show it. A
+ * ref to it can put focus on the picked thumbnail.
  */
 export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
   ({ images, picked, isAdult, isLoading, onPick, onPage }, ref) => {

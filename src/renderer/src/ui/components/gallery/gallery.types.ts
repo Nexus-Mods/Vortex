@@ -10,7 +10,7 @@ export interface IGalleryPicture {
   blurredThumbnailUrl?: string | null;
 }
 
-/** A gallery picture, with its author's title and, for a comparison's after picture, the one before. */
+/** A gallery picture, with its author's title and, for a comparison's after picture, its before. */
 export interface IGalleryImage extends IGalleryPicture {
   /** Its author's title, named in its alt text. */
   title?: string;
