@@ -1377,6 +1377,21 @@ describe("PopoverMenu", () => {
         expect(menu).not.toHaveAttribute("data-safe-area");
       });
 
+      it("leaves a crossed row alone once Escape closes the open submenu", async () => {
+        const { help, tools } = await openHelp();
+        const menu = screen.getByRole("menu", { name: "Account" });
+
+        crossOnto({ row: help, under: tools, to: [195, 40] });
+        fireEvent.keyDown(screen.getByRole("menuitem", { name: "Help centre" }), {
+          key: "Escape",
+        });
+        act(() => vi.advanceTimersByTime(300));
+
+        expect(toolsOpen()).toBeNull();
+        expect(tools).not.toHaveFocus();
+        expect(menu).not.toHaveAttribute("data-safe-area");
+      });
+
       // Typing, such as in a submenu's search, doesn't move focus, so it leaves the triangle be.
       it("keeps the safe area through a key that doesn't move focus", async () => {
         const { help, tools } = await openHelp();

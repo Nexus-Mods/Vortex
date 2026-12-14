@@ -90,6 +90,21 @@ interface IRenderRowOptions extends IIndexedAction {
 type IListItem = ({ kind: "row" } & IIndexedAction) | { kind: "rule"; key: string };
 
 /**
+ * Keys that move focus, here or in a submenu, which end a submenu's safe area. Caught on the way
+ * down, as a submenu's panel stops Escape before it would bubble up to the menu.
+ */
+const FOCUS_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "Escape",
+  "Tab",
+]);
+
+/**
  * A menu of actions filling a {@link PopoverPanel}.
  *
  * A `Popover` rather than a `Menu`, because an action here can open a panel of its
@@ -104,17 +119,6 @@ type IListItem = ({ kind: "row" } & IIndexedAction) | { kind: "rule"; key: strin
  * them, so only the rows in view are rendered, however many thousand there are. Its panel has to
  * be `md` or `lg`: a `dynamic` one would change width as rows scroll in and out.
  */
-/** Keys that move focus, here or in a submenu, which end a submenu's safe area. */
-const FOCUS_KEYS = new Set([
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-  "Escape",
-  "Tab",
-]);
 
 export const PopoverMenu = ({
   actions,
@@ -280,10 +284,6 @@ export const PopoverMenu = ({
   }, [pendingFocus, rowKeys, list.items]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (FOCUS_KEYS.has(event.key)) {
-      safeArea.cancel();
-    }
-
     // A panel opened from a row is portalled out of this element but remains a
     // React child of it, so its key presses arrive here too. Only the rows' own
     // keys may move the roving focus.
@@ -362,6 +362,11 @@ export const PopoverMenu = ({
         ref={menuRef}
         role="menu"
         onKeyDown={handleKeyDown}
+        onKeyDownCapture={(event) => {
+          if (FOCUS_KEYS.has(event.key)) {
+            safeArea.cancel();
+          }
+        }}
         onMouseLeave={(event) => {
           if (isMenuInputFocused(event.currentTarget)) {
             setFocusedKey(undefined);
