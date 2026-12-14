@@ -66,7 +66,7 @@ import {
 import { onCollectionUpdate } from "./eventHandlers";
 import initIniTweaks from "./initweaks";
 import { makeInstall } from "./makeInstall";
-import { applyCollectionRulesForMod } from "./postprocessCollection";
+import { applyCollectionRulesForMod, collectionMemberReferences } from "./postprocessCollection";
 import persistentReducer from "./reducers/persistent";
 import sessionReducer from "./reducers/session";
 import settingsReducer from "./reducers/settings";
@@ -1458,7 +1458,13 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
             collection,
             gameId,
           );
-          applyCollectionRulesForMod(api, vortexGameId, modRules, modId);
+          applyCollectionRulesForMod(
+            api,
+            vortexGameId,
+            modRules,
+            modId,
+            collectionMemberReferences(collection),
+          );
         }
       } else {
         // A member that installs with no collection install running (one that finished after
@@ -1477,7 +1483,13 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
           );
         for (const collection of collections) {
           const modRules = await driver.infoCache.readCollectionModRules(collection, gameId);
-          applyCollectionRulesForMod(api, vortexGameId, modRules, modId);
+          applyCollectionRulesForMod(
+            api,
+            vortexGameId,
+            modRules,
+            modId,
+            collectionMemberReferences(collection),
+          );
         }
       }
     }

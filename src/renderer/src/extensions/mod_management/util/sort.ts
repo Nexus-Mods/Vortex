@@ -79,13 +79,26 @@ function sortMods(gameId: string, mods: IMod[], api: IExtensionApi): Promise<IMo
         const rules = [].concat(getSafe(metaInfo, [0, "value", "rules"], []), mod.rules || []);
         rules.forEach((rule: IRule) => {
           const ref = findModByRef(rule.reference, modsById, { gameId, modId: mod.id });
-          if (ref !== undefined) {
-            ++numRules;
-            if (rule.type === "before") {
-              dependencies.setEdge(mod.id, ref.id);
-            } else if (rule.type === "after") {
-              dependencies.setEdge(ref.id, mod.id);
+          if (ref === undefined) {
+            return;
+          }
+          if (ref.id === mod.id) {
+            // a rule can resolve to the mod holding it (earlier versions stored such rules from
+            // collections); an edge from a mod to itself orders nothing and would make every sort
+            // fail as a cycle
+            if (rule.type === "before" || rule.type === "after") {
+              log("warn", "ignoring a load-order rule from a mod to itself", {
+                gameId,
+                modId: mod.id,
+              });
             }
+            return;
+          }
+          ++numRules;
+          if (rule.type === "before") {
+            dependencies.setEdge(mod.id, ref.id);
+          } else if (rule.type === "after") {
+            dependencies.setEdge(ref.id, mod.id);
           }
         });
         return Promise.resolve();

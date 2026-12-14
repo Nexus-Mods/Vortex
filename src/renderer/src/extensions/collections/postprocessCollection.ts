@@ -6,13 +6,42 @@ import * as actions from "../../actions";
 import { log } from "../../logging";
 import type { IExtensionApi } from "../../types/IExtensionContext";
 import { batchDispatch, toPromise } from "../../util/util";
-import type { IMod, IModRule } from "../mod_management/types/IMod";
+import type { IMod, IModReference, IModRule } from "../mod_management/types/IMod";
 import { findModByRef } from "../mod_management/util/findModByRef";
-import testModReference from "../mod_management/util/testModReference";
+import { isFuzzyVersion } from "../mod_management/util/isFuzzyVersion";
+import testModReference, { isDependencyRule } from "../mod_management/util/testModReference";
 import type { ICollection, ICollectionModRule } from "./types/ICollection";
 import type { IExtensionFeature } from "./util/extension";
 import { findExtensions } from "./util/extension";
 import { parseGameSpecifics } from "./util/gameSupport";
+
+/**
+ * The references a collection mod requires its members by. Unlike the ends of its mod rules,
+ * which carry only a file hash, a version range and a logical file name, these also name each
+ * member's mod page and tag.
+ */
+export function collectionMemberReferences(collectionMod: IMod | undefined): IModReference[] {
+  return (collectionMod?.rules ?? []).filter(isDependencyRule).map((rule) => rule.reference);
+}
+
+/**
+ * A mod rule end pinned to the collection member it names (the one member with the same file
+ * hash): the end as it is, plus that member's mod page and tag. An end with a fuzzy version has
+ * no fileExpression (see postProcessRule) and its hash is ignored, so when the exact file isn't
+ * installed it matches by logical file name alone, and a different Nexus mod can use the same one.
+ * An end with an exact version is matched by its hash and needs nothing more.
+ */
+function memberReference(ref: IModReference, members: IModReference[]): IModReference {
+  if (ref.fileMD5 === undefined || !isFuzzyVersion(ref.versionMatch)) {
+    return ref;
+  }
+  const matching = members.filter((member) => member.fileMD5 === ref.fileMD5);
+  if (matching.length !== 1) {
+    return ref;
+  }
+  const { repo, tag } = matching[0];
+  return { ...ref, ...(repo !== undefined && { repo }), ...(tag !== undefined && { tag }) };
+}
 
 /** The actions that put one collection rule on its (installed) source mod. */
 function collectionRuleActions(
@@ -20,10 +49,12 @@ function collectionRuleActions(
   collectionRule: ICollectionModRule,
   sourceMod: IMod,
   mods: { [modId: string]: IMod },
+  members: IModReference[],
 ): Redux.Action[] {
   const result: Redux.Action[] = [];
-  // copied so a rule list shared with a cache is never rewritten
-  const rule = { ...collectionRule };
+  // copied so a rule list shared with a cache is never rewritten. A target that isn't installed
+  // keeps the member reference, so it can't later resolve to a mod that only shares its name
+  const rule = { ...collectionRule, reference: memberReference(collectionRule.reference, members) };
   const destMod = findModByRef(rule.reference, mods);
 
   let exists: boolean = false;
@@ -72,12 +103,13 @@ function applyCollectionRules(
   gameId: string,
   collection: ICollection,
   mods: { [modId: string]: IMod },
+  members: IModReference[],
 ) {
   const vortexGameId = VortexGameId(gameId);
   const batch = (collection.modRules ?? []).flatMap((rule) => {
-    const sourceMod = findModByRef(rule.source, mods);
+    const sourceMod = findModByRef(memberReference(rule.source, members), mods);
     return sourceMod !== undefined
-      ? collectionRuleActions(vortexGameId, rule, sourceMod, mods)
+      ? collectionRuleActions(vortexGameId, rule, sourceMod, mods, members)
       : [];
   });
 
@@ -95,13 +127,15 @@ function hasOrderRuleFor(
   sourceMod: IMod,
   collectionRule: ICollectionModRule,
   mods: { [modId: string]: IMod },
+  members: IModReference[],
 ): boolean {
   if (!isOrderRule(collectionRule)) {
     return false;
   }
-  const destMod = findModByRef(collectionRule.reference, mods);
+  const reference = memberReference(collectionRule.reference, members);
+  const destMod = findModByRef(reference, mods);
   if (destMod === undefined) {
-    const { idHint: _hint, ...wanted } = collectionRule.reference;
+    const { idHint: _hint, ...wanted } = reference;
     return (sourceMod.rules ?? []).some((iter) => {
       if (!isOrderRule(iter)) {
         return false;
@@ -132,6 +166,7 @@ export function applyCollectionRulesForMod(
   gameId: VortexGameId,
   modRules: ICollectionModRule[],
   modId: string,
+  members: IModReference[],
 ): void {
   const mods = api.getState().persistent.mods[gameId] ?? {};
   const sourceMod = mods[modId];
@@ -140,9 +175,12 @@ export function applyCollectionRulesForMod(
   }
   const batch = (modRules ?? [])
     .filter(
-      (rule) => testModReference(sourceMod, rule.source) && !hasOrderRuleFor(sourceMod, rule, mods),
+      (rule) =>
+        // resolved like the finishing step resolves it, so the exact file is found by its hash
+        findModByRef(memberReference(rule.source, members), { [sourceMod.id]: sourceMod }) !==
+          undefined && !hasOrderRuleFor(sourceMod, rule, mods, members),
     )
-    .flatMap((rule) => collectionRuleActions(gameId, rule, sourceMod, mods));
+    .flatMap((rule) => collectionRuleActions(gameId, rule, sourceMod, mods, members));
 
   batchDispatch(api.store, batch);
 }
@@ -160,7 +198,7 @@ export async function postprocessCollection(
   mods: { [modId: string]: IMod },
 ) {
   log("info", "postprocess collection");
-  applyCollectionRules(api, gameId, collection, mods);
+  applyCollectionRules(api, gameId, collection, mods, collectionMemberReferences(collectionMod));
   try {
     // TODO: replace this with a call to the awaitModsDeployment API extension method
     await toPromise((cb) =>
