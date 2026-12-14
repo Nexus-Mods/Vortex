@@ -46,7 +46,7 @@ export const ModFilters = ({
   const { t } = useTranslation();
   const changedCount = changedFilters.length;
 
-  /** The reset for all of them: back to the defaults, or on the user's own view, to its last save. */
+  /** The reset for all of them: back to the defaults, or on the user's own view, its last save. */
   const resetLabel = () => {
     if (isOwnView) {
       return changedCount === 1

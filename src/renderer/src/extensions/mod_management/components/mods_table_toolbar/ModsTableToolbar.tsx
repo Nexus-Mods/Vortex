@@ -51,7 +51,7 @@ interface IModsTableToolbarProps {
   memberships: CollectionMemberships;
   /** Which mods the open view shows. */
   filters: IModsTableFilters;
-  /** Which of its filters differ from the view's defaults, or on the user's own, from those it saved. */
+  /** Which of its filters differ from the view's defaults, or on the user's own, from its save. */
   changedFilters: Array<keyof IModsTableFilters>;
   /** Whether the open view's filters differ from its defaults, or those it saved. */
   isEdited: boolean;

@@ -115,7 +115,7 @@ export interface IResolvedModView {
   changedFilters: Array<keyof IModFilters>;
   /** How many of its filters differ from its base filters. */
   changedFilterCount: number;
-  /** Whether its sort or filters differ from its base: a preset's from how it comes, a view of the user's own's from how it was saved. */
+  /** Whether its sort or filters differ from a preset's defaults, or the user's own view's save. */
   isEdited: boolean;
 }
 

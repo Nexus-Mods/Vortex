@@ -106,8 +106,9 @@ export const useModViews = () => {
     },
     /**
      * Saves what's showing as a view of the user's own, by name, and opens it; a view it was made
-     * from goes back as it comes or was saved, its changes now the new view's. Saves the filters as stored, so
-     * adult content left out only because the user can't see it isn't saved as their choice.
+     * from goes back as it comes or was saved, its changes now the new view's. Saves the filters
+     * as stored, so adult content left out only because the user can't see it isn't saved as
+     * their choice.
      */
     addView: (name: string) => {
       dispatch(

@@ -15,9 +15,9 @@ export interface IModsTableViewChanges {
   grouping?: string;
   /** Whether each column the user toggled shows, by id. */
   columns?: { [columnId: string]: boolean };
-  /** The filters the user set; unset ones are as the view's defaults have them. A view of the user's own saves its filters here. */
+  /** The filters the user set over the view's defaults; a view of the user's own saves here. */
   filters?: Partial<ModsTableStoredFilters>;
-  /** A view of the user's own: the filters it shows but hasn't saved; unset ones are as it saved them. */
+  /** A view of the user's own: the filters it shows but hasn't saved; unset ones are as saved. */
   unsaved?: Partial<ModsTableStoredFilters>;
   /** The width in px of each column the user resized, by id; a reset keeps them. */
   widths?: { [columnId: string]: number };

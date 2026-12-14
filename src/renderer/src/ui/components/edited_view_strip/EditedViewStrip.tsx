@@ -9,7 +9,7 @@ import { Typography } from "@/ui/components/typography/Typography";
 interface IEditedViewStripProps {
   /** The edited view's name, as the picker shows it. */
   viewLabel: string;
-  /** Whether the view is one the user made, which is cleared and updated rather than reset and saved anew. */
+  /** Whether the user made the view, so it's cleared and updated, not reset and saved anew. */
   isOwnView?: boolean;
   /** The reset's tooltip: what going back to the defaults, or the saved view, discards. */
   resetHint: string;

@@ -69,7 +69,7 @@ interface IUseModsTableFilterControlsOptions {
   memberships: CollectionMemberships;
   /** Which mods the open view shows. */
   filters: IModsTableFilters;
-  /** Which of its filters differ from the view's defaults, or on the user's own, from those it saved. */
+  /** Which of its filters differ from the view's defaults, or on the user's own, from its save. */
   changedFilters: FilterKey[];
   /** Changes some of the open view's filters. */
   onFiltersChange: (change: Partial<IModsTableFilters>) => void;

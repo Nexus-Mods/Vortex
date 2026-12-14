@@ -58,7 +58,10 @@ export const BrowseModsBar = ({
   const split = useSplitRoom();
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
-  /** Puts one filter back as the open view has it, as it comes or as saved, counting it as a change from its reset. */
+  /**
+   * Puts one filter back as the open view has it, as it comes or as saved, counting it as a change
+   * from its reset.
+   */
   const resetFilter = (key: keyof IModFilters) =>
     changeFilters({ [key]: search.baseFilters[key] }, "filter_reset");
 

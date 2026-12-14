@@ -32,7 +32,8 @@ type Naming =
 
 /**
  * Browse's mods views: the picker with its menus and modals, and the strip saying the open view's
- * been edited, to reset or save a preset, or to clear or update a view of the user's own. Edit filters and Edit view options open the view, then that panel through `panelRefs`.
+ * been edited, to reset or save a preset, or to clear or update a view of the user's own. Edit
+ * filters and Edit view options open the view, then that panel through `panelRefs`.
  */
 export const useBrowseModsViews = (search: IModSearch, panelRefs: IBrowseModsPanelRefs) => {
   const { t } = useTranslation();

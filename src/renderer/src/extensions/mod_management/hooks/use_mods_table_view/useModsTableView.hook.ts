@@ -166,7 +166,8 @@ interface IUseModsTableViewOptions {
  *
  * Asked to show a mod or a collection, the table leaves no view selected: it shows what was asked,
  * looking as the open view did, and changes to it are saved to no view. Picking a view, saving a
- * new one or switching game ends it; leaving the page doesn't. Every view stays as the user left it.
+ * new one or switching game ends it; leaving the page doesn't. Every view stays as the user left
+ * it.
  *
  * An open view that's no longer offered, such as Updates once there are none, gives way to the
  * first.
@@ -240,7 +241,7 @@ export const useModsTableView = ({ mods, defaultShown, columnIds }: IUseModsTabl
     [edits, gameId, savedFilters, unselected],
   );
 
-  /** Edits as the view keeps them: a change to categories or collections, for the active game alone. */
+  /** Edits as the view keeps them: a change to a per-game filter, for the active game alone. */
   const toStored = useCallback(
     (change: Partial<IModsTableFilters>): Partial<ModsTableStoredFilters> =>
       forGame({ change, stored: edits, gameId }),
