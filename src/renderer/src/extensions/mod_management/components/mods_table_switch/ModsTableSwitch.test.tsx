@@ -2213,14 +2213,26 @@ describe("ModsTableSwitch", () => {
       expect(propertiesOpened()).toEqual([opened("double_click")]);
     });
 
-    it("doesn't report a double-click while Properties is open", async () => {
+    it("closes on a second double-click, reporting only the open", async () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) });
-      await userEvent.dblClick(rowAt(BETA));
       mocks.emit.mockClear();
 
-      await userEvent.dblClick(rowAt(ALPHA));
+      await userEvent.dblClick(rowAt(BETA));
+      await userEvent.dblClick(rowAt(BETA));
+      slideShut();
 
-      expect(propertiesOpened()).toHaveLength(0);
+      expect(panel()).toBeNull();
+      expect(propertiesOpened()).toEqual([opened("double_click")]);
+    });
+
+    it("closes on a double-click on another mod, like the classic table", async () => {
+      renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) });
+      await userEvent.dblClick(rowAt(BETA));
+
+      await userEvent.dblClick(rowAt(ALPHA));
+      slideShut();
+
+      expect(panel()).toBeNull();
       expect(rowAt(ALPHA)).toHaveAttribute("aria-selected", "true");
     });
 

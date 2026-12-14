@@ -99,7 +99,7 @@ export type ITableProps<T, G extends ITableGroup<T> = ITableGroup<T>> = {
   /** Takes the selection the user changes it to, with `selectedIds`. */
   onSelectedIdsChange?: (ids: ReadonlySet<string>) => void;
   /**
-   * A double-click on a row, not on a control in it, to open what it shows. A selectable table
+   * A double-click on a row, not on a control in it, to act on it. A selectable table
    * selects just that row first, and its second click doesn't deselect it.
    */
   onRowDoubleClick?: (row: T) => void;
