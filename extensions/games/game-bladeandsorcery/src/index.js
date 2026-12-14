@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { actions, fs, FlexLayout, log, selectors, util } = require("@nexusmods/vortex-api");
 const semver = require("semver");
@@ -99,9 +99,9 @@ async function ensureModType(discovery, api) {
           api.store.dispatch(actions.setModType(GAME_ID, key, targetModType)),
         );
         api.store.dispatch(actions.setDeploymentNecessary(GAME_ID, true));
-        return Promise.resolve();
+        return Bluebird.resolve();
       })
-    : Promise.resolve();
+    : Bluebird.resolve();
 }
 
 function prepareForModding(discovery, api) {
@@ -111,7 +111,7 @@ function prepareForModding(discovery, api) {
 }
 
 async function getOfficialModType(api, discovery = undefined) {
-  return Promise.resolve("bas-official-modtype");
+  return Bluebird.resolve("bas-official-modtype");
 }
 
 async function getDeployedManaged(context, modType) {
@@ -123,7 +123,7 @@ async function getDeployedManaged(context, modType) {
   const gameManifestFiles = deploymentManifest.files.filter(
     (entry) => path.basename(entry.relPath).toLowerCase() === MOD_MANIFEST,
   );
-  return Promise.reduce(
+  return Bluebird.reduce(
     gameManifestFiles,
     async (accum, manifest) => {
       try {
@@ -162,8 +162,8 @@ async function getDeployedExternal(context, managedNames, loKeys) {
     if (stats.isDirectory() && !invalidNames.includes(modName)) {
       const hasManifest = await fs
         .statAsync(path.join(iter, MOD_MANIFEST))
-        .then(() => Promise.resolve(true))
-        .catch((err) => Promise.resolve(false));
+        .then(() => Bluebird.resolve(true))
+        .catch((err) => Bluebird.resolve(false));
       if (hasManifest) {
         if (loKeys.includes(modName)) {
           modNames.known.push(modName);
@@ -174,7 +174,7 @@ async function getDeployedExternal(context, managedNames, loKeys) {
     }
   });
 
-  return Promise.resolve(modNames);
+  return Bluebird.resolve(modNames);
 }
 
 const emptyLO = {
@@ -188,7 +188,7 @@ async function ensureLOFile(discoveryPath) {
   return (
     fs
       .statAsync(loFilePath)
-      .then(() => Promise.resolve(loFilePath))
+      .then(() => Bluebird.resolve(loFilePath))
       // It appears that some mods might be distributing the lo file
       //  and if the user decides to remove it manually from the staging
       //  folder without purging first - they're left with a symlink that
@@ -205,7 +205,7 @@ async function ensureLOFile(discoveryPath) {
               encoding: "utf8",
             }),
           )
-          .then(() => Promise.resolve(loFilePath)),
+          .then(() => Bluebird.resolve(loFilePath)),
       )
   );
 }
@@ -213,7 +213,7 @@ async function ensureLOFile(discoveryPath) {
 async function readLOFromFile(api) {
   const discoveryPath = getDiscoveryPath(api);
   if (discoveryPath === undefined) {
-    return Promise.reject(new GameNotDiscoveredException());
+    return Bluebird.reject(new GameNotDiscoveredException());
   }
 
   try {
@@ -226,24 +226,24 @@ async function readLOFromFile(api) {
       });
       return accum;
     }, []);
-    return Promise.resolve(formatted);
+    return Bluebird.resolve(formatted);
   } catch (err) {
     log("error", "failed to parse BaS load order file", err);
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
 }
 
 async function writeLOToFile(api, loadOrder) {
   const discoveryPath = getDiscoveryPath(api);
   if (discoveryPath === undefined) {
-    return Promise.reject(new GameNotDiscoveredException());
+    return Bluebird.reject(new GameNotDiscoveredException());
   }
 
   let loFilePath;
   try {
     loFilePath = await ensureLOFile(discoveryPath);
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
   const loKeys = Object.keys(loadOrder).sort((a, b) => loadOrder[a].pos - loadOrder[b].pos);
   const modNames = loKeys.reduce((accum, iter) => {
@@ -272,7 +272,7 @@ async function preSort(context, items, direction, refreshType) {
   const mods = util.getSafe(state, ["persistent", "mods", GAME_ID], {});
   const activeProfile = selectors.activeProfile(state);
 
-  const toLOPage = (itemList) => Promise.resolve(itemList);
+  const toLOPage = (itemList) => Bluebird.resolve(itemList);
   const toDisplayItem = (modName, modId) => ({
     id: modId !== undefined ? modId : modName,
     external: modId !== undefined ? false : true,
@@ -296,7 +296,7 @@ async function preSort(context, items, direction, refreshType) {
   } catch (err) {
     // The game.json file must be missing...
     log("error", "failed to ascertain current official modType", err);
-    return Promise.resolve(items.map((item) => toDisplayItem(item.name, item.id)));
+    return Bluebird.resolve(items.map((item) => toDisplayItem(item.name, item.id)));
   }
 
   const managedModsTarget = await getDeployedManaged(context, targetModType);
@@ -414,12 +414,12 @@ function resolveGameVersion(api, discoveryPath) {
     process.env.NODE_ENV !== "development" &&
     semver.satisfies(util.getApplication().version, "<1.4.0")
   ) {
-    return Promise.reject(new util.ProcessCanceled("not supported in older Vortex versions"));
+    return Bluebird.reject(new util.ProcessCanceled("not supported in older Vortex versions"));
   }
   return getMinModVersion(discoveryPath, BAS_EXEC, true)
     .then((minVer) => {
       const coerced = semver.coerce(minVer.version);
-      return Promise.resolve(coerced.version);
+      return Bluebird.resolve(coerced.version);
     })
     .catch((err) => missingGameJsonError(api, err));
 }
@@ -431,10 +431,10 @@ function requiresLauncher(gamePath) {
   return findGame()
     .then((steamPath) =>
       steamPath.toLowerCase() === gamePath.toLowerCase()
-        ? Promise.resolve({ launcher: "steam", addInfo: "629730" })
-        : Promise.resolve(undefined),
+        ? Bluebird.resolve({ launcher: "steam", addInfo: "629730" })
+        : Bluebird.resolve(undefined),
     )
-    .catch(() => Promise.resolve(undefined));
+    .catch(() => Bluebird.resolve(undefined));
 }
 
 function main(context, declaration) {
@@ -495,7 +495,7 @@ function main(context, declaration) {
     15,
     (gameId) => gameId === GAME_ID,
     getOfficialDestination,
-    () => Promise.resolve(false),
+    () => Bluebird.resolve(false),
     { name: "Official Mod (v1.0+)" },
   );
 
@@ -504,7 +504,7 @@ function main(context, declaration) {
     15,
     (gameId) => gameId === GAME_ID,
     getLegacyDestination,
-    () => Promise.resolve(false),
+    () => Bluebird.resolve(false),
     { name: "Legacy Mod (v0.8.3 and below)" },
   );
 
@@ -566,12 +566,12 @@ function main(context, declaration) {
       } catch (err) {
         // no point to attempt a refresh if we can't ascertain the required
         //  modType - this suggests that the game may have been removed.
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
       refreshFunc();
     }
 
-    return Promise.resolve();
+    return Bluebird.resolve();
   };
 
   context.once(() => {
@@ -580,7 +580,7 @@ function main(context, declaration) {
       const activeProf = selectors.activeProfile(state);
       const profile = selectors.profileById(state, profileId);
       if (activeProf !== profile || GAME_ID !== profile?.gameId) {
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
       const mods = util.getSafe(state, ["persistent", "mods", GAME_ID], {});
       let targetModType;
@@ -590,7 +590,7 @@ function main(context, declaration) {
         // this event listener is supposed to check for invalid mods (version-wise)
         //  any inability to ascertain the version suggests that the user may
         //  have removed the game - no need to alert him of this (he probably knows)
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
 
       // Not really invalid - just wrong modType for the currently installed game version.
@@ -598,7 +598,7 @@ function main(context, declaration) {
         (key) => isOfficialModType(mods[key]?.type) && mods[key].type !== targetModType,
       );
       return invalidMods.length > 0
-        ? new Promise((resolve) => {
+        ? new Bluebird((resolve) => {
             context.api.showDialog(
               "error",
               "Blade & Sorcery version mismatch",
@@ -611,7 +611,7 @@ function main(context, declaration) {
               [{ label: "Ok", action: () => resolve() }],
             );
           })
-        : Promise.resolve();
+        : Bluebird.resolve();
     });
 
     context.api.onAsync("did-deploy", refreshOnDeployEvent);

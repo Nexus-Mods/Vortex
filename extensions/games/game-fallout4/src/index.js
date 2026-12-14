@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, util } = require("@nexusmods/vortex-api");
 const winapi = require("winapi-bindings");
@@ -79,19 +79,19 @@ async function requiresLauncher(gamePath, store) {
     },
   };
   if (store !== undefined) {
-    if (store === "xbox") return Promise.resolve(xboxSettings);
-    if (store === "epic") return Promise.resolve(epicSettings);
-    else return Promise.resolve(undefined);
+    if (store === "xbox") return Bluebird.resolve(xboxSettings);
+    if (store === "epic") return Bluebird.resolve(epicSettings);
+    else return Bluebird.resolve(undefined);
   }
   // Store type isn't detected. Try and match the Xbox path.
   try {
     const game = await util.GameStoreHelper.findByAppId([MS_ID], "xbox");
     const normalizeFunc = await util.getNormalizeFunc(gamePath);
     if (normalizeFunc(game.gamePath) === normalizeFunc(gamePath))
-      return Promise.resolve(xboxSettings);
-    else return Promise.resolve(undefined);
+      return Bluebird.resolve(xboxSettings);
+    else return Bluebird.resolve(undefined);
   } catch (err) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 }
 

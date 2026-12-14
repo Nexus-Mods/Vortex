@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, log, selectors, types, util, VortexGameId } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import { getLoadOrder, setLoadOrder, startWatch, stopWatch } from "./sync";
 import { ILoadOrder } from "./types";
@@ -23,10 +23,10 @@ const STEAM_ID = "560130";
 
 function genAttributeExtractor(api: types.IExtensionApi) {
   // tslint:disable-next-line:no-shadowed-variable
-  return (modInfo: any, modPath: string): Promise<{ [key: string]: any }> => {
+  return (modInfo: any, modPath: string): Bluebird<{ [key: string]: any }> => {
     const gameMode = selectors.activeGameId(api.store.getState());
     if (modPath === undefined || gameMode !== "pillarsofeternity2") {
-      return Promise.resolve({});
+      return Bluebird.resolve({});
     }
     return fs
       .readFileAsync(path.join(modPath, "manifest.json"), { encoding: "utf-8" })
@@ -48,7 +48,7 @@ function genAttributeExtractor(api: types.IExtensionApi) {
   };
 }
 
-function findGame(): Promise<string> {
+function findGame(): Bluebird<string> {
   return util.GameStoreHelper.findByAppId([STEAM_ID, MS_ID])
     .catch(() => util.GameStoreHelper.findByName("Pillars of Eternity II: Deadfire", "steam"))
     .then((game) => game.gamePath);
@@ -64,21 +64,21 @@ function modConfig(): string {
   return path.join(poe2LocalLowPath, "modconfig.json");
 }
 
-function prepareForModding(discovery: types.IDiscoveryResult): Promise<void> {
+function prepareForModding(discovery: types.IDiscoveryResult): Bluebird<void> {
   return createModConfigFile().then(() =>
     fs.ensureDirWritableAsync(path.join(discovery.path, modPath(discovery.path))),
   );
 }
 
-function createModConfigFile(): Promise<void> {
+function createModConfigFile(): Bluebird<void> {
   return fs
     .statAsync(modConfig())
-    .then((st) => Promise.resolve())
+    .then((st) => Bluebird.resolve())
     .catch((err) => {
       if ((err as any).code === "ENOENT") {
         return writeModConfigFile();
       } else {
-        return Promise.reject(err);
+        return Bluebird.reject(err);
       }
     });
 }
@@ -93,7 +93,7 @@ function executable(discoveryPath: string) {
   }
 }
 
-function writeModConfigFile(): Promise<void> {
+function writeModConfigFile(): Bluebird<void> {
   const data = {
     Entries: [],
   };
@@ -106,14 +106,14 @@ function writeModConfigFile(): Promise<void> {
 
 function requiresLauncher(gamePath: string, store?: string) {
   return store === "xbox" || gamePath.toLowerCase().includes(MODIFIABLE_WIN_APPS)
-    ? Promise.resolve({
+    ? Bluebird.resolve({
         launcher: "xbox",
         addInfo: {
           appId: MS_ID,
           parameters: [{ appExecName: "App" }],
         },
       })
-    : Promise.resolve(undefined);
+    : Bluebird.resolve(undefined);
 }
 
 const emptyObj = {};

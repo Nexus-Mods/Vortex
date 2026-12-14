@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const winapi = require("winapi-bindings");
 
 const path = require("path");
@@ -24,7 +24,7 @@ const PRIORITY = 1337;
 
 function findGame() {
   if (process.platform !== "win32") {
-    return Promise.reject(new Error("Currently only discovered on windows"));
+    return Bluebird.reject(new Error("Currently only discovered on windows"));
   }
   try {
     const instPath = winapi.RegGetValue(
@@ -35,9 +35,9 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
 }
 
@@ -220,7 +220,7 @@ const MODS_EXTENSIONS = new Set([".package", ".ts4script", ".py", ".pyc", ".pyo"
 
 function testMixed(files, gameId) {
   if (gameId !== "thesims4") {
-    return Promise.resolve({ supported: false, requiredFiles: [] });
+    return Bluebird.resolve({ supported: false, requiredFiles: [] });
   }
 
   const trayFile = files.find((file) => {
@@ -228,7 +228,7 @@ function testMixed(files, gameId) {
     return TRAY_EXTENSIONS.has(ext.toLowerCase());
   });
 
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: trayFile !== undefined,
     requiredFiles: [],
   });
@@ -294,7 +294,7 @@ function installMixed(files, destinationPath) {
     instructions.push(instruction);
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function getMixedPath() {
@@ -303,7 +303,7 @@ function getMixedPath() {
 
 function migrate200(api, oldVersion) {
   if (semver.gte(oldVersion || "0.0.1", "2.0.1")) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const state = api.store.getState();
@@ -321,7 +321,7 @@ function migrate200(api, oldVersion) {
   ) {
     // if this game is not discovered or deployed there is no need to migrate
     log("debug", "skipping sims 4 migration because no deployment set up for it");
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   let bmp;
@@ -329,7 +329,7 @@ function migrate200(api, oldVersion) {
     bmp = baseModPath();
   } catch (err) {
     // if there is no mod path, there is nothing to migrate anyway. Hopefully
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   // would be good to inform the user beforehand but since this is run in the main process
@@ -375,7 +375,7 @@ function main(context, declaration) {
     25,
     (gameId) => gameId === "thesims4",
     getMixedPath,
-    () => Promise.resolve(false),
+    () => Bluebird.resolve(false),
   );
   context.registerInstaller("sims4mixed", 25, testMixed, installMixed);
   context.registerMigration((old) => migrate200(context.api, old));

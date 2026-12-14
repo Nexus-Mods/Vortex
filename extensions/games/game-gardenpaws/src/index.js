@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { actions, fs, util } = require("@nexusmods/vortex-api");
@@ -40,7 +40,7 @@ function main(context, declaration) {
 
   function readRegistryKey(hive, key, name) {
     if (!IsWin) {
-      return Promise.reject(new util.ProcessCanceled("registry is only available on Windows"));
+      return Bluebird.reject(new util.ProcessCanceled("registry is only available on Windows"));
     }
 
     try {
@@ -48,9 +48,9 @@ function main(context, declaration) {
       if (!instPath) {
         throw new Error("empty registry key");
       }
-      return Promise.resolve(instPath.value);
+      return Bluebird.resolve(instPath.value);
     } catch (err) {
-      return Promise.reject(new util.ProcessCanceled(err));
+      return Bluebird.reject(new util.ProcessCanceled(err));
     }
   }
 
@@ -62,10 +62,10 @@ function main(context, declaration) {
 
   function setup(discovery) {
     return fs
-      .ensureDirWritableAsync(path.join(discovery.path, "Mods"), () => Promise.resolve())
+      .ensureDirWritableAsync(path.join(discovery.path, "Mods"), () => Bluebird.resolve())
       .then(() =>
         findUnityModManager().catch((err) => {
-          return new Promise((resolve, reject) => {
+          return new Bluebird((resolve, reject) => {
             context.api.store.dispatch(
               actions.showDialog(
                 "question",

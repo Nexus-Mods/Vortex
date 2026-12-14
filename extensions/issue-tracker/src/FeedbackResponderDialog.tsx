@@ -11,7 +11,7 @@ import {
   tooltip,
   util,
 } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import _ from "lodash";
 import * as React from "react";
 import {
@@ -454,7 +454,7 @@ class FeedbackResponderDialog extends ComponentEx<IProps, IComponentState> {
       .catch((err) => {
         if (err.code === "ERR_INVALID_ARG_TYPE") {
           // User canceled or selected nothing.
-          return Promise.resolve();
+          return Bluebird.resolve();
         }
         this.context.api.showErrorNotification("Unable to attach file", err.message, {
           allowReport: false,
@@ -508,7 +508,7 @@ class FeedbackResponderDialog extends ComponentEx<IProps, IComponentState> {
     );
   }
 
-  private attachFile(filePath: string, type?: string): Promise<void> {
+  private attachFile(filePath: string, type?: string): Bluebird<void> {
     return fs
       .statAsync(filePath)
       .then((stats) => {
@@ -519,7 +519,7 @@ class FeedbackResponderDialog extends ComponentEx<IProps, IComponentState> {
           type: type || path.extname(filePath).slice(1),
         });
       })
-      .catch((err) => (err.code === "ENOENT" ? Promise.resolve() : Promise.reject(err)));
+      .catch((err) => (err.code === "ENOENT" ? Bluebird.resolve() : Bluebird.reject(err)));
   }
 
   private attachNetLog() {
@@ -646,7 +646,7 @@ class FeedbackResponderDialog extends ComponentEx<IProps, IComponentState> {
         }
 
         if (removeFiles !== undefined) {
-          Promise.each(removeFiles, (removeFile) => fs.removeAsync(removeFile)).catch(
+          Bluebird.each(removeFiles, (removeFile) => fs.removeAsync(removeFile)).catch(
             (innerErr) => {
               onShowError(
                 "An error occurred removing temporary feedback files",
@@ -654,7 +654,7 @@ class FeedbackResponderDialog extends ComponentEx<IProps, IComponentState> {
                 notificationId,
               );
 
-              return Promise.resolve();
+              return Bluebird.resolve();
             },
           );
         }

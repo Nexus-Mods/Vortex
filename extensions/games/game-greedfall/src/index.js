@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, selectors, types, util } = require("@nexusmods/vortex-api");
 
@@ -13,7 +13,7 @@ function modPath(discovery) {
 }
 
 function prepareForModding(discovery) {
-  return fs.ensureDirWritableAsync(modPath(discovery), () => Promise.resolve());
+  return fs.ensureDirWritableAsync(modPath(discovery), () => Bluebird.resolve());
 }
 
 function isFomod(files) {
@@ -27,7 +27,7 @@ function isFomod(files) {
 function testMod(files, gameId) {
   const supported = gameId === GAME_ID && !isFomod(files);
 
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -57,12 +57,12 @@ function installMod(files, destinationPath) {
     }
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function getGameVersion(gamePath) {
   const exeVersion = require("exe-version");
-  return Promise.resolve(
+  return Bluebird.resolve(
     exeVersion.getProductVersionLocalized(path.join(gamePath, "GreedFall.exe")),
   );
 }
@@ -97,14 +97,14 @@ function main(context, declaration) {
       const profile = selectors.profileById(state, profileId);
 
       if (GAME_ID !== profile?.gameId) {
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
 
       const discovery = selectors.discoveryByGame(state, profile.gameId);
       const modDeployPath = modPath(discovery);
 
       const now = new Date();
-      return Promise.map(deployment[""], (file) =>
+      return Bluebird.map(deployment[""], (file) =>
         fs.utimesAsync(path.join(modDeployPath, file.relPath), now, now),
       ).catch((err) =>
         context.api.showErrorNotification("Failed to change file access/modified time", err, {

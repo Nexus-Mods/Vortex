@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, selectors, util } = require("@nexusmods/vortex-api");
 
@@ -10,7 +10,7 @@ function findGame() {
 }
 
 function prepareForModding(discovery) {
-  return fs.ensureDirWritableAsync(path.join(discovery.path, "Mods"), () => Promise.resolve());
+  return fs.ensureDirWritableAsync(path.join(discovery.path, "Mods"), () => Bluebird.resolve());
 }
 
 function gameExecutable() {
@@ -32,10 +32,10 @@ function resolveGameVersion(discoveryPath) {
     try {
       const data = JSON.parse(res);
       return data?.ProductVersion
-        ? Promise.resolve(data.ProductVersion)
-        : Promise.reject(new util.DataInvalid("Cannot resolve version"));
+        ? Bluebird.resolve(data.ProductVersion)
+        : Bluebird.reject(new util.DataInvalid("Cannot resolve version"));
     } catch (err) {
-      return Promise.reject(err);
+      return Bluebird.reject(err);
     }
   });
 }
@@ -74,7 +74,7 @@ function main(context, declaration) {
       const modPaths = game.getModPaths(discovery.path);
       const installPath = selectors.installPathForGame(state, GAME_ID);
 
-      await Promise.map(files, async (entry) => {
+      await Bluebird.map(files, async (entry) => {
         // only act if we definitively know which mod owns the file
         if (entry.candidates.length === 1) {
           const mod = util.getSafe(
@@ -84,7 +84,7 @@ function main(context, declaration) {
           );
           if (mod?.type === undefined) {
             // Mod no longer installed ?
-            return Promise.resolve();
+            return Bluebird.resolve();
           }
           const relPath = path.relative(modPaths[mod.type ?? ""], entry.filePath);
           const targetPath = path.join(installPath, mod.id, relPath);

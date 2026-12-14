@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { log, fs, util } = require("@nexusmods/vortex-api");
@@ -25,7 +25,7 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByAppId("464920", "steam")
       .catch(() => util.GameStoreHelper.findByAppId("Ovenbird", "epic"))
@@ -62,7 +62,7 @@ function installContent(files, destinationPath, gameId, progressDelegate) {
     };
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testSupportedContent(files, gameId) {
@@ -70,7 +70,7 @@ function testSupportedContent(files, gameId) {
   const supported =
     gameId === SURVIVINGMARS_ID &&
     files.find((file) => path.basename(file).toLowerCase() === MOD_FILE) !== undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });

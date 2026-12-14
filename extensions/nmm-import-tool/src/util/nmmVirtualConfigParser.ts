@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, log, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as modmeta from "modmeta-db";
 
 import { IFileEntry, IModEntry, ParseError } from "../types/nmmEntries";
@@ -10,8 +10,8 @@ interface IModMap {
   [modId: string]: types.IMod;
 }
 
-function getModInfoList(xmlData: string): Promise<HTMLCollectionOf<Element>> {
-  return new Promise((resolve, reject) => {
+function getModInfoList(xmlData: string): Bluebird<HTMLCollectionOf<Element>> {
+  return new Bluebird((resolve, reject) => {
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(xmlData, "text/xml");
     const version = xmlDoc.getElementsByTagName("virtualModActivator")[0];
@@ -36,19 +36,19 @@ function getModInfoList(xmlData: string): Promise<HTMLCollectionOf<Element>> {
   });
 }
 
-export function isConfigEmpty(configFilePath: string): Promise<boolean> {
+export function isConfigEmpty(configFilePath: string): Bluebird<boolean> {
   return fs
     .readFileAsync(configFilePath)
     .then((data) => getModInfoList(data.toString("utf-8")))
     .then((modInfoList) => {
       return modInfoList === undefined || modInfoList.length === 0
-        ? Promise.resolve(true)
-        : Promise.resolve(false);
+        ? Bluebird.resolve(true)
+        : Bluebird.resolve(false);
     })
-    .catch((err) => Promise.resolve(true));
+    .catch((err) => Bluebird.resolve(true));
 }
 
-export function parseNMMConfigFile(nmmFilePath: string, mods: IModMap): Promise<IModEntry[]> {
+export function parseNMMConfigFile(nmmFilePath: string, mods: IModMap): Bluebird<IModEntry[]> {
   return fs
     .readFileAsync(nmmFilePath)
     .then((data) =>
@@ -57,25 +57,25 @@ export function parseNMMConfigFile(nmmFilePath: string, mods: IModMap): Promise<
       ),
     )
     .catch((err) =>
-      Promise.reject(
+      Bluebird.reject(
         new ParseError("The selected folder does not contain a VirtualModConfig.xml file."),
       ),
     );
 }
 
 // exported so it can be unit-tested (ugh)
-export function parseModEntries(xmlData: string, mods: IModMap): Promise<IModEntry[]> {
+export function parseModEntries(xmlData: string, mods: IModMap): Bluebird<IModEntry[]> {
   // lookup to determine if a mod is already installed in vortex
   const modListSet = new Set(Object.keys(mods || {}).map((key: string) => mods[key].id));
 
   return getModInfoList(xmlData).then((modInfoList) => {
     if (modInfoList === undefined || modInfoList.length <= 0) {
-      return Promise.reject(
+      return Bluebird.reject(
         new ParseError("The selected folder contains an empty VirtualModConfig.xml file."),
       );
     }
 
-    return Promise.map(Array.from(modInfoList), (modInfo: Element): Promise<IModEntry> => {
+    return Bluebird.map(Array.from(modInfoList), (modInfo: Element): Bluebird<IModEntry> => {
       const res: IModEntry = {
         nexusId: modInfo.getAttribute("modId"),
         vortexId: undefined,
@@ -99,9 +99,9 @@ export function parseModEntries(xmlData: string, mods: IModMap): Promise<IModEnt
         .then(() => modmeta.genHash(modArchiveFilePath))
         .then((hashResult: modmeta.IHashResult) => {
           res.archiveMD5 = hashResult.md5sum;
-          return Promise.resolve(res);
+          return Bluebird.resolve(res);
         })
-        .catch(() => Promise.resolve(undefined));
+        .catch(() => Bluebird.resolve(undefined));
     });
   });
 }

@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { actions, fs, log, selectors, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as Redux from "redux";
 import IniParser, { IniFile, WinapiFormat } from "vortex-parse-ini";
 
@@ -15,8 +15,8 @@ function fixOblivionFonts(
   iniFile: IniFile<any>,
   missingFonts: string[],
   gameId: string,
-): Promise<void> {
-  return new Promise<void>((fixResolve, fixReject) => {
+): Bluebird<void> {
+  return new Bluebird<void>((fixResolve, fixReject) => {
     try {
       Object.keys(iniFile.data.Fonts).forEach((key) => {
         if (
@@ -48,7 +48,7 @@ function testOblivionFontsImpl(api: types.IExtensionApi) {
   const gameId = selectors.activeGameId(store.getState());
 
   if (gameId !== "oblivion") {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 
   let iniFile: IniFile<any>;
@@ -61,12 +61,12 @@ function testOblivionFontsImpl(api: types.IExtensionApi) {
     })
     .then((missingFonts: string[]) => {
       if (missingFonts.length === 0) {
-        return Promise.resolve(undefined);
+        return Bluebird.resolve(undefined);
       }
 
       const fontList = missingFonts.join("\n");
 
-      return Promise.resolve({
+      return Bluebird.resolve({
         description: {
           short: "Fonts missing.",
           long: "Fonts referenced in oblivion.ini don't seem to be installed:\n" + fontList,
@@ -76,7 +76,7 @@ function testOblivionFontsImpl(api: types.IExtensionApi) {
       });
     })
     .catch((err: Error) =>
-      Promise.resolve({
+      Bluebird.resolve({
         description: {
           short: "Failed to read Oblivion.ini.",
           long: err.toString(),
@@ -99,11 +99,11 @@ function testSkyrimFontsImpl(context: types.IExtensionContext) {
   );
 
   if (["skyrim", "enderal", "skyrimse", "skyrimvr"].indexOf(gameId) === -1) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 
   if (gameDiscovery === undefined || gameDiscovery.path === undefined) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 
   const game = util.getGame(gameId);
@@ -115,7 +115,7 @@ function testSkyrimFontsImpl(context: types.IExtensionContext) {
 
   const prom =
     defaultFonts[gameId] !== undefined
-      ? Promise.resolve(undefined)
+      ? Bluebird.resolve(undefined)
       : context.api
           .openArchive(interfacePath)
           .then((archive: util.Archive) =>
@@ -140,7 +140,7 @@ function testSkyrimFontsImpl(context: types.IExtensionContext) {
           .catch((err: Error) => {
             if (err instanceof util.NotSupportedError) {
               log("info", "Not checking font list because bsa archive support not available");
-              return Promise.reject(err);
+              return Bluebird.reject(err);
             }
             return fs
               .statAsync(interfacePath)
@@ -149,7 +149,7 @@ function testSkyrimFontsImpl(context: types.IExtensionContext) {
                   message: interfacePath,
                   allowReport: false,
                 });
-                return Promise.reject(new util.ProcessCanceled("default fonts unknown"));
+                return Bluebird.reject(new util.ProcessCanceled("default fonts unknown"));
               })
               .catch(() => {
                 context.api.showErrorNotification(
@@ -160,7 +160,7 @@ function testSkyrimFontsImpl(context: types.IExtensionContext) {
                     allowReport: false,
                   },
                 );
-                return Promise.reject(new util.ProcessCanceled("default fonts unknown"));
+                return Bluebird.reject(new util.ProcessCanceled("default fonts unknown"));
               });
           });
 
@@ -168,12 +168,12 @@ function testSkyrimFontsImpl(context: types.IExtensionContext) {
     .then(() => missingSkyrimFonts(store.getState(), defaultFonts[gameId], gameId))
     .then((missingFonts: string[]) => {
       if (missingFonts.length === 0) {
-        return Promise.resolve(undefined);
+        return Bluebird.resolve(undefined);
       }
 
       const fontList = missingFonts.join("\n");
 
-      return Promise.resolve({
+      return Bluebird.resolve({
         description: {
           short: "Fonts missing.",
           long: "Fonts referenced in fontconfig.txt don't seem to be installed:\n" + fontList,
@@ -181,10 +181,10 @@ function testSkyrimFontsImpl(context: types.IExtensionContext) {
         severity: "error" as types.ProblemSeverity,
       });
     })
-    .catch(util.NotSupportedError, () => Promise.resolve(undefined))
-    .catch(util.ProcessCanceled, () => Promise.resolve(undefined))
+    .catch(util.NotSupportedError, () => Bluebird.resolve(undefined))
+    .catch(util.ProcessCanceled, () => Bluebird.resolve(undefined))
     .catch((err: Error) => {
-      return Promise.resolve({
+      return Bluebird.resolve({
         description: {
           short: "Failed to read fontconfig.txt.",
           long: err.toString(),
@@ -196,9 +196,9 @@ function testSkyrimFontsImpl(context: types.IExtensionContext) {
 
 function init(context: types.IExtensionContext): boolean {
   initGameSupport(context.api);
-  const testOblivionFonts = (): Promise<types.ITestResult> => testOblivionFontsImpl(context.api);
+  const testOblivionFonts = (): Bluebird<types.ITestResult> => testOblivionFontsImpl(context.api);
 
-  const testSkyrimFonts = (): Promise<types.ITestResult> => testSkyrimFontsImpl(context);
+  const testSkyrimFonts = (): Bluebird<types.ITestResult> => testSkyrimFontsImpl(context);
 
   context.registerTest("oblivion-fonts", "gamemode-activated", testOblivionFonts as any);
   context.registerTest("skyrim-fonts", "gamemode-activated", testSkyrimFonts as any);

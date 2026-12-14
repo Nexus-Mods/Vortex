@@ -1,6 +1,6 @@
 const path = require("path");
 const semver = require("semver");
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const { fs, log, selectors, util } = require("@nexusmods/vortex-api");
 
 const GAME_ID = "dragonsdogma";
@@ -57,26 +57,26 @@ function walkAsync(dir) {
   return fs
     .readdirAsync(dir)
     .then((files) => {
-      return Promise.each(files, (file) => {
+      return Bluebird.each(files, (file) => {
         const fullPath = path.join(dir, file);
         return fs.statAsync(fullPath).then((stats) => {
           if (stats.isDirectory()) {
             entries.push(fullPath);
             return walkAsync(fullPath).then((nestedFiles) => {
               entries = entries.concat(nestedFiles);
-              return Promise.resolve();
+              return Bluebird.resolve();
             });
           } else {
             entries.push(fullPath);
-            return Promise.resolve();
+            return Bluebird.resolve();
           }
         });
       });
     })
-    .then(() => Promise.resolve(entries))
+    .then(() => Bluebird.resolve(entries))
     .catch((err) => {
       log("error", "Unable to read mod directory", err);
-      return Promise.resolve(entries);
+      return Bluebird.resolve(entries);
     });
 }
 
@@ -97,7 +97,7 @@ function migrate101(api, oldVersion) {
   //  ../rom/ directory so the user can still deploy non-faulty mods correctly, while
   //  informing him that he may be required to re-install mods which do not seem to behave as expected.
   if (semver.gte(oldVersion, "1.0.1")) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const state = api.store.getState();
@@ -106,7 +106,7 @@ function migrate101(api, oldVersion) {
 
   if (!hasMods) {
     // no mods, no problem.
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const raiseDDDANotif = (migratedModsSuccess) => {
@@ -170,7 +170,7 @@ function migrate101(api, oldVersion) {
 
   // The user has pre-existing mods - let the nightmare begin.
   const installPath = selectors.installPathForGame(state, GAME_ID);
-  return Promise.each(Object.keys(mods), (key) => {
+  return Bluebird.each(Object.keys(mods), (key) => {
     const modEntry = mods[key];
     const modPath = path.join(installPath, modEntry.installationPath);
     return walkAsync(modPath).then((entries) => {
@@ -187,7 +187,7 @@ function migrate101(api, oldVersion) {
         ? fs
             .ensureDirAsync(newRomDir)
             .then(() =>
-              Promise.reduce(
+              Bluebird.reduce(
                 entries,
                 (accum, file) => {
                   const segs = file.split(path.sep).filter((seg) => !!seg);
@@ -202,7 +202,7 @@ function migrate101(api, oldVersion) {
               ),
             )
             .then((filtered) =>
-              Promise.each(filtered.files, (file) => {
+              Bluebird.each(filtered.files, (file) => {
                 const relPath = path.relative(modPath, file);
                 const newFilePath = path.join(modPath, "rom", relPath);
 
@@ -210,20 +210,20 @@ function migrate101(api, oldVersion) {
               }).then(() => {
                 if (filtered.dirs !== undefined) {
                   const sorted = filtered.dirs.sort((a, b) => b.length - a.length);
-                  return Promise.each(sorted, (dir) => fs.removeAsync(dir));
+                  return Bluebird.each(sorted, (dir) => fs.removeAsync(dir));
                 }
               }),
             )
             .catch((err) => {
               log("error", "migration failed", err);
               migrationSuccess = false;
-              return Promise.resolve();
+              return Bluebird.resolve();
             })
-        : Promise.resolve(); // Not a rom dir ? nothing to do here.
+        : Bluebird.resolve(); // Not a rom dir ? nothing to do here.
     });
   }).then(() => {
     raiseDDDANotif(migrationSuccess);
-    Promise.resolve();
+    Bluebird.resolve();
   });
 }
 
@@ -280,7 +280,7 @@ function reportInvalidMod(
   archivePath,
 ) {
   const invalidModDialog = () =>
-    new Promise((resolve, reject) => {
+    new Bluebird((resolve, reject) => {
       if (unattended) {
         return resolve();
       }
@@ -313,14 +313,14 @@ function reportInvalidMod(
         destination: file,
       }));
 
-    return Promise.resolve({ instructions });
+    return Bluebird.resolve({ instructions });
   });
 }
 
 function testIsInvalidMod(files, gameId) {
   return gameId !== GAME_ID
-    ? Promise.resolve({ supported: false })
-    : Promise.resolve({
+    ? Bluebird.resolve({ supported: false })
+    : Bluebird.resolve({
         supported:
           files.filter((file) => {
             const segments = file.split(path.sep).filter((seg) => !!seg);

@@ -1,4 +1,4 @@
-import * as Promise from "bluebird";
+import * as Bluebird from "bluebird";
 
 export type ProblemSeverity = "warning" | "error";
 
@@ -8,5 +8,5 @@ export interface ITestResult {
     long?: string;
   };
   severity: ProblemSeverity;
-  automaticFix?: () => Promise<void>;
+  automaticFix?: () => Bluebird<void>;
 }

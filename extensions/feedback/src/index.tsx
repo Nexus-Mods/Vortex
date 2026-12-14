@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, log, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as tmp from "tmp";
 import * as winapiT from "winapi-bindings";
 
@@ -31,7 +31,7 @@ function originalUserData() {
   }
 }
 
-function findCrashDumps(): Promise<string[]> {
+function findCrashDumps(): Bluebird<string[]> {
   const nativeCrashesPath = path.join(util.getVortexPath("userData"), "temp", "dumps");
   // this directory isn't even actually used?
   const electronCrashesPath = path.join(originalUserData(), "temp", "Vortex Crashes", "reports");
@@ -100,8 +100,8 @@ function errorText(type: ErrorType): string {
   }
 }
 
-function recognisedError(crashDumps: string[]): Promise<ErrorType> {
-  return Promise.map(crashDumps, (dumpPath) =>
+function recognisedError(crashDumps: string[]): Bluebird<ErrorType> {
+  return Bluebird.map(crashDumps, (dumpPath) =>
     fs
       .readFileAsync(dumpPath + ".log", { encoding: "utf-8" })
       .then((data) => {
@@ -109,9 +109,9 @@ function recognisedError(crashDumps: string[]): Promise<ErrorType> {
           const codeLine: string[] = data
             .split("\r\n")
             .filter((line) => line.startsWith("Exception code"));
-          return Promise.resolve(codeLine.map((line) => line.split(": ")[1]));
+          return Bluebird.resolve(codeLine.map((line) => line.split(": ")[1]));
         } catch (err) {
-          return Promise.reject(new Error("Failed to parse"));
+          return Bluebird.reject(new Error("Failed to parse"));
         }
       })
       .catch(() => null),
@@ -150,7 +150,7 @@ function reportKnownError(api: types.IExtensionApi, dismiss: () => void, errType
 function sendCrashFeedback(api: types.IExtensionApi, dismiss: () => void, crashDumps: string[]) {
   api.store.dispatch(setFeedbackType("bugreport", "crash"));
   return (
-    Promise.map(
+    Bluebird.map(
       crashDumps.reduce((prev, iter) => prev.concat(iter, iter + ".log"), []),
       (dump) =>
         fs
@@ -159,7 +159,7 @@ function sendCrashFeedback(api: types.IExtensionApi, dismiss: () => void, crashD
           // This shouldn't happen unless the user deleted the
           //  crashdump before hitting the Send Report button.
           //  Either way the application shouldn't crash; keep going.
-          .catch((err) => (err.code === "ENOENT" ? undefined : Promise.reject(err))),
+          .catch((err) => (err.code === "ENOENT" ? undefined : Bluebird.reject(err))),
     )
       .filter((iter) => iter !== undefined)
       .each((iter: { filePath: string; stats: fs.Stats }) => {
@@ -182,17 +182,17 @@ function sendCrashFeedback(api: types.IExtensionApi, dismiss: () => void, crashD
   );
 }
 
-function nativeCrashCheck(api: types.IExtensionApi): Promise<void> {
+function nativeCrashCheck(api: types.IExtensionApi): Bluebird<void> {
   return findCrashDumps()
     .then((crashDumps) =>
       crashDumps.length === 0
-        ? Promise.resolve()
+        ? Bluebird.resolve()
         : recognisedError(crashDumps).then((knownError) => {
             const actions = [
               {
                 title: "Dismiss",
                 action: (dismiss) => {
-                  Promise.map(crashDumps, (dump) =>
+                  Bluebird.map(crashDumps, (dump) =>
                     fs
                       .removeAsync(dump)
                       .catch(() => undefined)
@@ -267,7 +267,7 @@ function readReferenceIssues() {
     });
 }
 
-function identifyAttachment(filePath: string, type?: string): Promise<IFeedbackFile> {
+function identifyAttachment(filePath: string, type?: string): Bluebird<IFeedbackFile> {
   return fs.statAsync(filePath).then((stats) => ({
     filename: path.basename(filePath),
     filePath,
@@ -284,8 +284,8 @@ function dumpStateToFileImpl(
   api: types.IExtensionApi,
   stateKey: string,
   name: string,
-): Promise<IFeedbackFile> {
-  return new Promise<IFeedbackFile>((resolve, reject) => {
+): Bluebird<IFeedbackFile> {
+  return new Bluebird<IFeedbackFile>((resolve, reject) => {
     const data: Buffer = Buffer.from(JSON.stringify(api.store.getState()[stateKey]));
     tmp.file(
       {
@@ -313,8 +313,8 @@ function dumpStateToFileImpl(
   });
 }
 
-function dumpReduxActionsToFile(name: string): Promise<IFeedbackFile> {
-  return new Promise<IFeedbackFile>((resolve, reject) => {
+function dumpReduxActionsToFile(name: string): Bluebird<IFeedbackFile> {
+  return new Bluebird<IFeedbackFile>((resolve, reject) => {
     tmp.file(
       {
         prefix: "events-",
@@ -343,8 +343,8 @@ function dumpReduxActionsToFile(name: string): Promise<IFeedbackFile> {
   });
 }
 
-function removeFiles(fileNames: string[]): Promise<void> {
-  return Promise.all(fileNames.map((removeFile) => fs.removeAsync(removeFile))).then(() => null);
+function removeFiles(fileNames: string[]): Bluebird<void> {
+  return Bluebird.all(fileNames.map((removeFile) => fs.removeAsync(removeFile))).then(() => null);
 }
 
 function init(context: types.IExtensionContext) {

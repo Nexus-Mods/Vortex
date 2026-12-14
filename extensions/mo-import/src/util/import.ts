@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { actions, fs, selectors, types } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as I18next from "i18next";
 import { genHash } from "modmeta-db";
 import * as Redux from "redux";
@@ -31,7 +31,7 @@ function importMods(
   mods: IModEntry[],
   importArchives: boolean,
   progress: (mod: string, idx: number) => void,
-): Promise<string[]> {
+): Bluebird<string[]> {
   const gameId = selectors.activeGameId(store.getState());
 
   const errors: string[] = [];
@@ -42,7 +42,7 @@ function importMods(
       trace.log("info", "transfer unpacked mods files");
       const installPath = selectors.installPath(store.getState());
       const downloadPath = selectors.downloadPath(store.getState());
-      return Promise.mapSeries(mods, (mod, idx, len) => {
+      return Bluebird.mapSeries(mods, (mod, idx, len) => {
         trace.log("info", "transferring", mod);
         progress(mod.modName, idx / len);
         const archivePath =
@@ -52,7 +52,7 @@ function importMods(
         return transferUnpackedMod(mod, path.join(moConfig.modPath, mod.modName), installPath, true)
           .then(() =>
             mod.archiveName === undefined || mod.archiveName === ""
-              ? Promise.resolve("")
+              ? Bluebird.resolve("")
               : genHash(archivePath)
                   .then((hash) => hash.md5sum)
                   .catch((err) => ""),
@@ -104,13 +104,13 @@ function importMods(
                 .catch((err) => {
                   if (err.code === "ENOENT") {
                     trace.log("info", "archive doesn't exist");
-                    return Promise.resolve();
+                    return Bluebird.resolve();
                   } else {
-                    return Promise.reject(err);
+                    return Bluebird.reject(err);
                   }
                 });
             } else {
-              return Promise.resolve();
+              return Bluebird.resolve();
             }
           })
           .catch((err) => {
