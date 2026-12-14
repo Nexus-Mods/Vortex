@@ -53,6 +53,18 @@ export function collectionNamesByMod(
   }, {});
 }
 
+/** Whether the user curates the collection: a never-uploaded workshop one, or one they uploaded. */
+export function isOwnCollection(mod: IMod, userId: number | undefined): boolean {
+  if (mod.type !== COLLECTION_TYPE) {
+    return false;
+  }
+  const uploaderId = mod.attributes?.uploaderId;
+  if (uploaderId === undefined) {
+    return mod.attributes?.editable === true;
+  }
+  return userId !== undefined && uploaderId === userId;
+}
+
 /**
  * Whether an installed collection other than `installingCollectionId` relies on one of `modIds`
  * the way it is installed now: one of that collection's member rules matches the mod and asks for

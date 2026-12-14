@@ -7,6 +7,7 @@ import type { IChoiceType, IMod, IModRule } from "../../types/IMod";
 import {
   collectionNamesByMod,
   ignorePinnedCollectionRules,
+  isOwnCollection,
   isUsedByOtherCollection,
 } from "./collectionMembership";
 
@@ -233,5 +234,38 @@ describe("ignorePinnedCollectionRules", () => {
 
     expect(rulesOf(harness, "col-1")).toEqual([{ ...pinned, ignored: true }]);
     expect(rulesOf(harness, "col-2")).toEqual([{ ...pinned, ignored: true }]);
+  });
+});
+
+describe("isOwnCollection", () => {
+  const USER = 42;
+
+  const collectionWith = (attributes: IMod["attributes"]): IMod =>
+    makeInstalledCollection({ attributes });
+
+  it("owns a workshop collection that was never uploaded", () => {
+    expect(isOwnCollection(collectionWith({ editable: true }), undefined)).toBe(true);
+  });
+
+  it("owns a collection the user uploaded", () => {
+    expect(isOwnCollection(collectionWith({ uploaderId: USER }), USER)).toBe(true);
+    expect(isOwnCollection(collectionWith({ editable: true, uploaderId: USER }), USER)).toBe(true);
+  });
+
+  it("does not own a collection another curator uploaded, even one being edited", () => {
+    expect(isOwnCollection(collectionWith({ uploaderId: 7 }), USER)).toBe(false);
+    expect(isOwnCollection(collectionWith({ editable: true, uploaderId: 7 }), USER)).toBe(false);
+  });
+
+  it("does not own an uploaded collection while the user is unknown", () => {
+    expect(isOwnCollection(collectionWith({ uploaderId: USER }), undefined)).toBe(false);
+  });
+
+  it("does not own an installed collection with no uploader", () => {
+    expect(isOwnCollection(collectionWith({}), USER)).toBe(false);
+  });
+
+  it("is never true for a mod that is not a collection", () => {
+    expect(isOwnCollection(makeMod({ attributes: { editable: true } }), USER)).toBe(false);
   });
 });
