@@ -668,8 +668,9 @@ export const ModsTableSwitch = ({
     getRowLabel: ({ name }: IModRow) => name,
     selectedIds: selected,
     onSelectedIdsChange: setSelected,
-    // The table selects the row alone first, so the panel shows just it.
-    onRowDoubleClick: () => openProperties("double_click"),
+    // Toggles whichever row, like the classic table; the table selects that row alone first.
+    onRowDoubleClick: () =>
+      showProperties ? setPropertiesOpen(false) : openProperties("double_click"),
     onHeaderOffsetChange: setHeaderOffset,
     asideWidth: showProperties ? PROPERTIES_WIDTH : undefined,
     rowMenu: ({ mod, name }: IModRow, close: () => void) =>
