@@ -5,7 +5,11 @@ import { makeMod, makeReference } from "../../test-utils/builders";
 import { test } from "../../test-utils/harnessTest";
 import type { IMod, IModReference } from "../mod_management/types/IMod";
 import { findModByRef } from "../mod_management/util/findModByRef";
-import { applyCollectionRulesForMod, postprocessCollection } from "./postprocessCollection";
+import {
+  applyCollectionRulesForMod,
+  collectionMemberReferences,
+  postprocessCollection,
+} from "./postprocessCollection";
 import type { ICollection, ICollectionModRule } from "./types/ICollection";
 
 const GAME_ID = VortexGameId("cyberpunk2077");
@@ -29,6 +33,7 @@ const otherAfterSomethingElse: ICollectionModRule = {
 // 76958, by the same logical file name, and orders the second after the first. Rule ends, as Vortex
 // receives them, carry no mod page or fileExpression; the collection's member references do. The
 // installed mods' attributes are as Vortex recorded them.
+const FALLOUT4 = VortexGameId("fallout4");
 const BASE_MD5 = "a528643a4cb6b006c0ca601e419f6e34";
 const VARIANT_MD5 = "c49c23ff38687e9afbdd1216504f4a95";
 const baseArmor: IMod = makeMod({
@@ -82,22 +87,22 @@ describe("applyCollectionRulesForMod", () => {
     makeApi,
   }) => {
     // the base installs first: by name alone it is the rule's source, and then its own target
-    const h = makeApi({ mods: { [GAME_ID]: { [baseArmor.id]: baseArmor } } });
+    const h = makeApi({ mods: { [FALLOUT4]: { [baseArmor.id]: baseArmor } } });
 
-    applyCollectionRulesForMod(h.api, GAME_ID, [variantAfterBase], baseArmor.id, armorMembers);
+    applyCollectionRulesForMod(h.api, FALLOUT4, [variantAfterBase], baseArmor.id, armorMembers);
 
-    expect(h.getState().persistent.mods[GAME_ID][baseArmor.id].rules ?? []).toEqual([]);
+    expect(h.getState().persistent.mods[FALLOUT4][baseArmor.id].rules ?? []).toEqual([]);
   });
 
   test("puts the rule on the member the collection names as its source", ({ makeApi }) => {
     const h = makeApi({
-      mods: { [GAME_ID]: { [baseArmor.id]: baseArmor, [variantArmor.id]: variantArmor } },
+      mods: { [FALLOUT4]: { [baseArmor.id]: baseArmor, [variantArmor.id]: variantArmor } },
     });
 
-    applyCollectionRulesForMod(h.api, GAME_ID, [variantAfterBase], baseArmor.id, armorMembers);
-    applyCollectionRulesForMod(h.api, GAME_ID, [variantAfterBase], variantArmor.id, armorMembers);
+    applyCollectionRulesForMod(h.api, FALLOUT4, [variantAfterBase], baseArmor.id, armorMembers);
+    applyCollectionRulesForMod(h.api, FALLOUT4, [variantAfterBase], variantArmor.id, armorMembers);
 
-    const mods = h.getState().persistent.mods[GAME_ID];
+    const mods = h.getState().persistent.mods[FALLOUT4];
     expect(mods[baseArmor.id].rules ?? []).toEqual([]);
     expect(mods[variantArmor.id].rules).toEqual([
       expect.objectContaining({
@@ -115,12 +120,12 @@ describe("applyCollectionRulesForMod", () => {
       reference: variantAfterBase.source,
       source: variantAfterBase.reference,
     };
-    const h = makeApi({ mods: { [GAME_ID]: { [baseArmor.id]: baseArmor } } });
+    const h = makeApi({ mods: { [FALLOUT4]: { [baseArmor.id]: baseArmor } } });
 
-    applyCollectionRulesForMod(h.api, GAME_ID, [baseAfterVariant], baseArmor.id, armorMembers);
+    applyCollectionRulesForMod(h.api, FALLOUT4, [baseAfterVariant], baseArmor.id, armorMembers);
 
     // stored while the variant is missing; sorting resolves it against all installed mods
-    const [stored] = h.getState().persistent.mods[GAME_ID][baseArmor.id].rules;
+    const [stored] = h.getState().persistent.mods[FALLOUT4][baseArmor.id].rules;
     expect(findModByRef(stored.reference, { [baseArmor.id]: baseArmor })).toBeUndefined();
     expect(
       findModByRef(stored.reference, { [baseArmor.id]: baseArmor, [variantArmor.id]: variantArmor })
@@ -146,13 +151,13 @@ describe("applyCollectionRulesForMod", () => {
     };
     const h = makeApi({
       mods: {
-        [GAME_ID]: { [baseArmor.id]: local(baseArmor), [variantArmor.id]: local(variantArmor) },
+        [FALLOUT4]: { [baseArmor.id]: local(baseArmor), [variantArmor.id]: local(variantArmor) },
       },
     });
 
-    applyCollectionRulesForMod(h.api, GAME_ID, [pinned], variantArmor.id, armorMembers);
+    applyCollectionRulesForMod(h.api, FALLOUT4, [pinned], variantArmor.id, armorMembers);
 
-    expect(h.getState().persistent.mods[GAME_ID][variantArmor.id].rules).toEqual([
+    expect(h.getState().persistent.mods[FALLOUT4][variantArmor.id].rules).toEqual([
       expect.objectContaining({ reference: expect.objectContaining({ id: baseArmor.id }) }),
     ]);
   });
@@ -164,17 +169,66 @@ describe("applyCollectionRulesForMod", () => {
     const untaggedBase = { ...baseArmor, attributes: baseAttributes };
     const untaggedVariant = { ...variantArmor, attributes: variantAttributes };
     const h = makeApi({
-      mods: { [GAME_ID]: { [baseArmor.id]: untaggedBase, [variantArmor.id]: untaggedVariant } },
+      mods: { [FALLOUT4]: { [baseArmor.id]: untaggedBase, [variantArmor.id]: untaggedVariant } },
     });
 
-    applyCollectionRulesForMod(h.api, GAME_ID, [variantAfterBase], baseArmor.id, armorMembers);
-    applyCollectionRulesForMod(h.api, GAME_ID, [variantAfterBase], variantArmor.id, armorMembers);
+    applyCollectionRulesForMod(h.api, FALLOUT4, [variantAfterBase], baseArmor.id, armorMembers);
+    applyCollectionRulesForMod(h.api, FALLOUT4, [variantAfterBase], variantArmor.id, armorMembers);
 
-    const mods = h.getState().persistent.mods[GAME_ID];
+    const mods = h.getState().persistent.mods[FALLOUT4];
     expect(mods[baseArmor.id].rules ?? []).toEqual([]);
     expect(mods[variantArmor.id].rules).toEqual([
       expect.objectContaining({ reference: expect.objectContaining({ id: baseArmor.id }) }),
     ]);
+  });
+
+  test("puts the rule on an updated member, found by its tag", ({ makeApi }) => {
+    // the variant was updated: another file and version, so neither its hash nor its name match
+    const updatedVariant = makeMod({
+      ...variantArmor,
+      attributes: {
+        ...variantArmor.attributes,
+        fileId: 424619,
+        fileMD5: "0123456789abcdef0123456789abcdef",
+        version: "1.2.2",
+      },
+    });
+    const h = makeApi({
+      mods: { [FALLOUT4]: { [baseArmor.id]: baseArmor, [variantArmor.id]: updatedVariant } },
+    });
+
+    applyCollectionRulesForMod(h.api, FALLOUT4, [variantAfterBase], variantArmor.id, armorMembers);
+
+    expect(h.getState().persistent.mods[FALLOUT4][variantArmor.id].rules).toEqual([
+      expect.objectContaining({ reference: expect.objectContaining({ id: baseArmor.id }) }),
+    ]);
+  });
+
+  test("never orders a mod after itself when a rule's ends can't be pinned to members", ({
+    makeApi,
+  }) => {
+    // no member references to pin to (as for bundled members, or ends without a hash)
+    const h = makeApi({ mods: { [FALLOUT4]: { [baseArmor.id]: baseArmor } } });
+
+    applyCollectionRulesForMod(h.api, FALLOUT4, [variantAfterBase], baseArmor.id, []);
+
+    expect(h.getState().persistent.mods[FALLOUT4][baseArmor.id].rules ?? []).toEqual([]);
+  });
+
+  test("counts a rule stored before rule ends were pinned as already there", ({ makeApi }) => {
+    const baseAfterVariant: ICollectionModRule = {
+      type: "after",
+      reference: variantAfterBase.source,
+      source: variantAfterBase.reference,
+    };
+    const storedBare = { type: "after" as const, reference: baseAfterVariant.reference };
+    const h = makeApi({
+      mods: { [FALLOUT4]: { [baseArmor.id]: { ...baseArmor, rules: [storedBare] } } },
+    });
+
+    applyCollectionRulesForMod(h.api, FALLOUT4, [baseAfterVariant], baseArmor.id, armorMembers);
+
+    expect(h.getState().persistent.mods[FALLOUT4][baseArmor.id].rules).toEqual([storedBare]);
   });
 
   test("puts the collection rules whose source is the mod onto that mod", ({ makeApi }) => {
@@ -258,12 +312,29 @@ describe("applyCollectionRulesForMod", () => {
   });
 });
 
+describe("collectionMemberReferences", () => {
+  test("lists the references of the members a collection requires or recommends", () => {
+    const [required, recommended] = armorMembers;
+    const collectionMod = makeMod({
+      id: "collection",
+      type: "collection",
+      rules: [
+        { type: "requires", reference: required },
+        { type: "recommends", reference: recommended },
+        { type: "after", reference: { id: "other" } },
+      ],
+    });
+
+    expect(collectionMemberReferences(collectionMod)).toEqual([required, recommended]);
+  });
+});
+
 describe("postprocessCollection", () => {
   test("does not take a member for a rule's source when the source isn't installed", async ({
     makeApi,
   }) => {
     // 76958 failed or was skipped: its file is not there to be found by hash
-    const h = makeApi({ mods: { [GAME_ID]: { [baseArmor.id]: baseArmor } } });
+    const h = makeApi({ mods: { [FALLOUT4]: { [baseArmor.id]: baseArmor } } });
     h.api.events.on("deploy-mods", (cb: (err: Error | null) => void) => cb(null));
     const collectionMod = makeMod({
       id: "collection",
@@ -278,12 +349,12 @@ describe("postprocessCollection", () => {
 
     await postprocessCollection(
       h.api,
-      GAME_ID,
+      FALLOUT4,
       collectionMod,
       collection,
-      h.getState().persistent.mods[GAME_ID],
+      h.getState().persistent.mods[FALLOUT4],
     );
 
-    expect(h.getState().persistent.mods[GAME_ID][baseArmor.id].rules ?? []).toEqual([]);
+    expect(h.getState().persistent.mods[FALLOUT4][baseArmor.id].rules ?? []).toEqual([]);
   });
 });

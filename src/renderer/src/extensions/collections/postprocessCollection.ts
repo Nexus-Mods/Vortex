@@ -25,11 +25,9 @@ export function collectionMemberReferences(collectionMod: IMod | undefined): IMo
 }
 
 /**
- * A mod rule end pinned to the collection member it names (the one member with the same file
- * hash): the end as it is, plus that member's mod page and tag. An end with a fuzzy version has
- * no fileExpression (see postProcessRule) and its hash is ignored, so when the exact file isn't
- * installed it matches by logical file name alone, and a different Nexus mod can use the same one.
- * An end with an exact version is matched by its hash and needs nothing more.
+ * A mod rule end pinned to the collection member with the same file hash, by adding that member's
+ * mod page and tag. A fuzzy end is otherwise matched by logical file name alone when its exact
+ * file isn't installed, and a different Nexus mod can use the same name.
  */
 function memberReference(ref: IModReference, members: IModReference[]): IModReference {
   if (ref.fileMD5 === undefined || !isFuzzyVersion(ref.versionMatch)) {
@@ -40,7 +38,14 @@ function memberReference(ref: IModReference, members: IModReference[]): IModRefe
     return ref;
   }
   const { repo, tag } = matching[0];
-  return { ...ref, ...(repo !== undefined && { repo }), ...(tag !== undefined && { tag }) };
+  const pinned = { ...ref };
+  if (repo !== undefined) {
+    pinned.repo = repo;
+  }
+  if (tag !== undefined) {
+    pinned.tag = tag;
+  }
+  return pinned;
 }
 
 /** The actions that put one collection rule on its (installed) source mod. */
@@ -56,6 +61,15 @@ function collectionRuleActions(
   // keeps the member reference, so it can't later resolve to a mod that only shares its name
   const rule = { ...collectionRule, reference: memberReference(collectionRule.reference, members) };
   const destMod = findModByRef(rule.reference, mods);
+  if (destMod?.id === sourceMod.id) {
+    // both ends matched the same mod (some ends can't be pinned to a member); ordering a mod
+    // relative to itself is never meant, and makes every sort fail as a cycle
+    log("warn", "collection rule resolves to one mod at both ends, skipped", {
+      gameId,
+      modId: sourceMod.id,
+    });
+    return [];
+  }
 
   let exists: boolean = false;
   if (destMod !== undefined) {
@@ -135,13 +149,16 @@ function hasOrderRuleFor(
   const reference = memberReference(collectionRule.reference, members);
   const destMod = findModByRef(reference, mods);
   if (destMod === undefined) {
-    const { idHint: _hint, ...wanted } = reference;
+    // stored pinned, or bare by versions before pinning
+    const wanted = [reference, collectionRule.reference].map(({ idHint: _hint, ...ref }) =>
+      _.omitBy(ref, _.isUndefined),
+    );
     return (sourceMod.rules ?? []).some((iter) => {
       if (!isOrderRule(iter)) {
         return false;
       }
       const { idHint: _iterHint, ...have } = iter.reference;
-      return _.isEqual(_.omitBy(have, _.isUndefined), _.omitBy(wanted, _.isUndefined));
+      return wanted.some((ref) => _.isEqual(_.omitBy(have, _.isUndefined), ref));
     });
   }
   return (

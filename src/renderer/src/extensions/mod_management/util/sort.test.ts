@@ -1,4 +1,5 @@
 import { VortexGameId } from "@vortex/shared";
+import { CycleError } from "@vortex/shared/errors";
 import { describe, expect, vi } from "vitest";
 
 import { makeMod } from "../../../test-utils/builders";
@@ -29,7 +30,7 @@ describe("sortMods", () => {
   test("ignores a load-order rule earlier versions stored from a mod to itself", async ({
     makeApi,
   }) => {
-    // as 2.10.1 stored it (the collection's reference), and as 2.12 stored it (resolved to an id)
+    // stored as the collection's reference, and as resolved to an id
     const storedByOlder: IModRule = {
       type: "after",
       reference: {
@@ -62,6 +63,6 @@ describe("sortMods", () => {
     const a = makeMod({ id: "a", rules: [{ type: "after", reference: { id: "b" } }] });
     const b = makeMod({ id: "b", rules: [{ type: "after", reference: { id: "a" } }] });
 
-    await expect(sortMods(GAME_ID, [a, b], apiFor(h.api))).rejects.toThrow();
+    await expect(sortMods(GAME_ID, [a, b], apiFor(h.api))).rejects.toBeInstanceOf(CycleError);
   });
 });
