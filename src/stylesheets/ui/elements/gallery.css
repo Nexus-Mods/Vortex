@@ -83,11 +83,16 @@
             }
         }
 
+        /* Focus only ever sits on the picked thumbnail, and its border already marks it. */
         & .nxm-gallery-strip-thumbnail {
             display: block;
             width: 100%;
             border-radius: var(--radius-xs);
             animation: var(--animate-fade-in);
+
+            &:focus-visible {
+                outline-style: none;
+            }
 
             &[aria-pressed="true"] .nxm-image-frame {
                 border-color: var(--color-neutral-strong);
