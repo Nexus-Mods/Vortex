@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { FilterMenu } from "@/ui/components/filters/filter_menu/FilterMenu";
 
 import type { IModCategories } from "../../../hooks/use_mod_search/useModSearch.hook";
-import { MOD_FILTERS } from "../../../util/mod_filters/modFilterList";
+import { MENU_FILTERS } from "../../../util/mod_filters/modFilterList";
 import type { IModFilters } from "../../../util/mod_views/modViews";
 import { ModFilterPanel } from "./ModFilterPanel";
 
@@ -66,7 +66,7 @@ export const ModFilters = ({
   return (
     <FilterMenu
       comingSoon={t("More filters coming soon...")}
-      items={MOD_FILTERS.map((filter) => ({
+      items={MENU_FILTERS.map((filter) => ({
         id: filter.key,
         label: filter.label(t),
         icon: filter.icon,

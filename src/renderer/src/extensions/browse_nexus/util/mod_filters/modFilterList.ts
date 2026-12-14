@@ -12,6 +12,9 @@ export const MOD_FILTERS: readonly IModFilter[] = [
   adultContentFilter,
 ];
 
+/** The filters the Filter menu offers: Category waits until the search API takes categories. */
+export const MENU_FILTERS = MOD_FILTERS.filter((filter) => filter !== categoryFilter);
+
 /** The search request's filters from every filter's part. */
 export const filtersToSearch = (filters: IModFilters, context: IModSearchContext) =>
   MOD_FILTERS.reduce((search, { toSearch }) => ({ ...search, ...toSearch(filters, context) }), {});
