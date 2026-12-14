@@ -52,7 +52,8 @@ const isSelectAll = (event: KeyboardEvent) =>
   (event.ctrlKey || event.metaKey) &&
   !event.shiftKey &&
   !event.altKey &&
-  event.key.toLowerCase() === "a";
+  // A non-Latin layout reports its own letter, so fall back to where A is.
+  (event.key.toLowerCase() === "a" || (!/^[a-z]$/i.test(event.key) && event.code === "KeyA"));
 
 // Where Ctrl+A already means something: a text field's text, or whatever the aside holds.
 const ownsSelectAll = (target: Element) =>

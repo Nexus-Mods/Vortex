@@ -612,6 +612,25 @@ describe("Table with selectable rows", () => {
         expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
       });
 
+      it("does the same on a non-Latin layout", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        fireEvent.keyDown(document.activeElement!, { key: "ф", code: "KeyA", ctrlKey: true });
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("follows the letter, not the key, on a Latin layout", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        // AZERTY puts Q where QWERTY has A.
+        fireEvent.keyDown(document.activeElement!, { key: "q", code: "KeyA", ctrlKey: true });
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
       it("selects every row after a Ctrl+click from a text field", async () => {
         renderWithToolbarAndAside();
 
