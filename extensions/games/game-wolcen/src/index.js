@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const _ = require("lodash");
 const path = require("path");
 const { fs, log, selectors, util } = require("@nexusmods/vortex-api");
@@ -21,7 +21,7 @@ function findGame() {
 }
 
 function prepareForModding(discovery) {
-  return fs.ensureDirWritableAsync(path.join(discovery.path, "Mods"), () => Promise.resolve());
+  return fs.ensureDirWritableAsync(path.join(discovery.path, "Mods"), () => Bluebird.resolve());
 }
 
 function gameExecutable() {

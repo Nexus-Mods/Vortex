@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, selectors, util } = require("@nexusmods/vortex-api");
 const winapi = require("winapi-bindings");
@@ -20,7 +20,7 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByAppId(STEAM_ID.toString(), "steam").then(
       (game) => game.gamePath,
@@ -39,8 +39,8 @@ function crusadeModPath() {
 function dirExists(dirPath) {
   return fs
     .statAsync(dirPath)
-    .then(() => Promise.resolve(true))
-    .catch(() => Promise.resolve(false));
+    .then(() => Bluebird.resolve(true))
+    .catch(() => Bluebird.resolve(false));
 }
 
 function installContent(files) {
@@ -69,13 +69,13 @@ function installContent(files) {
       }),
     );
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testSupportedContent(files, gameId) {
   // Make sure we're able to support this mod.
   const supported = gameId === GAME_ID;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -122,22 +122,22 @@ function main(context, declaration) {
       const state = context.api.store.getState();
       const profile = selectors.profileById(state, profileId);
       if (GAME_ID !== profile?.gameId) {
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
 
       displayNotification = deployment[""].concat(deployment["galciv3crusade"]).length === 0;
-      return Promise.resolve();
+      return Bluebird.resolve();
     });
     context.api.onAsync("did-deploy", (profileId, deployment) => {
       if (!displayNotification) {
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
 
       const state = context.api.store.getState();
       const profile = selectors.profileById(state, profileId);
 
       if (GAME_ID !== profile?.gameId) {
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
 
       const newDepl = deployment[""].concat(deployment["galciv3crusade"]);
@@ -150,7 +150,7 @@ function main(context, declaration) {
           displayMS: 5000,
         });
       }
-      return Promise.resolve();
+      return Bluebird.resolve();
     });
   });
 

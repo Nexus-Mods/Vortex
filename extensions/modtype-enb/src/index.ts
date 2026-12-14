@@ -1,13 +1,13 @@
 import * as path from "path";
 
 import { types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
-function testSupported(files: string[]): Promise<types.ISupportedResult> {
+function testSupported(files: string[]): Bluebird<types.ISupportedResult> {
   const supported =
     files.find((filePath) => path.basename(filePath).toLowerCase() === "enbseries.ini") !==
     undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -27,7 +27,7 @@ function install(
   destinationPath: string,
   gameId: string,
   progressDelegate: types.ProgressDelegate,
-): Promise<types.IInstallResult> {
+): Bluebird<types.IInstallResult> {
   const baseDirs = files
     .filter((filePath) => path.basename(filePath).toLowerCase() === "enbseries.ini")
     .map(path.dirname);
@@ -45,7 +45,7 @@ function install(
     )
     .map((filePath) => makeCopy(basePath, filePath));
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function gameSupported(gameId: string) {
@@ -85,18 +85,18 @@ function init(context: types.IExtensionContext) {
           )
           .then((result) =>
             result.action === "Continue"
-              ? Promise.resolve(true)
-              : Promise.reject(new util.UserCanceled()),
+              ? Bluebird.resolve(true)
+              : Bluebird.reject(new util.UserCanceled()),
           );
       } else {
-        return Promise.resolve(true);
+        return Bluebird.resolve(true);
       }
     } else {
-      return Promise.resolve(false);
+      return Bluebird.resolve(false);
     }
   };
 
-  context.registerModType("enb", 100, gameSupported, getPath, () => Promise.resolve(false), {
+  context.registerModType("enb", 100, gameSupported, getPath, () => Bluebird.resolve(false), {
     mergeMods: true,
     name: "ENB",
   });

@@ -1,5 +1,5 @@
 import { ComponentEx, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as React from "react";
 import { ListGroup } from "react-bootstrap";
 import {
@@ -165,7 +165,7 @@ class DraggableList extends ComponentEx<IProps, IState> {
 
     this.applyDebouncer = new util.Debouncer(() => {
       this.apply();
-      return Promise.resolve();
+      return Bluebird.resolve();
     }, 500);
   }
 

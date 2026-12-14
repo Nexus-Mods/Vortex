@@ -1,6 +1,6 @@
 import * as path from "path";
 
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import turbowalk, { IEntry } from "turbowalk";
 
 import { CORRUPTED_NAME, MAX_SAVEGAMES } from "../constants";
@@ -53,7 +53,7 @@ export function refreshSavegames(
   savesPath: string,
   onAddSavegame: (save: ISavegame) => void,
   allowTruncate: boolean,
-): Promise<IRefreshResult> {
+): Bluebird<IRefreshResult> {
   const failedReads: string[] = [];
   let truncated = false;
   let saves: IEntry[] = [];
@@ -66,7 +66,7 @@ export function refreshSavegames(
     { recurse: false },
   )
     .catch((err) =>
-      ["ENOENT", "ENOTFOUND"].indexOf(err.code) !== -1 ? Promise.resolve() : Promise.reject(err),
+      ["ENOENT", "ENOTFOUND"].indexOf(err.code) !== -1 ? Bluebird.resolve() : Bluebird.reject(err),
     )
     .then(() => {
       saves = saves.sort((lhs, rhs) => rhs.mtime - lhs.mtime);
@@ -74,7 +74,7 @@ export function refreshSavegames(
         truncated = true;
         saves = saves.slice(0, MAX_SAVEGAMES);
       }
-      return Promise.map(saves, (save) =>
+      return Bluebird.map(saves, (save) =>
         loadSaveGame(save.filePath, save.size, onAddSavegame, false).catch((err) => {
           failedReads.push(`[b]${path.basename(save.filePath)}[/b] - ${err.message}`);
         }),
@@ -103,8 +103,8 @@ export function loadSaveGame(
   onAddSavegame: (save: ISavegame) => void,
   full: boolean,
   tries: number = 2,
-): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
+): Bluebird<void> {
+  return new Bluebird<void>((resolve, reject) => {
     const id = path.basename(filePath);
     try {
       const sg = parseSaveGame(filePath, !full);
@@ -163,6 +163,6 @@ export function loadSaveGame(
     .catch((err) =>
       tries > 0
         ? loadSaveGame(filePath, fileSize, onAddSavegame, full, tries - 1)
-        : Promise.reject(err),
+        : Bluebird.reject(err),
     );
 }

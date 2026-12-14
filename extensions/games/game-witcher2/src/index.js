@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, util } = require("@nexusmods/vortex-api");
 const winapi = require("winapi-bindings");
@@ -13,14 +13,14 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByAppId("20920", "steam").then((game) => game.gamePath);
   }
 }
 
 function testUserContent(instructions) {
-  return Promise.resolve(
+  return Bluebird.resolve(
     instructions.find(
       (instruction) =>
         instruction.type === "copy" && path.basename(instruction.destination) === "cook.hash",

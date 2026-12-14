@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 function convertGameId(input: string): string {
   if (input === "skyrimse") {
@@ -12,7 +12,7 @@ function convertGameId(input: string): string {
   return input.replace(/(?:^|\s)\S/g, (a) => a.toUpperCase());
 }
 
-function getVirtualFolder(userConfig: string, gameId: string): Promise<string[]> {
+function getVirtualFolder(userConfig: string, gameId: string): Bluebird<string[]> {
   const parser = new DOMParser();
 
   const xmlDoc = parser.parseFromString(userConfig, "text/xml");
@@ -22,7 +22,7 @@ function getVirtualFolder(userConfig: string, gameId: string): Promise<string[]>
   );
 
   if (item === null) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 
   const virtualPath = item.textContent;
@@ -41,7 +41,7 @@ function getVirtualFolder(userConfig: string, gameId: string): Promise<string[]>
   );
 
   if (item === null) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 
   const modsPath = item.textContent;
@@ -50,12 +50,12 @@ function getVirtualFolder(userConfig: string, gameId: string): Promise<string[]>
   return fs
     .statAsync(modsPath)
     .then((stats) =>
-      Promise.resolve([virtualPath, nmmLinkPath, modsPath, stats.birthtimeMs.toString()]),
+      Bluebird.resolve([virtualPath, nmmLinkPath, modsPath, stats.birthtimeMs.toString()]),
     )
-    .catch((err) => Promise.resolve(setting));
+    .catch((err) => Bluebird.resolve(setting));
 }
 
-function findInstances(gameId: string): Promise<string[][]> {
+function findInstances(gameId: string): Bluebird<string[][]> {
   const base = path.resolve(util.getVortexPath("appData"), "..", "local", "Black_Tree_Gaming");
   return fs
     .readdirAsync(base)
@@ -63,11 +63,11 @@ function findInstances(gameId: string): Promise<string[][]> {
       fs.statAsync(path.join(base, fileName)).then((stat) => stat.isDirectory()),
     )
     .then((instances: string[]) =>
-      Promise.map(instances, (instance) =>
+      Bluebird.map(instances, (instance) =>
         fs
           .readdirAsync(path.join(base, instance))
           .then((versions: string[]) =>
-            Promise.map(versions, (version) =>
+            Bluebird.map(versions, (version) =>
               fs
                 .readFileAsync(path.join(base, instance, version, "user.config"))
                 .then((data: Buffer) => getVirtualFolder(data.toString(), gameId)),
@@ -103,7 +103,7 @@ function findInstances(gameId: string): Promise<string[][]> {
       }, {});
       return Object.keys(set).map((key) => set[key]);
     })
-    .catch((err) => (err.code === "ENOENT" ? Promise.resolve([]) : Promise.reject(err)));
+    .catch((err) => (err.code === "ENOENT" ? Bluebird.resolve([]) : Bluebird.reject(err)));
 }
 
 export default findInstances;

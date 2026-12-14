@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, util, log } = require("@nexusmods/vortex-api");
 const winapi = require("winapi-bindings");
@@ -78,7 +78,7 @@ async function findGame() {
     findRegistryGame("Software\\Wow6432Node\\Bethesda Softworks\\Fallout3"),
   ];
   const storeGames = (
-    await Promise.all(lookups.map((lookup) => lookup.catch(() => undefined)))
+    await Bluebird.all(lookups.map((lookup) => lookup.catch(() => undefined)))
   ).filter((game) => game !== undefined);
 
   if (!storeGames.length) return;
@@ -143,7 +143,7 @@ function prepareForModding(api, discovery) {
       ],
     });
   }
-  return Promise.resolve();
+  return Bluebird.resolve();
 }
 
 async function requiresLauncher(gamePath, store) {

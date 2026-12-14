@@ -1,5 +1,5 @@
 const Big = require("big.js");
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const { parseStringPromise } = require("xml2js");
 const path = require("path");
 const { fs, log, selectors, util } = require("@nexusmods/vortex-api");
@@ -19,7 +19,7 @@ function findGame() {
   return util.GameStoreHelper.findByAppId(STEAM_ID.toString(), "steam")
     .then((game) => {
       _STEAM_ENTRY = game;
-      return Promise.resolve(game.gamePath);
+      return Bluebird.resolve(game.gamePath);
     })
     .catch(() =>
       readRegistryKey(
@@ -39,19 +39,19 @@ function readRegistryKey(hive, key, name) {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 }
 
 function testSupportedContent(files, gameId) {
   if (gameId !== GAME_ID) {
-    return Promise.resolve({ supported: false });
+    return Bluebird.resolve({ supported: false });
   }
 
   const contentPath = files.find((file) => path.basename(file) === "content.xml");
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: contentPath !== undefined,
     requiredFiles: [contentPath],
   });
@@ -62,14 +62,14 @@ async function parseIndexFiles(indexPath) {
     .readdirAsync(indexPath)
     .then((files) => {
       const xmlFiles = files.filter((file) => path.extname(file) === ".xml");
-      return Promise.reduce(
+      return Bluebird.reduce(
         xmlFiles,
         (modName, file) => {
           return fs
             .readFileAsync(path.join(indexPath, file))
             .then(async (data) => {
               if (modName !== "") {
-                return Promise.resolve(modName);
+                return Bluebird.resolve(modName);
               }
 
               let parsed;
@@ -79,21 +79,21 @@ async function parseIndexFiles(indexPath) {
                 const entryValue = entries[0]?.$?.value;
                 if (entryValue !== undefined && entryValue.startsWith("extensions")) {
                   const segments = entryValue.split(path.sep);
-                  return Promise.resolve(segments[1]);
+                  return Bluebird.resolve(segments[1]);
                 }
 
-                return Promise.resolve(modName);
+                return Bluebird.resolve(modName);
               } catch (err) {
                 // This is arguably not an error as there is
                 //  no way for us to know whether the file is actually
                 //  valid for our usage.
                 log("debug", "X4: parser error", err);
-                return Promise.resolve(modName);
+                return Bluebird.resolve(modName);
               }
             })
             .catch((err) => {
               log("debug", "X4: cannot read xml file", err);
-              return Promise.resolve(modName);
+              return Bluebird.resolve(modName);
             });
         },
         "",
@@ -101,7 +101,7 @@ async function parseIndexFiles(indexPath) {
     })
     .catch((err) => {
       log("debug", "X4: cannot read mod index path", err.code);
-      return Promise.resolve(modName);
+      return Bluebird.resolve(modName);
     });
 }
 
@@ -111,8 +111,8 @@ async function installContent(files, destinationPath, gameId, progressDelegate) 
 
   const hasIndexFolder = await fs
     .statAsync(path.join(destinationPath, basePath, "index"))
-    .then(() => Promise.resolve(true))
-    .catch(() => Promise.resolve(false));
+    .then(() => Bluebird.resolve(true))
+    .catch(() => Bluebird.resolve(false));
 
   let outputPath = basePath;
 
@@ -124,7 +124,7 @@ async function installContent(files, destinationPath, gameId, progressDelegate) 
       try {
         parsed = await parseStringPromise(data);
       } catch (err) {
-        return Promise.reject(new util.DataInvalid("content.xml invalid: " + err.message));
+        return Bluebird.reject(new util.DataInvalid("content.xml invalid: " + err.message));
       }
       const attrInstructions = [];
 
@@ -139,7 +139,7 @@ async function installContent(files, destinationPath, gameId, progressDelegate) 
 
       const contentModId = getAttr("id");
       if (contentModId === undefined) {
-        return Promise.reject(new util.DataInvalid("invalid or unsupported content.xml"));
+        return Bluebird.reject(new util.DataInvalid("invalid or unsupported content.xml"));
       }
 
       // We prefer using the mod folder name included in the archive structure.
@@ -191,7 +191,7 @@ async function installContent(files, destinationPath, gameId, progressDelegate) 
       //   key: 'version',
       //   value: getAttr('version'),
       // });
-      return Promise.resolve(attrInstructions);
+      return Bluebird.resolve(attrInstructions);
     })
     .then((attrInstructions) => {
       let instructions = attrInstructions.concat(
@@ -229,7 +229,7 @@ function getDocumentsModPath() {
 
 function migrate101(api, oldVersion) {
   if (semver.gte(oldVersion, "1.0.1")) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const state = api.store.getState();
@@ -237,11 +237,11 @@ function migrate101(api, oldVersion) {
   const modIds = Object.keys(mods);
   if (modIds.length === 0) {
     // No mods, no problem.
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const reinstallNotif = (modIds) =>
-    new Promise((resolve) => {
+    new Bluebird((resolve) => {
       const affectedMods = modIds.join("\n");
       return api.sendNotification({
         id: "x4-reinstall",
@@ -279,7 +279,7 @@ function migrate101(api, oldVersion) {
     });
 
   const gameInstallationPath = selectors.installPathForGame(state, GAME_ID);
-  return Promise.reduce(
+  return Bluebird.reduce(
     modIds,
     (accum, modId) => {
       const mod = mods[modId];
@@ -291,13 +291,13 @@ function migrate101(api, oldVersion) {
           if (hasInvalidModName) {
             accum.push(modId);
           }
-          return Promise.resolve(accum);
+          return Bluebird.resolve(accum);
         })
-        .catch((err) => Promise.resolve(accum));
+        .catch((err) => Bluebird.resolve(accum));
     },
     [],
   ).then((invalidMods) =>
-    invalidMods.length > 0 ? reinstallNotif(invalidMods) : Promise.resolve(),
+    invalidMods.length > 0 ? reinstallNotif(invalidMods) : Bluebird.resolve(),
   );
 }
 
@@ -306,10 +306,10 @@ async function prepareForModding(discovery) {
     const documentsPath = await getDocumentsModPath();
     const extensionsPath = path.join(discovery.path, "extensions");
     return fs
-      .ensureDirWritableAsync(documentsPath, () => Promise.resolve())
-      .then(() => fs.ensureDirWritableAsync(extensionsPath, () => Promise.resolve()));
+      .ensureDirWritableAsync(documentsPath, () => Bluebird.resolve())
+      .then(() => fs.ensureDirWritableAsync(extensionsPath, () => Bluebird.resolve()));
   } catch (err) {
-    Promise.reject(err);
+    Bluebird.reject(err);
   }
 }
 
@@ -338,7 +338,7 @@ function main(context, declaration) {
     15,
     (gameId) => gameId === GAME_ID,
     () => getDocumentsModPath(),
-    () => Promise.resolve(false),
+    () => Bluebird.resolve(false),
   );
 
   context.registerMigration((old) => migrate101(context.api, old));
