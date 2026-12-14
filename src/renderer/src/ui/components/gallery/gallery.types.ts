@@ -18,9 +18,6 @@ export interface IGalleryImage extends IGalleryPicture {
   before?: IGalleryPicture;
 }
 
-/** Which kind of gallery this is, named in its events. */
-export type GalleryType = "mod" | "collection";
-
 /** How a picture was picked. */
 export type GalleryInput = "pointer" | "keyboard";
 
@@ -33,13 +30,19 @@ export type GalleryDirection = "back" | "forward";
 /** What opened the full-screen view. */
 export type GalleryTrigger = "image" | "expand_button";
 
-/** What else a gallery's events carry, such as `{ mod_uid }`. */
-export type GalleryTrackingProperties = Record<string, string | number | boolean>;
-
-/** What every gallery event says about where it came from. */
-export interface IGalleryTrackingScope {
-  /** Names the gallery in its events; nothing else depends on it. */
-  galleryType: GalleryType;
-  /** Added to every event, such as `{ mod_uid }`. */
-  trackingProperties?: GalleryTrackingProperties;
+/** What a mod's gallery adds to every event. */
+export interface IModGalleryTrackingProperties {
+  /** The mod's composite UID. */
+  mod_uid: string;
 }
+
+/** A mod's gallery, as its events name and describe it. */
+export interface IModGalleryTrackingScope {
+  /** Names the gallery in its events; nothing else depends on it. */
+  galleryType: "mod";
+  /** Added to every event. */
+  trackingProperties: IModGalleryTrackingProperties;
+}
+
+/** What every gallery event says about where it came from, one shape per kind of gallery. */
+export type GalleryTrackingScope = IModGalleryTrackingScope;

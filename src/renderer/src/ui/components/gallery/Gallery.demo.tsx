@@ -56,6 +56,7 @@ export const GalleryDemo = () => {
           images={images}
           isAdult={false}
           picked={picked}
+          trackingProperties={{ mod_uid: "1704-1" }}
           onPick={setPicked}
         />
       </div>

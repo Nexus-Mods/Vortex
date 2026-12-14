@@ -1,6 +1,3 @@
-import { useContext, useMemo } from "react";
-
-import { MainContext } from "@/contexts/main_context/MainContext";
 import type { IExtensionApi } from "@/types/IExtensionContext";
 
 import type {
@@ -8,7 +5,7 @@ import type {
   GalleryInput,
   GallerySurface,
   GalleryTrigger,
-  IGalleryTrackingScope,
+  GalleryTrackingScope,
 } from "../gallery.types";
 
 /**
@@ -18,7 +15,7 @@ import type {
  */
 export const createGalleryTracker = (
   api: IExtensionApi,
-  { galleryType, trackingProperties }: IGalleryTrackingScope,
+  { galleryType, trackingProperties }: GalleryTrackingScope,
 ) => {
   const track = (eventName: string, properties: Record<string, unknown>) => {
     const all = { ...trackingProperties, ...properties, gallery_type: galleryType };
@@ -65,20 +62,3 @@ export const createGalleryTracker = (
 };
 
 export type GalleryTracker = ReturnType<typeof createGalleryTracker>;
-
-/**
- * The tracker for a gallery, built once per api and scope. Reads the context itself rather than
- * through `@/contexts`, which would pull the app's layout into every gallery.
- */
-export const useGalleryTracker = ({
-  galleryType,
-  trackingProperties,
-}: IGalleryTrackingScope): GalleryTracker => {
-  const { api } = useContext(MainContext);
-  const propertiesKey = JSON.stringify(trackingProperties ?? {});
-
-  return useMemo(
-    () => createGalleryTracker(api, { galleryType, trackingProperties: JSON.parse(propertiesKey) }),
-    [api, galleryType, propertiesKey],
-  );
-};

@@ -1,15 +1,15 @@
 import { Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
-import React, { type KeyboardEvent, type MouseEvent, useEffect, useRef } from "react";
+import React, { type KeyboardEvent, type MouseEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/components/button/Button";
-import { CompareSlider } from "@/ui/components/compare_slider/CompareSlider";
-import { AdultAwareImage } from "@/ui/components/image/AdultAwareImage";
 import { useTrackOpenModal } from "@/ui/components/modal/use_open_modals/useOpenModals.hook";
 import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 
 import type { GalleryDirection, GalleryInput, IGalleryImage } from "../gallery.types";
 import { GalleryStrip } from "../gallery_strip/GalleryStrip";
+import { ClosedSignal } from "./ClosedSignal";
+import { ViewerPicture } from "./ViewerPicture";
 
 interface IGalleryViewerProps {
   /** The pictures to move between. */
@@ -30,24 +30,6 @@ interface IGalleryViewerProps {
   onClosed?: () => void;
 }
 
-interface IClosedSignalProps {
-  /** Called once, a microtask after this unmounts. */
-  onClosed?: () => void;
-}
-
-/**
- * Calls `onClosed` a microtask after it unmounts. Inside the panel, its cleanup runs after the
- * focus trap's, which wraps it, so its microtask lands after Headless UI puts focus back.
- */
-const ClosedSignal = ({ onClosed }: IClosedSignalProps) => {
-  const onClosedRef = useRef(onClosed);
-  onClosedRef.current = onClosed;
-
-  useEffect(() => () => queueMicrotask(() => onClosedRef.current?.()), []);
-
-  return null;
-};
-
 /**
  * Whether a click landed on the picture, or the icon standing in for one that failed to load, a
  * control, the strip or the counter, rather than the background.
@@ -55,46 +37,6 @@ const ClosedSignal = ({ onClosed }: IClosedSignalProps) => {
 const isOnContent = (target: EventTarget) =>
   target instanceof Element &&
   !!target.closest("img, .nxm-image-fallback, button, input, [data-gallery-content]");
-
-interface IViewerPictureProps {
-  /** The picture shown, if there is one. */
-  image?: IGalleryImage;
-  /** Blurs it for a user who hasn't opted into adult content. */
-  isAdult: boolean;
-}
-
-/** The picture fitted to the space, or a comparison's slider in the largest 16:9 box that fits. */
-const ViewerPicture = ({ image, isAdult }: IViewerPictureProps) => {
-  if (!image) {
-    return null;
-  }
-
-  if (image.before) {
-    return (
-      <div className="nxm-gallery-viewer-compare">
-        <CompareSlider
-          after={{ src: image.url, blurredSrc: image.blurredUrl }}
-          before={{ src: image.before.url, blurredSrc: image.before.blurredUrl }}
-          isAdult={isAdult}
-          key={image.url}
-          title={image.title}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <AdultAwareImage
-      alt={image.title ?? ""}
-      blurredSrc={image.blurredUrl}
-      className="nxm-gallery-viewer-picture"
-      isAdult={isAdult}
-      isStyled={false}
-      key={image.url}
-      src={image.url}
-    />
-  );
-};
 
 /**
  * A gallery filling the Vortex window over a solid background, so nothing behind shows through: a

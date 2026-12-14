@@ -2,23 +2,21 @@ import React, { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/components/button/Button";
-import { CompareSlider } from "@/ui/components/compare_slider/CompareSlider";
-import { AdultAwareImage } from "@/ui/components/image/AdultAwareImage";
 import { Tooltip } from "@/ui/components/tooltip/Tooltip";
-import { joinClasses } from "@/ui/utils/joinClasses";
 
 import type {
   GalleryInput,
   GallerySurface,
   GalleryTrigger,
   IGalleryImage,
-  IGalleryTrackingScope,
+  GalleryTrackingScope,
 } from "./gallery.types";
 import { GalleryStrip, type IGalleryStripHandle } from "./gallery_strip/GalleryStrip";
-import { useGalleryTracker } from "./gallery_tracker/galleryTracker";
+import { useGalleryTracker } from "./gallery_tracker/useGalleryTracker.hook";
 import { GalleryViewer } from "./gallery_viewer/GalleryViewer";
+import { LargePicture } from "./LargePicture";
 
-interface IGalleryProps extends IGalleryTrackingScope {
+interface IGalleryOwnProps {
   /** The pictures, in order. */
   images: IGalleryImage[];
   /** Blurs every picture for a user who hasn't opted into adult content. */
@@ -31,57 +29,7 @@ interface IGalleryProps extends IGalleryTrackingScope {
   onPick: (index: number) => void;
 }
 
-interface ILargePictureProps {
-  /** The picked picture, if there is one yet. */
-  image?: IGalleryImage;
-  /** Blurs it for a user who hasn't opted into adult content. */
-  isAdult: boolean;
-  /** Spins in its place, or pulses an empty one, while the pictures load. */
-  isLoading?: boolean;
-  /** Asked to open full screen, from a click on a plain picture. */
-  onOpen: (trigger: GalleryTrigger) => void;
-}
-
-/** The picked picture in its 16:9 frame, a comparison's slider, or an empty frame while loading. */
-const LargePicture = ({ image, isAdult, isLoading, onOpen }: ILargePictureProps) => {
-  if (!image) {
-    return (
-      <div
-        aria-hidden
-        data-gallery-placeholder
-        className={joinClasses(["nxm-gallery-placeholder"], { "nxm-gallery-loading": isLoading })}
-      />
-    );
-  }
-
-  if (image.before && !isLoading) {
-    return (
-      <CompareSlider
-        after={{ src: image.url, blurredSrc: image.blurredUrl }}
-        before={{ src: image.before.url, blurredSrc: image.before.blurredUrl }}
-        isAdult={isAdult}
-        key={image.url}
-        title={image.title}
-      />
-    );
-  }
-
-  return (
-    <div
-      className={joinClasses({ "nxm-gallery-picture-zoomable": !isLoading })}
-      onClick={() => onOpen("image")}
-    >
-      <AdultAwareImage
-        alt={image.title ?? ""}
-        blurredSrc={isLoading ? undefined : image.blurredUrl}
-        className="nxm-gallery-picture"
-        isAdult={isAdult}
-        isLoading={isLoading}
-        src={isLoading ? undefined : image.url}
-      />
-    </div>
-  );
-};
+type GalleryProps = IGalleryOwnProps & GalleryTrackingScope;
 
 /**
  * A gallery: the picked picture large, in a 16:9 frame it's fitted into whole, over a strip of
@@ -89,7 +37,7 @@ const LargePicture = ({ image, isAdult, isLoading, onOpen }: ILargePictureProps)
  * hovered or focused, opens it in a {@link GalleryViewer} filling the window; the button is the
  * way in for a comparison, whose clicks move its slider, and for the keyboard. Neither opens
  * anything while the pictures load. Closing leaves focus on the picked thumbnail and the gallery on
- * the picture last viewed. A comparison shows large as a {@link CompareSlider}. Counts opening
+ * the picture last viewed. A comparison shows large as a `CompareSlider`. Counts opening
  * full screen, picks and paging in either view, each as the `galleryType` it's given. The large
  * picture is never a scroll anchor: a new one sits higher or lower in its frame, and the browser
  * would scroll the page to follow it.
@@ -102,7 +50,7 @@ export const Gallery = ({
   onPick,
   galleryType,
   trackingProperties,
-}: IGalleryProps) => {
+}: GalleryProps) => {
   const { t } = useTranslation();
   const stripRef = useRef<IGalleryStripHandle>(null);
   const [isViewerOpen, setIsViewerOpen] = useState(false);

@@ -70,10 +70,10 @@ describe("createGalleryTracker", () => {
     ]);
   });
 
-  it("leaves out properties with no value, and lets none stand in for the gallery type", () => {
+  it("leaves out properties with no value", () => {
     const { emit, tracker } = trackerFor({
-      galleryType: "collection",
-      trackingProperties: { gallery_type: "mod", extra: undefined as unknown as string },
+      galleryType: "mod",
+      trackingProperties: { mod_uid: undefined as unknown as string },
     });
 
     tracker.trackPaged({ direction: "back", surface: "viewer" });
@@ -81,7 +81,7 @@ describe("createGalleryTracker", () => {
     expect(emit.mock.calls[0][1].properties).toEqual({
       direction: "back",
       surface: "viewer",
-      gallery_type: "collection",
+      gallery_type: "mod",
     });
   });
 });
