@@ -643,6 +643,28 @@ describe("Table with selectable rows", () => {
         />,
       );
 
+    // Selects a row, then presses the key twice, the second as a repeat.
+    const holdDown = async (key: { key: string; ctrlKey?: boolean }) => {
+      const onSelectedIdsChange = vi.fn();
+      render(
+        <Table
+          selectable
+          columns={COLUMNS}
+          getRowId={(row) => row.id}
+          label="Files"
+          rows={FIVE}
+          onSelectedIdsChange={onSelectedIdsChange}
+        />,
+      );
+
+      await userEvent.click(cell("Beta"));
+      onSelectedIdsChange.mockClear();
+      fireEvent.keyDown(document.activeElement!, key);
+      fireEvent.keyDown(document.activeElement!, { ...key, repeat: true });
+
+      return onSelectedIdsChange;
+    };
+
     describe("with Ctrl+A", () => {
       const onMacOS = () => {
         const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
@@ -682,22 +704,7 @@ describe("Table with selectable rows", () => {
       });
 
       it("changes nothing more while held down", async () => {
-        const onSelectedIdsChange = vi.fn();
-        render(
-          <Table
-            selectable
-            columns={COLUMNS}
-            getRowId={(row) => row.id}
-            label="Files"
-            rows={FIVE}
-            onSelectedIdsChange={onSelectedIdsChange}
-          />,
-        );
-
-        await userEvent.click(cell("Beta"));
-        onSelectedIdsChange.mockClear();
-        fireEvent.keyDown(document.activeElement!, { key: "a", ctrlKey: true });
-        fireEvent.keyDown(document.activeElement!, { key: "a", ctrlKey: true, repeat: true });
+        const onSelectedIdsChange = await holdDown({ key: "a", ctrlKey: true });
 
         expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
       });
@@ -885,22 +892,7 @@ describe("Table with selectable rows", () => {
       });
 
       it("changes nothing more while held down", async () => {
-        const onSelectedIdsChange = vi.fn();
-        render(
-          <Table
-            selectable
-            columns={COLUMNS}
-            getRowId={(row) => row.id}
-            label="Files"
-            rows={FIVE}
-            onSelectedIdsChange={onSelectedIdsChange}
-          />,
-        );
-
-        await userEvent.click(cell("Beta"));
-        onSelectedIdsChange.mockClear();
-        fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-        fireEvent.keyDown(document.activeElement!, { key: "Escape", repeat: true });
+        const onSelectedIdsChange = await holdDown({ key: "Escape" });
 
         expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
       });

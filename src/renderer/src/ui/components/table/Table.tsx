@@ -472,7 +472,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     }
   };
 
-  const selectOnKey = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleSelectionKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as Element;
     if (!selectable || !event.currentTarget.contains(target) || ownsSelectionKeys(target)) {
       return;
@@ -518,7 +518,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           selection.clear();
         }
       }}
-      onKeyDown={selectOnKey}
+      onKeyDown={handleSelectionKey}
       onMouseDown={focusOnRowPress}
     >
       <div
