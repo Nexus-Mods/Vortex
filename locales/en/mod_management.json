@@ -211,7 +211,7 @@
     "viewName": {
       "createIntro": "Give your view a name. It keeps the filters, sort, grouping and columns showing now. Sort, grouping and columns save as you change them; use Update view to save filter changes.",
       "renameIntro": "Give your view a new name. Your columns, grouping and filters won't change.",
-      "placeholder": "e.g. Author view"
+      "placeholder": "e.g. Authors"
     },
     "categoryMenu": {
       "none": "No category"
