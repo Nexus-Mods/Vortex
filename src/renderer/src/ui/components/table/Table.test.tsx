@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { createPortal } from "react-dom";
@@ -13,6 +13,7 @@ import { Popover } from "@/ui/components/popover/Popover";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
+import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 
 import { Table } from "./Table";
 import type { ITableColumn } from "./Table.types";
@@ -643,7 +644,8 @@ describe("Table with selectable rows", () => {
         />,
       );
 
-    // Selects a row, then presses the key twice, the second as a repeat.
+    // Selects a row, then presses the key twice, the second as a repeat, which it says was let
+    // through or not.
     const holdDown = async (key: { key: string; ctrlKey?: boolean }) => {
       const onSelectedIdsChange = vi.fn();
       render(
@@ -660,9 +662,9 @@ describe("Table with selectable rows", () => {
       await userEvent.click(cell("Beta"));
       onSelectedIdsChange.mockClear();
       fireEvent.keyDown(document.activeElement!, key);
-      fireEvent.keyDown(document.activeElement!, { ...key, repeat: true });
+      const repeatLetThrough = fireEvent.keyDown(document.activeElement!, { ...key, repeat: true });
 
-      return onSelectedIdsChange;
+      return { onSelectedIdsChange, repeatLetThrough };
     };
 
     describe("with Ctrl+A", () => {
@@ -704,9 +706,13 @@ describe("Table with selectable rows", () => {
       });
 
       it("changes nothing more while held down", async () => {
-        const onSelectedIdsChange = await holdDown({ key: "a", ctrlKey: true });
+        const { onSelectedIdsChange, repeatLetThrough } = await holdDown({
+          key: "a",
+          ctrlKey: true,
+        });
 
         expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
+        expect(repeatLetThrough).toBe(false);
       });
 
       it("leaves out the rows of a collapsed group", async () => {
@@ -882,19 +888,93 @@ describe("Table with selectable rows", () => {
         expect(selected()).toEqual([]);
       });
 
-      it("lets it through with nothing selected", async () => {
+      it("lets it through with nothing selected, held down too", async () => {
         renderFive();
 
         await userEvent.click(cell("Beta"));
         await userEvent.click(cell("Beta"));
 
         expect(fireEvent.keyDown(document.activeElement!, { key: "Escape" })).toBe(true);
+        expect(fireEvent.keyDown(document.activeElement!, { key: "Escape", repeat: true })).toBe(
+          true,
+        );
       });
 
-      it("changes nothing more while held down", async () => {
-        const onSelectedIdsChange = await holdDown({ key: "Escape" });
+      it("lets it through when the selection holds only rows the table doesn't have", async () => {
+        const onSelectedIdsChange = vi.fn();
+        render(
+          <Table
+            selectable
+            columns={WITH_CONTROL}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+            selectedIds={new Set(["removed"])}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole("button", { name: "Open Beta" }));
+
+        expect(fireEvent.keyDown(document.activeElement!, { key: "Escape" })).toBe(true);
+        expect(onSelectedIdsChange).not.toHaveBeenCalled();
+      });
+
+      it("changes nothing more while held down, and keeps the repeats to itself", async () => {
+        const { onSelectedIdsChange, repeatLetThrough } = await holdDown({ key: "Escape" });
 
         expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
+        expect(repeatLetThrough).toBe(false);
+      });
+
+      it("leaves the selection with a modifier held", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+
+        for (const modifier of ["Shift", "Control", "Alt", "Meta"]) {
+          await userEvent.keyboard(`{${modifier}>}{Escape}{/${modifier}}`);
+        }
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      // A tooltip's trigger keeps Escape to itself, but one open over a row under the pointer
+      // closes from the same press that reaches the table.
+      it("closes an open tooltip first, then clears the selection", async () => {
+        render(
+          <Table
+            selectable
+            columns={[
+              COLUMNS[0],
+              {
+                id: "open",
+                header: "Open",
+                cell: (row) => (
+                  <Tooltip content={`Opens ${row.name}`}>
+                    <button type="button">Open {row.name}</button>
+                  </Tooltip>
+                ),
+              },
+            ]}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.hover(screen.getByRole("button", { name: "Open Gamma" }));
+        await screen.findByRole("tooltip");
+
+        await userEvent.keyboard("{Escape}");
+
+        await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+        expect(selected()).toEqual(["Beta"]);
+
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual([]);
       });
 
       it("leaves a text field's Escape to it", async () => {
