@@ -3,7 +3,7 @@ import { QueryClient, skipToken } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IExtensionApi } from "@/types/IExtensionContext";
-import { queryClient } from "@/util/queryClient";
+import { queryClient } from "@/util/query_client/queryClient";
 
 import { collectionSearchKeys, collectionSearchQuery } from "./collectionSearch.query";
 
