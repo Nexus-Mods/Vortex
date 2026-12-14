@@ -35,6 +35,7 @@ export const ViewerPicture = ({ image, isAdult }: IViewerPictureProps) => {
   return (
     <AdultAwareImage
       alt={image.title ?? ""}
+      blurredFit="contain"
       blurredSrc={image.blurredUrl}
       className="nxm-gallery-viewer-picture"
       isAdult={isAdult}

@@ -92,6 +92,13 @@ describe("GalleryViewer", () => {
     expect(sources()).toEqual(["b-blurred-large.png"]);
   });
 
+  it("fits a blurred picture at its own shape, as it does the original", async () => {
+    renderViewer({ isAdult: true });
+    await settleTransitions();
+
+    expect(screen.getByRole("dialog").querySelector("img")).toHaveClass("nxm-image-media-contain");
+  });
+
   it("shows a comparison as a slider", async () => {
     renderViewer({ images: [comparison], picked: 0 });
     await settleTransitions();
