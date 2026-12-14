@@ -202,12 +202,12 @@ const CategoryChoices = ({
  * The category filter's choices: the game's categories as nested menus, as deep as the website
  * nests them, each parent heading its own submenu as a choice, with a search; a sole top level
  * leaves itself out. Ticking one ticks everything under it; unticking one under a ticked category
- * unticks that one too, leaving the rest under it ticked. A row whose toggle would leave more
- * names than a search takes, an untick under a ticked parent included, is off, saying why in a
- * tooltip. Then one row for any ticked the game no longer has, as the website renamed or removed them,
- * which unticks them all. Opening it, from the Filter menu or the chip, is what asks for the
- * categories; until they come it says they're loading, with a spinner, or that they couldn't be,
- * and the search can't be typed in, though it keeps focus.
+ * unticks that one too, leaving the rest under it ticked. A row whose toggle would leave more names
+ * than a search takes, an untick under a ticked parent included, is off, saying why in a tooltip.
+ * Then one row for any ticked the game no longer has, as the website renamed or removed them, which
+ * unticks them all. Opening it, from the Filter menu or the chip, is what asks for the categories;
+ * until they come it says they're loading, with a spinner, or that they couldn't be, and the search
+ * can't be typed in, though it keeps focus.
  */
 export const ModCategoryMenu = (props: IModCategoryMenuProps) => {
   const { status, load } = props.categories;

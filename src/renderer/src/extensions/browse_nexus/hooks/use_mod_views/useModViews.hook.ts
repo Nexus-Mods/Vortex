@@ -127,7 +127,7 @@ export const useModViews = () => {
       dispatch(clearBrowseModsViewChanges({ viewId: view.viewId, gameDomain }));
       setRangeFrom(rangeStart());
     },
-    /** Puts the open preset's sort and filters back as they come, the active game's categories alone. */
+    /** Puts the open preset's sort and filters back as they come, but other games' categories. */
     resetView: () => {
       dispatch(resetBrowseModsView({ viewId: view.viewId, gameDomain }));
       setRangeFrom(rangeStart());
@@ -135,8 +135,8 @@ export const useModViews = () => {
     /**
      * Saves what's showing as a view of the user's own, by name, and opens it; a view it was made
      * from goes back as it comes or was saved, its changes now the new view's, but for other games'
-     * unsaved categories, which stay with it. Saves the filters as stored, so adult content left out
-     * only because the user can't see it isn't saved as their choice.
+     * unsaved categories, which stay with it. Saves the filters as stored, so adult content left
+     * out only because the user can't see it isn't saved as their choice.
      */
     addView: (name: string) => {
       dispatch(

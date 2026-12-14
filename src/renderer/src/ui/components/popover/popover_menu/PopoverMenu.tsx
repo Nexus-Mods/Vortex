@@ -65,7 +65,7 @@ const ROW_SIZE = 34;
 /** A rule's height with its margins and the gap under it. */
 const RULE_SIZE = 7;
 
-/** Whether the arrow keys can reach the row: not while it's off, unless it keeps a pin or tooltip. */
+/** Whether the arrow keys reach the row: not while it's off, unless it keeps a pin or tooltip. */
 const isFocusable = (action: IMenuAction) =>
   !(action.disabled || action.isLoading) || !!action.pin || !!action.tooltip;
 

@@ -63,8 +63,8 @@ const descendants = ({
 };
 
 /**
- * The ids that show ticked: those whose name is ticked, and everything under them. Ticks go by name,
- * as the search does, so categories sharing a name in one game tick together.
+ * The ids that show ticked: those whose name is ticked, and everything under them. Ticks go by
+ * name, as the search does, so categories sharing a name in one game tick together.
  */
 export const tickedCategoryIds = ({ categories, names }: ICategoryTicksOptions): string[] => {
   const byIds = byId(categories);
