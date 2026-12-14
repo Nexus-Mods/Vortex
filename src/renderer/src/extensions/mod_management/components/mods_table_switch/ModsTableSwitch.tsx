@@ -271,8 +271,12 @@ export const ModsTableSwitch = ({
     [analytics, setPropertiesOpen, showProperties],
   );
   const toggleProperties = useCallback(
-    () => (showProperties ? setPropertiesOpen(false) : openProperties("toolbar")),
+    (via: PropertiesOpenedVia) => (showProperties ? setPropertiesOpen(false) : openProperties(via)),
     [openProperties, setPropertiesOpen, showProperties],
+  );
+  const togglePropertiesFromToolbar = useCallback(
+    () => toggleProperties("toolbar"),
+    [toggleProperties],
   );
   // With Assign category, as both manage what's known about the mods; not pinnable, as it's no
   // row action, so it has no id to pin it by. Without an id the menu doesn't count it, so it's
@@ -655,7 +659,7 @@ export const ModsTableSwitch = ({
         propertiesOpen={showProperties}
         onSearchChange={changeSearch}
         onSelectView={selectView}
-        onToggleProperties={toggleProperties}
+        onToggleProperties={togglePropertiesFromToolbar}
       />
     ),
     columns: visibleColumns,
@@ -669,8 +673,7 @@ export const ModsTableSwitch = ({
     selectedIds: selected,
     onSelectedIdsChange: setSelected,
     // Toggles the panel from any row, like the classic table; that row is selected alone first.
-    onRowDoubleClick: () =>
-      showProperties ? setPropertiesOpen(false) : openProperties("double_click"),
+    onRowDoubleClick: () => toggleProperties("double_click"),
     onHeaderOffsetChange: setHeaderOffset,
     asideWidth: showProperties ? PROPERTIES_WIDTH : undefined,
     rowMenu: ({ mod, name }: IModRow, close: () => void) =>
