@@ -10,6 +10,7 @@ import {
 } from "@/extensions/browse_nexus/util/mod_details_tab/modDetailsTab";
 import { modStatusDisplay } from "@/extensions/mod_management/util/mod_status/modStatus";
 import { modQuery } from "@/extensions/nexus_integration/queries/mod/mod.query";
+import { modModelPreviewsQuery } from "@/extensions/nexus_integration/queries/mod_model_previews/modModelPreviews.query";
 import type { ModSummary } from "@/extensions/nexus_integration/queries/mod_search/modSearch.query";
 import {
   nexusModCommentsUrl,
@@ -69,6 +70,10 @@ export const ModDetails = forwardRef<HTMLDivElement, IModDetailsProps>(
   ({ api, mod, gallery, onPick, onFocusList }, ref) => {
     const { t } = useTranslation();
     const details = useQuery(modQuery(api, mod.id));
+    const { data: models } = useQuery({
+      ...modModelPreviewsQuery(mod.id),
+      select: (previews) => previews.filter(({ format }) => format === "glb"),
+    });
     const tags = details.data?.tags ?? [];
     const hasFailed = details.isError && !details.data;
     const [tab, setTab] = useState<ModDetailsTab>("details");
@@ -189,6 +194,7 @@ export const ModDetails = forwardRef<HTMLDivElement, IModDetailsProps>(
                   isAdult={mod.adult}
                   isLoading={details.isPending}
                   key={mod.id}
+                  models={models}
                   onPage={(direction) => tracker.trackGalleryPaged({ mod_uid: mod.id, direction })}
                   onPick={(image, index, input) => {
                     onPick(image);
