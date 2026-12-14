@@ -64,8 +64,10 @@ export interface IModFilter<
   icon: IIconProp;
   /** The values to pick from, in order. */
   choices: (t: TFunction) => Array<IModFilterChoice<IModFilters[K]>>;
-  /** Its submenu's reset. */
+  /** Its submenu's reset to the defaults. */
   resetLabel: (t: TFunction) => string;
+  /** Its submenu's reset on the user's own view, back to its last save. */
+  clearChangesLabel: (t: TFunction) => string;
   /** Its chip's button that takes it off. */
   removeLabel: (t: TFunction) => string;
   /**

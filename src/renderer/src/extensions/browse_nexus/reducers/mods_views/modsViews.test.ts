@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   addBrowseModsView,
+  clearBrowseModsViewChanges,
   removeBrowseModsView,
   renameBrowseModsView,
   selectBrowseModsView,
   setBrowseModsViewSearch,
+  updateBrowseModsView,
 } from "../../actions/modsViews";
 import { browseModsViewsReducer, type IBrowseModsView } from "./modsViews";
 
@@ -42,7 +44,7 @@ describe("browseModsViewsReducer", () => {
     expect(state.custom).toEqual([{ ...mine, name: "Theirs" }]);
   });
 
-  it("saves a change of sort or filters into the view, keeping the rest", () => {
+  it("keeps a change of sort or filters apart from what the view saved", () => {
     const sorted = reduce[setBrowseModsViewSearch.getType()](withMine, {
       viewId: "custom-1",
       change: { sort: { direction: "asc" } },
@@ -54,9 +56,52 @@ describe("browseModsViewsReducer", () => {
 
     expect(filtered.custom[0]).toEqual({
       ...mine,
-      sort: { field: "downloads", direction: "asc" },
-      filters: { timeRange: "all" },
+      unsaved: { sort: { field: "downloads", direction: "asc" }, filters: { timeRange: "all" } },
     });
+  });
+
+  it("leaves nothing unsaved once the changes are put back as the view saved them", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: { sort: { direction: "asc" }, filters: { timeRange: "all", adult: "exclude" } },
+    });
+    const sortBack = reduce[setBrowseModsViewSearch.getType()](changed, {
+      viewId: "custom-1",
+      change: { sort: mine.sort },
+    });
+    expect(sortBack.custom[0].unsaved).toEqual({ filters: { timeRange: "all", adult: "exclude" } });
+
+    const back = reduce[setBrowseModsViewSearch.getType()](sortBack, {
+      viewId: "custom-1",
+      change: { filters: { timeRange: "28", adult: "include" } },
+    });
+
+    expect(back.custom[0]).toEqual(mine);
+  });
+
+  it("saves the unsaved changes into the view on update", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: { sort: { direction: "asc" }, filters: { timeRange: "all" } },
+    });
+    const updated = reduce[updateBrowseModsView.getType()](changed, "custom-1");
+
+    expect(updated.custom[0]).toEqual({
+      ...mine,
+      sort: { ...mine.sort, direction: "asc" },
+      filters: { ...mine.filters, timeRange: "all" },
+    });
+  });
+
+  it("drops the unsaved changes when cleared", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: { sort: { direction: "asc" } },
+    });
+
+    expect(reduce[clearBrowseModsViewChanges.getType()](changed, "custom-1").custom[0]).toEqual(
+      mine,
+    );
   });
 
   it("deletes a view, going back to the first preset if it was open", () => {

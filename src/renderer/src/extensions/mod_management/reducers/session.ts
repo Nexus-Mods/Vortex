@@ -9,11 +9,13 @@ import {
   setDeploymentProblem,
   setExternalChangeAction,
   setExternalChanges,
+  setModsTableUnselectedView,
   setUpdatingMods,
   showModsTableCollection,
 } from "../actions/session";
 import { MAX_STORED_DEPLOYMENT_FAILURES } from "../constants";
 import type { IFileEntry } from "../types/IFileEntry";
+import type { IModsTableUnselectedView } from "../util/mods_table_views/modsTableViews";
 
 export interface IModsSessionState {
   /** files changed outside Vortex, awaiting the user's decision */
@@ -28,6 +30,8 @@ export interface IModsSessionState {
   focusedModId?: VortexModId;
   /** a collection whose mods alone the new Mods table is to show, until it has */
   shownCollectionId?: VortexModId;
+  /** What the new Mods table shows while no view is selected; unset while one is. */
+  unselectedView?: IModsTableUnselectedView;
 }
 
 declare module "@/types/IState" {
@@ -39,6 +43,7 @@ declare module "@/types/IState" {
 const sessionActions = {
   focusModsTableMod,
   showModsTableCollection,
+  setModsTableUnselectedView,
   setExternalChanges,
   setExternalChangeAction,
   setUpdatingMods,
@@ -61,6 +66,7 @@ export const sessionReducer = actionsToReducerSpec<IModsSessionState, typeof ses
   {
     focusModsTableMod: (state, payload) => ({ ...state, focusedModId: payload }),
     showModsTableCollection: (state, payload) => ({ ...state, shownCollectionId: payload }),
+    setModsTableUnselectedView: (state, payload) => ({ ...state, unselectedView: payload }),
     setExternalChanges: (state, payload) => ({ ...state, changes: payload }),
     setExternalChangeAction: (state, payload) => {
       const changeSet = new Set(payload.filePaths);

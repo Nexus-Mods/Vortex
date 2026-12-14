@@ -7,64 +7,44 @@ import { describe, expect, it, vi } from "vitest";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import { showModsTableCollection } from "../../actions/session";
-import {
-  type IModsTableFilters,
-  NO_MODS_TABLE_FILTERS,
-} from "../../util/mods_table_filters/modsTableFilters";
-import type { ISetFiltersOptions } from "../use_mods_table_view/useModsTableView.hook";
+import type { IShowUnselectedOptions } from "../use_mods_table_view/useModsTableView.hook";
 import { useModsTableCollectionRequest } from "./useModsTableCollectionRequest.hook";
 
-const render = (collapsed: string[] = []) => {
+const render = () => {
   const store = makeModsTableStore();
-  const setFilters =
-    vi.fn<(change: Partial<IModsTableFilters>, options?: ISetFiltersOptions) => void>();
+  const showUnselected = vi.fn<(options: IShowUnselectedOptions) => void>();
   const setSearch = vi.fn<(search: string) => void>();
-  const setCollapsed = vi.fn<(collapsed: string[]) => void>();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
   );
-  renderHook(
-    () => useModsTableCollectionRequest({ setFilters, setSearch, collapsed, setCollapsed }),
-    { wrapper },
-  );
+  renderHook(() => useModsTableCollectionRequest({ showUnselected, setSearch }), { wrapper });
 
   return {
     store,
-    setFilters,
+    showUnselected,
     setSearch,
-    setCollapsed,
     request: () => store.getState().session.mods.shownCollectionId,
   };
 };
 
 describe("useModsTableCollectionRequest", () => {
-  it("shows only the collection's mods, clearing the other filters and the search", () => {
-    const { store, setFilters, setSearch, setCollapsed } = render();
+  it("shows only the collection's mods with no view selected, opening its group and clearing the search", () => {
+    const { store, showUnselected, setSearch } = render();
 
     act(() => {
       store.dispatch(showModsTableCollection(VortexModId("gate")));
     });
 
-    expect(setFilters).toHaveBeenCalledExactlyOnceWith(
-      { ...NO_MODS_TABLE_FILTERS, collection: ["gate"] },
-      { track: ["collection"] },
-    );
+    expect(showUnselected).toHaveBeenCalledExactlyOnceWith({
+      filters: { collection: ["gate"] },
+      track: ["collection"],
+      expand: "gate",
+    });
     expect(setSearch).toHaveBeenCalledExactlyOnceWith("");
-    expect(setCollapsed).not.toHaveBeenCalled();
-  });
-
-  it("opens the collection's group where the view has it collapsed, keeping the others", () => {
-    const { store, setCollapsed } = render(["gate", "moat"]);
-
-    act(() => {
-      store.dispatch(showModsTableCollection(VortexModId("gate")));
-    });
-
-    expect(setCollapsed).toHaveBeenCalledExactlyOnceWith(["moat"]);
   });
 
   it("drops the request once it's answered, so the same collection can be asked for again", () => {
-    const { store, setFilters, request } = render();
+    const { store, showUnselected, request } = render();
 
     act(() => {
       store.dispatch(showModsTableCollection(VortexModId("gate")));
@@ -74,13 +54,13 @@ describe("useModsTableCollectionRequest", () => {
     act(() => {
       store.dispatch(showModsTableCollection(VortexModId("gate")));
     });
-    expect(setFilters).toHaveBeenCalledTimes(2);
+    expect(showUnselected).toHaveBeenCalledTimes(2);
   });
 
   it("does nothing while nothing is asked for", () => {
-    const { setFilters, setSearch } = render();
+    const { showUnselected, setSearch } = render();
 
-    expect(setFilters).not.toHaveBeenCalled();
+    expect(showUnselected).not.toHaveBeenCalled();
     expect(setSearch).not.toHaveBeenCalled();
   });
 });

@@ -36,8 +36,8 @@ interface IViewPickerProps {
   className?: string;
   /** Names the picker, for screen readers. */
   label: string;
-  /** The open view's id. */
-  selectedView: string;
+  /** The open view's id; unset while none is. */
+  selectedView?: string;
   /** The built-in views, then the user's own. */
   views: IViewPickerView[];
   /** Opens a view, by id. */

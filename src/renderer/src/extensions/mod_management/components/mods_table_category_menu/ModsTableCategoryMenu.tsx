@@ -11,6 +11,7 @@ import {
 } from "@/extensions/mod_management/util/mods_table_filters/modsTableFilters";
 import { activeGameId } from "@/extensions/profile_management/selectors";
 import type { IState } from "@/types/IState";
+import type { IFilterChoicesReset } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
 import {
   FilterChoicesMenu,
   type IFilterChoice,
@@ -29,8 +30,8 @@ interface IModsTableCategoryMenuProps {
   category: string[];
   /** Takes the category ids ticked after one's toggled. */
   onChange: (category: string[]) => void;
-  /** Puts Category back as the view has it; unset, there's no reset. */
-  onReset?: () => void;
+  /** Puts Category back as the view has it, and what that says; unset, there's no reset. */
+  reset?: IFilterChoicesReset;
   /** Goes back to the menu this one opened from, for a submenu. */
   onClose?: () => void;
   /** Dismisses the menu. */
@@ -54,7 +55,7 @@ export const ModsTableCategoryMenu = ({
   mods,
   category,
   onChange,
-  onReset,
+  reset,
   onClose,
   onSelect,
 }: IModsTableCategoryMenuProps) => {
@@ -82,7 +83,7 @@ export const ModsTableCategoryMenu = ({
     label: t("modsTable::filters::category::label"),
     ticked,
     onChange: onTickedChange,
-    reset: onReset && { label: t("modsTable::filters::category::reset"), onReset },
+    reset,
     onClose,
     onSelect,
   };

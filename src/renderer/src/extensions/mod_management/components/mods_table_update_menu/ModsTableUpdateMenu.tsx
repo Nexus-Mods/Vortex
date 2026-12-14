@@ -5,6 +5,7 @@ import {
   MODS_TABLE_UPDATE_STATUSES,
   type ModsTableUpdateStatus,
 } from "@/extensions/mod_management/util/mods_table_filters/modsTableFilters";
+import type { IFilterChoicesReset } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
 import { FilterReset } from "@/ui/components/filters/FilterReset";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 
@@ -13,8 +14,8 @@ interface IModsTableUpdateMenuProps {
   update: ModsTableUpdateStatus;
   /** Takes the update status picked. */
   onChange: (update: ModsTableUpdateStatus) => void;
-  /** Puts Update status back as the view has it; unset, there's no reset. */
-  onReset?: () => void;
+  /** Puts Update status back as the view has it, and what that says; unset, there's no reset. */
+  reset?: IFilterChoicesReset;
   /** Goes back to the menu this one opened from, for a submenu. */
   onClose?: () => void;
   /** Dismisses the menu once a choice has been picked. */
@@ -28,7 +29,7 @@ interface IModsTableUpdateMenuProps {
 export const ModsTableUpdateMenu = ({
   update,
   onChange,
-  onReset,
+  reset,
   onClose,
   onSelect,
 }: IModsTableUpdateMenuProps) => {
@@ -54,9 +55,7 @@ export const ModsTableUpdateMenu = ({
         onSelect={onSelect}
       />
 
-      {!!onReset && (
-        <FilterReset label={t("modsTable::filters::update::reset")} onReset={onReset} />
-      )}
+      {!!reset && <FilterReset label={reset.label} onReset={reset.onReset} />}
     </>
   );
 };

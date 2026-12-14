@@ -490,7 +490,7 @@ export const ModsTableSwitch = ({
 
   const {
     views,
-    view,
+    selectedViewId,
     grouping,
     groupingLocked,
     isColumnShown,
@@ -506,8 +506,9 @@ export const ModsTableSwitch = ({
     setSort,
     setCollapsed,
     setFilters,
+    showUnselected,
     resetFilters,
-    suspendFilters,
+    updateView,
     setColumnVisible,
     setColumnWidths,
     reset: resetView,
@@ -573,10 +574,10 @@ export const ModsTableSwitch = ({
     search,
     setSearch,
     isFilteredOut: useCallback((modId: string) => !filteredMods[modId], [filteredMods]),
-    clearFilters: suspendFilters,
+    clearFilters: useCallback(() => showUnselected({ filters: {} }), [showUnselected]),
   });
   useModsTableNameFilter(setSearch, newTable);
-  useModsTableCollectionRequest({ setFilters, setSearch, collapsed, setCollapsed });
+  useModsTableCollectionRequest({ showUnselected, setSearch });
 
   const displayOptions = useDisplayOptionsAction({
     label: t("modsTable::toolbar::viewOptions"),
@@ -650,13 +651,14 @@ export const ModsTableSwitch = ({
         memberships={memberships}
         mods={tableMods}
         search={search}
-        selectedView={view.id}
+        selectedView={selectedViewId}
         views={views}
         onAddView={addView}
         onFiltersChange={setFilters}
         onRemoveView={removeView}
         onRenameView={renameView}
         onResetFilters={resetFilters}
+        onUpdateView={updateView}
         propertiesOpen={showProperties}
         onSearchChange={changeSearch}
         onSelectView={selectView}
