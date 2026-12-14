@@ -57,6 +57,8 @@ export interface RunOptions {
   folderTag?: FolderTag;
   /** called as each step of the phase completes, with how many of its steps are done */
   onProgress?: (done: number, total: number, phase: JournalPhase) => void;
+  /** a file's content hash, which tells a copy the run made apart; needed when an entry copies */
+  hashOf?: (filePath: string) => Promise<string>;
 }
 
 /** The header details are kept in the run's journal, for recordDeployment. */
@@ -93,6 +95,8 @@ export const RefusalReason = {
   NoStagedFile: "no-staged-file",
   NoNewFile: "no-new-file",
   InvalidPath: "invalid-path",
+  /** a staged file's or a destination's drive couldn't be read, so whether to copy isn't known */
+  DriveUnknown: "drive-unknown",
 } as const;
 export type RefusalReason = (typeof RefusalReason)[keyof typeof RefusalReason];
 
@@ -196,14 +200,19 @@ async function existingFolderAt(fs: FileSystem, folder: QualifiedPath): Promise<
     : existingFolderAt(fs, folder.parent());
 }
 
-/** Fails when `to` is taken or on another drive. */
-async function moveOnDrive(fs: FileSystem, from: string, to: string): Promise<void> {
+/** Whether the file at `from` is on another drive than the folder `to` goes in. */
+async function isOnAnotherDrive(fs: FileSystem, from: string, to: string): Promise<boolean> {
   const [source, targetFolder] = await Promise.all([
     statusAt(fs, from),
     existingFolderAt(fs, qualified(to).parent()),
   ]);
+  return source.exists && targetFolder.exists && source.deviceId !== targetFolder.deviceId;
+}
+
+/** Fails when `to` is taken or on another drive. */
+async function moveOnDrive(fs: FileSystem, from: string, to: string): Promise<void> {
   // FileSystem.move copies across drives, which a kill can leave half done
-  if (source.exists && targetFolder.exists && source.deviceId !== targetFolder.deviceId) {
+  if (await isOnAnotherDrive(fs, from, to)) {
     throw new VortexError(`${to} is on another drive than ${from}`, {
       kind: "os:generic",
       originalCode: "EXDEV",
@@ -269,6 +278,7 @@ interface Run {
   headerDetails: JournalHeaderDetails;
   recordDeployment: RunOptions["recordDeployment"];
   onProgress: RunOptions["onProgress"];
+  hashOf: RunOptions["hashOf"];
   writer: JournalWriter;
   entries: readonly JournalEntry[];
   phase: JournalPhase;
@@ -302,19 +312,35 @@ const foldersByEntry = (folders: readonly { index: number; path: string }[]) => 
   return byEntry;
 };
 
+/**
+ * An entry's `copy` mark: set for a generated file whose staged copy is on another drive than its
+ * destination. A mod file can't be, as hardlink deployment needs staging on the game's drive.
+ */
+async function copyMarkOf(
+  fs: FileSystem,
+  file: FileSource,
+  stagedPath: string | undefined,
+): Promise<Pick<JournalEntry, "copy"> | RefusedResult> {
+  if (stagedPath === undefined || !isGeneratedFile(file)) {
+    return {};
+  }
+  try {
+    return (await isOnAnotherDrive(fs, stagedPath, file.destinationPath)) ? { copy: true } : {};
+  } catch (cause) {
+    return refused(RefusalReason.DriveUnknown, { path: file.destinationPath, cause });
+  }
+}
+
 /** The journal's entries for a plan, resolved once so recovery doesn't depend on current state. */
-function entriesFor(
+async function entriesFor(
   operations: readonly Operation[],
-  { stagedFiles, backupPathOf, keptPathOf }: ApplyOptions,
+  { fs, stagedFiles, backupPathOf, keptPathOf }: ApplyOptions,
   runId: string,
-): JournalEntry[] | RefusedResult {
+): Promise<JournalEntry[] | RefusedResult> {
   const entries: JournalEntry[] = [];
   for (const operation of operations) {
     const destinationPath = destinationOf(operation);
-    if (
-      "file" in operation &&
-      (operation.kind === OperationKind.Write) !== isGeneratedFile(operation.file)
-    ) {
+    if (operation.kind === OperationKind.Write && !isGeneratedFile(operation.file)) {
       return refused(RefusalReason.GeneratedFile, { path: destinationPath });
     }
     switch (operation.kind) {
@@ -333,16 +359,27 @@ function entriesFor(
         if (stagedPath === undefined) {
           return refused(RefusalReason.NoStagedFile, { path: destinationPath });
         }
-        entries.push({ operation, stagedPath });
+        const copyMark = await copyMarkOf(fs, operation.file, stagedPath);
+        if ("status" in copyMark) {
+          return copyMark;
+        }
+        entries.push({ operation, stagedPath, ...copyMark });
         break;
       }
-      case OperationKind.Remove:
+      case OperationKind.Remove: {
+        const stagedPath = stagedFiles.pathOf(operation.file);
+        const copyMark = await copyMarkOf(fs, operation.file, stagedPath);
+        if ("status" in copyMark) {
+          return copyMark;
+        }
         entries.push({
           operation,
-          stagedPath: stagedFiles.pathOf(operation.file),
+          stagedPath,
           keptPath: keptPathOf(destinationPath, runId, entries.length),
+          ...copyMark,
         });
         break;
+      }
       case OperationKind.Write:
         entries.push({ operation });
         break;
@@ -418,25 +455,63 @@ async function setAside(
   run.kept.add(index);
 }
 
-/** Whether the file a destination holds, by its id, is the staged file. */
-const isStagedFile = async (
-  fs: FileSystem,
+/**
+ * Whether the destination holds the entry's staged file: the file itself, by its id, or for an
+ * entry that copies, a file with its content.
+ */
+async function holdsStagedFile(
+  run: Run,
+  entry: JournalEntry,
   destinationId: string | undefined,
-  stagedPath: string | undefined,
-) =>
-  destinationId !== undefined &&
-  stagedPath !== undefined &&
-  destinationId === (await idAt(fs, stagedPath));
+): Promise<boolean> {
+  const { fs, hashOf } = run;
+  const { operation, stagedPath } = entry;
+  if (destinationId === undefined || stagedPath === undefined || !("file" in operation)) {
+    return false;
+  }
+  if (entry.copy !== true) {
+    return destinationId === (await idAt(fs, stagedPath));
+  }
+  const destinationPath = destinationOf(operation);
+  const destination = await statusAt(fs, destinationPath);
+  if (!destination.exists || !destination.isFile) {
+    return false;
+  }
+  if (hashOf === undefined) {
+    throw new Error(`a copy at ${destinationPath} can't be told apart without a hash`);
+  }
+  return (await hashOf(destinationPath)) === operation.file.fileHash;
+}
 
-/** Settles an ADD that couldn't link straight away, from what was at its destination. */
-async function linkFromDisk(
+/** Where an entry's copy waits until it moves into place, next to the destination. */
+const copyPathOf = (destinationPath: string) => `${destinationPath}.vortex_copy`;
+
+/** Puts the staged file at its destination: a hardlink, or a copy moved into place. */
+async function placeStagedFile(
+  fs: FileSystem,
+  entry: JournalEntry,
+  stagedPath: string,
+  destinationPath: string,
+): Promise<void> {
+  if (entry.copy !== true) {
+    await fs.createLink(qualified(stagedPath), qualified(destinationPath), "hardlink");
+    return;
+  }
+  const copyPath = copyPathOf(destinationPath);
+  await fs.copy(qualified(stagedPath), qualified(copyPath), { overwrite: true });
+  await moveOnDrive(fs, copyPath, destinationPath);
+}
+
+/** Settles an ADD that couldn't place its file straight away, from what was at its destination. */
+async function addFromDisk(
   run: Run,
   index: number,
-  destinationPath: string,
+  entry: JournalEntry,
   stagedPath: string,
   destinationId: string | undefined,
 ): Promise<void> {
   const { fs } = run;
+  const destinationPath = destinationOf(entry.operation);
   if (destinationId !== undefined) {
     await run.writer.recordRemovedFolder({ index });
     run.removedFolders.push({ index });
@@ -446,7 +521,7 @@ async function linkFromDisk(
     }
   }
   await createParents(run, index, destinationPath);
-  await fs.createLink(qualified(stagedPath), qualified(destinationPath), "hardlink");
+  await placeStagedFile(fs, entry, stagedPath, destinationPath);
 }
 
 /** Runs one entry, checking the disk first, so it is safe to repeat. */
@@ -474,7 +549,7 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
     }
     case OperationKind.Remove: {
       const destinationId = await idAt(fs, destinationPath);
-      if (await isStagedFile(fs, destinationId, stagedPath)) {
+      if (await holdsStagedFile(run, entry, destinationId)) {
         await markChanging(run, index);
         await fs.delete(qualified(destinationPath));
         return;
@@ -495,13 +570,13 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
         throw new Error(`no staged file to add at ${destinationPath}`);
       }
       const destinationId = await idAt(fs, destinationPath);
-      if (!(await isStagedFile(fs, destinationId, stagedPath))) {
+      if (!(await holdsStagedFile(run, entry, destinationId))) {
         await markChanging(run, index);
         try {
-          await fs.createLink(qualified(stagedPath), qualified(destinationPath), "hardlink");
+          await placeStagedFile(fs, entry, stagedPath, destinationPath);
         } catch {
           // a taken destination or a missing folder; a real failure recurs
-          await linkFromDisk(run, index, destinationPath, stagedPath, destinationId);
+          await addFromDisk(run, index, entry, stagedPath, destinationId);
         }
       }
       // also when the file is already there, for a run killed before its folders were tagged
@@ -549,11 +624,16 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
   const destinationPath = destinationOf(operation);
   switch (operation.kind) {
     case OperationKind.Add: {
+      // a copy a kill left before it moved into place
+      const copyPath = copyPathOf(destinationPath);
+      if (entry.copy === true && (await idAt(fs, copyPath)) !== undefined) {
+        await fs.delete(qualified(copyPath));
+      }
       const destinationId = await idAt(fs, destinationPath);
       if (destinationId === undefined) {
         return;
       }
-      if (await isStagedFile(fs, destinationId, stagedPath)) {
+      if (await holdsStagedFile(run, entry, destinationId)) {
         await fs.delete(qualified(destinationPath));
       } else if (
         run.done.has(index) &&
@@ -579,7 +659,7 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
       if ((await idAt(fs, keptPath)) !== undefined) {
         await moveOnDrive(fs, keptPath, destinationPath);
       } else if (stagedPath !== undefined && (await idAt(fs, destinationPath)) === undefined) {
-        await fs.createLink(qualified(stagedPath), qualified(destinationPath), "hardlink");
+        await placeStagedFile(fs, entry, stagedPath, destinationPath);
       }
       return;
     }
@@ -916,7 +996,7 @@ async function runForward(run: Run): Promise<ApplyResult> {
 }
 
 const runOf = (
-  { fs, recordDeployment, folderTag, onProgress }: RunOptions,
+  { fs, recordDeployment, folderTag, onProgress, hashOf }: RunOptions,
   writer: JournalWriter,
   journal: Omit<Journal, "runId">,
 ): Run => ({
@@ -925,6 +1005,7 @@ const runOf = (
   headerDetails: headerDetailsOf(journal),
   recordDeployment,
   onProgress,
+  hashOf,
   writer,
   entries: journal.entries,
   phase: journal.phase,
@@ -1002,7 +1083,7 @@ export async function apply(
   }
 
   const runId = crypto.randomUUID();
-  const entries = entriesFor(operations, options, runId);
+  const entries = await entriesFor(operations, options, runId);
   if (!Array.isArray(entries)) {
     return entries;
   }

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 
 import { pathKeyOf } from "@nexusmods/mod-pipeline";
-import { InMemoryFS } from "@vortex/shared/filesystem";
+import type { InMemoryStore } from "@vortex/shared/filesystem";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -18,9 +18,11 @@ import type { ApplyFixture } from "./applyFixture";
 import { ApplyFixtureSchema } from "./applyFixture";
 import {
   FIXTURE_FOLDER_TAG,
+  FixtureFS,
   fixtureStore,
   killAfter,
   snapshotOf,
+  stagedContentHasher,
   type FixtureDisk,
 } from "./fixtureDisk";
 import { JournalReadStatus, readJournal, type JournalStorage } from "./journal";
@@ -40,8 +42,20 @@ const fixtures = readdirSync(fixtureDir)
     return parsed.data;
   });
 
-/** Fixtures name a destination's backup by this suffix, and keep a set-aside file by its entry. */
-const optionsFor = (fixture: ApplyFixture): Omit<ApplyOptions, "fs" | "journal"> => ({
+/** The fixture's disk in `store`, with its second drive. */
+const diskOf = (fixture: ApplyFixture, store: InMemoryStore) =>
+  new FixtureFS(store, fixture.otherDrive);
+
+/**
+ * What a fixture's runs use beside their disk and journal. Fixtures name a destination's backup by
+ * this suffix, and keep a set-aside file by its entry, on the destination's drive.
+ */
+const optionsFor = (
+  fixture: ApplyFixture,
+  fs: FixtureFS,
+): Omit<ApplyOptions, "fs" | "journal"> => ({
+  folderTag: FIXTURE_FOLDER_TAG,
+  hashOf: stagedContentHasher(fs, fixture.staged),
   stagedFiles: { pathOf: (file) => fixture.staged[file.fileHash] },
   newContents: new Map(
     Object.entries(fixture.newContents ?? {}).map(([destinationPath, text]) => [
@@ -50,8 +64,10 @@ const optionsFor = (fixture: ApplyFixture): Omit<ApplyOptions, "fs" | "journal">
     ]),
   ),
   backupPathOf: (destinationPath) => `${destinationPath}.backup`,
-  keptPathOf: (_destinationPath, _runId, entryIndex) => `/fixture-root/kept/${entryIndex}`,
-  folderTag: FIXTURE_FOLDER_TAG,
+  keptPathOf: (destinationPath, _runId, entryIndex) =>
+    fixture.otherDrive !== undefined && destinationPath.startsWith(`${fixture.otherDrive}/`)
+      ? `${fixture.otherDrive}/kept/${entryIndex}`
+      : `/fixture-root/kept/${entryIndex}`,
 });
 
 const journalStatusOf = async (journal: JournalStorage) => (await readJournal(journal)).status;
@@ -92,12 +108,13 @@ async function killedRun(fixture: ApplyFixture, calls: number) {
   const store = await fixtureStore(fixture.disk);
   const journal = memoryJournalStorage();
   const kill = killAfter(calls);
+  const fs = diskOf(fixture, store);
   await apply(fixture.operations, {
-    ...optionsFor(fixture),
-    fs: kill.fs(store),
+    ...optionsFor(fixture, fs),
+    fs: kill.fs(store, fixture.otherDrive),
     journal: kill.journal(journal),
   });
-  return { fs: new InMemoryFS(store), journal, callsUsed: kill.callsUsed() };
+  return { fs, journal, callsUsed: kill.callsUsed() };
 }
 
 const killPoints = async (fixture: ApplyFixture) => {
@@ -110,15 +127,19 @@ test("the apply fixtures are present", () => {
 });
 
 describe.each(fixtures)("$name", async (fixture) => {
-  const before = await snapshotOf(new InMemoryFS(await fixtureStore(fixture.disk)));
+  const before = await snapshotOf(diskOf(fixture, await fixtureStore(fixture.disk)));
   /** a run that doesn't apply leaves the disk as it found it */
   const after = fixture.expected.status === ApplyStatus.Applied ? fixture.expected.disk : before;
 
   test("the run ends as expected", async () => {
-    const fs = new InMemoryFS(await fixtureStore(fixture.disk));
+    const fs = diskOf(fixture, await fixtureStore(fixture.disk));
     const journal = memoryJournalStorage();
 
-    const result = await apply(fixture.operations, { ...optionsFor(fixture), fs, journal });
+    const result = await apply(fixture.operations, {
+      ...optionsFor(fixture, fs),
+      fs,
+      journal,
+    });
 
     expect(result).toMatchObject(resultOf(fixture));
     expect(await snapshotOf(fs)).toEqual(after);
@@ -134,7 +155,7 @@ describe.each(fixtures)("$name", async (fixture) => {
     const { fs, journal } = await killedRun(fixture, calls);
     const started = (await journalStatusOf(journal)) === JournalReadStatus.Found;
 
-    const result = await resumeApply({ fs, journal, folderTag: FIXTURE_FOLDER_TAG });
+    const result = await resumeApply({ ...optionsFor(fixture, fs), fs, journal });
 
     expect(result.status).toBe(started ? fixture.expected.status : ApplyStatus.NothingToDo);
     // a run killed before its journal holds nothing, and one killed after it ends is done
@@ -152,7 +173,7 @@ describe.each(fixtures)("$name", async (fixture) => {
     const { fs, journal } = await killedRun(fixture, calls);
     const started = (await journalStatusOf(journal)) === JournalReadStatus.Found;
 
-    const result = await rollback({ fs, journal, folderTag: FIXTURE_FOLDER_TAG });
+    const result = await rollback({ ...optionsFor(fixture, fs), fs, journal });
 
     expect(result.status).toBe(started ? ApplyStatus.RolledBack : ApplyStatus.NothingToDo);
     const [settled, leftOut] = started

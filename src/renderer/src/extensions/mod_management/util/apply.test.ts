@@ -6,12 +6,11 @@ import {
   QualifiedPath,
   type FileSystem,
   type InMemoryStore,
-  type StatResult,
 } from "@vortex/shared/filesystem";
 import { describe, expect, test, vi } from "vitest";
 
 import { newJournal, startJournal, unreadableJournal } from "@/test-utils/journal";
-import { makeNexusFileSource } from "@/test-utils/lockfileBuilders";
+import { makeGeneratedFileSource, makeNexusFileSource } from "@/test-utils/lockfileBuilders";
 import {
   makeAddOperation,
   makeRemoveOperation,
@@ -29,7 +28,7 @@ import {
   type RunOptions,
   type StagedFiles,
 } from "./apply/apply";
-import { FIXTURE_FOLDER_TAG } from "./apply/fixtureDisk";
+import { FIXTURE_FOLDER_TAG, FixtureFS, stagedContentHasher } from "./apply/fixtureDisk";
 import { JournalPhase, JournalReadStatus, readJournal, type JournalStorage } from "./apply/journal";
 
 const ROOT = "/fixture-root";
@@ -75,19 +74,6 @@ function seeded({ staged = [], other = {} }: Setup): InMemoryFSBuilder {
 }
 
 const seed = (setup: Setup): FileSystem => seeded(setup).build();
-
-/** `OTHER_DRIVE` is on a second drive. */
-class TwoDrivesFS extends InMemoryFS {
-  override async stat(
-    filePath: QualifiedPath,
-    options?: { parseSymLink: boolean },
-  ): Promise<StatResult> {
-    const status = await super.stat(filePath, options);
-    return status.exists && filePath.path.startsWith(OTHER_DRIVE)
-      ? { ...status, deviceId: status.deviceId + 1n }
-      : status;
-  }
-}
 
 const busy = () => Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
 
@@ -441,7 +427,7 @@ describe("apply", () => {
     ["a folder not made yet", `${OTHER_DRIVE}/new/a.dll`],
   ])("rolls back a move into %s on another drive", async (_, keptPath) => {
     const builder = seeded({ staged: ["a.dll"], other: { [inGame("a.dll")]: "my edit" } });
-    const fs = new TwoDrivesFS(builder.dir(qualified(OTHER_DRIVE)).store);
+    const fs = new FixtureFS(builder.dir(qualified(OTHER_DRIVE)).store, OTHER_DRIVE);
     const before = await snapshot(fs);
 
     const result = await apply([remove("a.dll")], {
@@ -454,6 +440,30 @@ describe("apply", () => {
     expectStatus(result, ApplyStatus.RolledBack);
     expect(getErrorMessageOrDefault(result.failedAt?.cause)).toContain("another drive");
     expect(await snapshot(fs)).toEqual(before);
+  });
+
+  test("a generated file on another drive than staging gets a copy of its staged file", async () => {
+    const fs = new FixtureFS(
+      seeded({ staged: ["plugins.txt"] }).dir(qualified(OTHER_DRIVE)).store,
+      OTHER_DRIVE,
+    );
+    const file = makeGeneratedFileSource({
+      fileHash: "plugins.txt",
+      destinationPath: `${OTHER_DRIVE}/plugins.txt`,
+    });
+
+    const result = await apply([makeAddOperation({ file })], {
+      ...optionsOn(fs, await newJournal()),
+      hashOf: stagedContentHasher(fs, { "plugins.txt": inStaging("plugins.txt") }),
+      backupPathOf,
+      keptPathOf,
+      stagedFiles,
+    });
+
+    expectStatus(result, ApplyStatus.Applied);
+    const after = await snapshot(fs);
+    expect(after[`${OTHER_DRIVE}/plugins.txt`]).toMatch(/^staged plugins\.txt#/);
+    expect(after[`${OTHER_DRIVE}/plugins.txt`]).not.toBe(after[inStaging("plugins.txt")]);
   });
 
   describe("refuses, changing nothing", () => {

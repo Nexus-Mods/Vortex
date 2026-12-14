@@ -1,9 +1,16 @@
 {
-  "name": "a plan that adds a generated file is refused",
+  "name": "a generated file is added from staging like a mod file",
   "disk": {
-    "files": { "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1" }
+    "files": {
+      "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1",
+      "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+    },
+    "folders": ["/fixture-root/game/Data", "/fixture-root/localAppData/Skyrim Special Edition"]
   },
-  "staged": { "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp" },
+  "staged": {
+    "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp",
+    "plugins-txt-hash": "/fixture-root/staging/__vortex_generated/plugins-txt-hash"
+  },
   "operations": [
     {
       "kind": "ADD",
@@ -27,5 +34,16 @@
       }
     }
   ],
-  "expected": { "status": "refused", "reason": "generated-file" }
+  "expected": {
+    "status": "applied",
+    "kept": [],
+    "disk": {
+      "files": {
+        "/fixture-root/game/Data/SkyUI_SE.esp": "SkyUI esp v1",
+        "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp",
+        "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1",
+        "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+      }
+    }
+  }
 }

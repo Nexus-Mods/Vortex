@@ -252,6 +252,8 @@ function refusalCauseOf({ reason, path: refusedPath, cause }: RefusedResult, jou
         : `the new content for ${refusedPath} couldn't be written: ${getErrorMessageOrDefault(cause)}`;
     case RefusalReason.InvalidPath:
       return `the plan holds a path it can't use: ${refusedPath}`;
+    case RefusalReason.DriveUnknown:
+      return `the drive of ${refusedPath} or its staged file couldn't be read: ${getErrorMessageOrDefault(cause)}`;
     default: {
       const exhausted: never = reason;
       return exhausted;

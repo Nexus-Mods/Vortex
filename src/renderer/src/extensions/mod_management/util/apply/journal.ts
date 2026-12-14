@@ -37,6 +37,11 @@ export interface JournalEntry {
   backupPath?: string;
   /** where a REMOVE or a BACKUP sets its file aside; resolved when the run starts */
   keptPath?: string;
+  /**
+   * the staged file is on another drive than the destination, so an ADD copies it and the copy is
+   * told apart by its content; resolved when the run starts
+   */
+  copy?: true;
 }
 
 export const JournalPhase = {
@@ -154,6 +159,7 @@ const entrySchema = z.object({
   stagedPath: AbsolutePathSchema.optional(),
   backupPath: AbsolutePathSchema.optional(),
   keptPath: AbsolutePathSchema.optional(),
+  copy: z.literal(true).optional(),
 });
 
 // typecheck fails when the schema and its type drift apart
