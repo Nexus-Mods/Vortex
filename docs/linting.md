@@ -78,6 +78,13 @@ is blocked everywhere; renderer files that still import it are exempted in that
 config's `overrides` block, and when a file stops importing it, remove it from
 the list.
 
+Where Bluebird is still imported, import it as `Bluebird`, never as `Promise`:
+in a file that binds it to `Promise`, `Promise` silently means Bluebird.
+`no-restricted-imports` can't see the local name, so
+`scripts/check-bluebird-alias.mjs` enforces this across `src/` and
+`extensions/`. It runs first in the root `lint` and `build` scripts, so it
+gates CI for extensions too; run it alone with `pnpm run check:bluebird-alias`.
+
 ## Disable comments
 
 Use oxlint's directives, name the rule, and give a reason after `--`:
