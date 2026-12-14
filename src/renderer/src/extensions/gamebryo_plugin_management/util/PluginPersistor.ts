@@ -15,8 +15,7 @@ import type { IErrorOptions, IPersistor } from "../../../types/IExtensionContext
 import { recordErrorSpan } from "../../../util/errorHandling";
 import { withFileRetry } from "../../../util/fileRetry";
 import { delayed } from "../../../util/util";
-import { GeneratedFilesApplyCoordinator } from "../../mod_management/util/GeneratedFilesApplyCoordinator";
-import type { GeneratedFilesApplyWriter } from "../../mod_management/util/generatedFilesApplyWriter";
+import type { GeneratedFilesApplyCoordinator } from "../../mod_management/util/GeneratedFilesApplyCoordinator";
 import type { IGeneratedFile } from "../../mod_management/util/lockfileContributions";
 import type { IPluginLoadOrderEntry } from "../types/IPluginLoadOrderEntry";
 import {
@@ -56,6 +55,9 @@ const retryCount = 3;
 
 /** How long writes are collected before they go to disk together. */
 const SERIALIZE_DELAY_MS = 200;
+
+/** The plugin lists' part of a game's generated files. */
+const PLUGIN_LISTS = "plugin lists";
 
 /**
  * persistor syncing to and from the gamebryo plugins.txt and loadorder.txt
@@ -124,7 +126,9 @@ class PluginPersistor implements IPersistor {
       this.mExternalChoicePending = false;
       this.mWritten = undefined;
       this.mRendered = undefined;
-      this.mApplyCoordinator?.stop();
+      if (this.mGameId !== undefined) {
+        this.mApplyCoordinator?.stop(this.mGameId, PLUGIN_LISTS);
+      }
       // reset reports its own failure
       if (this.mResetCallback) {
         await this.reset();
@@ -188,17 +192,8 @@ class PluginPersistor implements IPersistor {
     this.mResetCallback = cb;
   }
 
-  public setApplyWriter(writer: GeneratedFilesApplyWriter) {
-    this.mApplyCoordinator = new GeneratedFilesApplyCoordinator(
-      writer,
-      {
-        reportError: (message, error, options) => this.reportError(message, error, options),
-        writeSucceeded: () => {
-          this.mFailed = false;
-        },
-      },
-      { label: "plugin list", isOutsideChange: isPluginListOutsideChange },
-    );
+  public setApplyCoordinator(coordinator: GeneratedFilesApplyCoordinator) {
+    this.mApplyCoordinator = coordinator;
   }
 
   /** The plugin lists last rendered for the game; undefined while none were. */
@@ -502,7 +497,11 @@ class PluginPersistor implements IPersistor {
     this.mRendered = { gameMode: this.mGameId, files: rendered.files };
     if (this.writesThroughApply()) {
       this.mWritten = rendered.written;
-      this.mApplyCoordinator.write(this.mGameId, rendered.files);
+      this.mApplyCoordinator.write(this.mGameId, {
+        contributor: PLUGIN_LISTS,
+        files: rendered.files,
+        isOutsideChange: isPluginListOutsideChange,
+      });
       return Promise.resolve();
     }
 

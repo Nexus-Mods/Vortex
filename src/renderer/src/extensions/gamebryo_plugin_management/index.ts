@@ -27,7 +27,7 @@ import { getSafe } from "../../util/storeHelper";
 import { batchDispatch, delay, setdefault } from "../../util/util";
 import { discoveryByGame } from "../gamemode_management/selectors";
 import { installPathForGame } from "../mod_management/selectors";
-import { makeGeneratedFilesApplyWriter } from "../mod_management/util/generatedFilesApplyWriter";
+import { sharedGeneratedFilesApplyCoordinator } from "../mod_management/util/generatedFilesApplyWriter";
 import {
   activeGameId,
   lastActiveProfileForGame,
@@ -470,7 +470,7 @@ function initPersistor(context: IExtensionContextExt) {
       () => context.api.store.getState().settings.plugins.autoSort,
     );
     pluginPersistor.setExternalChangeCallback(makePluginConflictPrompt(context.api));
-    pluginPersistor.setApplyWriter(makeGeneratedFilesApplyWriter(context.api));
+    pluginPersistor.setApplyCoordinator(sharedGeneratedFilesApplyCoordinator(context.api));
   }
   if (userlistPersistor === undefined) {
     userlistPersistor = new UserlistPersistor("userlist", onError);
