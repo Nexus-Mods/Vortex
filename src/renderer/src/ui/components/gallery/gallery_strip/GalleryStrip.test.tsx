@@ -21,6 +21,29 @@ const picture = (name: string): IGalleryImage => ({
 /** A box with only the edges the strip reads. */
 const rect = (left: number, right: number) => ({ left, right }) as DOMRect;
 
+/** A strip 200 wide over 1000 of thumbnails, measured once mounted; returns the undo. */
+const stubStripSizes = () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly onResize: (entries: unknown[]) => void) {}
+      observe = () => this.onResize([]);
+      disconnect = () => undefined;
+    },
+  );
+  const sizes = { scrollWidth: 1000, clientWidth: 200 };
+  const restore = Object.entries(sizes).map(([key, value]) => {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, key);
+    Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value });
+    return () => original && Object.defineProperty(HTMLElement.prototype, key, original);
+  });
+
+  return () => {
+    restore.forEach((undo) => undo());
+    vi.unstubAllGlobals();
+  };
+};
+
 const renderStrip = (props: Partial<ComponentProps<typeof GalleryStrip>> = {}) => {
   const onPick = vi.fn<(index: number, input: GalleryInput) => void>();
   const result = render(
@@ -32,20 +55,7 @@ const renderStrip = (props: Partial<ComponentProps<typeof GalleryStrip>> = {}) =
 
 describe("GalleryStrip", () => {
   it("says which of its sides have more thumbnails beyond them, as it scrolls", () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(private readonly onResize: (entries: unknown[]) => void) {}
-        observe = () => this.onResize([]);
-        disconnect = () => undefined;
-      },
-    );
-    const sizes = { scrollWidth: 1000, clientWidth: 200 };
-    const restore = Object.entries(sizes).map(([key, value]) => {
-      const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, key);
-      Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value });
-      return () => original && Object.defineProperty(HTMLElement.prototype, key, original);
-    });
+    const restore = stubStripSizes();
 
     try {
       const { getByRole } = renderStrip({ images: ["a", "b", "c", "d", "e", "f"].map(picture) });
@@ -61,8 +71,38 @@ describe("GalleryStrip", () => {
       expect(strip).toHaveAttribute("data-more-forward");
       expect(strip).toHaveAttribute("data-more-back");
     } finally {
-      restore.forEach((undo) => undo());
-      vi.unstubAllGlobals();
+      restore();
+    }
+  });
+
+  it("moves focus to the picked thumbnail when paging to an end takes the arrow away", async () => {
+    const restore = stubStripSizes();
+    const scrollBy = vi.fn<(options?: ScrollToOptions) => void>();
+    Object.defineProperty(HTMLElement.prototype, "scrollBy", {
+      configurable: true,
+      value: scrollBy,
+    });
+
+    try {
+      const { getByRole, getByTestId } = renderStrip({
+        images: ["a", "b", "c", "d", "e", "f"].map(picture),
+      });
+      const track = getByRole("toolbar");
+      const thumbnails = track.querySelectorAll("button");
+
+      await userEvent.click(getByTestId("gallery-strip-forward"));
+
+      expect(getByTestId("gallery-strip-forward")).toHaveFocus();
+
+      track.scrollLeft = 600;
+      fireEvent.scroll(track);
+      await userEvent.click(getByTestId("gallery-strip-forward"));
+
+      expect(thumbnails[0]).toHaveFocus();
+      expect(scrollBy).toHaveBeenCalledTimes(2);
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollBy;
+      restore();
     }
   });
 

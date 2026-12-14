@@ -52,8 +52,9 @@ export interface IGalleryStripHandle {
  * until its thumbnail fades in over it, one after another; the empty ones pulse while more pictures
  * load. A comparison's thumbnail, its after picture, carries a Compare pill. While hovered, the
  * mouse wheel scrolls it sideways as long as it can move that way; at its ends the wheel is left to
- * the page. It says which of its sides have more beyond them, for a use that wants to show it. A
- * ref to it can put focus on the picked thumbnail.
+ * the page. It says which of its sides have more beyond them, for a use that wants to show it. An
+ * arrow that pages to an end, and so goes, hands its focus to the picked thumbnail, so the keys
+ * keep working. A ref to it can put focus on the picked thumbnail.
  */
 export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
   ({ images, picked, isAdult, isLoading, onPick, onPage }, ref) => {
@@ -167,12 +168,22 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
       pick(next, "keyboard");
     };
 
-    const page = (direction: 1 | -1) => {
-      stripRef.current?.scrollBy({
-        left: direction * stripRef.current.clientWidth,
-        behavior: "smooth",
-      });
+    const page = (direction: 1 | -1, arrow: HTMLElement) => {
+      const strip = stripRef.current;
+
+      if (!strip) {
+        return;
+      }
+
+      const target = strip.scrollLeft + direction * strip.clientWidth;
+      const reachesEnd = target <= 0 || target >= strip.scrollWidth - strip.clientWidth - 1;
+
+      strip.scrollBy({ left: direction * strip.clientWidth, behavior: "smooth" });
       onPage?.(direction === 1 ? "forward" : "back");
+
+      if (reachesEnd && arrow === document.activeElement) {
+        thumbnailsRef.current[picked]?.focus({ preventScroll: true });
+      }
     };
 
     return (
@@ -254,7 +265,7 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
               data-testid="gallery-strip-back"
               leftIcon="chevron_left"
               size="sm"
-              onClick={() => page(-1)}
+              onClick={(event) => page(-1, event.currentTarget)}
             />
           </Tooltip>
         )}
@@ -269,7 +280,7 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
               data-testid="gallery-strip-forward"
               leftIcon="chevron_right"
               size="sm"
-              onClick={() => page(1)}
+              onClick={(event) => page(1, event.currentTarget)}
             />
           </Tooltip>
         )}
