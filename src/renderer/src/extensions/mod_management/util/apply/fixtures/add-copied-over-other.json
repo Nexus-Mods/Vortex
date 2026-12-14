@@ -1,5 +1,5 @@
 {
-  "name": "a copy goes in once the file that isn't ours is set aside on its own drive",
+  "name": "sets aside a foreign file before copying",
   "disk": {
     "files": {
       "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*Old.esp",

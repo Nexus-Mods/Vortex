@@ -16,15 +16,13 @@ import { z } from "./zodJitless";
 
 /**
  * What the Apply step does at one destination; Apply picks how a file is added or removed. Declared
- * in the order inApplyOrder runs them: ADD and WRITE last, since they need their destination cleared
- * first.
+ * in the order inApplyOrder runs them: ADD last, since it needs its destination cleared first.
  */
 export const OperationKind = {
   Backup: "BACKUP",
   Remove: "REMOVE",
   Restore: "RESTORE",
   Add: "ADD",
-  Write: "WRITE",
 } as const;
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
 
@@ -91,10 +89,8 @@ export type Operation =
   | { kind: typeof OperationKind.Restore; destinationPath: string; reason: DestinationState }
   /** deploys the current lockfile's file to its destination */
   | { kind: typeof OperationKind.Add; file: FileSource; reason: DestinationState }
-  /** removes the previous lockfile's file from its destination */
-  | { kind: typeof OperationKind.Remove; file: FileSource; reason: DestinationState }
-  /** writes the current lockfile's generated file over whatever is at its destination */
-  | { kind: typeof OperationKind.Write; file: FileSource; reason: DestinationState };
+  /** removes its file from its destination, setting aside one that isn't it */
+  | { kind: typeof OperationKind.Remove; file: FileSource; reason: DestinationState };
 
 const reasonSchema = z.enum(DestinationState);
 
@@ -112,7 +108,6 @@ const operationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal(OperationKind.Add), file: FileSourceSchema, reason: reasonSchema }),
   z.object({ kind: z.literal(OperationKind.Remove), file: FileSourceSchema, reason: reasonSchema }),
-  z.object({ kind: z.literal(OperationKind.Write), file: FileSourceSchema, reason: reasonSchema }),
 ]);
 
 export interface PlanOptions {
@@ -156,24 +151,23 @@ const OPERATIONS_BY_STATE = {
 } as const satisfies Record<DestinationState, readonly OperationKind[]>;
 
 /**
- * The operations a generated file's destination needs: it is Vortex's, so it is written over unless
- * it holds the current content, and never backed up. A generated file the current lockfile no longer
- * lists is left out of the plan, so the Removed rows are never used.
+ * The operations a generated file's destination needs: what is there is replaced unless it holds the
+ * current content, and never backed up. One the current lockfile no longer lists isn't planned.
  */
 const GENERATED_OPERATIONS_BY_STATE = {
-  [DestinationState.NewFile]: [OperationKind.Write],
+  [DestinationState.NewFile]: [OperationKind.Add],
   [DestinationState.NewOverIdentical]: [],
-  [DestinationState.NewOverOther]: [OperationKind.Write],
-  [DestinationState.NewOverUnhashed]: [OperationKind.Write],
-  [DestinationState.DeployedMissing]: [OperationKind.Write],
+  [DestinationState.NewOverOther]: [OperationKind.Remove, OperationKind.Add],
+  [DestinationState.NewOverUnhashed]: [OperationKind.Remove, OperationKind.Add],
+  [DestinationState.DeployedMissing]: [OperationKind.Add],
   [DestinationState.Unchanged]: [],
-  [DestinationState.DeployedEdited]: [OperationKind.Write],
-  [DestinationState.DeployedUnhashed]: [OperationKind.Write],
-  [DestinationState.UpdatedMissing]: [OperationKind.Write],
+  [DestinationState.DeployedEdited]: [OperationKind.Remove, OperationKind.Add],
+  [DestinationState.DeployedUnhashed]: [OperationKind.Remove, OperationKind.Add],
+  [DestinationState.UpdatedMissing]: [OperationKind.Add],
   [DestinationState.UpdatedOverIdentical]: [],
-  [DestinationState.Updated]: [OperationKind.Write],
-  [DestinationState.UpdatedOverEdited]: [OperationKind.Write],
-  [DestinationState.UpdatedOverUnhashed]: [OperationKind.Write],
+  [DestinationState.Updated]: [OperationKind.Remove, OperationKind.Add],
+  [DestinationState.UpdatedOverEdited]: [OperationKind.Remove, OperationKind.Add],
+  [DestinationState.UpdatedOverUnhashed]: [OperationKind.Remove, OperationKind.Add],
   [DestinationState.RemovedMissing]: [],
   [DestinationState.Removed]: [],
   [DestinationState.RemovedEdited]: [],
@@ -354,16 +348,18 @@ function operationOf(
         ...(setAside === undefined ? {} : { setAside }),
       };
     case OperationKind.Add:
-    case OperationKind.Write:
       if (files.current === undefined) {
-        throw new Error(`no current file to ${kind} at ${destinationPathOf(files)}`);
+        throw new Error(`no current file to add at ${destinationPathOf(files)}`);
       }
       return { kind, file: files.current, reason };
-    case OperationKind.Remove:
-      if (files.previous === undefined) {
+    case OperationKind.Remove: {
+      // a generated file's destination can hold a file no lockfile lists
+      const file = files.previous ?? (isGeneratedFile(files.current) ? files.current : undefined);
+      if (file === undefined) {
         throw new Error(`no previous file to remove at ${destinationPathOf(files)}`);
       }
-      return { kind, file: files.previous, reason };
+      return { kind, file, reason };
+    }
   }
   const exhausted: never = kind;
   return exhausted;
@@ -448,15 +444,12 @@ export function planDestinations(
 }
 
 /**
- * Operations in the order Apply runs them: ADD then WRITE last, the others keeping their order, so
- * a file can replace a folder of ours and a folder can replace a file of ours.
+ * Operations in the order Apply runs them: ADD last, the others keeping their order, so a file can
+ * replace a folder of ours and a folder can replace a file of ours.
  */
 export const inApplyOrder = (operations: readonly Operation[]): Operation[] => [
-  ...operations.filter(
-    (operation) => operation.kind !== OperationKind.Add && operation.kind !== OperationKind.Write,
-  ),
+  ...operations.filter((operation) => operation.kind !== OperationKind.Add),
   ...operations.filter((operation) => operation.kind === OperationKind.Add),
-  ...operations.filter((operation) => operation.kind === OperationKind.Write),
 ];
 
 /** The operations that bring the disk from the previous lockfile to the current one, in Apply's order. */

@@ -158,7 +158,12 @@ async function snapshot(fs: FileSystem): Promise<Record<string, string>> {
   return entries;
 }
 
-const optionsOn = (fs: FileSystem, journal: JournalStorage): RunOptions => ({ fs, journal });
+/** Recognises no staged content, so a copy is never ours. */
+const optionsOn = (fs: FileSystem, journal: JournalStorage): RunOptions => ({
+  fs,
+  journal,
+  hashOf: stagedContentHasher(fs, {}),
+});
 
 const runApply = (fs: FileSystem, operations: readonly Operation[], journal: JournalStorage) =>
   apply(operations, {
@@ -442,7 +447,7 @@ describe("apply", () => {
     expect(await snapshot(fs)).toEqual(before);
   });
 
-  test("a generated file on another drive than staging gets a copy of its staged file", async () => {
+  test("copies a generated file to another drive", async () => {
     const fs = new FixtureFS(
       seeded({ staged: ["plugins.txt"] }).dir(qualified(OTHER_DRIVE)).store,
       OTHER_DRIVE,

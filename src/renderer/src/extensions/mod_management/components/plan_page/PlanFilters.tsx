@@ -1,7 +1,7 @@
 import {
   FileSourceKind,
   NexusFileId,
-  type OperationKind,
+  OperationKind,
   type PlannedDestination,
 } from "@nexusmods/mod-pipeline";
 import React, { memo, useMemo, type Dispatch, type SetStateAction } from "react";
@@ -26,8 +26,6 @@ interface IPlanFiltersProps {
   readonly filter: IPlanFilter;
   readonly onFilterChange: Dispatch<SetStateAction<IPlanFilter>>;
   readonly destinations: readonly PlannedDestination[];
-  /** the operations this plan's run can plan, one toggle each */
-  readonly operationKinds: readonly OperationKind[];
   /** the mod each Nexus file belongs to */
   readonly modNames: ReadonlyMap<NexusFileId, string>;
 }
@@ -40,7 +38,6 @@ export const PlanFilters = memo(function PlanFilters({
   filter,
   onFilterChange,
   destinations,
-  operationKinds,
   modNames,
 }: IPlanFiltersProps) {
   const operationCounts = useMemo(() => countByOperation(destinations), [destinations]);
@@ -69,7 +66,7 @@ export const PlanFilters = memo(function PlanFilters({
   return (
     <div className="space-y-2 p-2">
       <div className="flex flex-wrap gap-2">
-        {operationKinds.map((kind) => (
+        {Object.values(OperationKind).map((kind) => (
           <Button
             appearance={filter.operationKinds.has(kind) ? "strong" : "weak"}
             brand="neutral"

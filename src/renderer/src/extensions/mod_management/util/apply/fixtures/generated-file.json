@@ -1,5 +1,5 @@
 {
-  "name": "a generated file is added from staging like a mod file",
+  "name": "adds a generated file from staging",
   "disk": {
     "files": {
       "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1",

@@ -11,9 +11,9 @@ const GENERATED_FILES_FOLDER = "__vortex_generated";
 const folderIn = (stagingPath: string) =>
   QualifiedPath.fromNative(path.join(stagingPath, GENERATED_FILES_FOLDER));
 
-/** Where the generated file with this hash is staged. */
+/** Where the generated file with this hash is staged, "/" separated. */
 export const stagedPathOfGenerated = (stagingPath: string, fileHash: string): string =>
-  path.join(stagingPath, GENERATED_FILES_FOLDER, fileHash);
+  folderIn(stagingPath).join(fileHash).path;
 
 /** Whether the file at `filePath` holds exactly `content`. */
 async function holds(fs: FileSystem, filePath: QualifiedPath, content: Uint8Array) {

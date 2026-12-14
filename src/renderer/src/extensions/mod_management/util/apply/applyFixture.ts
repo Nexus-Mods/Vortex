@@ -17,8 +17,6 @@ export const ApplyFixtureSchema = z.object({
   staged: z.record(z.string(), AbsolutePathSchema),
   /** a folder on a second drive, so a file added under it from staging is copied */
   otherDrive: AbsolutePathSchema.optional(),
-  /** the new content of each generated file a WRITE writes, by destination */
-  newContents: z.record(AbsolutePathSchema, z.string()).optional(),
   operations: z.array(OperationSchema),
   expected: z.discriminatedUnion("status", [
     z.object({

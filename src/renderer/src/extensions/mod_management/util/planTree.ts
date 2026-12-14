@@ -120,7 +120,6 @@ export function countByOperation(destinations: readonly PlannedDestination[]): P
     [OperationKind.Add]: 0,
     [OperationKind.Restore]: 0,
     [OperationKind.Remove]: 0,
-    [OperationKind.Write]: 0,
   };
   for (const { operations } of destinations) {
     for (const { kind } of operations) {

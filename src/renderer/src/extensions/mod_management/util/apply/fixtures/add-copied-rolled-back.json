@@ -1,5 +1,5 @@
 {
-  "name": "a run that copies a file and then fails takes the copy back out",
+  "name": "rollback removes a copy",
   "disk": {
     "files": {
       "/fixture-root/game/Data/SkyUI_SE.esp/readme.txt": "someone's notes",

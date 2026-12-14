@@ -1,19 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 
-import { pathKeyOf } from "@nexusmods/mod-pipeline";
 import type { InMemoryStore } from "@vortex/shared/filesystem";
 import { describe, expect, test } from "vitest";
 
-import {
-  apply,
-  ApplyStatus,
-  NEW_FILE_SUFFIX,
-  OLD_FILE_SUFFIX,
-  resumeApply,
-  rollback,
-  type ApplyOptions,
-} from "./apply";
+import { apply, ApplyStatus, resumeApply, rollback, type ApplyOptions } from "./apply";
 import type { ApplyFixture } from "./applyFixture";
 import { ApplyFixtureSchema } from "./applyFixture";
 import {
@@ -23,7 +14,6 @@ import {
   killAfter,
   snapshotOf,
   stagedContentHasher,
-  type FixtureDisk,
 } from "./fixtureDisk";
 import { JournalReadStatus, readJournal, type JournalStorage } from "./journal";
 import { memoryJournalStorage } from "./testJournalStorage";
@@ -57,12 +47,6 @@ const optionsFor = (
   folderTag: FIXTURE_FOLDER_TAG,
   hashOf: stagedContentHasher(fs, fixture.staged),
   stagedFiles: { pathOf: (file) => fixture.staged[file.fileHash] },
-  newContents: new Map(
-    Object.entries(fixture.newContents ?? {}).map(([destinationPath, text]) => [
-      pathKeyOf(destinationPath),
-      new TextEncoder().encode(text),
-    ]),
-  ),
   backupPathOf: (destinationPath) => `${destinationPath}.backup`,
   keptPathOf: (destinationPath, _runId, entryIndex) =>
     fixture.otherDrive !== undefined && destinationPath.startsWith(`${fixture.otherDrive}/`)
@@ -71,22 +55,6 @@ const optionsFor = (
 });
 
 const journalStatusOf = async (journal: JournalStorage) => (await readJournal(journal)).status;
-
-/** A disk without the files beside a WRITE's destination that end with `suffix`. */
-const withoutFilesEndingWith =
-  (suffix: string) =>
-  (disk: FixtureDisk): FixtureDisk => ({
-    ...disk,
-    files: Object.fromEntries(
-      Object.entries(disk.files).filter(([filePath]) => !filePath.endsWith(suffix)),
-    ),
-  });
-
-/** A rolled back WRITE may have removed the copy an earlier WRITE kept. */
-const withoutOldCopies = withoutFilesEndingWith(OLD_FILE_SUFFIX);
-
-/** A run killed before its journal holds nothing may leave the new files it wrote. */
-const withoutNewFiles = withoutFilesEndingWith(NEW_FILE_SUFFIX);
 
 /** What the fixture's result must hold. */
 function resultOf({ expected }: ApplyFixture) {
@@ -159,13 +127,7 @@ describe.each(fixtures)("$name", async (fixture) => {
 
     expect(result.status).toBe(started ? fixture.expected.status : ApplyStatus.NothingToDo);
     // a run killed before its journal holds nothing, and one killed after it ends is done
-    if (started) {
-      expect(await snapshotOf(fs)).toEqual(after);
-    } else {
-      expect([before, after].map(withoutNewFiles)).toContainEqual(
-        withoutNewFiles(await snapshotOf(fs)),
-      );
-    }
+    expect(started ? [after] : [before, after]).toContainEqual(await snapshotOf(fs));
     expect(await journalStatusOf(journal)).toBe(JournalReadStatus.None);
   });
 
@@ -176,10 +138,7 @@ describe.each(fixtures)("$name", async (fixture) => {
     const result = await rollback({ ...optionsFor(fixture, fs), fs, journal });
 
     expect(result.status).toBe(started ? ApplyStatus.RolledBack : ApplyStatus.NothingToDo);
-    const [settled, leftOut] = started
-      ? [[before], withoutOldCopies]
-      : [[before, after], withoutNewFiles];
-    expect(settled.map(leftOut)).toContainEqual(leftOut(await snapshotOf(fs)));
+    expect(started ? [before] : [before, after]).toContainEqual(await snapshotOf(fs));
     expect(await journalStatusOf(journal)).toBe(JournalReadStatus.None);
   });
 });

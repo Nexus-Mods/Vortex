@@ -1,5 +1,5 @@
 {
-  "name": "a copy on another drive than staging is recognised by its content and removed",
+  "name": "removes a copy, matched by content",
   "disk": {
     "files": {
       "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp",

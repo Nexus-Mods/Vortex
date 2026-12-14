@@ -1,5 +1,5 @@
 {
-  "name": "a file whose destination is on another drive than staging is added as a copy",
+  "name": "copies a file to another drive",
   "disk": {
     "files": { "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp" },
     "folders": ["/fixture-root/localAppData/Skyrim Special Edition"]

@@ -49,7 +49,7 @@ import { writeInto } from "../../../test-utils/tempDir";
 import { checksum } from "../../../util/checksum";
 import type { IMergeResultByType } from "../modMerging";
 import { saveActivation, withActivationLock } from "./activationStore";
-import { ApplyStatus, NEW_FILE_SUFFIX, OLD_FILE_SUFFIX, type RunOptions } from "./apply/apply";
+import { ApplyStatus, type RunOptions } from "./apply/apply";
 import { JournalPhase, type JournalStorage } from "./apply/journal";
 import {
   DEPLOYED_GENERATED_FILES_RECORD_NAME,
@@ -60,6 +60,7 @@ import {
   DeploymentPlanning,
   deploymentPlanningFor,
   DeployOrchestrator,
+  KEPT_BESIDE_SUFFIX,
   progressBarFor,
   settleLeftoverDeployment,
 } from "./DeployOrchestrator";
@@ -67,6 +68,7 @@ import { GeneratedFilesWriteStatus } from "./generatedFilesWrite";
 import { lastPlanOf, PlanRun } from "./lastPlans";
 import { LockfileContributions, type IGeneratedFile } from "./lockfileContributions";
 import { toPortablePath } from "./resolverInput";
+import { stagedPathOfGenerated } from "./stagedGeneratedFiles";
 
 const MOD_ID = VortexModId("mod");
 
@@ -195,10 +197,30 @@ async function makeGameWithUndeployedMod({
     (await disk.fs.stat(file)).exists
       ? new TextDecoder().decode(await disk.fs.readFile(file))
       : undefined;
-  /** The text of plugins.txt or a file Apply keeps beside it; undefined when nothing is there. */
-  const readPluginsTxt = (which: PluginsTxtFile = PluginsTxtFile.Current) =>
-    readText(QualifiedPath.fromNative(`${pluginsTxt.path}${which}`));
+  const readPluginsTxt = () => readText(pluginsTxt);
   const readLoadOrderTxt = () => readText(loadOrderTxt);
+  /** The text of each file a run set aside beside plugins.txt. */
+  const readKeptBesidePluginsTxt = async () => {
+    const files = await Array.fromAsync(
+      await disk.fs.enumerateDirectory(pluginsTxt.parent(), { types: "files" }),
+    );
+    return Promise.all(
+      files.filter((file) => file.basename.endsWith(KEPT_BESIDE_SUFFIX)).map(readText),
+    );
+  };
+  /** Where the generated file holding `content` is staged. */
+  const stagedCopyOf = (content: string) =>
+    QualifiedPath.fromNative(
+      stagedPathOfGenerated(game.stagingPath, checksum(Buffer.from(content))),
+    );
+  /** Whether plugins.txt is a hardlink of the staged copy of `content`. */
+  const isPluginsTxtLinkedToStaged = async (content: string) => {
+    const [destination, stagedCopy] = await Promise.all([
+      disk.fs.stat(pluginsTxt),
+      disk.fs.stat(stagedCopyOf(content)),
+    ]);
+    return destination.exists && stagedCopy.exists && destination.id === stagedCopy.id;
+  };
   /**
    * Makes the next `times` `op` calls on the game's disk, or only those on `onlyAt`, fail with
    * `code`: busy, unless it says otherwise.
@@ -278,6 +300,9 @@ async function makeGameWithUndeployedMod({
     deployedPath,
     pluginsTxt,
     readPluginsTxt,
+    readKeptBesidePluginsTxt,
+    stagedCopyOf,
+    isPluginsTxtLinkedToStaged,
     loadOrderTxt,
     readLoadOrderTxt,
     failEvery,
@@ -285,14 +310,6 @@ async function makeGameWithUndeployedMod({
     listenForWrittenFiles,
   };
 }
-
-/** plugins.txt and the files Apply keeps beside it, by the suffix each adds to its path. */
-const PluginsTxtFile = {
-  Current: "",
-  Old: OLD_FILE_SUFFIX,
-  New: NEW_FILE_SUFFIX,
-} as const;
-type PluginsTxtFile = (typeof PluginsTxtFile)[keyof typeof PluginsTxtFile];
 
 /** The journal file the failure messages name. */
 const JOURNAL_FILE = path.join("userData", "skyrimse", "apply", "journal.ndjson");
@@ -318,19 +335,24 @@ test("a deployment through Apply leaves the files contributions declare to their
 
   expect(await isModFileDeployed()).toBe(true);
   expect(await readPluginsTxt()).toBe("*Earlier.esp");
-  expect(await readPluginsTxt(PluginsTxtFile.Old)).toBeUndefined();
   expect(listener).not.toHaveBeenCalled();
 });
 
-test("writing the generated files outside a deployment writes what contributions declare, keeping the ones it replaces", async () => {
-  const { game, writeGeneratedFilesWith, readPluginsTxt, isModFileDeployed } =
-    await makeGameWithUndeployedMod({ declared: { pluginsTxt: "*mod.esp" } });
+test("links plugins.txt from staging", async () => {
+  const {
+    game,
+    writeGeneratedFilesWith,
+    readPluginsTxt,
+    readKeptBesidePluginsTxt,
+    isPluginsTxtLinkedToStaged,
+    isModFileDeployed,
+  } = await makeGameWithUndeployedMod({ declared: { pluginsTxt: "*mod.esp" } });
 
   await writeGeneratedFilesWith(await newJournal());
 
   expect(await readPluginsTxt()).toBe("*mod.esp");
-  expect(await readPluginsTxt(PluginsTxtFile.Old)).toBe("*Earlier.esp");
-  expect(await readPluginsTxt(PluginsTxtFile.New)).toBeUndefined();
+  expect(await isPluginsTxtLinkedToStaged("*mod.esp")).toBe(true);
+  expect(await readKeptBesidePluginsTxt()).toEqual(["*Earlier.esp"]);
   expect(await isModFileDeployed()).toBe(false);
   expect(game.errorNotifications).toEqual([]);
 });
@@ -360,7 +382,10 @@ test("plan page keeps the generated files' plan beside the deployment's", async 
 
   const gameMode = VortexGameId(game.gameId);
   expect(lastPlanOf(gameMode, PlanRun.GeneratedFiles)?.destinations).toMatchObject([
-    { destinationPath: pluginsTxt.path, operations: [{ kind: OperationKind.Write }] },
+    {
+      destinationPath: pluginsTxt.path,
+      operations: [{ kind: OperationKind.Remove }, { kind: OperationKind.Add }],
+    },
   ]);
   expect(lastPlanOf(gameMode, PlanRun.Deployment)).toBeDefined();
 });
@@ -375,14 +400,10 @@ test("writing the generated files writes one it can't read beforehand", async ()
   expect(await readPluginsTxt()).toBe("*mod.esp");
 });
 
-test("a write of the generated files that can't write one's new content fails", async () => {
-  const { game, writeGeneratedFilesWith, pluginsTxt, readPluginsTxt, failEvery } =
+test("fails when staging can't be written", async () => {
+  const { game, writeGeneratedFilesWith, readPluginsTxt, failEvery } =
     await makeGameWithUndeployedMod({ declared: { pluginsTxt: "*mod.esp" } });
-  failEvery(
-    "writeFile",
-    QualifiedPath.fromNative(`${pluginsTxt.path}${NEW_FILE_SUFFIX}`),
-    "ENOSPC",
-  );
+  failEvery("writeFile", undefined, "ENOSPC");
 
   const outcome = await writeGeneratedFilesWith(await newJournal());
 
@@ -390,7 +411,6 @@ test("a write of the generated files that can't write one's new content fails", 
   const failure = parseError(
     outcome.status === GeneratedFilesWriteStatus.Failed ? outcome.error : undefined,
   );
-  expect(failure.message).toContain(pluginsTxt.path);
   expect(failure.message).toContain("ENOSPC");
   expect(await readPluginsTxt()).toBe("*Earlier.esp");
   expect(game.errorNotifications).toEqual([]);
@@ -426,7 +446,7 @@ test("writing the generated files leaves one whose content is already on disk, a
     game,
     pluginsTxt,
     writeGeneratedFilesWith,
-    readPluginsTxt,
+    readKeptBesidePluginsTxt,
     listenForWrittenFiles,
     destinationsOfDeployedGeneratedFiles,
   } = await makeGameWithUndeployedMod({ declared: { pluginsTxt: "*Earlier.esp" } });
@@ -434,7 +454,7 @@ test("writing the generated files leaves one whose content is already on disk, a
 
   await writeGeneratedFilesWith(await newJournal());
 
-  expect(await readPluginsTxt(PluginsTxtFile.Old)).toBeUndefined();
+  expect(await readKeptBesidePluginsTxt()).toEqual([]);
   expect(await destinationsOfDeployedGeneratedFiles()).toEqual([pluginsTxt.path]);
   expect(listener).toHaveBeenCalledWith(VortexGameId(game.gameId), [
     { destinationPath: pluginsTxt.path, fileHash: checksum(Buffer.from("*Earlier.esp")) },
@@ -540,6 +560,19 @@ test("a generated file no contribution declares any more stays on disk and leave
 
   expect(await readLoadOrderTxt()).toBe("mod.esp");
   expect(await destinationsOfDeployedGeneratedFiles()).toEqual([pluginsTxt.path]);
+});
+
+test("removes unused staged copies", async () => {
+  const { disk, writeGeneratedFilesWith, declareGeneratedFiles, stagedCopyOf } =
+    await makeGameWithUndeployedMod({ declared: { pluginsTxt: "*mod.esp" } });
+  await writeGeneratedFilesWith(await newJournal());
+
+  declareGeneratedFiles({ pluginsTxt: "*mod.esp\n*other.esp" });
+  await writeGeneratedFilesWith(await newJournal());
+
+  const current = stagedCopyOf("*mod.esp\n*other.esp");
+  const staged = await Array.fromAsync(await disk.fs.enumerateDirectory(current.parent()));
+  expect(staged.map(({ path: stagedPath }) => stagedPath)).toEqual([current.path]);
 });
 
 test("a write of the generated files whose record another program holds for a moment still records them", async () => {

@@ -154,7 +154,6 @@ export function planAndLogOperations(
     backups: counts.backup,
     removes: countsByKind[OperationKind.Remove],
     adds: countsByKind[OperationKind.Add],
-    writes: countsByKind[OperationKind.Write],
     scanMs,
     planMs,
   });

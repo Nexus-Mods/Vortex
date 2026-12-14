@@ -121,7 +121,6 @@ describe("readJournal", () => {
       undone: new Set(),
       createdFolders: [],
       removedFolders: [],
-      writesMovingReplacedFile: new Set(),
     });
   });
 
@@ -157,7 +156,6 @@ describe("readJournal", () => {
     await writer.markChanging(2);
     await writer.markDone(2, true);
     await writer.recordRemovedFolder({ path: "/fixture-root/game/emptied" });
-    await writer.recordWriteMovingReplacedFile(0);
 
     expect(await foundJournal()).toMatchObject({
       phase: JournalPhase.Applying,
@@ -166,7 +164,6 @@ describe("readJournal", () => {
       kept: new Set([2]),
       createdFolders: [{ index: 1, path: "/fixture-root/game/sub" }],
       removedFolders: [{ index: 1 }, { path: "/fixture-root/game/emptied" }],
-      writesMovingReplacedFile: new Set([0]),
     });
     await writer.close();
   });

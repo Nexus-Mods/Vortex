@@ -322,18 +322,19 @@ describe("RESTORE", () => {
   });
 });
 
-describe("WRITE", () => {
+describe("generated files", () => {
   const generated = makeGeneratedFileSource("plugins.txt");
 
-  test("writes a generated file at an empty destination", () => {
+  test("adds at an empty destination", () => {
     expect(operationsFor([generated], [], diskScan())).toEqual([
-      { kind: OperationKind.Write, file: generated, reason: DestinationState.NewFile },
+      { kind: OperationKind.Add, file: generated, reason: DestinationState.NewFile },
     ]);
   });
 
-  test("writes a generated file over the file at its destination without backing it up", () => {
+  test("replaces a foreign file without backing it up", () => {
     expect(operationsFor([generated], [], diskScan(diskEntry("plugins.txt")))).toEqual([
-      { kind: OperationKind.Write, file: generated, reason: DestinationState.NewOverUnhashed },
+      { kind: OperationKind.Remove, file: generated, reason: DestinationState.NewOverUnhashed },
+      { kind: OperationKind.Add, file: generated, reason: DestinationState.NewOverUnhashed },
     ]);
   });
 
@@ -346,19 +347,21 @@ describe("WRITE", () => {
     expect(operationsFor([generated], [generated], diskScan(written))).toEqual([]);
   });
 
-  test("writes an updated generated file over the older one", () => {
+  test("replaces an older version", () => {
     const older = makeGeneratedFileSource("plugins.txt", "older-hash");
 
     expect(operationsFor([generated], [older], diskScan(diskEntry("plugins.txt")))).toEqual([
-      { kind: OperationKind.Write, file: generated, reason: DestinationState.UpdatedOverUnhashed },
+      { kind: OperationKind.Remove, file: older, reason: DestinationState.UpdatedOverUnhashed },
+      { kind: OperationKind.Add, file: generated, reason: DestinationState.UpdatedOverUnhashed },
     ]);
   });
 
-  test("writes a generated file over a mod file it took the destination from", () => {
+  test("replaces a mod file at its destination", () => {
     const modFile = makeFileSource("plugins.txt");
 
     expect(operationsFor([generated], [modFile], diskScan(diskEntry("plugins.txt")))).toEqual([
-      { kind: OperationKind.Write, file: generated, reason: DestinationState.UpdatedOverUnhashed },
+      { kind: OperationKind.Remove, file: modFile, reason: DestinationState.UpdatedOverUnhashed },
+      { kind: OperationKind.Add, file: generated, reason: DestinationState.UpdatedOverUnhashed },
     ]);
   });
 
@@ -385,14 +388,6 @@ describe("WRITE", () => {
       { kind: OperationKind.Add, file: modFile, reason: DestinationState.NewOverUnhashed },
     ]);
   });
-
-  test("writes generated files after every other operation", () => {
-    const added = makeFileSource("Data/a.esp");
-
-    expect(
-      plan(lockfile([generated, added]), undefined, diskScan(), options).map(({ kind }) => kind),
-    ).toEqual([OperationKind.Add, OperationKind.Write]);
-  });
 });
 
 describe("OperationKind", () => {
@@ -412,7 +407,6 @@ describe("OperationKind", () => {
         destinationPath: file.destinationPath,
         reason,
       },
-      [OperationKind.Write]: { kind: OperationKind.Write, file, reason },
     };
 
     expect(inApplyOrder(Object.values(operationByKind)).map(({ kind }) => kind)).toEqual(

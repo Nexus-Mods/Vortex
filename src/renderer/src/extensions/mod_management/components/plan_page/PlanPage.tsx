@@ -1,4 +1,4 @@
-import { FileSourceKind, type NexusFileId, OperationKind } from "@nexusmods/mod-pipeline";
+import { FileSourceKind, type NexusFileId } from "@nexusmods/mod-pipeline";
 import { VortexGameId } from "@vortex/shared";
 import React, { useMemo, useSyncExternalStore } from "react";
 import { useSelector } from "react-redux";
@@ -21,22 +21,15 @@ interface IPlanPageProps {
   readonly pageId: string;
 }
 
-// by run: a short run only writes generated files, a deployment does everything else
-const OPERATION_KINDS_OF_RUN: Record<PlanRun, readonly OperationKind[]> = {
-  [PlanRun.Deployment]: Object.values(OperationKind).filter((kind) => kind !== OperationKind.Write),
-  [PlanRun.GeneratedFiles]: [OperationKind.Write],
-};
-
 interface IPlanSectionProps {
   readonly title: string;
-  readonly run: PlanRun;
   readonly lastPlan: LastPlan;
   readonly modNames: ReadonlyMap<NexusFileId, string>;
   readonly className: string;
 }
 
 /** One run's last plan, under its own heading and time. */
-const PlanSection = ({ title, run, lastPlan, modNames, className }: IPlanSectionProps) => (
+const PlanSection = ({ title, lastPlan, modNames, className }: IPlanSectionProps) => (
   <section className={className}>
     <Typography className="px-6 pt-4">
       {`${title}, planned ${lastPlan.plannedAt.toLocaleString()}`}
@@ -46,7 +39,6 @@ const PlanSection = ({ title, run, lastPlan, modNames, className }: IPlanSection
       destinations={lastPlan.destinations}
       key={lastPlan.plannedAt.toString()}
       modNames={modNames}
-      operationKinds={OPERATION_KINDS_OF_RUN[run]}
     />
   </section>
 );
@@ -95,7 +87,6 @@ export const PlanPage = ({ active, pageId }: IPlanPageProps) => {
           className="flex h-96 shrink-0 flex-col"
           lastPlan={generatedFilesPlan}
           modNames={modNames}
-          run={PlanRun.GeneratedFiles}
           title="Generated files"
         />
       )}
@@ -105,7 +96,6 @@ export const PlanPage = ({ active, pageId }: IPlanPageProps) => {
           className="flex min-h-0 flex-1 flex-col"
           lastPlan={deploymentPlan}
           modNames={modNames}
-          run={PlanRun.Deployment}
           title="Deployment"
         />
       )}
