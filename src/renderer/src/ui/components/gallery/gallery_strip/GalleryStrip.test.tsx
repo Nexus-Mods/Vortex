@@ -75,7 +75,7 @@ describe("GalleryStrip", () => {
     }
   });
 
-  it("moves focus to the picked thumbnail when paging to an end takes the arrow away", async () => {
+  it("hands an arrow's focus to the picked thumbnail once the scroll reaches its end", async () => {
     const restore = stubStripSizes();
     const scrollBy = vi.fn<(options?: ScrollToOptions) => void>();
     Object.defineProperty(HTMLElement.prototype, "scrollBy", {
@@ -91,15 +91,16 @@ describe("GalleryStrip", () => {
       const thumbnails = track.querySelectorAll("button");
 
       await userEvent.click(getByTestId("gallery-strip-forward"));
+      track.scrollLeft = 300;
+      fireEvent.scroll(track);
 
       expect(getByTestId("gallery-strip-forward")).toHaveFocus();
 
-      track.scrollLeft = 600;
+      track.scrollLeft = 800;
       fireEvent.scroll(track);
-      await userEvent.click(getByTestId("gallery-strip-forward"));
 
       expect(thumbnails[0]).toHaveFocus();
-      expect(scrollBy).toHaveBeenCalledTimes(2);
+      expect(scrollBy).toHaveBeenCalledTimes(1);
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollBy;
       restore();

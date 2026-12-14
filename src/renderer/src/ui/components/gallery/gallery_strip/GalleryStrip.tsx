@@ -53,8 +53,9 @@ export interface IGalleryStripHandle {
  * load. A comparison's thumbnail, its after picture, carries a Compare pill. While hovered, the
  * mouse wheel scrolls it sideways as long as it can move that way; at its ends the wheel is left to
  * the page. It says which of its sides have more beyond them, for a use that wants to show it. An
- * arrow that pages to an end, and so goes, hands its focus to the picked thumbnail, so the keys
- * keep working. A ref to it can put focus on the picked thumbnail.
+ * arrow that goes once the strip reaches its end, wherever its snapping lands, hands its focus to
+ * the picked thumbnail, so the keys keep working. A ref to it can put focus on the picked
+ * thumbnail.
  */
 export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
   ({ images, picked, isAdult, isLoading, onPick, onPage }, ref) => {
@@ -68,6 +69,10 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
       [picked],
     );
     const [canScroll, setCanScroll] = useState({ back: false, forward: false });
+    const backArrowRef = useRef<HTMLButtonElement>(null);
+    const forwardArrowRef = useRef<HTMLButtonElement>(null);
+    const pickedRef = useRef(picked);
+    pickedRef.current = picked;
 
     const updateCanScroll = () => {
       const strip = stripRef.current;
@@ -76,10 +81,20 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
         return;
       }
 
-      setCanScroll({
+      const next = {
         back: strip.scrollLeft > 0,
         forward: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1,
-      });
+      };
+      const focused = document.activeElement;
+      const losesFocus =
+        (!next.back && focused === backArrowRef.current) ||
+        (!next.forward && focused === forwardArrowRef.current);
+
+      if (losesFocus) {
+        thumbnailsRef.current[pickedRef.current]?.focus({ preventScroll: true });
+      }
+
+      setCanScroll(next);
     };
 
     useEffect(() => {
@@ -168,22 +183,12 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
       pick(next, "keyboard");
     };
 
-    const page = (direction: 1 | -1, arrow: HTMLElement) => {
-      const strip = stripRef.current;
-
-      if (!strip) {
-        return;
-      }
-
-      const target = strip.scrollLeft + direction * strip.clientWidth;
-      const reachesEnd = target <= 0 || target >= strip.scrollWidth - strip.clientWidth - 1;
-
-      strip.scrollBy({ left: direction * strip.clientWidth, behavior: "smooth" });
+    const page = (direction: 1 | -1) => {
+      stripRef.current?.scrollBy({
+        left: direction * stripRef.current.clientWidth,
+        behavior: "smooth",
+      });
       onPage?.(direction === 1 ? "forward" : "back");
-
-      if (reachesEnd && arrow === document.activeElement) {
-        thumbnailsRef.current[picked]?.focus({ preventScroll: true });
-      }
     };
 
     return (
@@ -262,10 +267,11 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
               aria-label={t("Earlier images")}
               brand="neutral"
               className="nxm-gallery-strip-back"
+              ref={backArrowRef}
               data-testid="gallery-strip-back"
               leftIcon="chevron_left"
               size="sm"
-              onClick={(event) => page(-1, event.currentTarget)}
+              onClick={() => page(-1)}
             />
           </Tooltip>
         )}
@@ -277,10 +283,11 @@ export const GalleryStrip = forwardRef<IGalleryStripHandle, IGalleryStripProps>(
               aria-label={t("Later images")}
               brand="neutral"
               className="nxm-gallery-strip-forward"
+              ref={forwardArrowRef}
               data-testid="gallery-strip-forward"
               leftIcon="chevron_right"
               size="sm"
-              onClick={(event) => page(1, event.currentTarget)}
+              onClick={() => page(1)}
             />
           </Tooltip>
         )}
