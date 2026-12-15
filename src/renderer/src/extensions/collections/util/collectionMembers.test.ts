@@ -40,6 +40,30 @@ describe("collection membership across FOMOD variants", () => {
     expect(rules.map((item) => item.reference.id)).toEqual([selected.id, other.id]);
   });
 
+  it.each([
+    { fileMD5 },
+    { tag: "shared-tag" },
+    { fileMD5, versionMatch: "*", logicalFileName: "Shared" },
+  ])("honors the pinned ID when another install matches %o", (reference) => {
+    const attributes = {
+      ...selected.attributes,
+      referenceTag: "shared-tag",
+      logicalFileName: "Shared",
+    };
+    const first = makeMod({ id: "first", attributes });
+    const pinned = makeMod({ id: "pinned", attributes });
+    const dependency = makeRule({ reference: { ...reference, id: pinned.id }, installerChoices });
+    const source = { ...collection, rules: [dependency] };
+    const mods = { collection: source, first, pinned };
+    expect(collectionsMapFunc(mods)).toEqual({ pinned: [source] });
+    expect(cloneCollectionMembers(source, mods).rules[0]?.reference.id).toBe(pinned.id);
+    expect(collectionsMapFunc({ collection: source, first })).toEqual({});
+    expect(
+      collectionsMapFunc({ ...mods, pinned: { ...pinned, attributes: other.attributes } }),
+    ).toEqual({});
+    expect(collectionsMapFunc(mods)).toEqual({ pinned: [source] });
+  });
+
   it.each([{ fileMD5 }, { id: selected.id }])(
     "updates cached membership after changing choices for %o",
     (reference) => {

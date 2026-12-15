@@ -63,11 +63,12 @@ export function resolveCollectionMods(
     const id = modRuleId(rule);
     // Variants can share a tag or archive hash and have different install specs.
     const spec = ruleInstallSpec(rule);
-    const matchesSpec = (candidate: IMod) => modMatchesInstallSpec(candidate, spec);
-    const { tag, fileMD5 } = rule.reference;
-    let mod = tag !== undefined ? modsByTag.get(tag)?.find(matchesSpec) : undefined;
+    const { id: pinnedId, tag, fileMD5 } = rule.reference;
+    const matches = (candidate: IMod) =>
+      (pinnedId == null || candidate.id === pinnedId) && modMatchesInstallSpec(candidate, spec);
+    let mod = tag !== undefined ? modsByTag.get(tag)?.find(matches) : undefined;
     if (mod === undefined && fileMD5 !== undefined) {
-      mod = modsByMd5.get(fileMD5)?.find(matchesSpec);
+      mod = modsByMd5.get(fileMD5)?.find(matches);
     }
     // Neither index resolved the mod (e.g. a fuzzy/latest member whose tag drifted across
     // collections and has no fileMD5), so fall back to findModByRef.
