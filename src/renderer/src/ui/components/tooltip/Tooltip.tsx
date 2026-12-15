@@ -56,6 +56,10 @@ const TRANSITION_MS = 30;
 
 export type ITooltipPlacement = Placement;
 
+/** Whether a tooltip is up, which the next Escape closes wherever focus is. */
+export const hasOpenTooltip = (doc: Document) =>
+  doc.querySelector(`#${OVERLAY_HOST_ID} [role="tooltip"]`) !== null;
+
 export type ITooltipDelay = number | { close?: number; open?: number };
 
 interface ITooltipBaseProps {

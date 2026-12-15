@@ -21,6 +21,7 @@ import {
 import { Toolbar } from "@/ui/components/toolbar/Toolbar";
 import { ToolbarGroup } from "@/ui/components/toolbar/ToolbarGroup";
 import { ToolbarMenu } from "@/ui/components/toolbar/ToolbarMenu";
+import { hasOpenTooltip } from "@/ui/components/tooltip/Tooltip";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import type { ITableGroup, ITableProps, TableItem } from "./Table.types";
@@ -56,8 +57,12 @@ const isSelectAll = (event: KeyboardEvent) =>
   // A non-Latin layout reports its own letter, so fall back to where A is.
   (event.key.toLowerCase() === "a" || (!/^[a-z]$/i.test(event.key) && event.code === "KeyA"));
 
-// Where Ctrl+A already means something: a text field's text, or whatever the aside holds.
-const ownsSelectAll = (target: Element) =>
+// Escape alone, so Shift+Escape or a window manager's chord leaves the selection be.
+const isClearSelection = (event: KeyboardEvent) =>
+  event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
+// Where Ctrl+A and Escape already mean something: a text field, or whatever the aside holds.
+const ownsSelectionKeys = (target: Element) =>
   !!target.closest(
     'input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"], [type="image"]), textarea, select, [contenteditable]:not([contenteditable="false"]), .nxm-table-aside',
   );
@@ -91,9 +96,11 @@ const ownsSelectAll = (target: Element) =>
  * the grid. A click on its empty space, not the head or the aside, clears the selection.
  *
  * With selectable rows, a click focuses the table, out of the Tab order, and Ctrl+A (Cmd+A on
- * macOS) then selects every row on show, not those in a collapsed group, except from a text
- * field or the aside, which keep their own. The aside is focusable, so a click on its plain text
- * focuses it rather than the table.
+ * macOS) then selects every row on show, not those in a collapsed group, and Escape clears the
+ * selection, except from a text field or the aside, which keep their own. The aside is focusable,
+ * so a click on its plain text focuses it rather than the table. An open menu or tooltip takes
+ * Escape to close, and with none of the rows selected it's left to whatever else listens; held
+ * down, it stays the table's once it has cleared the selection, as Ctrl+A does.
  */
 export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   columns,
@@ -355,6 +362,9 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     );
   };
 
+  // Whether the Escape now held down cleared the selection, so its repeats are the table's too.
+  const escapeClearedRef = useRef(false);
+
   // A drag's widths, with the columns it holds; drawn straight onto the grid as it goes, so the
   // rows don't render for every move, and kept in one change once it's let go of.
   const dragWidthsRef = useRef<{ [columnId: string]: number }>(undefined);
@@ -472,16 +482,28 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     }
   };
 
-  const selectAllOnKey = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleSelectionKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as Element;
-    if (
-      selectable &&
-      isSelectAll(event) &&
-      event.currentTarget.contains(target) &&
-      !ownsSelectAll(target)
-    ) {
+    if (!selectable || !event.currentTarget.contains(target) || ownsSelectionKeys(target)) {
+      return;
+    }
+
+    if (isSelectAll(event)) {
       event.preventDefault();
       selection.allShown();
+    } else if (isClearSelection(event)) {
+      if (!event.repeat) {
+        escapeClearedRef.current =
+          !menu && !hasOpenTooltip(target.ownerDocument) && selection.count > 0;
+
+        if (escapeClearedRef.current) {
+          selection.clear();
+        }
+      }
+
+      if (escapeClearedRef.current) {
+        event.preventDefault();
+      }
     }
   };
 
@@ -515,7 +537,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           selection.clear();
         }
       }}
-      onKeyDown={selectAllOnKey}
+      onKeyDown={handleSelectionKey}
       onMouseDown={focusOnRowPress}
     >
       <div
