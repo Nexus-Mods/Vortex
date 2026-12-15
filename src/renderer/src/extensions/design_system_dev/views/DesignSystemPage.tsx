@@ -23,6 +23,7 @@ import { SelectFieldDemo } from "@/ui/components/form/select_field/SelectField.d
 import { SwitchFieldDemo } from "@/ui/components/form/switch_field/SwitchField.demo";
 import { TextAreaFieldDemo } from "@/ui/components/form/text_area_field/TextAreaField.demo";
 import { TextFieldDemo } from "@/ui/components/form/text_field/TextField.demo";
+import { GalleryDemo } from "@/ui/components/gallery/Gallery.demo";
 import { HoverCardDemo } from "@/ui/components/hover_card/HoverCard.demo";
 import { IconDemo } from "@/ui/components/icon/Icon.demo";
 import { ImageDemo } from "@/ui/components/image/Image.demo";
@@ -136,6 +137,7 @@ const DEMO_GROUPS: IDemoGroup[] = [
     name: "Media",
     demos: [
       { id: "compare-slider", name: "Compare slider", Demo: CompareSliderDemo },
+      { id: "gallery", name: "Gallery", Demo: GalleryDemo },
       { id: "icon", name: "Icon", Demo: IconDemo },
       { id: "image", name: "Image", Demo: ImageDemo },
     ],

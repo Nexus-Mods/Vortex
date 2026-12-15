@@ -1,7 +1,10 @@
 import type { VortexGameId } from "@vortex/shared";
 
+import { sameValues } from "@/util/same_values/sameValues";
+
 import type { ICategoryDictionary } from "../../../category_management/types/ICategoryDictionary";
 import { MOD_TYPE as COLLECTION_TYPE } from "../../../collections/constants";
+import type { IMod } from "../../types/IMod";
 import type { IModWithState } from "../../types/IModProps";
 import { modCategory } from "../mod_category/modCategory";
 import { modHasUpdate } from "../mod_has_update/modHasUpdate";
@@ -35,6 +38,12 @@ export const MODS_TABLE_UPDATE_STATUSES: readonly ModsTableUpdateStatus[] = [
  */
 export const NO_CATEGORY = ":no_category";
 
+/** The Collection filter's id for mods in no collection; a colon starts no mod id. */
+export const NO_COLLECTION = ":no_collection";
+
+/** The collections each mod belongs to, by mod id. */
+export type CollectionMemberships = { [modId: string]: IMod[] };
+
 /** What a view filters the mods by. */
 export interface IModsTableFilters {
   /** The statuses to show; none ticked shows every mod. */
@@ -43,30 +52,37 @@ export interface IModsTableFilters {
   update: ModsTableUpdateStatus;
   /** The active game's category ids to show, with {@link NO_CATEGORY}; none ticked shows every mod. */
   category: string[];
+  /** The active game's collection mod ids to show, with {@link NO_COLLECTION}; none ticked shows every mod. */
+  collection: string[];
 }
 
-/** Each game's ticked category ids. */
-export type CategoriesByGame = Partial<Record<VortexGameId, string[]>>;
+/** The filters whose ticked ids belong to one game, and are kept per game. */
+export const PER_GAME_FILTERS = ["category", "collection"] as const;
+
+/** A filter whose ticked ids belong to one game. */
+export type PerGameFilter = (typeof PER_GAME_FILTERS)[number];
+
+/** Each game's ticked ids. */
+export type IdsByGame = Partial<Record<VortexGameId, string[]>>;
 
 /**
- * The filters as a view saves them: its ticked categories per game, as each game numbers its own
- * categories and views are kept across games.
+ * The filters as a view saves them: its ticked categories and collections per game, as each game
+ * has its own and views are kept across games.
  */
-export type ModsTableStoredFilters = Omit<IModsTableFilters, "category"> & {
-  /** Each game's ticked category ids. */
-  category: CategoriesByGame;
-};
+export type ModsTableStoredFilters = Omit<IModsTableFilters, PerGameFilter> &
+  Record<PerGameFilter, IdsByGame>;
 
-/** Each game's ticked categories but one game's. */
-export const withoutGame = (category: CategoriesByGame, gameId: VortexGameId): CategoriesByGame =>
-  Object.fromEntries(Object.entries(category).filter(([id]) => id !== gameId));
+/** Each game's ticked ids but one game's. */
+export const withoutGame = (ids: IdsByGame, gameId: VortexGameId): IdsByGame =>
+  Object.fromEntries(Object.entries(ids).filter(([id]) => id !== gameId));
 
 /** No filter narrowing the mods: every view's default. */
-export const NO_MODS_TABLE_FILTERS: IModsTableFilters = { status: [], update: "all", category: [] };
-
-/** Whether two lists hold the same values, in any order. */
-const sameValues = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((value) => b.includes(value));
+export const NO_MODS_TABLE_FILTERS: IModsTableFilters = {
+  status: [],
+  update: "all",
+  category: [],
+  collection: [],
+};
 
 /** Which filters differ between two sets, a filter's values compared in any order. */
 export const changedFilterKeys = (
@@ -77,6 +93,7 @@ export const changedFilterKeys = (
     ...(sameValues(filters.status, from.status) ? [] : (["status"] as const)),
     ...(filters.update === from.update ? [] : (["update"] as const)),
     ...(sameValues(filters.category, from.category) ? [] : (["category"] as const)),
+    ...(sameValues(filters.collection, from.collection) ? [] : (["collection"] as const)),
   ];
 };
 
@@ -121,6 +138,46 @@ export const categoryIdOf = (
   return id;
 };
 
+/** Whether every filter keeps a mod: collections, whose groups head their members, and installing mods. */
+const isAlwaysKept = (mod: IModWithState): boolean =>
+  mod.type === COLLECTION_TYPE || mod.state === "installing";
+
+/** A mod, and the collections each mod belongs to. */
+interface ICollectionIdsOfOptions {
+  /** The mod. */
+  mod: IModWithState;
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
+}
+
+/** The ids of the collections a mod is in, each once, or {@link NO_COLLECTION} alone for none. */
+const collectionIdsOf = ({ mod, memberships }: ICollectionIdsOfOptions): string[] => {
+  const collections = memberships[mod.id] ?? [];
+
+  if (!collections.length) {
+    return [NO_COLLECTION];
+  }
+
+  return [...new Set(collections.map((coll) => coll.id))];
+};
+
+/** A mod, and the collections to look for it in. */
+interface IIsInCollectionOptions {
+  /** The mod. */
+  mod: IModWithState;
+  /** The collection ids ticked, with {@link NO_COLLECTION}. */
+  collection: string[];
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
+}
+
+/**
+ * Whether a mod is in any of the collection ids, or in none when they hold
+ * {@link NO_COLLECTION}.
+ */
+const isInCollection = ({ mod, collection, memberships }: IIsInCollectionOptions): boolean =>
+  collectionIdsOf({ mod, memberships }).some((id) => collection.includes(id));
+
 /** The mods to filter, and what by. */
 export interface IFilterModsOptions {
   /** The game's mods. */
@@ -131,6 +188,8 @@ export interface IFilterModsOptions {
   isEnabled: (mod: IModWithState) => boolean;
   /** The active game's categories; unset while they aren't known. */
   categories: ICategoryDictionary | undefined;
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
 }
 
 /**
@@ -142,6 +201,7 @@ export const filterMods = ({
   filters,
   isEnabled,
   categories,
+  memberships,
 }: IFilterModsOptions): { [id: string]: IModWithState } => {
   if (!isFilteringMods(filters)) {
     return mods;
@@ -149,7 +209,7 @@ export const filterMods = ({
 
   return Object.fromEntries(
     Object.entries(mods).filter(([, mod]) => {
-      if (mod.type === COLLECTION_TYPE || mod.state === "installing") {
+      if (isAlwaysKept(mod)) {
         return true;
       }
 
@@ -158,7 +218,13 @@ export const filterMods = ({
       const keptByCategory =
         !filters.category.length || filters.category.includes(categoryIdOf(mod, categories));
 
-      return keptByStatus && keptByCategory && showsUnderUpdate(mod, filters.update);
+      const keptByCollection =
+        !filters.collection.length ||
+        isInCollection({ mod, collection: filters.collection, memberships });
+
+      return (
+        keptByStatus && keptByCategory && keptByCollection && showsUnderUpdate(mod, filters.update)
+      );
     }),
   );
 };
@@ -174,12 +240,42 @@ export const countModsByCategory = (
   const counts = new Map<string, number>();
 
   Object.values(mods).forEach((mod) => {
-    if (mod.type === COLLECTION_TYPE || mod.state === "installing") {
+    if (isAlwaysKept(mod)) {
       return;
     }
 
     const id = categoryIdOf(mod, categories);
     counts.set(id, (counts.get(id) ?? 0) + 1);
+  });
+
+  return counts;
+};
+
+/** The mods to count, and the collections each belongs to. */
+export interface ICountModsByCollectionOptions {
+  /** The game's mods. */
+  mods: { [id: string]: IModWithState };
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
+}
+
+/**
+ * How many of the mods count under each collection they're in, and {@link NO_COLLECTION} for
+ * those in none. Collections and installing mods don't, as every filter keeps them.
+ */
+export const countModsByCollection = ({
+  mods,
+  memberships,
+}: ICountModsByCollectionOptions): Map<string, number> => {
+  const counts = new Map<string, number>();
+  const add = (id: string) => counts.set(id, (counts.get(id) ?? 0) + 1);
+
+  Object.values(mods).forEach((mod) => {
+    if (isAlwaysKept(mod)) {
+      return;
+    }
+
+    collectionIdsOf({ mod, memberships }).forEach(add);
   });
 
   return counts;

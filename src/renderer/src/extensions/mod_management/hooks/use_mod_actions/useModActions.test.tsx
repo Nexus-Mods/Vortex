@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { VortexModId } from "@vortex/shared";
 import React, { isValidElement, type ReactNode } from "react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
@@ -11,7 +12,7 @@ import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 import { nxmCollection, nxmHighlight } from "@/ui/icon-paths";
 
 import { addMod, removeMod } from "../../actions/mods";
-import { focusModsTableGroup } from "../../actions/session";
+import { focusModsTableMod } from "../../actions/session";
 import type { IMod } from "../../types/IMod";
 
 const { registered, uninstall, remove, calculateModSize } = vi.hoisted(() => ({
@@ -252,6 +253,33 @@ describe("useModRowActions", () => {
     expect(result.current.pinnedCount).toBe(1);
   });
 
+  // A row asks for its actions from a listener of its own, which may run before any other.
+  it("works a mod's actions out again for a store change from the first listener to hear of it", () => {
+    const latest: { store?: ReturnType<typeof makeModsTableStore> } = {};
+    const { result, store } = renderRowActions([
+      {
+        title: "Reinstall",
+        condition: () => !!latest.store?.getState().persistent.mods[MODS_TABLE_TEST_GAME]?.z,
+      },
+    ]);
+    latest.store = store;
+    const seen: string[][] = [];
+    const unsubscribe = store.subscribe(() => seen.push(ids(result.current.actionsFor("a"))));
+    act(() => {
+      store.dispatch(
+        setActionPinned({ toolbarId: MOD_ROW_PINNING_ID, actionId: "Reinstall", pinned: true }),
+      );
+    });
+    result.current.actionsFor("a");
+
+    act(() => {
+      store.dispatch(addMod(MODS_TABLE_TEST_GAME, { id: "z" } as unknown as IMod));
+    });
+    unsubscribe();
+
+    expect(seen.at(-1)).toEqual(["Reinstall"]);
+  });
+
   it("checks and runs an action against the mod's id", () => {
     const condition = vi.fn(() => true);
     const action = vi.fn();
@@ -271,7 +299,7 @@ describe("useModRowActions", () => {
     expect(result.current.actionsFor("a")).toBe(first);
 
     act(() => {
-      store.dispatch({ type: "UNRELATED" });
+      store.dispatch(addMod(MODS_TABLE_TEST_GAME, { id: "z" } as unknown as IMod));
     });
 
     expect(result.current.actionsFor("a")).not.toBe(first);
@@ -530,7 +558,7 @@ describe("useModSelectionActions", () => {
     const first = result.current;
 
     act(() => {
-      store.dispatch(focusModsTableGroup("group"));
+      store.dispatch(focusModsTableMod(VortexModId("elsewhere")));
     });
 
     expect(result.current).toBe(first);

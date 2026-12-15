@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, types } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import { ISavegame } from "../types/ISavegame";
 
@@ -33,7 +33,7 @@ function restoreSavegamePlugins(
   api: types.IExtensionApi,
   modPath: string,
   save: ISavegame,
-): Promise<void> {
+): Bluebird<void> {
   return fs.readdirAsync(modPath).then((files: string[]) => {
     const plugins = new Set(
       files
@@ -47,10 +47,10 @@ function restoreSavegamePlugins(
     const missing = save.attributes.plugins.filter((plugin) => !plugins.has(plugin.toLowerCase()));
 
     if (missing.length > 0) {
-      return Promise.reject(new MissingPluginsError(missing));
+      return Bluebird.reject(new MissingPluginsError(missing));
     } else {
       api.events.emit("set-plugin-list", save.attributes.plugins);
-      return Promise.resolve();
+      return Bluebird.resolve();
     }
   });
 }

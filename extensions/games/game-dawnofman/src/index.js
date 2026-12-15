@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { actions, fs, util } = require("@nexusmods/vortex-api");
@@ -21,9 +21,9 @@ function readRegistryKey(hive, key, name) {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
-    return Promise.reject(new util.ProcessCanceled(err));
+    return Bluebird.reject(new util.ProcessCanceled(err));
   }
 }
 
@@ -50,7 +50,7 @@ function findGame() {
 
 function prepareForModding(discovery) {
   const showUMMDialog = () =>
-    new Promise((resolve, reject) => {
+    new Bluebird((resolve, reject) => {
       _API.store.dispatch(
         actions.showDialog(
           "question",
@@ -91,15 +91,15 @@ function prepareForModding(discovery) {
     });
 
   return fs
-    .ensureDirWritableAsync(getSceneFolder(), () => Promise.resolve())
+    .ensureDirWritableAsync(getSceneFolder(), () => Bluebird.resolve())
     .then(() =>
-      fs.ensureDirWritableAsync(path.join(discovery.path, "Mods"), () => Promise.resolve()),
+      fs.ensureDirWritableAsync(path.join(discovery.path, "Mods"), () => Bluebird.resolve()),
     )
     .then(() => findUnityModManager().catch((err) => showUMMDialog()));
 }
 
 function endsWithPattern(instructions, pattern) {
-  return Promise.resolve(
+  return Bluebird.resolve(
     instructions.find((inst) => !!inst?.destination && inst.destination.endsWith(pattern)) !==
       undefined,
   );
@@ -119,7 +119,7 @@ function installSceneMod(files, destinationPath) {
     };
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function installMod(files, destinationPath) {
@@ -141,7 +141,7 @@ function installMod(files, destinationPath) {
     };
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function isSceneMod(files) {
@@ -153,14 +153,14 @@ function isUMMMod(files) {
 }
 
 function testSceneMod(files, gameId) {
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: gameId === GAME_ID && isSceneMod(files),
     requiredFiles: [],
   });
 }
 
 function testMod(files, gameId) {
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: gameId === GAME_ID && isUMMMod(files),
     requiredFiles: [],
   });

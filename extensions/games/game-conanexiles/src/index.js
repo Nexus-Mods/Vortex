@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, selectors, util } = require("@nexusmods/vortex-api");
 
@@ -35,7 +35,7 @@ async function writeLoadOrder(api, order) {
     }
     const stagingPath = selectors.installPathForGame(state, GAME_ID);
     const paths = [];
-    await Promise.all(
+    await Bluebird.all(
       Object.keys(order)
         .sort((lhs, rhs) => order[lhs].pos - order[rhs].pos)
         .map(async (modId) => {

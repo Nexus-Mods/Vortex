@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const winapi = require("winapi-bindings");
 const { fs, log, util } = require("@nexusmods/vortex-api");
 const path = require("path");
@@ -54,7 +54,7 @@ function installContent(files) {
     };
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 function testSupportedContent(files, gameId) {
   let supported =
@@ -71,7 +71,7 @@ function testSupportedContent(files, gameId) {
   ) {
     supported = false;
   }
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -83,8 +83,8 @@ function getGameVersion(discoveryPath) {
     .then((data) => {
       const match = data.match(/^ClientVersion=[0-9]*$/gm);
       return match?.[0] !== undefined
-        ? Promise.resolve(match[0].replace("ClientVersion=", ""))
-        : Promise.reject(new util.DataInvalid("Failed to retrieve version"));
+        ? Bluebird.resolve(match[0].replace("ClientVersion=", ""))
+        : Bluebird.reject(new util.DataInvalid("Failed to retrieve version"));
     });
 }
 

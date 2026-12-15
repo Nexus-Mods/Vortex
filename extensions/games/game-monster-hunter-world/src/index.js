@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { actions, fs, util } = require("@nexusmods/vortex-api");
@@ -30,7 +30,7 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByName("MONSTER HUNTER: WORLD", "steam").then(
       (game) => game.gamePath,
@@ -106,25 +106,25 @@ function prepareForModding(discovery, api) {
 
   const raiseNotif = () => {
     missingStracker();
-    return Promise.resolve();
+    return Bluebird.resolve();
   };
 
   // Check whether Stracker's Loader is installed.
   return fs
-    .ensureDirWritableAsync(path.join(discovery.path, NATIVE_PC_FOLDER), () => Promise.resolve())
+    .ensureDirWritableAsync(path.join(discovery.path, NATIVE_PC_FOLDER), () => Bluebird.resolve())
     .then(() =>
-      Promise.each(STRACKER_FILES, (file) => {
+      Bluebird.each(STRACKER_FILES, (file) => {
         const assemblyPath = path.join(discovery.path, file);
         return fs.statAsync(assemblyPath);
       })
-        .then(() => Promise.resolve())
-        .catch((err) => (err.code === "ENOENT" ? raiseNotif() : Promise.reject(err))),
+        .then(() => Bluebird.resolve())
+        .catch((err) => (err.code === "ENOENT" ? raiseNotif() : Bluebird.reject(err))),
     );
 }
 
 function main(context, declaration) {
   const missingReshade = (api) =>
-    new Promise((resolve, reject) => {
+    new Bluebird((resolve, reject) => {
       api.store.dispatch(
         actions.showDialog(
           "warning",
@@ -204,7 +204,7 @@ function main(context, declaration) {
     const matches = filtered.filter((instr) =>
       STRACKER_FILES.includes(path.basename(instr.source).toLowerCase()),
     );
-    return Promise.resolve(matches.length === STRACKER_FILES.length);
+    return Bluebird.resolve(matches.length === STRACKER_FILES.length);
   };
 
   const testReshade = (instructions) => {
@@ -214,7 +214,7 @@ function main(context, declaration) {
         path.extname(instr.source) === ".ini" &&
         instr.source.toLowerCase().indexOf(NATIVE_PC_FOLDER.toLowerCase()) === -1,
     );
-    return Promise.resolve(filtered.length > 0);
+    return Bluebird.resolve(filtered.length > 0);
   };
 
   context.registerModType(
@@ -242,8 +242,8 @@ function main(context, declaration) {
 
       return fs
         .statAsync(path.join(getDiscoveryPath(context.api), RESHADE_DIRNAME))
-        .then(() => Promise.resolve({ instructions }))
-        .catch(() => missingReshade(context.api).then(() => Promise.resolve({ instructions })));
+        .then(() => Bluebird.resolve({ instructions }))
+        .catch(() => missingReshade(context.api).then(() => Bluebird.resolve({ instructions })));
     },
   );
 
@@ -276,7 +276,7 @@ function installContent(files, destinationPath, gameId, progressDelegate) {
     };
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function isReshadeMod(files, gameId) {
@@ -289,7 +289,7 @@ function isReshadeMod(files, gameId) {
   );
 
   const supported = gameId === GAME_ID && filtered.length > 0;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -298,14 +298,14 @@ function isReshadeMod(files, gameId) {
 function isSupported(files, gameId) {
   const strackerFiles = STRACKER_FILES.filter((stracker) => files.includes(stracker));
   if (strackerFiles.length > 0) {
-    return Promise.resolve({ supported: false, requiredFiles: [] });
+    return Bluebird.resolve({ supported: false, requiredFiles: [] });
   }
   // Ensure that the archive structure has the nativePC Folder present.
   const supported =
     gameId === GAME_ID &&
     files.find((file) => file.toLowerCase().indexOf(NATIVE_PC_FOLDER.toLowerCase()) !== -1) !==
       undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });

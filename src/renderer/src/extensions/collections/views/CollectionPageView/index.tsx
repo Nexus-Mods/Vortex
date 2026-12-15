@@ -5,7 +5,7 @@ import type {
   IRevision,
   RatingOptions,
 } from "@nexusmods/nexus-api";
-import { getErrorMessageOrDefault, unknownToError } from "@vortex/shared";
+import { getErrorMessageOrDefault, unknownToError, VortexModId } from "@vortex/shared";
 import Bluebird from "bluebird";
 import type { TFunction } from "i18next";
 import memoizeOne from "memoize-one";
@@ -42,8 +42,7 @@ import { getSafe } from "../../../../util/storeHelper";
 import { batchDispatch, sanitizeCSSId } from "../../../../util/util";
 import type { IDownload } from "../../../download_management/types/IDownload";
 import { addModRule, removeModRule } from "../../../mod_management/actions/mods";
-import { selectModsTableView } from "../../../mod_management/actions/modsTableViews";
-import { focusModsTableGroup } from "../../../mod_management/actions/session";
+import { showModsTableCollection } from "../../../mod_management/actions/session";
 import type { IMod, IModRule } from "../../../mod_management/types/IMod";
 import { checkModUpdates } from "../../../mod_management/util/check_mod_updates/checkModUpdates";
 import { coerceToSemver } from "../../../mod_management/util/coerceToSemver";
@@ -762,10 +761,7 @@ class CollectionPage extends ComponentEx<IProps, IComponentState> {
     const { settings } = api.getState();
 
     if (settings.mods?.betaTable === true && (settings.window.useModernLayout ?? true)) {
-      batchDispatch(api.store, [
-        selectModsTableView("collections"),
-        focusModsTableGroup(collection.id),
-      ]);
+      api.store.dispatch(showModsTableCollection(VortexModId(collection.id)));
       api.events.emit("show-main-page", "Mods");
       return;
     }

@@ -7,7 +7,7 @@
 //  We will let the default installer to take over when the override structure
 //  isn't detected.
 
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { fs, selectors, util } = require("@nexusmods/vortex-api");
@@ -59,10 +59,10 @@ function requiresLauncher(gamePath) {
     .readdirAsync(gamePath)
     .then((files) =>
       files.find((file) => file.indexOf(STEAM_DLL) !== -1) !== undefined
-        ? Promise.resolve({ launcher: "steam" })
-        : Promise.resolve(undefined),
+        ? Bluebird.resolve({ launcher: "steam" })
+        : Bluebird.resolve(undefined),
     )
-    .catch((err) => Promise.reject(err));
+    .catch((err) => Bluebird.reject(err));
 }
 
 function readRegistryKey(hive, key, name) {
@@ -71,9 +71,9 @@ function readRegistryKey(hive, key, name) {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
-    return Promise.reject(new util.ProcessCanceled(err));
+    return Bluebird.reject(new util.ProcessCanceled(err));
   }
 }
 
@@ -134,7 +134,7 @@ function main(context, declaration) {
       const discovery = selectors.discoveryByGame(state, gameMode);
       return discovery?.path;
     },
-    () => Promise.resolve(false),
+    () => Bluebird.resolve(false),
     { name: "Root Mod" },
   );
 
@@ -160,7 +160,7 @@ function testRootSupported(files, gameId) {
     }
     return false;
   });
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: isRootMod && isKotorGame(gameId),
     requiredFiles: [],
   });
@@ -193,7 +193,7 @@ function installRootContent(files, destinationPath, gameId, progressDelegate) {
       return accum;
     }, []),
   );
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testTSLModSupported(files, gameId) {
@@ -202,7 +202,7 @@ function testTSLModSupported(files, gameId) {
       const segments = file.toLowerCase().split(path.sep);
       return segments.includes(TSL_FOLDER);
     }) !== undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: isTslPatcherMod && isKotorGame(gameId),
     requiredFiles: [],
   });
@@ -214,13 +214,13 @@ function installTSLModContent(api) {
     "The mod you're installing is meant to be installed/run with the TSLPatcher tool - Vortex cannot install this mod",
     { allowReport: false },
   );
-  return Promise.reject(new util.ProcessCanceled("Invalid mod"));
+  return Bluebird.reject(new util.ProcessCanceled("Invalid mod"));
 }
 
 function testTSLSupported(files, gameId) {
   const isTslPatcher =
     files.find((file) => path.basename(file.toLowerCase()) === "tslpatcher.exe") !== undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: isTslPatcher && isKotorGame(gameId),
     requiredFiles: [],
   });
@@ -232,7 +232,7 @@ function installTSLContent(api) {
     "Vortex cannot install TSLPatcher as a mod - this is a separate utility application which should be installed and used separately.",
     { allowReport: false },
   );
-  return Promise.reject(new util.ProcessCanceled("Invalid mod"));
+  return Bluebird.reject(new util.ProcessCanceled("Invalid mod"));
 }
 
 function installContent(files, destinationPath, gameId, progressDelegate) {
@@ -247,12 +247,12 @@ function installContent(files, destinationPath, gameId, progressDelegate) {
       };
     });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testSupported(files, gameId) {
   // Everything else is going in the override folder
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: isKotorGame(gameId),
     requiredFiles: [],
   });

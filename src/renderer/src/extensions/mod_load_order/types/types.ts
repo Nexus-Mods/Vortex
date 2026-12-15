@@ -1,4 +1,4 @@
-import type * as Promise from "bluebird";
+import type * as Bluebird from "bluebird";
 
 import type { IActionDefinitionEx } from "../../../controls/ActionControl";
 import type { IMod } from "../../../types/IState";
@@ -160,7 +160,7 @@ export interface IGameLoadOrderEntry {
     items: ILoadOrderDisplayItem[],
     sortDir: SortType,
     updateType?: UpdateType,
-  ) => Promise<ILoadOrderDisplayItem[]>;
+  ) => Bluebird<ILoadOrderDisplayItem[]>;
 
   // Allow game extensions to run custom filtering logic
   //  and display only mods which need to be sorted.

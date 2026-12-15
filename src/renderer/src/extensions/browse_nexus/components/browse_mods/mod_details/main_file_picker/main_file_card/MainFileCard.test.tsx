@@ -9,7 +9,7 @@ import type { ModInstallState } from "@/extensions/browse_nexus/util/mod_install
 import type { ModSummary } from "@/extensions/nexus_integration/queries/mod_search/modSearch.query";
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
 import type { IExtensionApi } from "@/types/IExtensionContext";
-import { queryClient } from "@/util/queryClient";
+import { queryClient } from "@/util/query_client/queryClient";
 
 const mocks = vi.hoisted(() => ({
   installs: true,

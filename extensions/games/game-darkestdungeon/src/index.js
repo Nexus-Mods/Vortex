@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { parseStringPromise } = require("xml2js");
@@ -57,13 +57,13 @@ function walkAsync(dir, gamePathIndex) {
   try {
     modsFolder = getModsFolder();
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
   if (path.relative(dir, modsFolder) === "mods") {
     gamePathIndex = dir.length + 1;
   }
   return fs.readdirAsync(dir).then((files) => {
-    return Promise.map(files, (file) => {
+    return Bluebird.map(files, (file) => {
       const fullPath = path.join(dir, file);
       return fs
         .statAsync(fullPath)
@@ -72,10 +72,10 @@ function walkAsync(dir, gamePathIndex) {
             _DIRECTORY_STRUCT.push(fullPath.substr(gamePathIndex));
             return walkAsync(fullPath, gamePathIndex).then((dirs) => {
               _DIRECTORY_STRUCT.concat(dirs);
-              return Promise.resolve();
+              return Bluebird.resolve();
             });
           } else {
-            return Promise.resolve();
+            return Bluebird.resolve();
           }
         })
         .catch((err) => {
@@ -84,9 +84,9 @@ function walkAsync(dir, gamePathIndex) {
           //  simply signfies an unavailable path and therefore
           //  shouldn't block the rest of the process (log instead)
           log("warn", "[DD] unable to add file to dir struct", err);
-          return Promise.resolve();
+          return Bluebird.resolve();
         });
-    }).then(() => Promise.resolve(_DIRECTORY_STRUCT));
+    }).then(() => Bluebird.resolve(_DIRECTORY_STRUCT));
   });
 }
 
@@ -96,9 +96,9 @@ function readRegistryKey(hive, key, name) {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 }
 
@@ -129,7 +129,7 @@ async function requiresLauncher(gamePath, store) {
   } //*/
   //*
   if (store === "epic") {
-    return Promise.resolve({
+    return Bluebird.resolve({
       launcher: "epic",
       addInfo: {
         appId: EPIC_ID,
@@ -142,7 +142,7 @@ async function requiresLauncher(gamePath, store) {
         launcher: 'steam',
     });
   } //*/
-  return Promise.resolve(undefined);
+  return Bluebird.resolve(undefined);
 }
 
 function prepareForModding(discovery) {
@@ -152,7 +152,7 @@ function prepareForModding(discovery) {
       _DIRECTORY_STRUCT.push("dlc");
     }
 
-    return fs.ensureDirWritableAsync(getModsFolder(), () => Promise.resolve());
+    return fs.ensureDirWritableAsync(getModsFolder(), () => Bluebird.resolve());
   });
 }
 
@@ -163,7 +163,7 @@ async function setModDataPath(projectFilePath, modPath) {
       projectData = await parseStringPromise(xmlData);
       return writeProjectFile(projectFilePath, projectData?.project?.Title, modPath);
     } catch (err) {
-      return Promise.reject(new util.DataInvalid("Failed to parse project file."));
+      return Bluebird.reject(new util.DataInvalid("Failed to parse project file."));
     }
   });
 }
@@ -183,7 +183,7 @@ function installProject(files, destinationPath) {
   try {
     expectedModPath = path.join(getModsFolder(), modName);
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
   return setModDataPath(path.join(destinationPath, projectFile), expectedModPath).then(() => {
     // Remove directories and anything that isn't in the rootPath.
@@ -199,7 +199,7 @@ function installProject(files, destinationPath) {
       };
     });
 
-    return Promise.resolve({ instructions });
+    return Bluebird.resolve({ instructions });
   });
 }
 
@@ -207,7 +207,7 @@ function testSupportedProject(files, gameId) {
   const supported =
     gameId === GAME_ID &&
     files.find((file) => path.basename(file).toLowerCase() === PROJECT_FILE) !== undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -219,7 +219,7 @@ function testSupportedNoProject(files, gameId) {
     gameId !== GAME_ID ||
     files.find((file) => path.basename(file) === PROJECT_FILE) !== undefined
   ) {
-    return Promise.resolve({ supported: false, requiredFiles: [] });
+    return Bluebird.resolve({ supported: false, requiredFiles: [] });
   }
 
   const filtered = files.filter((file) => file.endsWith(path.sep));
@@ -233,7 +233,7 @@ function testSupportedNoProject(files, gameId) {
       (file) => _DIRECTORY_STRUCT.find((dir) => file.indexOf(dir) !== -1) !== undefined,
     ) !== undefined || portraits.length > 0;
 
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -350,7 +350,7 @@ function installNoProject(files, destinationPath) {
   try {
     expectedModPath = path.join(getModsFolder(), modName);
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
   return writeProjectFile(path.join(destinationPath, PROJECT_FILE), modName, expectedModPath).then(
     () => {
@@ -366,7 +366,7 @@ function installNoProject(files, destinationPath) {
         };
       });
 
-      return Promise.resolve({ instructions });
+      return Bluebird.resolve({ instructions });
     },
   );
 }

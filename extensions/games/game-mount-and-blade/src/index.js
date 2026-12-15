@@ -4,7 +4,7 @@
     - Mods without a module.ini will be deployed to the native module
         folder based upon their file extension.
 */
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { fs, util } = require("@nexusmods/vortex-api");
@@ -89,7 +89,7 @@ function findGame(mabGame) {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByName(name, "steam").then((game) => game.gamePath);
   }
@@ -105,10 +105,10 @@ async function resolveGameVersion(discoveryPath, mnbGame) {
     const version = match !== null ? match[0].replace(/[^0-9.]/gm, "") : undefined;
 
     return version !== undefined
-      ? Promise.resolve(version)
-      : Promise.reject(new util.DataInvalid("Cannot resolve game version"));
+      ? Bluebird.resolve(version)
+      : Bluebird.reject(new util.DataInvalid("Cannot resolve game version"));
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
 }
 
@@ -154,7 +154,7 @@ function installContent(files, destinationPath, gameId, progressDelegate) {
   ) {
     instructions = installOverrideMod(files, MAB_GAMES[gameId].nativeModuleName);
   }
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testSupportedContent(files, gameId) {
@@ -163,7 +163,7 @@ function testSupportedContent(files, gameId) {
     gameId in MAB_GAMES &&
     (files.find((file) => path.basename(file).toLowerCase() === MAB_MODULE_FILE) !== undefined ||
       files.find((file) => path.extname(file).toLowerCase() in MOD_EXT_DESTINATION) !== undefined);
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });

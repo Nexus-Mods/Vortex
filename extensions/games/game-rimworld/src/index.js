@@ -1,5 +1,5 @@
 const path = require("path");
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const { fs, util } = require("@nexusmods/vortex-api");
 
 const { parseStringPromise } = require("xml2js");
@@ -20,36 +20,36 @@ function requiresLauncher(gamePath) {
     .readdirAsync(gamePath)
     .then((files) =>
       files.find((file) => file.endsWith(STEAM_DLL)) !== undefined
-        ? Promise.resolve({ launcher: "steam" })
-        : Promise.resolve(undefined),
+        ? Bluebird.resolve({ launcher: "steam" })
+        : Bluebird.resolve(undefined),
     )
-    .catch((err) => Promise.reject(err));
+    .catch((err) => Bluebird.reject(err));
 }
 
 function resolveGameVersion(discoveryPath) {
   const versionPath = path.join(discoveryPath, "version.txt");
-  return fs.readFileAsync(versionPath, { encoding: "utf8" }).then((res) => Promise.resolve(res));
+  return fs.readFileAsync(versionPath, { encoding: "utf8" }).then((res) => Bluebird.resolve(res));
 }
 
 async function getModName(aboutFilePath) {
   try {
     const fileData = await fs.readFileAsync(aboutFilePath, { encoding: "utf8" });
     const parsed = await parseStringPromise(fileData);
-    return Promise.resolve(parsed.ModMetaData.packageId[0]);
+    return Bluebird.resolve(parsed.ModMetaData.packageId[0]);
   } catch (err) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 }
 
 function testSupportedSteamMod(api, files, gameId, archivePath) {
   if (gameId !== GAME_ID) {
-    return Promise.resolve({ supported: false, requiredFiles: [] });
+    return Bluebird.resolve({ supported: false, requiredFiles: [] });
   }
   const aboutFiles = files.filter((file) => path.basename(file).toLowerCase() === ABOUT_XML_FILE);
   if (aboutFiles.length === 0) {
     // this installer doesn't handle bundles containing multiple such mods. Maybe we have
     // to treat those differently but I genuinely wouldn't know and have no way to test
-    return Promise.resolve({ supported: false, requiredFiles: [] });
+    return Bluebird.resolve({ supported: false, requiredFiles: [] });
   } else if (aboutFiles.length > 1) {
     api.sendNotification({
       type: "warning",
@@ -59,9 +59,9 @@ function testSupportedSteamMod(api, files, gameId, archivePath) {
         modName: path.basename(archivePath),
       },
     });
-    return Promise.resolve({ supported: false, requiredFiles: [] });
+    return Bluebird.resolve({ supported: false, requiredFiles: [] });
   }
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: true,
     requiredFiles: [],
   });
@@ -106,7 +106,7 @@ async function installSteamMod(files, destinationPath, gameId) {
       };
     }
   });
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function main(context, declaration) {

@@ -1,11 +1,5 @@
 import { getErrorMessageOrDefault } from "@vortex/shared";
-import React, {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useSyncExternalStore,
-} from "react";
+import React, { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector, useStore } from "react-redux";
 
@@ -457,22 +451,32 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
 export const useModRowActions = (rowActions: ITableRowAction[]) => {
   const { build, pinnedCount, store } = useModActions(rowActions, ROW_SOURCE);
 
-  // keyed by mod id; a fresh one whenever what the actions are built from changes
-  const cache = useMemo(() => new Map<string, IToolbarAction[]>(), [build]);
-  useEffect(() => store.subscribe(() => cache.clear()), [cache, store]);
+  // Keyed by mod id, for the state and build they were made with: one a store listener of a
+  // row's own asks for is current, whichever listener hears of the change first.
+  const [cache] = useState(() => ({
+    builtFrom: undefined as IState | undefined,
+    builtWith: undefined as typeof build | undefined,
+    actions: new Map<string, IToolbarAction[]>(),
+  }));
 
   const actionsFor = useCallback(
     (modId: string): IToolbarAction[] => {
-      const cached = cache.get(modId);
+      const state = store.getState();
+      if (state !== cache.builtFrom || build !== cache.builtWith) {
+        cache.builtFrom = state;
+        cache.builtWith = build;
+        cache.actions.clear();
+      }
+      const cached = cache.actions.get(modId);
       if (cached !== undefined) {
         return cached;
       }
 
       const actions = build([modId]);
-      cache.set(modId, actions);
+      cache.actions.set(modId, actions);
       return actions;
     },
-    [build, cache],
+    [build, cache, store],
   );
 
   return { actionsFor, pinnedCount };

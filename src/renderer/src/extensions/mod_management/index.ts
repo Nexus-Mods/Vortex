@@ -3,7 +3,7 @@ import * as path from "path";
 import {
   getErrorCode,
   unknownToError,
-  type VortexGameId,
+  VortexGameId,
   VortexModId,
   VortexProfileId,
   VortexStagingFolder,
@@ -150,6 +150,7 @@ import {
   getSupportedActivators,
   registerDeploymentMethod,
 } from "./util/deploymentMethods";
+import { endUnselectedView } from "./util/end_unselected_view/endUnselectedView";
 import { NoDeployment } from "./util/exceptions";
 import extendApi from "./util/extendAPI";
 import { dealWithExternalChanges } from "./util/externalChanges";
@@ -1562,6 +1563,10 @@ function once(api: IExtensionApi) {
 
   api.events.on("gamemode-activated", (newMode: string) =>
     onGameModeActivated(api, getAllActivators(), newMode),
+  );
+
+  api.events.on("gamemode-activated", (newMode: string) =>
+    endUnselectedView({ api, gameId: VortexGameId(newMode) }),
   );
 
   api.events.on(

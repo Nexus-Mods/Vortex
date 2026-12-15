@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { log, types } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import ARCWrapper from "./ARCWrapper";
 import { arcGameId, arcVersion } from "./gameSupport";
@@ -21,7 +21,7 @@ class ARCHandler implements types.IArchiveHandler {
     this.mArc = new ARCWrapper(api);
   }
 
-  public readDir(dirPath: string): Promise<string[]> {
+  public readDir(dirPath: string): Bluebird<string[]> {
     return this.mArc
       .list(this.mArchivePath, { game: this.mGame, version: this.mVersion })
       .then((list) =>
@@ -31,14 +31,14 @@ class ARCHandler implements types.IArchiveHandler {
       );
   }
 
-  public extractAll(outputPath: string): Promise<void> {
+  public extractAll(outputPath: string): Bluebird<void> {
     return this.mArc.extract(this.mArchivePath, outputPath, {
       game: this.mGame,
       version: this.mVersion,
     });
   }
 
-  public create(sourcePath: string): Promise<void> {
+  public create(sourcePath: string): Bluebird<void> {
     return this.mArc.create(this.mArchivePath, sourcePath, {
       game: this.mGame,
       version: this.mVersion,
@@ -50,9 +50,9 @@ function createARCHandler(
   api: types.IExtensionApi,
   fileName: string,
   options: types.IArchiveOptions,
-): Promise<types.IArchiveHandler> {
+): Bluebird<types.IArchiveHandler> {
   log("info", "createARCHandler");
-  return Promise.resolve(new ARCHandler(api, fileName, options));
+  return Bluebird.resolve(new ARCHandler(api, fileName, options));
 }
 
 function init(context: types.IExtensionContext) {

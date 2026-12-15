@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { getFileVersion } = require("exe-version");
 const { actions, selectors, util } = require("@nexusmods/vortex-api");
@@ -25,7 +25,7 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByName("Fallout 4 VR", "steam").then((game) => game.gamePath);
   }
@@ -79,7 +79,7 @@ function testEslEnabler(files, gameId) {
   const isESLEnabler = files.some((file) =>
     file.toLowerCase().endsWith(ESL_ENABLER_LIB.toLowerCase()),
   );
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: isFallout4VR && isESLEnabler,
     requiredFiles: [],
   });
@@ -101,12 +101,12 @@ function installEslEnabler(files, destinationPath) {
   instructions.push({ type: "setmodtype", value: "dinput" });
   instructions.push({ type: "attribute", key: "eslEnabler", value: true });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function prepare(api, discovery) {
   if (isESLSupported(api)) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   api.sendNotification({
@@ -127,7 +127,7 @@ function prepare(api, discovery) {
 
 const sortAndResolve = (api) => {
   api.events.emit("autosort-plugins", false);
-  return Promise.resolve();
+  return Bluebird.resolve();
 };
 
 function main(context, declaration) {
@@ -162,12 +162,12 @@ function main(context, declaration) {
       const state = context.api.getState();
       const profile = selectors.profileById(state, profileId);
       if (profile?.gameId !== GAME_ID) {
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
       const discovery = selectors.discoveryByGame(state, GAME_ID);
       if (!discovery?.path || discovery?.store === "xbox") {
         // Fallout 4 VR is currently not on Xbox, but it may be one day!
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
 
       const deployedFiles = newDeployment[""];

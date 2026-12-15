@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { fs, util } = require("@nexusmods/vortex-api");
@@ -26,10 +26,10 @@ function requiresLauncher(gamePath) {
     .readdirAsync(gamePath)
     .then((files) =>
       files.find((file) => file.endsWith(STEAM_DLL)) !== undefined
-        ? Promise.resolve({ launcher: "steam" })
-        : Promise.resolve(undefined),
+        ? Bluebird.resolve({ launcher: "steam" })
+        : Bluebird.resolve(undefined),
     )
-    .catch((err) => Promise.reject(err));
+    .catch((err) => Bluebird.reject(err));
 }
 
 function findGame() {
@@ -42,7 +42,7 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByAppId(STEAM_ID.toString(), "steam").then(
       (game) => game.gamePath,
@@ -57,14 +57,14 @@ async function getGameVersion(discoveryPath) {
       { encoding: "utf8" },
     );
     const data = JSON.parse(fileData);
-    return Promise.resolve(data.version);
+    return Bluebird.resolve(data.version);
   } catch (err) {
-    return Promise.reject(new util.DataInvalid("Failed to parse game version"));
+    return Bluebird.reject(new util.DataInvalid("Failed to parse game version"));
   }
 }
 
 function setup(discovery) {
-  return fs.ensureDirWritableAsync(MODS_LOCAL, () => Promise.resolve());
+  return fs.ensureDirWritableAsync(MODS_LOCAL, () => Bluebird.resolve());
 }
 
 function main(context, declaration) {

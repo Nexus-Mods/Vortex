@@ -99,7 +99,7 @@ export type ITableProps<T, G extends ITableGroup<T> = ITableGroup<T>> = {
   /** Takes the selection the user changes it to, with `selectedIds`. */
   onSelectedIdsChange?: (ids: ReadonlySet<string>) => void;
   /**
-   * A double-click on a row, not on a control in it, to open what it shows. A selectable table
+   * A double-click on a row, not on a control in it, to act on it. A selectable table
    * selects just that row first, and its second click doesn't deselect it.
    */
   onRowDoubleClick?: (row: T) => void;
@@ -109,10 +109,6 @@ export type ITableProps<T, G extends ITableGroup<T> = ITableGroup<T>> = {
   groupMenu?: (group: G) => IToolbarAction[];
   /** Counts the clicks in a heading's menus, built-ins included, as a toolbar's `tracking` does. */
   groupTracking?: IToolbarContext["tracking"];
-  /** A group to open and bring into view, once the table has it. */
-  focusGroupId?: string;
-  /** Told once `focusGroupId`'s group is open and being scrolled to, so it can be dropped. */
-  onGroupFocused?: () => void;
   /** A row to bring into view and select, once the table has it. */
   focusRowId?: string;
   /** Told once `focusRowId`'s row is being scrolled to and selected, so it can be dropped. */

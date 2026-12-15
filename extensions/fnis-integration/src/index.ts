@@ -1,5 +1,5 @@
 import { actions, fs, log, selectors, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import getVersion from "exe-version";
 import I18next from "i18next";
 
@@ -162,45 +162,49 @@ function init(context: types.IExtensionContext) {
     },
   );
 
-  context.registerTest("fnis-integration", "gamemode-activated", (): Promise<types.ITestResult> => {
-    const t = context.api.translate;
-    const state: types.IState = context.api.store.getState();
-    if (!util.getSafe(state, ["settings", "fnis", "autoRun"], false)) {
-      // not enabled
-      return Promise.resolve(undefined);
-    }
-    const gameMode = selectors.activeGameId(state);
-    if (!isSupported(gameMode)) {
-      // game not supported
-      return Promise.resolve(undefined);
-    }
-    const tool = fnisTool(state, gameMode);
+  context.registerTest(
+    "fnis-integration",
+    "gamemode-activated",
+    (): Bluebird<types.ITestResult> => {
+      const t = context.api.translate;
+      const state: types.IState = context.api.store.getState();
+      if (!util.getSafe(state, ["settings", "fnis", "autoRun"], false)) {
+        // not enabled
+        return Bluebird.resolve(undefined);
+      }
+      const gameMode = selectors.activeGameId(state);
+      if (!isSupported(gameMode)) {
+        // game not supported
+        return Bluebird.resolve(undefined);
+      }
+      const tool = fnisTool(state, gameMode);
 
-    if (tool !== undefined) {
-      // if the tool is configured, verify it's actually installed at that location
-      return fs
-        .statAsync(tool.path)
-        .then(() => {
-          const versionStr: string = getVersion(tool.path);
-          log("debug", "fnis tool setup", {
-            path: tool.path,
-            version: versionStr || "missing",
-          });
-          if (versionStr === undefined) {
-            return checkFailedResult(t, gameMode, "missing");
-          } else {
-            const version = versionStr.split(".").map((seg) => parseInt(seg, 10));
-            if (version[0] < 7 || (version[0] === 7 && version[1] < 4)) {
-              return checkFailedResult(t, gameMode, "outdated");
+      if (tool !== undefined) {
+        // if the tool is configured, verify it's actually installed at that location
+        return fs
+          .statAsync(tool.path)
+          .then(() => {
+            const versionStr: string = getVersion(tool.path);
+            log("debug", "fnis tool setup", {
+              path: tool.path,
+              version: versionStr || "missing",
+            });
+            if (versionStr === undefined) {
+              return checkFailedResult(t, gameMode, "missing");
+            } else {
+              const version = versionStr.split(".").map((seg) => parseInt(seg, 10));
+              if (version[0] < 7 || (version[0] === 7 && version[1] < 4)) {
+                return checkFailedResult(t, gameMode, "outdated");
+              }
             }
-          }
-          return undefined;
-        })
-        .catch(() => checkFailedResult(t, gameMode, "missing"));
-    } else {
-      return Promise.resolve(checkFailedResult(t, gameMode, "missing"));
-    }
-  });
+            return undefined;
+          })
+          .catch(() => checkFailedResult(t, gameMode, "missing"));
+      } else {
+        return Bluebird.resolve(checkFailedResult(t, gameMode, "missing"));
+      }
+    },
+  );
 
   context.once(() => {
     let lastChecksum: string;
@@ -226,7 +230,7 @@ function init(context: types.IExtensionContext) {
         const discovery: types.IDiscoveryResult =
           state.settings.gameMode.discovered[profile.gameId];
         if (discovery === undefined || discovery.path === undefined) {
-          return Promise.resolve();
+          return Bluebird.resolve();
         }
 
         return calcChecksum(discovery.path, deployment)
@@ -238,7 +242,7 @@ function init(context: types.IExtensionContext) {
             context.api.showErrorNotification("Failed to calculate FNIS checksum", err);
           });
       } else {
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
     });
     (context.api as any).onAsync(
@@ -250,14 +254,14 @@ function init(context: types.IExtensionContext) {
           const profile = state.persistent.profiles[profileId];
           if (profile === undefined) {
             // profile got deleted while deploying? Shouldn't have been possible
-            return Promise.resolve();
+            return Bluebird.resolve();
           }
           const discovery: types.IDiscoveryResult =
             state.settings.gameMode.discovered[profile.gameId];
 
           if (discovery === undefined || discovery.path === undefined) {
             // game got "undiscovered"?
-            return Promise.resolve();
+            return Bluebird.resolve();
           }
 
           const modId = fnisDataMod(profile.name);
@@ -280,11 +284,11 @@ function init(context: types.IExtensionContext) {
                 allMods[modId].installationPath !== undefined &&
                 !util.getSafe(state, ["settings", "fnis", "needToRun", profile.id], false)
               ) {
-                return Promise.resolve();
+                return Bluebird.resolve();
               }
 
               setTitle(context.api.translate("Updating animations (FNIS)"));
-              return Promise.resolve(fnis(context.api, profile, false));
+              return Bluebird.resolve(fnis(context.api, profile, false));
             })
             .then(() => {
               store.dispatch(actions.clearModRules(profile.gameId, modId));
@@ -307,7 +311,7 @@ function init(context: types.IExtensionContext) {
             })
             .catch((err) => {
               if (err instanceof util.UserCanceled) {
-                return Promise.resolve();
+                return Bluebird.resolve();
               }
               if (err.code === "UNKNOWN") {
                 context.api.showErrorNotification(
@@ -326,7 +330,7 @@ function init(context: types.IExtensionContext) {
               }
             });
         } else {
-          return Promise.resolve();
+          return Bluebird.resolve();
         }
       },
     );
