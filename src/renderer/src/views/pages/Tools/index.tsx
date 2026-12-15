@@ -11,7 +11,8 @@ import { PageScroll } from "@/views/components/Page/PageScroll";
 import EmptyPlaceholder from "../../../controls/EmptyPlaceholder";
 import ToolEditDialog from "../../../extensions/starter_dashlet/ToolEditDialog";
 import { AddToolMenu } from "./add_tool_menu/AddToolMenu";
-import { ToolRow } from "./ToolRow";
+import { RemoveToolDialog } from "./remove_tool_dialog/RemoveToolDialog";
+import { ToolRow } from "./tool_row/ToolRow";
 import { useToolsPage } from "./useToolsPage";
 
 const Panel = ({
@@ -57,12 +58,16 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
     hiddenTools,
     isToolValid,
     isToolRunning,
+    isToolBuiltIn,
     pinnedCount,
     maxPinnedReached,
     MAX_PINNED_TOOLS,
     addNewTool,
     editTool,
     removeTool,
+    toolBeingRemoved,
+    confirmRemove,
+    cancelRemove,
     restoreTool,
     startTool,
     setToolPrimary,
@@ -94,6 +99,12 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
               <ToolEditDialog tool={toolBeingEdited} onClose={closeEditDialog} />
             )}
 
+            <RemoveToolDialog
+              tool={toolBeingRemoved}
+              onCancel={cancelRemove}
+              onConfirm={confirmRemove}
+            />
+
             {/* Default launcher & pinned tools - only shown when tools exist */}
             {(launcherTool || otherPinnedTools.length > 0 || unpinnedTools.length > 0) && (
               <>
@@ -108,6 +119,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
                       counter={counter}
                       isPinned={true}
                       isPrimary={true}
+                      isBuiltIn={isToolBuiltIn(launcherTool)}
                       isRunning={isToolRunning(launcherTool)}
                       isValid={isToolValid(launcherTool)}
                       starter={launcherTool}
@@ -141,6 +153,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
                         isLast={idx === otherPinnedTools.length - 1}
                         isPinned={true}
                         isPrimary={false}
+                        isBuiltIn={isToolBuiltIn(starter)}
                         isRunning={isToolRunning(starter)}
                         isValid={isToolValid(starter)}
                         key={starter.id}
@@ -183,6 +196,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
                     counter={counter}
                     isPinned={false}
                     isPrimary={false}
+                    isBuiltIn={isToolBuiltIn(starter)}
                     isRunning={isToolRunning(starter)}
                     isValid={isToolValid(starter)}
                     key={starter.id}

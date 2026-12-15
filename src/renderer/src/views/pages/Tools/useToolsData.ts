@@ -88,6 +88,11 @@ export const useToolsData = () => {
     [discoveredTools],
   );
 
+  const isToolBuiltIn = useCallback(
+    (starter: IStarterInfo) => discoveredTools[starter.id]?.custom !== true,
+    [discoveredTools],
+  );
+
   const isToolPinned = useCallback(
     (starter: IStarterInfo) => pinnedToolsMap[starter.id] === true,
     [pinnedToolsMap],
@@ -154,5 +159,6 @@ export const useToolsData = () => {
     isToolValid,
     isToolRunning,
     isToolHidden,
+    isToolBuiltIn,
   };
 };

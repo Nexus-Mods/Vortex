@@ -34,6 +34,7 @@ export const useToolsPage = () => {
     discoveredTools,
     primaryTool,
     isToolHidden,
+    isToolBuiltIn,
   } = data;
 
   // ── Edit dialog state ─────────────────────────────────────────────────
@@ -107,13 +108,35 @@ export const useToolsPage = () => {
     [reduxDispatch, primaryTool],
   );
 
-  const removeTool = useCallback(
+  const [toolBeingRemoved, setToolBeingRemoved] = useState<StarterInfo>(undefined);
+
+  const hideOrDeleteTool = useCallback(
     (starter: StarterInfo) => {
       context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
       reduxDispatch(setToolVisible(gameMode, starter.id, false));
     },
     [reduxDispatch, gameMode],
   );
+
+  const removeTool = useCallback(
+    (starter: StarterInfo) => {
+      if (isToolBuiltIn(starter)) {
+        setToolBeingRemoved(starter);
+      } else {
+        hideOrDeleteTool(starter);
+      }
+    },
+    [isToolBuiltIn, hideOrDeleteTool],
+  );
+
+  const confirmRemove = useCallback(() => {
+    if (toolBeingRemoved !== undefined) {
+      hideOrDeleteTool(toolBeingRemoved);
+    }
+    setToolBeingRemoved(undefined);
+  }, [toolBeingRemoved, hideOrDeleteTool]);
+
+  const cancelRemove = useCallback(() => setToolBeingRemoved(undefined), []);
 
   const restoreTool = useCallback(
     (starter: IStarterInfo) => {
@@ -183,6 +206,9 @@ export const useToolsPage = () => {
     addNewTool,
     editTool,
     removeTool,
+    toolBeingRemoved,
+    confirmRemove,
+    cancelRemove,
     restoreTool,
     startTool,
     setToolPrimary,
