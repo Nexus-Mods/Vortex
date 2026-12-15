@@ -6,7 +6,7 @@ import React, {
   useEffect,
   useMemo,
 } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 
 import { setOpenMainPage } from "../actions/session";
 import { useMainPages } from "../hooks/useMainPages";
@@ -20,7 +20,9 @@ import {
 import { builtInPages } from "./builtInPages";
 
 export interface IPagesContext {
+  /** Every registered page for the layout in use, in priority order. */
   mainPages: IMainPage[];
+  /** The id of the page open now. */
   mainPage: string;
 }
 
@@ -45,6 +47,7 @@ const isPageVisible = (page: IMainPage): boolean => {
 
 export const PagesProvider: FC<React.PropsWithChildren<IPagesProviderProps>> = ({ children }) => {
   const dispatch = useDispatch();
+  const store = useStore<IState>();
   const mainPages = useMainPages();
   const mainPage = useSelector(mainPageSelector);
   const activeProfileId = useSelector(activeProfileIdSelector);
@@ -78,9 +81,12 @@ export const PagesProvider: FC<React.PropsWithChildren<IPagesProviderProps>> = (
     [mainPages, useModernLayout],
   );
 
-  // Redirect to first visible page when current page becomes invisible
+  // Redirect to first visible page when current page becomes invisible. The page is read from the
+  // store, not this render: on a game switch the spine, a child, has already moved on from a page
+  // the new game hasn't got, and redirecting from the stale one would undo its choice.
   useEffect(() => {
-    const page = sortedPages.find((iter) => iter.id === mainPage);
+    const currentPage = mainPageSelector(store.getState());
+    const page = sortedPages.find((iter) => iter.id === currentPage);
     if (page !== undefined && !isPageVisible(page)) {
       // When no game/profile is active, redirect to the dashboard rather than
       // the first visible page (which could be the Games page)
@@ -98,7 +104,7 @@ export const PagesProvider: FC<React.PropsWithChildren<IPagesProviderProps>> = (
         dispatch(setOpenMainPage(firstVisible.id, false));
       }
     }
-  }, [mainPage, sortedPages, activeProfileId, activeGameId, profilesVisible, dispatch]);
+  }, [mainPage, sortedPages, activeProfileId, activeGameId, profilesVisible, dispatch, store]);
 
   const contextValue = useMemo(
     () => ({
