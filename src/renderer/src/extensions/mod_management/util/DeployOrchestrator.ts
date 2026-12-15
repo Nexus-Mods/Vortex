@@ -48,7 +48,7 @@ import {
   type RolledBackResult,
   type RunOptions,
 } from "./apply/apply";
-import type { JournalPhase, JournalStorage } from "./apply/journal";
+import type { JournalPhase, JournalRun } from "./apply/journal";
 import {
   readDeployedGeneratedFiles,
   saveDeployedGeneratedFiles,
@@ -399,8 +399,8 @@ function settleFailureCauseOf(
 export interface SettleLeftoverDeploymentOptions {
   /** the game's journal file by default */
   journalFile?: string;
-  /** the storage at `journalFile` by default */
-  journal?: JournalStorage;
+  /** the journal at `journalFile` by default */
+  journal?: JournalRun;
   onProgress?: RunOptions["onProgress"];
   /** `fileMD5` by default */
   hashOf?: RunOptions["hashOf"];
@@ -458,8 +458,8 @@ export async function settleLeftoverDeployment(
 /** The overrides of a purge's run; each defaults to the game's own. */
 export interface PlanAndApplyPurgeOptions {
   journalFile?: string;
-  /** the storage at `journalFile` by default */
-  journal?: JournalStorage;
+  /** the journal at `journalFile` by default */
+  journal?: JournalRun;
   keptFolder?: string;
   onProgress?: RunOptions["onProgress"];
 }
@@ -686,8 +686,8 @@ export class DeployOrchestrator {
   public async planAndApplyDeployment(
     profileId: VortexProfileId,
     mergeResult: Record<VortexModTypeId, IMergeResultByType>,
-    journal: JournalStorage,
-    /** where `journal` keeps the journal, for the failure messages */
+    journal: JournalRun,
+    /** the file `journal` is in, for the failure messages */
     journalFile: string,
     keptFolder: string,
     onProgress?: RunOptions["onProgress"],
@@ -752,8 +752,8 @@ export class DeployOrchestrator {
   async #applyPlanned(
     planned: PlannedDeployment,
     runKind: ApplyRunKind,
-    journal: JournalStorage,
-    /** where `journal` keeps the journal, for the failure messages */
+    journal: JournalRun,
+    /** the file `journal` is in, for the failure messages */
     journalFile: string,
     keptFolder: string,
     onProgress: RunOptions["onProgress"],

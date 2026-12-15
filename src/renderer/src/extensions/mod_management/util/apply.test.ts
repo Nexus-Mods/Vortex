@@ -9,7 +9,6 @@ import {
 } from "@vortex/shared/filesystem";
 import { describe, expect, test, vi } from "vitest";
 
-import { newJournal, startJournal, unreadableJournal } from "@/test-utils/journal";
 import { makeGeneratedFileSource, makeNexusFileSource } from "@/test-utils/lockfileBuilders";
 import {
   makeAddOperation,
@@ -29,7 +28,8 @@ import {
   type StagedFiles,
 } from "./apply/apply";
 import { FIXTURE_FOLDER_TAG, FixtureFS, stagedContentHasher } from "./apply/fixtureDisk";
-import { JournalPhase, JournalReadStatus, readJournal, type JournalStorage } from "./apply/journal";
+import { JournalPhase, JournalReadStatus, type JournalRun } from "./apply/journal";
+import { heldAtFinish, mockJournalRun, mockUnreadableJournalRun } from "./apply/mockJournalRun";
 
 const ROOT = "/fixture-root";
 const GAME = `${ROOT}/game`;
@@ -128,7 +128,7 @@ function heldTaggedFolder() {
 
 const removeInHeldFolder = (
   fs: FileSystem,
-  journal: JournalStorage,
+  journal: JournalRun,
   recordDeployment?: () => Promise<void>,
 ) =>
   apply([remove("SkyUI/a.dll")], {
@@ -159,13 +159,13 @@ async function snapshot(fs: FileSystem): Promise<Record<string, string>> {
 }
 
 /** Recognises no staged content, so a copy is never ours. */
-const optionsOn = (fs: FileSystem, journal: JournalStorage): RunOptions => ({
+const optionsOn = (fs: FileSystem, journal: JournalRun): RunOptions => ({
   fs,
   journal,
   hashOf: stagedContentHasher(fs, {}),
 });
 
-const runApply = (fs: FileSystem, operations: readonly Operation[], journal: JournalStorage) =>
+const runApply = (fs: FileSystem, operations: readonly Operation[], journal: JournalRun) =>
   apply(operations, {
     ...optionsOn(fs, journal),
     backupPathOf,
@@ -173,7 +173,7 @@ const runApply = (fs: FileSystem, operations: readonly Operation[], journal: Jou
     stagedFiles,
   });
 
-const journalStatusOf = async (journal: JournalStorage) => (await readJournal(journal)).status;
+const journalStatusOf = async (journal: JournalRun) => (await journal.read()).status;
 
 function expectStatus<S extends ResumeResult["status"]>(
   result: ResumeResult,
@@ -195,7 +195,7 @@ describe("apply", () => {
       filePath.path === inGame(files[3]) ? Promise.reject(busy()) : deleteFile(filePath),
     );
 
-    const result = await runApply(fs, files.map(remove), await newJournal());
+    const result = await runApply(fs, files.map(remove), mockJournalRun());
 
     expectStatus(result, ApplyStatus.RolledBack);
     expect(result.failedAt?.index).toBe(3);
@@ -217,7 +217,7 @@ describe("apply", () => {
     const result = await runApply(
       fs,
       [add("p/q/a.dll"), add("p/b.dll"), add("missing.dll")],
-      await newJournal(),
+      mockJournalRun(),
     );
 
     expectStatus(result, ApplyStatus.RolledBack);
@@ -226,8 +226,8 @@ describe("apply", () => {
 
   test("keeps a finished run when its journal can't be removed, for a resume to end", async () => {
     const fs = seed({ staged: ["a.dll"] });
-    const journal = await newJournal();
-    const failing = { ...journal, remove: () => Promise.reject(new Error("held by a scanner")) };
+    const journal = mockJournalRun();
+    const failing = heldAtFinish(journal);
 
     const result = await runApply(fs, [add("a.dll")], failing);
 
@@ -243,7 +243,7 @@ describe("apply", () => {
     const onProgress = vi.fn<NonNullable<RunOptions["onProgress"]>>();
 
     await apply([add("a.dll"), add("b.dll"), add("c.dll")], {
-      ...optionsOn(fs, await newJournal()),
+      ...optionsOn(fs, mockJournalRun()),
       backupPathOf,
       keptPathOf,
       stagedFiles,
@@ -262,7 +262,7 @@ describe("apply", () => {
     const onProgress = vi.fn<NonNullable<RunOptions["onProgress"]>>();
 
     const result = await apply([add("a.dll"), add("missing.dll"), add("b.dll")], {
-      ...optionsOn(fs, await newJournal()),
+      ...optionsOn(fs, mockJournalRun()),
       backupPathOf,
       keptPathOf,
       stagedFiles,
@@ -282,7 +282,7 @@ describe("apply", () => {
     const fs = seed({ staged: ["a.dll"] });
 
     const running = apply([add("a.dll")], {
-      ...optionsOn(fs, await newJournal()),
+      ...optionsOn(fs, mockJournalRun()),
       backupPathOf,
       keptPathOf,
       stagedFiles,
@@ -298,7 +298,7 @@ describe("apply", () => {
 
   test("records its deployment from its operations once they ran, before its journal ends", async () => {
     const fs = seed({ staged: ["a.dll"] });
-    const journal = await newJournal();
+    const journal = mockJournalRun();
     const recorded: unknown[] = [];
 
     const result = await apply([add("a.dll")], {
@@ -327,7 +327,7 @@ describe("apply", () => {
 
   test("keeps a run whose deployment can't be recorded, for a resume to record", async () => {
     const fs = seed({ staged: ["a.dll"] });
-    const journal = await newJournal();
+    const journal = mockJournalRun();
     const recorded: unknown[] = [];
 
     const result = await apply([add("a.dll")], {
@@ -354,7 +354,7 @@ describe("apply", () => {
     const recorded: unknown[] = [];
 
     const result = await apply([add("a.dll"), add("missing.dll")], {
-      ...optionsOn(fs, await newJournal()),
+      ...optionsOn(fs, mockJournalRun()),
       backupPathOf,
       keptPathOf,
       stagedFiles,
@@ -369,7 +369,7 @@ describe("apply", () => {
     const { tagPath, withDeployedFile } = heldTaggedFolder();
     const fs = await withDeployedFile();
 
-    const result = await removeInHeldFolder(fs, await newJournal());
+    const result = await removeInHeldFolder(fs, mockJournalRun());
 
     expectStatus(result, ApplyStatus.Applied);
     const after = await snapshot(fs);
@@ -383,7 +383,7 @@ describe("apply", () => {
     fs.tagWritesFail = true;
     const recordDeployment = vi.fn(() => Promise.resolve());
 
-    const result = await removeInHeldFolder(fs, await newJournal(), recordDeployment);
+    const result = await removeInHeldFolder(fs, mockJournalRun(), recordDeployment);
 
     expectStatus(result, ApplyStatus.Applied);
     expect(recordDeployment).toHaveBeenCalledOnce();
@@ -393,8 +393,8 @@ describe("apply", () => {
     const { withDeployedFile } = heldTaggedFolder();
     const fs = await withDeployedFile();
     fs.tagWritesFail = true;
-    const journal = await newJournal();
-    const failing = { ...journal, remove: () => Promise.reject(new Error("held by a scanner")) };
+    const journal = mockJournalRun();
+    const failing = heldAtFinish(journal);
     expectStatus(await removeInHeldFolder(fs, failing), ApplyStatus.Unfinished);
     fs.isHeld = false;
     fs.tagWritesFail = false;
@@ -411,8 +411,8 @@ describe("apply", () => {
     const { tagPath, withDeployedFile } = heldTaggedFolder();
     const fs = await withDeployedFile();
     fs.tagWritesFail = true;
-    const journal = await newJournal();
-    const failing = { ...journal, remove: () => Promise.reject(new Error("held by a scanner")) };
+    const journal = mockJournalRun();
+    const failing = heldAtFinish(journal);
     expectStatus(await removeInHeldFolder(fs, failing), ApplyStatus.Unfinished);
     fs.isHeld = false;
     fs.tagWritesFail = false;
@@ -436,7 +436,7 @@ describe("apply", () => {
     const before = await snapshot(fs);
 
     const result = await apply([remove("a.dll")], {
-      ...optionsOn(fs, await newJournal()),
+      ...optionsOn(fs, mockJournalRun()),
       backupPathOf,
       keptPathOf: () => keptPath,
       stagedFiles,
@@ -458,7 +458,7 @@ describe("apply", () => {
     });
 
     const result = await apply([makeAddOperation({ file })], {
-      ...optionsOn(fs, await newJournal()),
+      ...optionsOn(fs, mockJournalRun()),
       hashOf: stagedContentHasher(fs, { "plugins.txt": inStaging("plugins.txt") }),
       backupPathOf,
       keptPathOf,
@@ -475,7 +475,7 @@ describe("apply", () => {
     test("a staged path its journal couldn't read back", async () => {
       const fs = seed({ staged: ["a.dll"] });
       const before = await snapshot(fs);
-      const journal = await newJournal();
+      const journal = mockJournalRun();
 
       const result = await apply([add("a.dll")], {
         ...optionsOn(fs, journal),
@@ -493,8 +493,8 @@ describe("apply", () => {
     test("a journal in progress", async () => {
       const fs = seed({ staged: ["a.dll"] });
       const before = await snapshot(fs);
-      const journal = await newJournal();
-      await (await startJournal(journal, [], RUN_ID)).close();
+      const journal = mockJournalRun();
+      await journal.start([], RUN_ID);
 
       const result = await runApply(fs, [add("a.dll")], journal);
 
@@ -506,9 +506,12 @@ describe("apply", () => {
     test("a journal another run started after this one looked", async () => {
       const fs = seed({ staged: ["a.dll"] });
       const before = await snapshot(fs);
-      const journal = await newJournal();
-      await (await startJournal(journal, [], RUN_ID)).close();
-      const lookedTooEarly = { ...journal, read: () => Promise.resolve(undefined) };
+      const journal = mockJournalRun();
+      await journal.start([], RUN_ID);
+      const lookedTooEarly = {
+        ...journal,
+        read: () => Promise.resolve({ status: JournalReadStatus.None }),
+      };
 
       const result = await runApply(fs, [add("a.dll")], lookedTooEarly);
 
@@ -519,7 +522,7 @@ describe("apply", () => {
 
     test("a journal that can't be read, keeping it", async () => {
       const fs = seed({ staged: ["a.dll"] });
-      const journal = await unreadableJournal();
+      const journal = mockUnreadableJournalRun();
 
       const result = await runApply(fs, [add("a.dll")], journal);
 
@@ -535,13 +538,13 @@ describe.each([
   ["rollback", rollback],
 ])("%s", (_name, settle) => {
   test("has nothing to do without a journal", async () => {
-    const result = await settle(optionsOn(seed({}), await newJournal()));
+    const result = await settle(optionsOn(seed({}), mockJournalRun()));
 
     expectStatus(result, ApplyStatus.NothingToDo);
   });
 
   test("refuses a journal that can't be read, keeping it", async () => {
-    const journal = await unreadableJournal();
+    const journal = mockUnreadableJournalRun();
 
     const result = await settle(optionsOn(seed({}), journal));
 
@@ -554,20 +557,19 @@ describe.each([
 describe("resumeApply", () => {
   test("a resumed rollback reports its progress from the steps already undone", async () => {
     const fs = seed({ staged: ["a.dll", "b.dll"] });
-    const journal = await newJournal();
-    const writer = await startJournal(
-      journal,
+    const journal = mockJournalRun();
+    await journal.start(
       [
         { operation: add("a.dll"), stagedPath: inStaging("a.dll") },
         { operation: add("b.dll"), stagedPath: inStaging("b.dll") },
       ],
       RUN_ID,
     );
-    await writer.markChanging(0);
-    await writer.markChanging(1);
-    await writer.startRollback();
-    await writer.markUndone(1);
-    await writer.close();
+    await journal.markChanging(0);
+    await journal.markChanging(1);
+    await journal.startRollback();
+    await journal.markUndone(1);
+    await journal.close();
     const onProgress = vi.fn<NonNullable<RunOptions["onProgress"]>>();
 
     expectStatus(
@@ -583,13 +585,9 @@ describe("resumeApply", () => {
       other: { [inGame("a.dll")]: "someone else's", [backupOf("a.dll")]: "original" },
     });
     const before = await snapshot(fs);
-    const journal = await newJournal();
-    const writer = await startJournal(
-      journal,
-      [{ operation: restore("a.dll"), backupPath: backupOf("a.dll") }],
-      RUN_ID,
-    );
-    await writer.close();
+    const journal = mockJournalRun();
+    await journal.start([{ operation: restore("a.dll"), backupPath: backupOf("a.dll") }], RUN_ID);
+    await journal.close();
 
     expectStatus(await resumeApply(optionsOn(fs, journal)), ApplyStatus.RolledBack);
 
@@ -602,16 +600,15 @@ describe("resumeApply", () => {
   ])("reports a file a REMOVE kept %s", async (_, markedDone) => {
     const keptPath = keptPathOf(inGame("a.dll"), RUN_ID, 0);
     const fs = seed({ staged: ["a.dll"], other: { [keptPath]: "my edit" } });
-    const journal = await newJournal();
-    const writer = await startJournal(
-      journal,
+    const journal = mockJournalRun();
+    await journal.start(
       [{ operation: remove("a.dll"), stagedPath: inStaging("a.dll"), keptPath }],
       RUN_ID,
     );
     if (markedDone) {
-      await writer.markDone(0, true);
+      await journal.markDone(0, true);
     }
-    await writer.close();
+    await journal.close();
 
     const result = await resumeApply(optionsOn(fs, journal));
 
@@ -624,14 +621,10 @@ describe("resumeApply", () => {
   test("finishes a rollback rather than run it forward", async () => {
     const fs = seed({ staged: ["a.dll"] });
     const before = await snapshot(fs);
-    const journal = await newJournal();
-    const writer = await startJournal(
-      journal,
-      [{ operation: add("a.dll"), stagedPath: inStaging("a.dll") }],
-      RUN_ID,
-    );
-    await writer.startRollback();
-    await writer.close();
+    const journal = mockJournalRun();
+    await journal.start([{ operation: add("a.dll"), stagedPath: inStaging("a.dll") }], RUN_ID);
+    await journal.startRollback();
+    await journal.close();
 
     expectStatus(await resumeApply(optionsOn(fs, journal)), ApplyStatus.RolledBack);
 
@@ -643,15 +636,14 @@ describe("resumeApply", () => {
 describe("rollback", () => {
   test("leaves a folder the run created when something else is in it", async () => {
     const fs = seed({ other: { [inGame("new/mine.txt")]: "mine" } });
-    const journal = await newJournal();
-    const writer = await startJournal(
-      journal,
+    const journal = mockJournalRun();
+    await journal.start(
       [{ operation: add("new/a.dll"), stagedPath: inStaging("new/a.dll") }],
       RUN_ID,
     );
-    await writer.markChanging(0);
-    await writer.recordFolder(0, inGame("new"));
-    await writer.close();
+    await journal.markChanging(0);
+    await journal.recordFolder(0, inGame("new"));
+    await journal.close();
 
     expectStatus(await rollback(optionsOn(fs, journal)), ApplyStatus.RolledBack);
 
@@ -660,15 +652,11 @@ describe("rollback", () => {
 
   test("fails and keeps the journal when an ADD's destination is no longer ours", async () => {
     const fs = seed({ staged: ["a.dll"], other: { [inGame("a.dll")]: "someone else's" } });
-    const journal = await newJournal();
-    const writer = await startJournal(
-      journal,
-      [{ operation: add("a.dll"), stagedPath: inStaging("a.dll") }],
-      RUN_ID,
-    );
-    await writer.markChanging(0);
-    await writer.markDone(0);
-    await writer.close();
+    const journal = mockJournalRun();
+    await journal.start([{ operation: add("a.dll"), stagedPath: inStaging("a.dll") }], RUN_ID);
+    await journal.markChanging(0);
+    await journal.markDone(0);
+    await journal.close();
 
     const result = await rollback(optionsOn(fs, journal));
 

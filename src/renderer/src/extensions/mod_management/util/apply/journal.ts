@@ -11,23 +11,6 @@ import { z } from "zod";
 type MutuallyAssignable<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Assert<T extends true> = T;
 
-/**
- * Where a journal is kept: what an awaited call wrote survives a kill and is flushed to disk; a
- * power cut may undo the latest create, write or remove.
- */
-export interface JournalStorage {
-  /** the whole journal, or undefined when there is none */
-  read(): Promise<Uint8Array | undefined>;
-  /** writes the journal atomically unless there is one already; resolves false when there is */
-  create(contents: Uint8Array): Promise<boolean>;
-  /** replaces the journal atomically */
-  write(contents: Uint8Array): Promise<void>;
-  append(contents: Uint8Array): Promise<void>;
-  /** called once closed; does nothing when there is no journal */
-  remove(): Promise<void>;
-  close(): Promise<void>;
-}
-
 /** One step of a run; progress names it by its position. */
 export interface JournalEntry {
   operation: Operation;
@@ -103,14 +86,34 @@ export const JournalReadStatus = {
   Found: "found",
 } as const;
 
+/** A journal read back. */
+export interface FoundRead {
+  status: typeof JournalReadStatus.Found;
+  journal: Journal;
+  /** the journal without its torn last line, when a kill left one */
+  withoutTornLine?: Uint8Array;
+}
+
 export type JournalRead =
   | { status: typeof JournalReadStatus.None }
   | { status: typeof JournalReadStatus.Invalid }
-  | { status: typeof JournalReadStatus.Found; journal: Journal; bytes: Uint8Array };
+  | FoundRead;
 
-/** Appends to a run's journal. */
-export interface JournalWriter {
-  readonly runId: string;
+/**
+ * The journal of apply's runs, kept in one place: what an awaited call recorded survives a kill
+ * and is flushed to disk; a power cut may undo the latest call.
+ */
+export interface JournalRun {
+  /** a journal that can't be read is reported and left in place */
+  read(): Promise<JournalRead>;
+  /** starts a run; false when a journal is already there */
+  start(
+    entries: readonly JournalEntry[],
+    runId: string,
+    details?: JournalHeaderDetails,
+  ): Promise<boolean>;
+  /** continues the run just read, first removing a torn last line */
+  resume(read: FoundRead): Promise<void>;
   /** called before the entry first changes the disk */
   markChanging(index: number): Promise<void>;
   /** `kept` when the entry set its file aside */
@@ -121,14 +124,14 @@ export interface JournalWriter {
   startRollback(): Promise<void>;
   markUndone(index: number): Promise<void>;
   close(): Promise<void>;
-  /** removes the journal, the last step of a run */
+  /** removes the journal, the last step of a run; does nothing when there is none */
   finish(): Promise<void>;
 }
 
 const JOURNAL_VERSION = 3;
 const NEWLINE = 0x0a;
 
-const LineType = {
+export const LineType = {
   Header: "header",
   Changing: "changing",
   Done: "done",
@@ -179,6 +182,9 @@ const progressSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal(LineType.Phase), phase: z.enum(JournalPhase) }),
 ]);
+
+/** A line a run appends to its journal as it progresses. */
+export type ProgressLine = z.input<typeof progressSchema>;
 
 const parseLine = <T>(schema: z.ZodType<T>, line: string): T | undefined => {
   try {
@@ -263,78 +269,43 @@ function parseJournal(text: string): Journal | undefined {
   };
 }
 
-const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-
 const encodeLines = (lines: readonly object[]): Uint8Array =>
   new TextEncoder().encode(lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
 
-const writerFor = (storage: JournalStorage, runId: string): JournalWriter => {
-  const append = (line: object) => storage.append(encodeLines([line]));
-  return {
-    runId,
-    markChanging: (index) => append({ type: LineType.Changing, index }),
-    markDone: (index, kept) =>
-      append(kept === true ? { type: LineType.Done, index, kept } : { type: LineType.Done, index }),
-    recordFolder: (index, folderPath) => append({ type: LineType.Folder, index, path: folderPath }),
-    recordRemovedFolder: (folder) => append({ type: LineType.RemovedFolder, ...folder }),
-    startRollback: () => append({ type: LineType.Phase, phase: JournalPhase.RollingBack }),
-    markUndone: (index) => append({ type: LineType.Undone, index }),
-    close: () => storage.close(),
-    finish: async () => {
-      await storage.close();
-      await storage.remove();
-    },
-  };
-};
-
-/** Starts a run; undefined when a journal is already there. */
-export async function createJournal(
-  storage: JournalStorage,
+/** A new journal: the run's header and entries. */
+export const encodeJournal = (
   entries: readonly JournalEntry[],
   runId: string,
-  headerDetails: JournalHeaderDetails = {},
-): Promise<JournalWriter | undefined> {
-  const header = {
-    type: LineType.Header,
-    version: JOURNAL_VERSION,
-    runId,
-    count: entries.length,
-    ...headerDetails,
-  };
-  return (await storage.create(encodeLines([header, ...entries])))
-    ? writerFor(storage, runId)
-    : undefined;
-}
+  details: JournalHeaderDetails = {},
+): Uint8Array =>
+  encodeLines([
+    {
+      type: LineType.Header,
+      version: JOURNAL_VERSION,
+      runId,
+      count: entries.length,
+      ...details,
+    },
+    ...entries,
+  ]);
 
-/** A journal that can't be read is reported and left in place. */
-export async function readJournal(storage: JournalStorage): Promise<JournalRead> {
-  const bytes = await storage.read();
+export const encodeProgress = (line: ProgressLine): Uint8Array => encodeLines([line]);
+
+/** Reads a journal from its bytes; undefined when there is none. */
+export function decodeJournal(bytes: Uint8Array | undefined): JournalRead {
   if (bytes === undefined) {
     return { status: JournalReadStatus.None };
   }
-  const journal = parseJournal(decode(bytes));
-  return journal === undefined
-    ? { status: JournalReadStatus.Invalid }
-    : { status: JournalReadStatus.Found, journal, bytes };
-}
-
-/** Continues an interrupted run. */
-export async function openJournal(storage: JournalStorage): Promise<JournalWriter> {
-  const read = await readJournal(storage);
-  if (read.status !== JournalReadStatus.Found) {
-    throw new Error("the journal can't be read");
+  const journal = parseJournal(new TextDecoder().decode(bytes));
+  if (journal === undefined) {
+    return { status: JournalReadStatus.Invalid };
   }
-  return continueJournal(storage, read);
-}
-
-/** Continues the run just read, first removing a torn last line. */
-export async function continueJournal(
-  storage: JournalStorage,
-  { journal, bytes }: Extract<JournalRead, { status: typeof JournalReadStatus.Found }>,
-): Promise<JournalWriter> {
-  const complete = bytes.subarray(0, bytes.lastIndexOf(NEWLINE) + 1);
-  if (complete.length < bytes.length) {
-    await storage.write(complete);
-  }
-  return writerFor(storage, journal.runId);
+  const completeLength = bytes.lastIndexOf(NEWLINE) + 1;
+  return completeLength < bytes.length
+    ? {
+        status: JournalReadStatus.Found,
+        journal,
+        withoutTornLine: bytes.subarray(0, completeLength),
+      }
+    : { status: JournalReadStatus.Found, journal };
 }
