@@ -20,9 +20,7 @@ import {
 import { builtInPages } from "./builtInPages";
 
 export interface IPagesContext {
-  /** Every registered page for the layout in use, in priority order. */
   mainPages: IMainPage[];
-  /** The id of the page open now. */
   mainPage: string;
 }
 

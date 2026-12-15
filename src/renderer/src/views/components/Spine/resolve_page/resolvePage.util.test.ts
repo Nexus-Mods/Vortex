@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { IMainPage } from "@/types/IMainPage";
+
 import { resolvePage } from "./resolvePage.util";
+
+/** Pages with only the ids `resolvePage` reads. */
+const pagesWith = (ids: string[]) => ids.map((id) => ({ id }) as IMainPage);
 
 describe("resolvePage", () => {
   it.each([
@@ -21,6 +26,6 @@ describe("resolvePage", () => {
     ],
     ["load order where the context has none", ["Browse", "Mods"], "generic-loadorder", undefined],
   ])("%s", (_, pageIds, pageId, expected) => {
-    expect(resolvePage({ pageIds, pageId })).toBe(expected);
+    expect(resolvePage({ pages: pagesWith(pageIds), pageId })).toBe(expected);
   });
 });

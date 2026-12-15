@@ -50,22 +50,26 @@ export interface ISelectGameOptions {
   page?: string;
 }
 
+/** A game picked in the spine that isn't active yet, and the page to open once it is. */
+interface IPendingGame {
+  /** The game being switched to. */
+  gameId: VortexGameId;
+  /** The page to open, if any; Browse when the game hasn't got it. */
+  page?: string;
+  /** Whether the page was asked for, so it opens without being remembered. */
+  asked: boolean;
+}
+
 interface ISpineContext {
-  /** What the spine has selected: Home, a game, or Downloads. */
   selection: SpineSelection;
-  /** The pages listed for the selection. */
   visiblePages: IMainPage[];
   /** When selection is "downloads", the game to filter by (null = all) */
   downloadGameFilter: string | null;
-  /** Opens Home on the page last chosen there. */
   selectHome: () => void;
   /** Opens a game on the page last chosen in a game, switching to it first. */
   selectGame: (gameId: VortexGameId, options?: ISelectGameOptions) => void;
-  /** Opens Downloads, filtered to a game when one is given. */
   selectDownloads: (gameId?: string) => void;
-  /** Changes the game Downloads is filtered by. */
   setDownloadGameFilter: (gameId: string | null) => void;
-  /** Opens a page outside any game, such as Settings. */
   selectGlobalPage: (pageId: string) => void;
 }
 
@@ -191,15 +195,12 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
     (pages: IMainPage[], gameId?: VortexGameId): string | undefined => {
       const pageId = storedPage(apiRef.current.getState(), gameId);
       // Skip a page that's gone or hidden.
-      return resolvePage({ pageIds: pages.map((p) => p.id), pageId });
+      return resolvePage({ pages, pageId });
     },
     [],
   );
 
-  // A game picked in the spine that isn't active yet, and the page to open once it is.
-  const pendingGameRef = useRef<
-    { gameId: VortexGameId; page?: string; asked: boolean } | undefined
-  >(undefined);
+  const pendingGameRef = useRef<IPendingGame | undefined>(undefined);
 
   // A page opened because the chosen one can't be shown. Not saved, so the choice survives.
   const fallbackPageRef = useRef<string | undefined>(undefined);
@@ -288,7 +289,7 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
     }
 
     // Check against the new game's pages.
-    const remembered = resolvePage({ pageIds: gamePages.map((p) => p.id), pageId: pending.page });
+    const remembered = resolvePage({ pages: gamePages, pageId: pending.page });
     if (remembered === undefined && defaultGamePage === undefined) {
       return;
     }
@@ -352,7 +353,7 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
       }
 
       pendingGameRef.current = undefined;
-      const remembered = resolvePage({ pageIds: gamePages.map((p) => p.id), pageId: page });
+      const remembered = resolvePage({ pages: gamePages, pageId: page });
       if (remembered !== undefined || defaultGamePage !== undefined) {
         openPage(remembered ?? defaultGamePage, remembered === undefined || asked);
       }
