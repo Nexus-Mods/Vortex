@@ -2,7 +2,10 @@ import { useCallback, useContext, useState } from "react";
 import { useDispatch } from "react-redux";
 import { generate as shortid } from "shortid";
 
-import { setToolVisible } from "../../../extensions/gamemode_management/actions/settings";
+import {
+  hideBuiltInTool,
+  setToolVisible,
+} from "../../../extensions/gamemode_management/actions/settings";
 import {
   setPrimaryTool,
   setToolOrder,
@@ -110,31 +113,25 @@ export const useToolsPage = () => {
 
   const [toolBeingRemoved, setToolBeingRemoved] = useState<StarterInfo>(undefined);
 
-  const hideOrDeleteTool = useCallback(
-    (starter: StarterInfo) => {
-      context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
-      reduxDispatch(setToolVisible(gameMode, starter.id, false));
-    },
-    [reduxDispatch, gameMode],
-  );
-
   const removeTool = useCallback(
     (starter: StarterInfo) => {
       if (isToolBuiltIn(starter)) {
         setToolBeingRemoved(starter);
       } else {
-        hideOrDeleteTool(starter);
+        context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
+        reduxDispatch(setToolVisible(gameMode, starter.id, false));
       }
     },
-    [isToolBuiltIn, hideOrDeleteTool],
+    [isToolBuiltIn, reduxDispatch, gameMode],
   );
 
   const confirmRemove = useCallback(() => {
     if (toolBeingRemoved !== undefined) {
-      hideOrDeleteTool(toolBeingRemoved);
+      context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
+      reduxDispatch(hideBuiltInTool(gameMode, toolBeingRemoved.id));
     }
     setToolBeingRemoved(undefined);
-  }, [toolBeingRemoved, hideOrDeleteTool]);
+  }, [toolBeingRemoved, reduxDispatch, gameMode]);
 
   const cancelRemove = useCallback(() => setToolBeingRemoved(undefined), []);
 

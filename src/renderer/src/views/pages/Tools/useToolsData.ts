@@ -88,9 +88,18 @@ export const useToolsData = () => {
     [discoveredTools],
   );
 
+  // Not the custom flag: editing a built-in tool sets that too.
+  const builtInToolIds = useMemo(
+    () =>
+      new Set(
+        (knownGames.find((g) => g.id === gameMode)?.supportedTools ?? []).map((tool) => tool.id),
+      ),
+    [knownGames, gameMode],
+  );
+
   const isToolBuiltIn = useCallback(
-    (starter: IStarterInfo) => discoveredTools[starter.id]?.custom !== true,
-    [discoveredTools],
+    (starter: IStarterInfo) => builtInToolIds.has(starter.id),
+    [builtInToolIds],
   );
 
   const isToolPinned = useCallback(

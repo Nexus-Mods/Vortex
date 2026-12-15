@@ -17,6 +17,25 @@ const defaultState: ISettingsGameMode = {
   confirmTierZero: true,
 };
 
+const withToolHidden = (
+  state: ISettingsGameMode,
+  gameId: string,
+  toolId: string,
+  hidden: boolean,
+): ISettingsGameMode => ({
+  ...state,
+  discovered: {
+    ...state.discovered,
+    [gameId]: {
+      ...state.discovered[gameId],
+      tools: {
+        ...state.discovered[gameId]?.tools,
+        [toolId]: { ...state.discovered[gameId]?.tools?.[toolId], hidden },
+      },
+    },
+  },
+});
+
 /**
  * reducer for changes to the discovered games
  */
@@ -129,24 +148,10 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
         discovered: { ...state.discovered, [payload.gameId]: { ...game, tools } },
       };
     } else {
-      return {
-        ...state,
-        discovered: {
-          ...state.discovered,
-          [payload.gameId]: {
-            ...state.discovered[payload.gameId],
-            tools: {
-              ...state.discovered[payload.gameId]?.tools,
-              [payload.toolId]: {
-                ...state.discovered[payload.gameId]?.tools?.[payload.toolId],
-                hidden: !payload.visible,
-              },
-            },
-          },
-        },
-      };
+      return withToolHidden(state, payload.gameId, payload.toolId, !payload.visible);
     }
   },
+  hideBuiltInTool: (state, payload) => withToolHidden(state, payload.gameId, payload.toolId, true),
   setGameParameters: (state, payload) =>
     state.discovered[payload.gameId] === undefined
       ? state

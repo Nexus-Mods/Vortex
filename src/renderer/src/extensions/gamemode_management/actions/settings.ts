@@ -1,3 +1,4 @@
+import type { VortexGameId } from "@vortex/shared";
 import { createAction } from "redux-act";
 
 import type { IDiscoveredTool } from "../../../types/IDiscoveredTool";
@@ -51,6 +52,15 @@ export const setToolVisible = createAction(
     toolId,
     visible,
   }),
+);
+
+/**
+ * hide a tool the game supports, keeping its settings. Unlike setToolVisible this never deletes,
+ * because a built-in tool the user edited is marked custom too
+ */
+export const hideBuiltInTool = createAction(
+  "HIDE_BUILT_IN_TOOL",
+  (gameId: VortexGameId, toolId: string) => ({ gameId, toolId }),
 );
 
 /**

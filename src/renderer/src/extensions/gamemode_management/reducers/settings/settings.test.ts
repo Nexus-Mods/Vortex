@@ -1,8 +1,9 @@
+import { VortexGameId } from "@vortex/shared";
 import { describe, it, expect } from "vitest";
 
 import { makeDiscoveredTool } from "../../../../test-utils/builders";
 import type { ISettingsGameMode } from "../../../../types/IState";
-import { setToolVisible } from "../../actions/settings";
+import { hideBuiltInTool, setToolVisible } from "../../actions/settings";
 import type { IDiscoveryResult } from "../../types/IDiscoveryResult";
 import { settingsReducer } from "./settings";
 
@@ -98,6 +99,33 @@ describe("setToolVisible", () => {
     );
     expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(false);
     expect(result.discovered.gameId1.tools.toolId1.path).toBe("C:/tools/skse64_loader.exe");
+  });
+});
+
+describe("hideBuiltInTool", () => {
+  it("hides a built-in tool the user edited instead of deleting its settings", () => {
+    const input = makeSettings({
+      gameId1: makeGame({
+        tools: {
+          toolId1: makeDiscoveredTool({ custom: true, path: "C:/tools/skse64_loader.exe" }),
+        },
+      }),
+    });
+    const result = settingsReducer.reducers.HIDE_BUILT_IN_TOOL(
+      input,
+      hideBuiltInTool(VortexGameId("gameId1"), "toolId1").payload,
+    );
+    expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(true);
+    expect(result.discovered.gameId1.tools.toolId1.path).toBe("C:/tools/skse64_loader.exe");
+  });
+
+  it("hides a built-in tool that has no settings yet", () => {
+    const input = makeSettings({ gameId1: makeGame({}) });
+    const result = settingsReducer.reducers.HIDE_BUILT_IN_TOOL(
+      input,
+      hideBuiltInTool(VortexGameId("gameId1"), "toolId1").payload,
+    );
+    expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(true);
   });
 });
 
