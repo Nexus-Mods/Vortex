@@ -18,6 +18,8 @@ import {
 import type { IExtensionApi } from "@/types/IExtensionContext";
 import { Author } from "@/ui/components/author/Author";
 import { Button } from "@/ui/components/button/Button";
+import { Gallery } from "@/ui/components/gallery/Gallery";
+import type { IGalleryImage } from "@/ui/components/gallery/gallery.types";
 import { Pill } from "@/ui/components/pill/Pill";
 import { BBCode } from "@/ui/components/prose/bbcode/BBCode";
 import { TabBar } from "@/ui/components/tabs/TabBar";
@@ -34,7 +36,6 @@ import { useBrowseWebsiteLink } from "../../../hooks/use_browse_website_link/use
 import { useDescriptionImagePlaceholders } from "../../../hooks/use_description_image_placeholders/useDescriptionImagePlaceholders.hook";
 import { useModStatus } from "../../../hooks/use_mod_status/useModStatus.hook";
 import { ModCommentsComingSoon } from "./mod_comments_coming_soon/ModCommentsComingSoon";
-import { type IGalleryImage, ModGallery } from "./mod_gallery/ModGallery";
 import { ModInstallButton } from "./mod_install_button/ModInstallButton";
 import { ModMenu } from "./mod_menu/ModMenu";
 import { ModTags } from "./mod_tags/ModTags";
@@ -47,10 +48,12 @@ interface IModDetailsProps {
   api: IExtensionApi;
   /** The mod picked in the list. */
   mod: ModSummary;
-  /** The mod's pictures, the first shown large to begin with. */
-  gallery: IGalleryImage[];
-  /** Told the picture now shown large, whenever another is picked. */
-  onPick: (image: IGalleryImage) => void;
+  /** The mod's pictures. */
+  images: IGalleryImage[];
+  /** The index of the one shown large. */
+  picked: number;
+  /** Told the index picked, inline or in full screen. */
+  onPick: (index: number) => void;
   /** Asked to move focus back to the list, on Left. */
   onFocusList?: () => void;
 }
@@ -63,10 +66,10 @@ const OWNS_LEFT = 'input, textarea, select, [contenteditable="true"], [role="tab
  * with a Comments tab that sends the user to the website for now. Shows the search's result at
  * once, and the tags and description once the mod's own query has them, with 1-click install of
  * its main file beside the mod page link. Counts switching tabs, opening the mod page and its
- * comments, and the gallery's picks and paging.
+ * comments; the gallery counts its own picks, paging and opening full screen.
  */
 export const ModDetails = forwardRef<HTMLDivElement, IModDetailsProps>(
-  ({ api, mod, gallery, onPick, onFocusList }, ref) => {
+  ({ api, mod, images, picked, onPick, onFocusList }, ref) => {
     const { t } = useTranslation();
     const details = useQuery(modQuery(api, mod.id));
     const tags = details.data?.tags ?? [];
@@ -184,21 +187,15 @@ export const ModDetails = forwardRef<HTMLDivElement, IModDetailsProps>(
           >
             <TabPanel id="details">
               <div className="flex flex-col gap-y-3">
-                <ModGallery
-                  images={gallery}
+                <Gallery
+                  galleryType="mod"
+                  images={images}
                   isAdult={mod.adult}
                   isLoading={details.isPending}
                   key={mod.id}
-                  onPage={(direction) => tracker.trackGalleryPaged({ mod_uid: mod.id, direction })}
-                  onPick={(image, index, input) => {
-                    onPick(image);
-                    tracker.trackGalleryImageSelected({
-                      mod_uid: mod.id,
-                      image_index: index + 1,
-                      image_count: gallery.length,
-                      input,
-                    });
-                  }}
+                  picked={picked}
+                  trackingProperties={{ mod_uid: mod.id }}
+                  onPick={onPick}
                 />
 
                 <div className="@container border-y border-stroke-weak py-4">

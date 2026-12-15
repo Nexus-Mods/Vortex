@@ -38,8 +38,8 @@ export const useModsEnabled = (
     [onSetModsEnabled],
   );
 
-  // From the profile, which a switch changes at once; the mods catch up only once ModList,
-  // after its debounce, rebuilds them.
+  // From the profile, which a switch changes at once; the mods passed in, built from it, catch
+  // up only once the table renders again.
   const modState = useSelector(profileModState);
   const isEnabled = useCallback(
     (mod: IModWithState) => changing.get(mod.id) ?? modState?.[mod.id]?.enabled ?? !!mod.enabled,

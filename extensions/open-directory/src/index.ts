@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, selectors, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import { appDataPath, initGameSupport, settingsPath } from "./gameSupport";
 
@@ -181,8 +181,8 @@ function init(context: types.IExtensionContext) {
   return true;
 }
 
-function getGameInstallPath(state: any, gameId: string): Promise<string> {
-  return new Promise((resolve, reject) => {
+function getGameInstallPath(state: any, gameId: string): Bluebird<string> {
+  return new Bluebird((resolve, reject) => {
     const discoveredPath: string = util.getSafe(
       state,
       ["settings", "gameMode", "discovered", gameId, "path"],

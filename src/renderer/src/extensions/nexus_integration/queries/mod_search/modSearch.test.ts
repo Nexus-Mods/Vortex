@@ -8,7 +8,7 @@ vi.mock("../../nexusV3Client", () => ({
 }));
 
 import type { IExtensionApi } from "@/types/IExtensionContext";
-import { queryClient } from "@/util/queryClient";
+import { queryClient } from "@/util/query_client/queryClient";
 
 import { type ModsSearch, modSearchKeys, modSearchQuery } from "./modSearch.query";
 

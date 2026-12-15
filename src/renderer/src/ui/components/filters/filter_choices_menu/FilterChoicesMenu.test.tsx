@@ -81,9 +81,24 @@ describe("FilterChoicesMenu", () => {
   });
 
   it("says why there's nothing to pick from when there's nothing", () => {
-    render(<FilterChoicesMenu {...props({ choices: [], emptyLabel: "Loading categories" })} />);
+    render(<FilterChoicesMenu {...props({ choices: [], emptyLabel: "Nothing in use" })} />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Loading categories");
+    expect(screen.getByTestId("filter-no-matches")).toBeInTheDocument();
+  });
+
+  it("shows how the choices are loading in their place, rather than why there are none", () => {
+    render(
+      <FilterChoicesMenu
+        {...props({
+          choices: [],
+          emptyLabel: "Nothing in use",
+          loadStatus: { status: "loading", label: "Loading" },
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId("filter-load-status")).toHaveAttribute("data-status", "loading");
+    expect(screen.queryByTestId("filter-no-matches")).toBeNull();
   });
 
   it("says only why there's nothing to pick from when there's nothing to search", async () => {
@@ -244,6 +259,22 @@ describe("FilterChoicesMenu, nested", () => {
     await openSubmenu("Armour");
 
     expect(rowsOf("Armour")).toEqual(rowsLabelled(["Armour", "Heavy", "Light"]));
+  });
+
+  it("sets a submenu's own choice apart from those under it with a divider", async () => {
+    await renderNested();
+
+    const submenu = await openSubmenu("Armour");
+    const [own, ...under] = submenu.querySelectorAll('[role^="menuitem"]');
+    const divider = submenu.querySelector('[role="separator"]');
+
+    expect(divider).not.toBeNull();
+    expect(own.compareDocumentPosition(divider!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      under.every(
+        (row) => divider!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
   });
 
   it("ticks a choice in a submenu", async () => {

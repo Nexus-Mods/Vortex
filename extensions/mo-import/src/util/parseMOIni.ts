@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { log, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import IniParser, { IniFile, WinapiFormat } from "vortex-parse-ini";
 
 interface IIniSpec {
@@ -63,7 +63,7 @@ function determineGame(
 function parseMOIni(
   games: { [gameId: string]: types.IDiscoveryResult },
   basePath: string,
-): Promise<IMOConfig> {
+): Bluebird<IMOConfig> {
   let normalize: (input: string) => string;
   return util
     .getNormalizeFunc(basePath)
@@ -73,7 +73,7 @@ function parseMOIni(
     })
     .then((file: IniFile<IIniSpec>) => {
       if (Object.keys(file.data).length === 0) {
-        return Promise.reject(
+        return Bluebird.reject(
           new Error(
             "This doesn't look like a portable MO install, " +
               "please check in the instances to the left.",
@@ -105,7 +105,7 @@ function parseMOIni(
         // nop
       }
       try {
-        return Promise.resolve({
+        return Bluebird.resolve({
           game: determineGame(
             games,
             file.data.General.gameName,
@@ -116,12 +116,12 @@ function parseMOIni(
           modPath,
         });
       } catch (err) {
-        return Promise.reject(err);
+        return Bluebird.reject(err);
       }
     })
     .catch((err) => {
       log("warn", "invalid mo inifile", { err: err.message });
-      return Promise.reject(err);
+      return Bluebird.reject(err);
     });
 }
 

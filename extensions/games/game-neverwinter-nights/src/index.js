@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { fs, util } = require("@nexusmods/vortex-api");
@@ -61,7 +61,7 @@ const _MOD_DIRECTORIES = [
 
 function findGame() {
   if (process.platform !== "win32") {
-    return Promise.reject(new Error("Currently only discovered on windows"));
+    return Bluebird.reject(new Error("Currently only discovered on windows"));
   }
   try {
     const instPath = winapi.RegGetValue(
@@ -72,9 +72,9 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
 }
 
@@ -88,7 +88,7 @@ function findGameEE() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByName("Neverwinter Nights: Enhanced Edition", "steam").then(
       (game) => game.gamePath,
@@ -151,19 +151,19 @@ function prepareForModding(discovery, context) {
         },
       ],
     });
-    return Promise.resolve();
+    return Bluebird.resolve();
   };
 
   const rgx = /^Neverwinter Nights$|^Neverwinter Nights.[0-9]$/;
   const testModsPath = () =>
     context === undefined
-      ? Promise.resolve()
+      ? Bluebird.resolve()
       : fs.readdirAsync(path.dirname(modPathEE())).then((entries) => {
           const candidates = entries.filter((entry) => rgx.test(entry));
-          return candidates.length > 1 ? raiseNotif(candidates) : Promise.resolve();
+          return candidates.length > 1 ? raiseNotif(candidates) : Bluebird.resolve();
         });
 
-  return Promise.map(Object.keys(MOD_EXT_DESTINATION), (ext) =>
+  return Bluebird.map(Object.keys(MOD_EXT_DESTINATION), (ext) =>
     fs.ensureDirAsync(
       path.join(context === undefined ? discovery.path : modPathEE(), MOD_EXT_DESTINATION[ext]),
     ),
@@ -235,7 +235,7 @@ function installContent(files) {
       };
     });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testSupportedContent(files, gameId) {
@@ -244,7 +244,7 @@ function testSupportedContent(files, gameId) {
     [NWN_GAME_ID, NWNEE_GAME_ID].indexOf(gameId) !== -1 &&
     files.find((file) => path.extname(file).toLowerCase() in MOD_EXT_DESTINATION) !== undefined &&
     !hasCorrectFolderStructure(files);
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });

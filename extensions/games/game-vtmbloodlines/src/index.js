@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { fs, util } = require("@nexusmods/vortex-api");
@@ -15,9 +15,9 @@ function readRegistryKey(hive, key, name) {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
-    return Promise.resolve(undefined);
+    return Bluebird.resolve(undefined);
   }
 }
 
@@ -26,8 +26,8 @@ function requiresLauncher(gamePath) {
   //  the game's discovery path... Attempt to launch via Steam if
   //  we're able to retrieve the game's information via the Steam wrapper
   return util.GameStoreHelper.findByAppId(STEAM_ID.toString(), "steam")
-    .then((game) => Promise.resolve({ launcher: "steam" }))
-    .catch((err) => Promise.resolve(undefined));
+    .then((game) => Bluebird.resolve({ launcher: "steam" }))
+    .catch((err) => Bluebird.resolve(undefined));
 }
 
 function findGame() {
@@ -46,7 +46,7 @@ function findGame() {
 }
 
 function prepareForModding(discovery) {
-  return Promise.all(
+  return Bluebird.all(
     ["Vampire", "Unofficial_Patch"].map((modPath) =>
       fs.ensureDirWritableAsync(path.join(discovery.path, modPath)),
     ),
@@ -62,8 +62,10 @@ function getUnofficialModPath(api) {
 function isUPModType(api, instructions) {
   return fs
     .readdirAsync(getUnofficialModPath(api))
-    .then((dirEntries) => (dirEntries.length > 0 ? Promise.resolve(true) : Promise.resolve(false)))
-    .catch(() => Promise.resolve(false));
+    .then((dirEntries) =>
+      dirEntries.length > 0 ? Bluebird.resolve(true) : Bluebird.resolve(false),
+    )
+    .catch(() => Bluebird.resolve(false));
 }
 
 function getGameVersion(discoveryPath) {
@@ -71,8 +73,8 @@ function getGameVersion(discoveryPath) {
   return parser.read(path.join(discoveryPath, "version.inf")).then((data) => {
     const version = data?.data?.["Version Info"]?.ExtVersion;
     return version
-      ? Promise.resolve(version)
-      : Promise.reject(new util.DataInvalid("Invalid version file"));
+      ? Bluebird.resolve(version)
+      : Bluebird.reject(new util.DataInvalid("Invalid version file"));
   });
 }
 

@@ -191,6 +191,42 @@ paths:
                     "$ref": "#/components/schemas/GameDlcsResponse"
         "404":
           "$ref": "#/components/responses/GameNotFound"
+  "/games/{game_domain}/mod-categories":
+    get:
+      tags:
+        - mods
+      x-badges:
+        - name: Internal
+      summary: Get mod categories for a game
+      description: Lists the categories a mod for this game can be placed in. Each game has its own set.
+      operationId: getGameModCategories
+      security:
+        - ApiKeyAuth: []
+        - BearerJwtAuth: []
+        - {}
+      parameters:
+        - name: game_domain
+          in: path
+          required: true
+          description: |
+            Game domain name — the human readable game name which appears in URLs on the site
+            e.g. `skyrimspecialedition`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The game's mod categories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/GameModCategoriesResponse"
+        "404":
+          "$ref": "#/components/responses/GameNotFound"
   "/games/{game_domain}/mods/{game_scoped_id}":
     get:
       tags:
@@ -1617,7 +1653,8 @@ paths:
           color: orange
       summary: Search mods
       description: |
-        Search published mods, sorted and optionally filtered by game and by creation or update time.
+        Search published mods, sorted and optionally filtered by game, by category and by creation or
+        update time.
 
         A credential is optional. With one, mods by authors and with tags the user has blocked are
         left out.
@@ -2563,6 +2600,41 @@ components:
         mod_page_url:
           type: string
           description: Canonical URL of the mod page on nexusmods.com.
+    GameModCategoriesResponse:
+      type: object
+      required:
+        - categories
+      properties:
+        categories:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GameModCategory"
+    GameModCategory:
+      type: object
+      description: A category a mod can be placed in.
+      required:
+        - id
+        - game_scoped_id
+        - name
+        - parent_id
+      properties:
+        id:
+          type: string
+          description: The unique identifier for the category.
+          example: "4398046511108"
+        game_scoped_id:
+          type: string
+          description: The game-scoped identifier for the category.
+          example: "4"
+        name:
+          type: string
+          description: The category name.
+          example: Armour
+        parent_id:
+          type: string
+          nullable: true
+          description: The `id` of the category this one sits under. Null for a top-level category.
+          example: "4398046511105"
     GameDlcsResponse:
       type: object
       required:
@@ -4086,6 +4158,21 @@ components:
             maxLength: 64
           example:
             - skyrimspecialedition
+        categories:
+          type: array
+          description: |
+            Mods in at least one of these categories, by name. Matches exactly, including case, and
+            includes the categories under each one. A name matches in every game, so combine with
+            `games` to narrow it.
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          example:
+            - Armour
+            - Weapons
         created_at:
           description: Only mods whose `created_at` is in this range.
           allOf:

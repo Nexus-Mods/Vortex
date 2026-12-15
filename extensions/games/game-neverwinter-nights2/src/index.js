@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { fs, util } = require("@nexusmods/vortex-api");
@@ -8,7 +8,7 @@ const MODULE_EXT = ".mod";
 
 function findGame() {
   if (process.platform !== "win32") {
-    return Promise.reject(new Error("Currently only discovered on windows"));
+    return Bluebird.reject(new Error("Currently only discovered on windows"));
   }
   try {
     const instPath = winapi.RegGetValue(
@@ -19,9 +19,9 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
 }
 
@@ -46,13 +46,13 @@ function install(files) {
       destination: path.join("modules", path.basename(file)),
     }));
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testSupported(files, gameId) {
   if (GAME_ID !== gameId) {
     // Not NWN2
-    return Promise.resolve({ supported: false, requiredFiles: [] });
+    return Bluebird.resolve({ supported: false, requiredFiles: [] });
   }
 
   // Only allow mods which contain .mod files - we "allow" .txt and .doc files in case the mod
@@ -63,7 +63,7 @@ function testSupported(files, gameId) {
       [".txt", ".doc", MODULE_EXT].indexOf(path.extname(file)) === -1,
   );
 
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: unsupportedFiles.length === 0,
     requiredFiles: [],
   });
@@ -74,7 +74,7 @@ async function prepareForModding(discovery) {
     await fs.ensureDirWritableAsync(modulesModPath());
     await fs.ensureDirWritableAsync(overrideModPath());
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
 }
 
@@ -99,7 +99,7 @@ function main(context, declaration) {
     25,
     (gameId) => gameId === GAME_ID,
     () => overrideModPath(),
-    () => Promise.resolve(false),
+    () => Bluebird.resolve(false),
     { name: "NWN2 Override Mod" },
   );
 

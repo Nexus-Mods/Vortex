@@ -44,7 +44,6 @@ export const makeModsTableStore = ({
   discovered = {},
   activity = {},
   views = modsTableViewsReducer.defaults,
-  focusedGroupId,
   focusedModId,
   gameId = MODS_TABLE_TEST_GAME,
 }: {
@@ -72,8 +71,6 @@ export const makeModsTableStore = ({
   activity?: { [group: string]: string[] };
   /** The new table's views, as `settings.modsTableViews` keeps them. */
   views?: IModsTableViewsState;
-  /** A group the table is asked to show, as `session.mods.focusedGroupId` keeps it. */
-  focusedGroupId?: string;
   /** A mod the table is asked to show, as `session.mods.focusedModId` keeps it. */
   focusedModId?: VortexModId;
   /** The active profile's game, which its mods and categories are kept under. */
@@ -87,11 +84,12 @@ export const makeModsTableStore = ({
       profiles: { activeProfileId: "profile" },
       mods: { betaTable, propertiesOpen, installPath: {} },
       gameMode: { discovered },
+      interface: { language: "en" },
     },
     session: {
       base: { activity },
       gameMode: { known: knownGames },
-      mods: { ...sessionReducer.defaults, focusedGroupId, focusedModId },
+      mods: { ...sessionReducer.defaults, focusedModId },
       categories: { fetching: fetchingCategories ? { [gameId]: 1 } : {} },
     },
     persistent: {

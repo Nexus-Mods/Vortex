@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { actions, fs, util } = require("@nexusmods/vortex-api");
 
@@ -16,7 +16,7 @@ function findGame() {
 function prepareForModding(api, discovery) {
   const modEngineDInput = path.join(discovery.path, DINPUT);
   const showModEngineDialog = () =>
-    new Promise((resolve, reject) => {
+    new Bluebird((resolve, reject) => {
       api.store.dispatch(
         actions.showDialog(
           "question",
@@ -43,11 +43,11 @@ function prepareForModding(api, discovery) {
 
   // Check whether mod engine is installed.
   return fs
-    .ensureDirWritableAsync(path.join(discovery.path, "mods", "parts"), () => Promise.resolve())
+    .ensureDirWritableAsync(path.join(discovery.path, "mods", "parts"), () => Bluebird.resolve())
     .then(() =>
       fs
         .statAsync(modEngineDInput)
-        .catch((err) => (err.code === "ENOENT" ? showModEngineDialog() : Promise.reject(err))),
+        .catch((err) => (err.code === "ENOENT" ? showModEngineDialog() : Bluebird.reject(err))),
     );
 }
 
@@ -66,11 +66,11 @@ function installLooseMod(files, destinationPath) {
     };
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testLooseMod(files, gameId) {
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: gameId === GAME_ID && hasLooseParts(files),
     requiredFiles: [],
   });
@@ -89,7 +89,7 @@ function installRootMod(files, destinationPath) {
     }
     return accum;
   }, []);
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testRootMod(files, gameId) {
@@ -111,7 +111,7 @@ function testRootMod(files, gameId) {
     }
   }
 
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: isSekiro && loose && hasOtherRootFolders,
     requiredFiles: [],
   });

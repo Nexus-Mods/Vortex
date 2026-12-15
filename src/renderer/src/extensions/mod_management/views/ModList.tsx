@@ -1,9 +1,11 @@
 import path from "path";
 
+import { getErrorMessageOrDefault, type VortexGameId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 import * as _ from "lodash";
 import * as React from "react";
 import { Button as BSButton, ButtonGroup, MenuItem, Panel } from "react-bootstrap";
+import { useSelector } from "react-redux";
 import type * as Redux from "redux";
 import type { ThunkDispatch } from "redux-thunk";
 import * as semver from "semver";
@@ -47,6 +49,7 @@ import { withBatchContext } from "../../../util/BatchContext";
 import calculateFolderSize from "../../../util/calculateFolderSize";
 import { ProcessCanceled, UserCanceled } from "../../../util/CustomErrors";
 import Debouncer from "../../../util/Debouncer";
+import { log } from "../../../util/log";
 import * as selectors from "../../../util/selectors";
 import { getSafe } from "../../../util/storeHelper";
 import {
@@ -72,6 +75,7 @@ import { setShowModDropzone } from "../actions/settings";
 import { ModsDropTarget } from "../components/mods_drop_target/ModsDropTarget";
 import { ModsTableSwitch } from "../components/mods_table_switch/ModsTableSwitch";
 import { ModsToolbar } from "../components/mods_toolbar/ModsToolbar";
+import { useModsTableData } from "../hooks/use_mods_table_data/useModsTableData.hook";
 import { DOWNLOAD_TIME, ENABLED_TIME, INSTALL_TIME } from "../modAttributes";
 import getText from "../texts";
 import type { IInstallOptions } from "../types/IInstallOptions";
@@ -80,8 +84,10 @@ import type { IModProps } from "../types/IModProps";
 import type { IModSource } from "../types/IModSource";
 import combineMods from "../util/combine";
 import filterModInfo from "../util/filterModInfo";
+import { finishedDownloads } from "../util/finished_downloads/finishedDownloads";
 import groupMods from "../util/modGrouping";
 import modName from "../util/modName";
+import type { IModsTableData } from "../util/mods_table_data/modsTableData";
 import type { UpdateState } from "../util/modUpdateState";
 import modUpdateState, { isIdValid } from "../util/modUpdateState";
 import updateState from "../util/modUpdateState";
@@ -145,10 +151,12 @@ interface IBaseProps {
   // passed by MainPageContainer to pages registered with `newLayout`
   active?: boolean;
   pageId?: string;
+  /** The mods as the new table lists them, kept up to date; unset while it isn't shown. */
+  tableData?: IModsTableData;
 }
 
 interface IConnectedProps extends IModProps {
-  gameMode: string;
+  gameMode: VortexGameId;
   profileId: string;
   language: string;
   installPath: string;
@@ -211,6 +219,23 @@ class ModList extends ComponentEx<IProps, IComponentState> {
     downloads: {},
   };
   private mIsMounted: boolean = false;
+  /** The classic table's last mods, put back should its rebuild fail on coming back to it. */
+  private mClassicGroupedMods: { [id: string]: IModWithState[] } | undefined;
+
+  /** Every mod with its state: the new table's, kept up to date, or the rebuilt ones. */
+  private get modsWithState() {
+    return this.props.tableData?.modsWithState ?? this.state.modsWithState;
+  }
+
+  /** Each mod's versions, by the id of the one shown. */
+  private get groupedMods() {
+    return this.props.tableData?.groupedMods ?? this.state.groupedMods;
+  }
+
+  /** The version shown of each mod. */
+  private get primaryMods() {
+    return this.props.tableData?.primaryMods ?? this.state.primaryMods;
+  }
   private mRef: Element;
 
   constructor(props: IProps) {
@@ -237,7 +262,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
         action: this.removeSelected,
         condition: (instanceId) =>
           typeof instanceId === "string"
-            ? ["downloaded", "installed"].indexOf(this.state.modsWithState[instanceId].state) !== -1
+            ? ["downloaded", "installed"].indexOf(this.modsWithState[instanceId].state) !== -1
             : true,
         hotKey: { code: 46 },
         // remove is usually the default option for the menu, please put stuff above
@@ -248,7 +273,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
         icon: "delete",
         title: "Remove related",
         action: this.removeRelated,
-        condition: () => this.state.groupedMods !== undefined,
+        condition: () => this.groupedMods !== undefined,
         singleRowAction: true,
         multiRowAction: false,
       },
@@ -315,7 +340,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
       {
         component: CheckModVersionsButton,
         position: 50,
-        props: () => ({ groupedMods: this.state.groupedMods }),
+        props: () => ({ groupedMods: this.groupedMods }),
       },
     ];
 
@@ -342,7 +367,8 @@ class ModList extends ComponentEx<IProps, IComponentState> {
 
     this.initState({
       modsWithState: {},
-      groupedMods: {},
+      // None for the classic table while the new one shows, so it shows nothing until it's built.
+      groupedMods: props.tableData ? undefined : {},
       primaryMods: {},
       tableFooter: null,
     });
@@ -350,7 +376,9 @@ class ModList extends ComponentEx<IProps, IComponentState> {
 
   public componentDidMount() {
     this.mIsMounted = true;
-    this.updateModsWithState(this.props).then(() => this.forceUpdate());
+    if (!this.props.tableData) {
+      this.updateModsWithState(this.props).then(() => this.forceUpdate());
+    }
   }
 
   public setBoundsRef = (ref: Element) => {
@@ -371,6 +399,31 @@ class ModList extends ComponentEx<IProps, IComponentState> {
   }
 
   public componentDidUpdate(prevProps: IProps) {
+    // The new table's mods are built as the store changes, without waiting for a pause. The
+    // classic table's are dropped as it takes over, as they aren't rebuilt meanwhile: coming back,
+    // it shows nothing until they are, rather than mounting once with mods since changed. A
+    // rebuild already running as it takes over still lands, and shows until the next one does.
+    if (this.props.tableData) {
+      if (!prevProps.tableData) {
+        this.mUpdateDebouncer.clear();
+        this.mClassicGroupedMods = this.state.groupedMods;
+        this.nextState.groupedMods = undefined;
+      }
+      return;
+    }
+    // Back to the classic table: its mods are rebuilt at once, not after a pause. Should that
+    // fail, its last ones come back, if it had any; with none, the page stays blank.
+    if (prevProps.tableData) {
+      void this.updateModsWithState(this.props)
+        .catch((err: unknown) => {
+          log("error", "Couldn't list the mods for the classic table", {
+            error: getErrorMessageOrDefault(err),
+          });
+          this.nextState.groupedMods = this.mClassicGroupedMods;
+        })
+        .then(() => this.forceUpdate());
+      return;
+    }
     if (
       prevProps.gameMode !== this.props.gameMode ||
       prevProps.mods !== this.props.mods ||
@@ -390,7 +443,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
       return null;
     }
 
-    if (this.state.groupedMods === undefined) {
+    if (this.groupedMods === undefined) {
       return null;
     }
 
@@ -406,7 +459,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
 
     let content: JSX.Element;
 
-    if (Object.keys(this.state.primaryMods).length === 0) {
+    if (Object.keys(this.primaryMods).length === 0) {
       content = (
         <NoResults
           className="my-auto"
@@ -425,7 +478,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
               edgeToEdge
               stickyHeader
               actions={this.modActions}
-              data={this.state.primaryMods}
+              data={this.primaryMods}
               detailsTitle={t("Mod Attributes")}
               footerContainer={this.state.tableFooter}
               staticElements={this.mAttributes}
@@ -434,8 +487,8 @@ class ModList extends ComponentEx<IProps, IComponentState> {
               <div id="more-mods-container">{this.renderMoreMods(modSources)}</div>
             </SuperTable>
           }
-          mods={this.state.primaryMods}
-          alternatives={this.state.groupedMods}
+          mods={this.primaryMods}
+          alternatives={this.groupedMods}
           rowActions={this.modActions}
           onSelectVersion={this.selectVersionFromTable}
           onSetModsEnabled={this.setModsEnabledFromTable}
@@ -480,7 +533,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
 
     let content: JSX.Element;
 
-    if (Object.keys(this.state.primaryMods).length === 0) {
+    if (Object.keys(this.primaryMods).length === 0) {
       // for some reason I can't use the <Panel> control, it ends up
       // having no body
       content = (
@@ -501,7 +554,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
           <Panel.Body>
             <SuperTable
               actions={this.modActions}
-              data={this.state.primaryMods}
+              data={this.primaryMods}
               detailsTitle={t("Mod Attributes")}
               staticElements={this.mAttributes}
               tableId="mods"
@@ -693,7 +746,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
   private calcVersion = (mod: IModWithState): string => {
     const { t } = this.props;
     const version = getSafe(mod.attributes, ["version"], undefined);
-    const equalMods = this.state.groupedMods[mod.id];
+    const equalMods = this.groupedMods[mod.id];
     if (equalMods !== undefined && equalMods.length > 1) {
       return version + " (" + t("{{ count }} more", { count: equalMods.length - 1 }) + ")";
     } else {
@@ -703,7 +756,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
 
   private renderVersion = (mod: IModWithState): JSX.Element => {
     const { downloads, downloadPath, mods, t, gameMode } = this.props;
-    const equalMods = this.state.groupedMods[mod.id];
+    const equalMods = this.groupedMods[mod.id];
     const alternatives = equalMods !== undefined ? equalMods.map((iter) => iter.id) : [mod.id];
 
     const updateState = modUpdateState(mod.attributes);
@@ -782,7 +835,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
         <VersionOption
           altId={altId}
           key={altId}
-          mod={this.state.modsWithState[altId]}
+          mod={this.modsWithState[altId]}
           modId={modId}
           t={t}
           onRemove={this.removeSelectedMod}
@@ -1194,13 +1247,13 @@ class ModList extends ComponentEx<IProps, IComponentState> {
   }
 
   private cycleModState(modId: string) {
-    if (this.state.modsWithState[modId].state === "downloaded") {
+    if (this.modsWithState[modId].state === "downloaded") {
       // cycle from "not installed" -> "disabled"
       this.context.api.events.emit("start-install-download", modId);
     } else {
       // enabled and disabled toggle to each other so the toggle
       // will never remove the mod
-      const newState = this.state.modsWithState[modId].enabled !== true;
+      const newState = this.modsWithState[modId].enabled !== true;
       this.setModsEnabled([modId], newState);
     }
   }
@@ -1212,7 +1265,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
     onSetModEnabled: (modId: string, value: boolean) => void,
   ): Promise<void> {
     const { gameMode } = this.props;
-    const { modsWithState } = this.state;
+    const { modsWithState } = this;
     if (modsWithState[modId] === undefined) {
       return;
     }
@@ -1269,8 +1322,8 @@ class ModList extends ComponentEx<IProps, IComponentState> {
     const { profileId } = this.props;
 
     if (
-      this.state.modsWithState[mod.id] === undefined ||
-      this.state.modsWithState[mod.id].state === "installing"
+      this.modsWithState[mod.id] === undefined ||
+      this.modsWithState[mod.id].state === "installing"
     ) {
       // can't change state while installing
       return;
@@ -1340,8 +1393,8 @@ class ModList extends ComponentEx<IProps, IComponentState> {
 
     this.setModsEnabled([modId], false).then(() => {
       if (
-        this.state.modsWithState[altId] !== undefined &&
-        this.state.modsWithState[altId].state === "downloaded"
+        this.modsWithState[altId] !== undefined &&
+        this.modsWithState[altId].state === "downloaded"
       ) {
         this.context.api.events.emit("start-install-download", altId, true, (err, id) => {
           if (err === null) {
@@ -1421,7 +1474,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
   }
 
   private installIfNecessary(modId: string): Promise<string> {
-    const { modsWithState } = this.state;
+    const { modsWithState } = this;
 
     if (modsWithState[modId]?.state === "downloaded") {
       return Promise.resolve(
@@ -1447,7 +1500,7 @@ class ModList extends ComponentEx<IProps, IComponentState> {
           if (err instanceof UserCanceled || err instanceof ProcessCanceled) {
             return;
           }
-          const message = modName(this.state.modsWithState[modId]);
+          const message = modName(this.modsWithState[modId]);
           this.context.api.showErrorNotification("Failed to install mod", err, {
             allowReport: false,
             message,
@@ -1470,27 +1523,27 @@ class ModList extends ComponentEx<IProps, IComponentState> {
   };
 
   private removeRelated = (modIds: string[]) => {
-    if (this.state.groupedMods === undefined) {
+    if (this.groupedMods === undefined) {
       return;
     }
     const modId = Array.isArray(modIds) ? modIds[0] : modIds;
-    const candidates: Array<{ mod: IMod; enabled: boolean }> = (this.state.groupedMods[modId] ?? [])
+    const candidates: Array<{ mod: IMod; enabled: boolean }> = (this.groupedMods[modId] ?? [])
       .filter((mod) => mod?.attributes !== undefined)
       .map((mod) => ({ mod, enabled: mod.id !== modId }));
 
-    const repoModId = this.state.modsWithState[modId]?.attributes?.modId?.toString?.();
+    const repoModId = this.modsWithState[modId]?.attributes?.modId?.toString?.();
     if (repoModId !== undefined) {
       const existing = new Set(candidates.map((cand) => cand.mod.id));
       existing.add(modId);
-      Object.keys(this.state.modsWithState)
+      Object.keys(this.modsWithState)
         .filter(
           (iter) =>
             !existing.has(iter) &&
-            this.state.modsWithState[iter]?.attributes?.modId?.toString?.() === repoModId,
+            this.modsWithState[iter]?.attributes?.modId?.toString?.() === repoModId,
         )
         .forEach((iter) => {
           candidates.push({
-            mod: this.state.modsWithState[iter],
+            mod: this.modsWithState[iter],
             enabled: false,
           });
         });
@@ -1572,17 +1625,15 @@ class ModList extends ComponentEx<IProps, IComponentState> {
     const { gameMode, onRemoveMods } = this.props;
     const wereInstalled = modIds.filter(
       (key) =>
-        this.state.modsWithState[key] !== undefined &&
-        this.state.modsWithState[key].state === "installed",
+        this.modsWithState[key] !== undefined && this.modsWithState[key].state === "installed",
     );
 
     const archiveIds = modIds
       .filter(
         (key) =>
-          this.state.modsWithState[key] !== undefined &&
-          this.state.modsWithState[key].archiveId !== undefined,
+          this.modsWithState[key] !== undefined && this.modsWithState[key].archiveId !== undefined,
       )
-      .map((key) => this.state.modsWithState[key].archiveId);
+      .map((key) => this.modsWithState[key].archiveId);
 
     return (
       doRemoveMods
@@ -1609,10 +1660,9 @@ class ModList extends ComponentEx<IProps, IComponentState> {
     let removeArchive: boolean;
 
     const filteredIds = modIds
-      .filter((modId) => this.state.modsWithState[modId] !== undefined)
+      .filter((modId) => this.modsWithState[modId] !== undefined)
       .filter(
-        (modId) =>
-          ["downloaded", "installed"].indexOf(this.state.modsWithState[modId].state) !== -1,
+        (modId) => ["downloaded", "installed"].indexOf(this.modsWithState[modId].state) !== -1,
       );
 
     if (filteredIds.length === 0) {
@@ -1621,11 +1671,11 @@ class ModList extends ComponentEx<IProps, IComponentState> {
 
     let allArchives = true;
     const modNames = filteredIds.map((modId) => {
-      let name = modName(this.state.modsWithState[modId], {
+      let name = modName(this.modsWithState[modId], {
         version: true,
         variant: true,
       });
-      if (this.state.modsWithState[modId].state === "downloaded") {
+      if (this.modsWithState[modId].state === "downloaded") {
         name += " " + t("(Archive only)");
       } else {
         allArchives = false;
@@ -1887,14 +1937,21 @@ const shouldSuppressModActions = (state: IState): boolean => {
   return suppressing;
 };
 
+/** Whether the Mods page shows the new table: chosen, and in the modern layout it lives in. */
+const showsNewTable = (state: IState) =>
+  state.settings.mods?.betaTable === true && (state.settings.window.useModernLayout ?? true);
+
 function mapStateToProps(state: IState): IConnectedProps {
   const profile = selectors.activeProfile(state);
   const gameMode = selectors.activeGameId(state);
   const suppressModActions = shouldSuppressModActions(state);
+  const useModernLayout = state.settings.window.useModernLayout ?? true;
   return {
     mods: getSafe(state, ["persistent", "mods", gameMode], empty),
     modState: getSafe(profile, ["modState"], empty),
-    downloads: getSafe(state, ["persistent", "downloads", "files"], empty),
+    downloads: showsNewTable(state)
+      ? finishedDownloads(state)
+      : getSafe(state, ["persistent", "downloads", "files"], empty),
     gameMode,
     profileId: getSafe(profile, ["id"], undefined),
     language: state.settings.interface.language,
@@ -1902,7 +1959,7 @@ function mapStateToProps(state: IState): IConnectedProps {
     downloadPath: selectors.downloadPath(state),
     showDropzone: state.settings.mods.showDropzone,
     autoInstall: state.settings.automation.install,
-    useModernLayout: state.settings.window.useModernLayout ?? true,
+    useModernLayout,
     suppressModActions,
   };
 }
@@ -1930,6 +1987,14 @@ function mapDispatchToProps(dispatch: ThunkDispatch<any, null, Redux.Action>): I
   };
 }
 
-export default translate(["common"])(
+const ConnectedModList = translate(["common"])(
   connect(mapStateToProps, mapDispatchToProps)(ModList),
-) as React.ComponentClass<{}>;
+) as React.ComponentClass<Partial<IBaseProps>>;
+
+/** The Mods page, with the new table's mods built as the store changes while it's shown. */
+const ModListPage = (props: Partial<IBaseProps>) => {
+  const tableData = useModsTableData(useSelector(showsNewTable));
+  return <ConnectedModList {...props} tableData={tableData} />;
+};
+
+export default ModListPage as React.ComponentType<{}>;

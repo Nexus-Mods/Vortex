@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, log, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import { generate as shortid } from "shortid";
 import IniParser, { IniFile, WinapiFormat } from "vortex-parse-ini";
 
@@ -18,8 +18,8 @@ interface IMetaInfo {
   categoryIds: number[];
 }
 
-function parseMetaIni(modPath: string): Promise<IMetaInfo> {
-  return Promise.resolve(parser.read(path.join(modPath, "meta.ini"))).then((ini: any) => {
+function parseMetaIni(modPath: string): Bluebird<IMetaInfo> {
+  return Bluebird.resolve(parser.read(path.join(modPath, "meta.ini"))).then((ini: any) => {
     const fileId =
       ini.data.installedFiles !== undefined
         ? ini.data.installedFiles["1\\fileid"] || ini.data.installedFiles["1\\fileId"]
@@ -51,12 +51,12 @@ function parseMetaIni(modPath: string): Promise<IMetaInfo> {
   });
 }
 
-function dirsOnly(filePath: string): Promise<boolean> {
+function dirsOnly(filePath: string): Bluebird<boolean> {
   return fs
     .statAsync(filePath)
     .then((stat) => stat.isDirectory())
     .catch((err) =>
-      ["EACCES", "EPERM"].indexOf(err.code) !== -1 ? Promise.resolve(false) : Promise.reject(err),
+      ["EACCES", "EPERM"].indexOf(err.code) !== -1 ? Bluebird.resolve(false) : Bluebird.reject(err),
     );
 }
 
@@ -64,7 +64,7 @@ const SEPERATOR_SUFFIX = "_separator";
 function readModEntries(
   basePath: string,
   mods: { [modId: string]: types.IMod },
-): Promise<IModEntry[]> {
+): Bluebird<IModEntry[]> {
   return fs
     .readdirAsync(basePath)
     .filter(

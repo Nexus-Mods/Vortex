@@ -105,6 +105,20 @@ describe("useBrowseModsViews", () => {
     const withMine = () =>
       ({ ...searchWith({ timeRange: "7" }, 1), views: [mine] }) as unknown as IModSearch;
 
+    it("doesn't count picking the open one again while its filters are changed, which keeps them", async () => {
+      const search = {
+        ...searchWith({ timeRange: "7" }, 1, 1),
+        viewId: "custom-1",
+        trackedView: "custom",
+        views: [mine],
+      } as unknown as IModSearch;
+      const { tracked } = renderBar(search);
+
+      await userEvent.click(screen.getByRole("button", { name: "Mine" }));
+
+      expect(propertiesOf(tracked, "browse_mods_view_selected")).toEqual([]);
+    });
+
     it("lists them after the presets, by name", () => {
       renderBar(withMine());
 
@@ -213,6 +227,51 @@ describe("useBrowseModsViews", () => {
       expect(propertiesOf(tracked, "browse_mods_view_created")).toEqual([
         { view: "trending", source: "edited_strip" },
       ]);
+    });
+  });
+
+  describe("an edited view of the user's own", () => {
+    const mine = {
+      id: "custom-1",
+      name: "Mine",
+      sort: { field: "downloads", direction: "desc" },
+      filters: { timeRange: "28" },
+    };
+
+    const edited = () =>
+      ({
+        ...searchWith({ timeRange: "7" }, 1, 1),
+        viewId: "custom-1",
+        trackedView: "custom",
+        views: [mine],
+        isEdited: true,
+        updateView: vi.fn(),
+        clearChanges: vi.fn(),
+      }) as unknown as IModSearch;
+
+    it("clears its changes, counting it as a custom view", async () => {
+      const search = edited();
+      const { tracked } = renderBar(search);
+
+      await userEvent.click(screen.getByTestId("edited-view-reset"));
+
+      expect(search.clearChanges).toHaveBeenCalledOnce();
+      expect(search.resetView).not.toHaveBeenCalled();
+      expect(propertiesOf(tracked, "browse_mods_view_changes_cleared")).toEqual([
+        { view: "custom" },
+      ]);
+    });
+
+    it("updates it with its changes, without naming a new view, counting it", async () => {
+      const search = edited();
+      const { tracked } = renderBar(search);
+
+      await userEvent.click(screen.getByTestId("edited-view-save"));
+
+      expect(search.updateView).toHaveBeenCalledOnce();
+      expect(search.addView).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(propertiesOf(tracked, "browse_mods_view_updated")).toEqual([{ view: "custom" }]);
     });
   });
 });

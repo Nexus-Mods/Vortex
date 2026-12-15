@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { log, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as _ from "lodash";
 import * as Redux from "redux";
 import * as semver from "semver";
@@ -11,7 +11,7 @@ import ChangelogDashlet from "./ChangelogDashlet";
 import sessionReducer from "./reducers";
 import { Changelog } from "./types";
 
-function updateReleases(store: Redux.Store<types.IState>): Promise<void> {
+function updateReleases(store: Redux.Store<types.IState>): Bluebird<void> {
   const state: types.IState = store.getState();
   const persistentLogs: Array<Changelog> = util.getSafe(
     state,
@@ -31,7 +31,7 @@ function updateReleases(store: Redux.Store<types.IState>): Promise<void> {
   }
 
   if (!(store.getState().session.base as any).networkConnected) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
   return util.github.releases().then((releases) => {
     // if we have an update from github, then process it and update state

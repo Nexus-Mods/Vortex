@@ -1,5 +1,5 @@
 import { selectors, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import { IBiDirRule } from "./types/IBiDirRule";
 import { IConflict } from "./types/IConflict";
@@ -10,7 +10,7 @@ function unsolvedConflictsCheck(
   api: types.IExtensionApi,
   modRules: IBiDirRule[],
   input: types.IRunParameters,
-): Promise<types.IRunParameters> {
+): Bluebird<types.IRunParameters> {
   const state = api.store.getState();
   const t = api.translate;
 
@@ -61,10 +61,10 @@ function unsolvedConflictsCheck(
         if (result.action === "Show") {
           showUnsolvedConflictsDialog(api, modRules, undefined, gameMode);
         }
-        return Promise.reject(new util.ProcessCanceled("Unresolved File conflicts"));
+        return Bluebird.reject(new util.ProcessCanceled("Unresolved File conflicts"));
       });
   } else {
-    return Promise.resolve(input);
+    return Bluebird.resolve(input);
   }
 }
 

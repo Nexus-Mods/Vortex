@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
@@ -11,10 +11,15 @@ import {
 } from "@/extensions/mod_management/util/mods_table_filters/modsTableFilters";
 import { activeGameId } from "@/extensions/profile_management/selectors";
 import type { IState } from "@/types/IState";
+import type { IFilterChoicesReset } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
 import {
   FilterChoicesMenu,
   type IFilterChoice,
 } from "@/ui/components/filters/filter_choices_menu/FilterChoicesMenu";
+import {
+  GONE_CHOICE,
+  useGoneChoice,
+} from "@/ui/components/filters/use_gone_choice/useGoneChoice.hook";
 
 import type { IModWithState } from "../../types/IModProps";
 
@@ -25,16 +30,13 @@ interface IModsTableCategoryMenuProps {
   category: string[];
   /** Takes the category ids ticked after one's toggled. */
   onChange: (category: string[]) => void;
-  /** Puts Category back as the view has it; unset, there's no reset. */
-  onReset?: () => void;
+  /** Puts Category back as the view has it, and what that says; unset, there's no reset. */
+  reset?: IFilterChoicesReset;
   /** Goes back to the menu this one opened from, for a submenu. */
   onClose?: () => void;
   /** Dismisses the menu. */
   onSelect: () => void;
 }
-
-/** The id of the one row for ticked categories the game no longer has, which no category's can be. */
-const GONE = ":gone";
 
 /** A category row's test id. */
 const rowTestId = (id: string) => `mods-table-category-${id}`;
@@ -46,14 +48,14 @@ const rowTestId = (id: string) => `mods-table-category-${id}`;
  * own, to reach what's under it; then one row for any ticked the game no longer has, which unticks
  * them all. Where the game's own top level is the only one, it comes first and what's under it
  * takes its place. Each choice has its count; a row ticked when it opened stays until it opens
- * again. Until the game's categories are known it says they're loading, or that they aren't
- * available, rather than counting every mod as having none.
+ * again. Until the game's categories are known it says they're loading, with a spinner, or that
+ * they aren't available, rather than counting every mod as having none.
  */
 export const ModsTableCategoryMenu = ({
   mods,
   category,
   onChange,
-  onReset,
+  reset,
   onClose,
   onSelect,
 }: IModsTableCategoryMenuProps) => {
@@ -64,14 +66,24 @@ export const ModsTableCategoryMenu = ({
   const isFetching = useSelector((state: IState) => isFetchingCategories(state, gameId));
   const counts = useMemo(() => countModsByCategory(mods, categories), [categories, mods]);
   const childIds = useMemo(() => categoryChildren(categories ?? {}), [categories]);
-  const [tickedOnOpen] = useState(category);
-  const kept = new Set([...tickedOnOpen, ...category]);
+  const {
+    kept,
+    gone,
+    ticked,
+    onChange: onTickedChange,
+  } = useGoneChoice({
+    ticked: category,
+    isGone: (id) => id !== NO_CATEGORY && !!categories && !categories[id],
+    label: t("modsTable::filters::category::unknown"),
+    testId: rowTestId(GONE_CHOICE),
+    onChange,
+  });
 
   const shared = {
     label: t("modsTable::filters::category::label"),
-    ticked: category,
-    onChange,
-    reset: onReset && { label: t("modsTable::filters::category::reset"), onReset },
+    ticked,
+    onChange: onTickedChange,
+    reset,
     onClose,
     onSelect,
   };
@@ -87,29 +99,15 @@ export const ModsTableCategoryMenu = ({
         <FilterChoicesMenu
           {...shared}
           choices={[]}
-          emptyLabel={
+          loadStatus={
             isFetching
-              ? t("modsTable::filters::category::loading")
-              : t("modsTable::filters::category::unavailable")
+              ? { status: "loading", label: t("modsTable::filters::category::loading") }
+              : { status: "error", label: t("modsTable::filters::category::unavailable") }
           }
         />
       </div>
     );
   }
-
-  const isGone = (id: string) => id !== NO_CATEGORY && !categories[id];
-  const goneIds = [...kept].filter(isGone);
-  const tickedGoneIds = category.filter(isGone);
-  const gone: IFilterChoice[] = goneIds.length
-    ? [
-        {
-          id: GONE,
-          label: t("modsTable::filters::category::unknown"),
-          count: 0,
-          testId: rowTestId(GONE),
-        },
-      ]
-    : [];
 
   const isShown = (id: string): boolean =>
     counts.has(id) || kept.has(id) || (childIds.get(id) ?? []).some(isShown);
@@ -139,7 +137,6 @@ export const ModsTableCategoryMenu = ({
     ...gone,
   ];
 
-  const withoutGone = category.filter((id) => !isGone(id));
   const noCategoryCount = counts.get(NO_CATEGORY) ?? 0;
   const staticRows: IFilterChoice[] =
     noCategoryCount || kept.has(NO_CATEGORY)
@@ -157,13 +154,6 @@ export const ModsTableCategoryMenu = ({
     <div className="contents" data-state="known" data-testid="mods-table-category-menu" key="known">
       <FilterChoicesMenu
         {...shared}
-        ticked={tickedGoneIds.length ? [...withoutGone, GONE] : category}
-        onChange={(ticked) =>
-          onChange([
-            ...ticked.filter((id) => id !== GONE),
-            ...(ticked.includes(GONE) ? goneIds : []),
-          ])
-        }
         choices={rows}
         emptyLabel={t("modsTable::filters::category::noneInUse")}
         search={{

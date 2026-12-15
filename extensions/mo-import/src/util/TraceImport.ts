@@ -3,7 +3,7 @@ import * as path from "path";
 import { inspect } from "util";
 
 import { fs, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 class TraceImport {
   private mPath: string;
@@ -19,7 +19,7 @@ class TraceImport {
     return path.join(this.mPath, "migration.log");
   }
 
-  public initDirectory(importPath: string): Promise<void> {
+  public initDirectory(importPath: string): Bluebird<void> {
     return fs
       .ensureDirAsync(this.mPath)
       .then(() => fs.createWriteStream(this.logFilePath))
@@ -35,7 +35,7 @@ class TraceImport {
             //  attempting to transfer the mods. Can't be 'ENOENT' as we wouldn't
             //  have reached this point if it were.
             this.log("warn", "Failed to copy ModOrganizer.ini file", err);
-            return Promise.resolve();
+            return Bluebird.resolve();
           });
       });
   }
@@ -53,7 +53,7 @@ class TraceImport {
     this.mLogFile.write(fullMessage + os.EOL);
   }
 
-  public writeFile(name: string, content: string): Promise<void> {
+  public writeFile(name: string, content: string): Bluebird<void> {
     return fs.writeFileAsync(path.join(this.mPath, name), content);
   }
 }
