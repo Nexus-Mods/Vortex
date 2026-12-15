@@ -2,20 +2,14 @@ import { useCallback, useContext, useState } from "react";
 import { useDispatch } from "react-redux";
 import { generate as shortid } from "shortid";
 
-import {
-  hideBuiltInTool,
-  setToolVisible,
-} from "../../../extensions/gamemode_management/actions/settings";
-import {
-  setPrimaryTool,
-  setToolOrder,
-  setToolPinned,
-} from "../../../extensions/starter_dashlet/actions";
-import type { IGameStored } from "../../../types/IState";
-import { showError } from "../../../util/message";
-import type { IStarterInfo } from "../../../util/StarterInfo";
-import StarterInfo from "../../../util/StarterInfo";
-import { MainContext } from "../../MainWindow";
+import { hideBuiltInTool, setToolVisible } from "@/extensions/gamemode_management/actions/settings";
+import { setPrimaryTool, setToolOrder, setToolPinned } from "@/extensions/starter_dashlet/actions";
+import type { IGameStored } from "@/types/IState";
+import { showError } from "@/util/message";
+import type { IStarterInfo } from "@/util/StarterInfo";
+import StarterInfo from "@/util/StarterInfo";
+import { MainContext } from "@/views/MainWindow";
+
 import { useToolsData } from "./use_tools_data/useToolsData";
 
 function swapInOrder(ids: string[], fromIdx: number, toIdx: number): string[] {
@@ -138,9 +132,13 @@ export const useToolsPage = () => {
   const restoreTool = useCallback(
     (starter: IStarterInfo) => {
       context.api.events.emit("analytics-track-click-event", "Tools", "Restored tool");
+      // Hidden tools don't count toward the pin limit, so a restored one may not fit.
+      if (data.maxPinnedReached && starter.id !== primaryTool && data.isToolPinned(starter)) {
+        reduxDispatch(setToolPinned(gameMode, starter.id, false));
+      }
       reduxDispatch(setToolVisible(gameMode, starter.id, true));
     },
-    [reduxDispatch, gameMode],
+    [reduxDispatch, gameMode, primaryTool, data.maxPinnedReached, data.isToolPinned],
   );
 
   const togglePin = useCallback(

@@ -157,24 +157,14 @@ export const ToolRow: FC<React.PropsWithChildren<ToolRowProps>> = ({
                 {isPrimary ? t("Remove default launcher") : t("Set as default launcher")}
               </DropdownItem>
 
-              {!starter.isGame && isBuiltIn && (
+              {!starter.isGame && (
                 <DropdownItem
-                  data-testid="tool-row-remove"
-                  leftIcon="visibility_off"
+                  brand={isBuiltIn ? undefined : "danger"}
+                  data-testid={isBuiltIn ? "tool-row-remove" : "tool-row-delete"}
+                  leftIcon={isBuiltIn ? "visibility_off" : "delete"}
                   onClick={() => onRemove(starterInfo)}
                 >
-                  {t("Remove")}
-                </DropdownItem>
-              )}
-
-              {!starter.isGame && !isBuiltIn && (
-                <DropdownItem
-                  brand="danger"
-                  data-testid="tool-row-delete"
-                  leftIcon="delete"
-                  onClick={() => onRemove(starterInfo)}
-                >
-                  {t("Delete")}
+                  {isBuiltIn ? t("Remove") : t("Delete")}
                 </DropdownItem>
               )}
             </DropdownItems>

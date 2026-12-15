@@ -134,8 +134,8 @@ export const useToolsData = () => {
   }, [tools, primaryTool, discoveredTools, pinnedToolsMap, isToolHidden, isToolPinned]);
 
   const hiddenTools = useMemo(
-    () => tools.filter((s) => !s.isGame && isToolHidden(s)),
-    [tools, isToolHidden],
+    () => tools.filter((s) => !s.isGame && isToolHidden(s) && isToolBuiltIn(s)),
+    [tools, isToolHidden, isToolBuiltIn],
   );
 
   const pinnedCount = otherPinnedTools.length;
@@ -173,5 +173,6 @@ export const useToolsData = () => {
     isToolRunning,
     isToolHidden,
     isToolBuiltIn,
+    isToolPinned,
   };
 };

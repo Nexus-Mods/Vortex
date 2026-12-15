@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { IDiscoveredTool } from "@/types/IDiscoveredTool";
 import type { IStarterInfo } from "@/util/StarterInfo";
 
-const { state } = vi.hoisted(() => ({
+const { state, starters } = vi.hoisted(() => ({
+  starters: { current: [] as IStarterInfo[] },
   state: {
     current: {
       session: {
@@ -32,7 +33,7 @@ vi.mock("@/util/selectors", async () => {
 vi.mock("@/extensions/starter_dashlet/util", () => ({ updateJumpList: vi.fn() }));
 vi.mock("../toolStarters", () => ({
   generateGameStarter: () => null,
-  generateToolStarters: () => [],
+  generateToolStarters: () => starters.current,
 }));
 
 import { useToolsData } from "./useToolsData";
@@ -55,5 +56,22 @@ describe("useToolsData isToolBuiltIn", () => {
 
   it("treats a tool the user added as theirs to delete", () => {
     expect(isBuiltIn("my-tool", { custom: true })).toBe(false);
+  });
+});
+
+describe("useToolsData hiddenTools", () => {
+  it("offers only removed built-in tools to add back", () => {
+    starters.current = [
+      { id: "skse64", isGame: false } as IStarterInfo,
+      { id: "my-tool", isGame: false } as IStarterInfo,
+    ];
+    state.current.settings.gameMode.discovered.skyrimse.tools = {
+      skse64: { hidden: true } as IDiscoveredTool,
+      "my-tool": { hidden: true, custom: true } as IDiscoveredTool,
+    };
+
+    const { result } = renderHook(() => useToolsData());
+
+    expect(result.current.hiddenTools.map((s) => s.id)).toEqual(["skse64"]);
   });
 });
