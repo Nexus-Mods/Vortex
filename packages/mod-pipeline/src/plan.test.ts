@@ -13,6 +13,7 @@ import {
   planDestinations,
   type Operation,
 } from "./plan";
+import { PlanErrorCode } from "./planError";
 
 const GAME_DIR = "/fixture-root/game";
 
@@ -61,7 +62,10 @@ describe("plan", () => {
     "rejects the destination %s",
     (name) => {
       expect(() => plan(lockfile([makeFileSource(name)]), undefined, diskScan(), options)).toThrow(
-        "not a valid path under a scanned folder",
+        expect.objectContaining({
+          code: PlanErrorCode.InvalidScannedPath,
+          message: expect.stringContaining("not a valid path under a scanned folder"),
+        }),
       );
     },
   );
@@ -73,7 +77,10 @@ describe("plan", () => {
     };
 
     expect(() => plan(lockfile([outside]), undefined, diskScan(), options)).toThrow(
-      "not a valid path under a scanned folder",
+      expect.objectContaining({
+        code: PlanErrorCode.InvalidScannedPath,
+        message: expect.stringContaining("not a valid path under a scanned folder"),
+      }),
     );
   });
 
@@ -81,7 +88,10 @@ describe("plan", () => {
     const plugin = makeFileSource("plugin.dll");
 
     expect(() => plan(lockfile([plugin, plugin]), undefined, diskScan(), options)).toThrow(
-      "a lockfile lists a destination twice",
+      expect.objectContaining({
+        code: PlanErrorCode.DuplicateDestination,
+        message: "a lockfile lists a destination twice",
+      }),
     );
   });
 
@@ -92,7 +102,7 @@ describe("plan", () => {
     ]);
 
     expect(() => plan(lockfileWithCaseTwins, undefined, diskScan(), options)).toThrow(
-      "a lockfile lists a destination twice",
+      expect.objectContaining({ code: PlanErrorCode.DuplicateDestination }),
     );
   });
 
@@ -104,13 +114,16 @@ describe("plan", () => {
     ]);
 
     expect(() => plan(lockfileWithCompositionTwins, undefined, diskScan(), options)).toThrow(
-      "a lockfile lists a destination twice",
+      expect.objectContaining({ code: PlanErrorCode.DuplicateDestination }),
     );
   });
 
   test("rejects lockfiles for different games", () => {
     expect(() => plan(lockfile([]), lockfile([], NexusGameId(1100)), diskScan(), options)).toThrow(
-      "the lockfiles are for games 1100 and 1704",
+      expect.objectContaining({
+        code: PlanErrorCode.GameMismatch,
+        message: "the lockfiles are for games 1100 and 1704",
+      }),
     );
   });
 
@@ -120,7 +133,12 @@ describe("plan", () => {
   ])("rejects a disk scan with %s entries", (_, names) => {
     expect(() =>
       plan(lockfile([]), undefined, diskScan(...names.map((name) => diskEntry(name))), options),
-    ).toThrow("the disk scan is not sorted by path");
+    ).toThrow(
+      expect.objectContaining({
+        code: PlanErrorCode.UnsortedScan,
+        message: expect.stringContaining("the disk scan is not sorted by path"),
+      }),
+    );
   });
 
   test("rejects a destination that is a folder on disk", () => {
@@ -131,7 +149,12 @@ describe("plan", () => {
         diskScan(diskEntry("Data/SKSE/plugin.dll")),
         options,
       ),
-    ).toThrow(`${GAME_DIR}/Data/SKSE is a folder on disk`);
+    ).toThrow(
+      expect.objectContaining({
+        code: PlanErrorCode.FolderWhereFileNeeded,
+        message: `${GAME_DIR}/Data/SKSE is a folder on disk`,
+      }),
+    );
   });
 
   test.each([DiskEntryKind.File, DiskEntryKind.Link])(
@@ -144,7 +167,12 @@ describe("plan", () => {
           diskScan(diskEntry("Data/SKSE", kind)),
           options,
         ),
-      ).toThrow(`${GAME_DIR}/Data/SKSE is a file or link on disk where a folder is needed`);
+      ).toThrow(
+        expect.objectContaining({
+          code: PlanErrorCode.FileWhereFolderNeeded,
+          message: `${GAME_DIR}/Data/SKSE is a file or link on disk where a folder is needed`,
+        }),
+      );
     },
   );
 
@@ -155,7 +183,10 @@ describe("plan", () => {
     ]);
 
     expect(() => plan(lockfileWithNesting, undefined, diskScan(), options)).toThrow(
-      `${GAME_DIR}/Data/SKSE/plugin.dll is inside ${GAME_DIR}/Data/SKSE, another destination`,
+      expect.objectContaining({
+        code: PlanErrorCode.DestinationInsideDestination,
+        message: `${GAME_DIR}/Data/SKSE/plugin.dll is inside ${GAME_DIR}/Data/SKSE, another destination`,
+      }),
     );
   });
 });

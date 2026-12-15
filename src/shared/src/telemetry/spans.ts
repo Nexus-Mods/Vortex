@@ -6,7 +6,8 @@ import { computeErrorFingerprint, getErrorCode, sanitizeFramePath } from "../err
 /**
  * Record an error on a span: compute fingerprint, record the exception,
  * and set ERROR status. Optionally attach extra attributes and
- * ambient context entries (prefixed with `context.`).
+ * ambient context entries (prefixed with `context.`). Returns the
+ * fingerprint it recorded.
  *
  * The error's message and stack are passed through `sanitizeFramePath`
  * before being attached, so OS usernames and absolute install paths do
@@ -19,7 +20,7 @@ export const recordErrorOnSpan = (
   appVersion: string,
   context?: Record<string, string>,
   attributes?: Record<string, string | number | boolean>,
-): void => {
+): string | undefined => {
   const sanitizedMessage = sanitizeFramePath(error.message);
   const sanitizedStack = error.stack !== undefined ? sanitizeFramePath(error.stack) : undefined;
   const sanitized = new Error(sanitizedMessage);
@@ -49,6 +50,7 @@ export const recordErrorOnSpan = (
 
   span.recordException(sanitized);
   span.setStatus({ code: SpanStatusCode.ERROR, message: sanitizedMessage });
+  return fingerprint;
 };
 
 /**

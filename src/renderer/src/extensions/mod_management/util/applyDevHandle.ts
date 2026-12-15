@@ -13,7 +13,7 @@ import { gameIdOfProfile } from "../../profile_management/selectors";
 import { ApplyStatus, type ApplyResult, type FailedStep } from "./apply/apply";
 import { getCurrentActivator } from "./deploymentMethods";
 import { operationsInApplyOrder, type DeploymentPlan } from "./deploymentPlan";
-import type { DeployOrchestrator } from "./DeployOrchestrator";
+import { THROUGH_APPLY, type DeployOrchestrator } from "./DeployOrchestrator";
 import { journalStorageAt, journalStorageKeeping } from "./journalStorage";
 import { toPortablePath } from "./resolverInput";
 
@@ -136,7 +136,7 @@ function devOutcomeOf(operations: DevOperation[], result: ApplyResult): DevApply
 export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrchestrator): void {
   window.__vortexApplyDevHandle = {
     plan: async (profileId) => {
-      const planned = await orchestrator.plan(VortexProfileId(profileId));
+      const planned = await orchestrator.plan(VortexProfileId(profileId), THROUGH_APPLY);
       return planned === undefined ? undefined : devOperationsOf(planned.plan);
     },
     apply: async ({ profileId: rawProfileId, journalFile, keptFolder, journalCopyFile, fault }) => {
@@ -148,7 +148,7 @@ export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrc
       if (activatorId === undefined || activatorId === "") {
         throw new Error(`profile ${profileId}'s game has no deployment method`);
       }
-      const planned = await orchestrator.plan(profileId);
+      const planned = await orchestrator.plan(profileId, THROUGH_APPLY);
       if (planned === undefined) {
         return undefined;
       }

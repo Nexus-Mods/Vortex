@@ -33,6 +33,16 @@ const errorWithStack = (err: Error): Error => {
 
 class HttpError extends Error {}
 
+describe("recordErrorOnSpan fingerprint", () => {
+  it("returns the fingerprint it records", () => {
+    const { span, attributes } = fakeSpan();
+
+    const fingerprint = recordErrorOnSpan(span, errorWithStack(new HttpError("boom")), VERSION);
+
+    expect(fingerprint).toBe(attributes["error.fingerprint"]);
+  });
+});
+
 describe("recordErrorOnSpan fingerprint discriminator", () => {
   it("distinguishes errors with the same stack but different constructors", () => {
     const a = fakeSpan();

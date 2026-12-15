@@ -21,7 +21,13 @@ import {
   type FileEntry,
 } from "@nexusmods/mod-pipeline";
 import { QualifiedPath, relativePath, type RelativePath } from "@nexusmods/paths";
-import { parseError, VortexGameId, VortexModTypeId, type VortexProfileId } from "@vortex/shared";
+import {
+  parseError,
+  VortexError,
+  VortexGameId,
+  VortexModTypeId,
+  type VortexProfileId,
+} from "@vortex/shared";
 import { NativePathResolver, type FileStatus } from "@vortex/shared/filesystem";
 
 import type { IExtensionApi } from "../../../types/IExtensionContext";
@@ -102,34 +108,44 @@ async function stagedFiles(modPath: QualifiedPath): Promise<[QualifiedPath, File
   return files;
 }
 
-/** The game's install, identified by its store's ids. */
-async function gameInstall(gameMode: string, discovery: IDiscoveryResult): Promise<GameInstall> {
+/**
+ * The game's install, identified by its store's ids; unknown without a store that has lockfile ids
+ * or with a store record that can't be read, whose reason comes with it.
+ */
+async function gameInstall(
+  gameMode: string,
+  discovery: IDiscoveryResult,
+): Promise<{ install: GameInstall; storeScanFailure: string | null }> {
   const { store } = discovery;
   if (store === GameStore.Epic || store === GameStore.Xbox) {
-    return { store };
+    return { install: { store }, storeScanFailure: null };
   }
   if (store !== GameStore.Steam && store !== GameStore.Gog) {
-    throw new Error(`${gameMode} is installed from ${store}, which has no lockfile ids`);
+    return { install: { store: GameStore.Unknown }, storeScanFailure: null };
   }
   const { install, failureReason } = await scanInstall(gameMode, discovery);
   if (install === null) {
-    throw new Error(`${gameMode}'s ${store} install is unreadable: ${failureReason}`);
+    return { install: { store: GameStore.Unknown }, storeScanFailure: failureReason };
   }
-  return "app_id" in install
-    ? {
-        store: GameStore.Steam,
-        appId: SteamAppId(install.app_id),
-        buildId: SteamBuildId(install.build_id),
-        depots: install.depots.map((depot) => ({
-          depotId: SteamDepotId(depot.depot_id),
-          manifestId: SteamManifestId(depot.manifest_id),
-        })),
-      }
-    : {
-        store: GameStore.Gog,
-        productId: GogProductId(install.product_id),
-        buildId: GogBuildId(install.build_id),
-      };
+  return {
+    install:
+      "app_id" in install
+        ? {
+            store: GameStore.Steam,
+            appId: SteamAppId(install.app_id),
+            buildId: SteamBuildId(install.build_id),
+            depots: install.depots.map((depot) => ({
+              depotId: SteamDepotId(depot.depot_id),
+              manifestId: SteamManifestId(depot.manifest_id),
+            })),
+          }
+        : {
+            store: GameStore.Gog,
+            productId: GogProductId(install.product_id),
+            buildId: GogBuildId(install.build_id),
+          },
+    storeScanFailure: null,
+  };
 }
 
 /** The skip list a mod type's deployment applies, keyed by mod type id. */
@@ -210,19 +226,22 @@ function archiveMd5(
 
 type ArchiveFilesLookup = (versionIds: string[]) => Promise<ReadonlyMap<string, ArchiveFiles>>;
 
-/** The game a lockfile can be resolved for: discovered, with a Nexus game id and a store. */
+/** The game a lockfile can be resolved for: discovered, with a Nexus game id. */
 function resolvableGame(state: IState, gameMode: VortexGameId) {
   const game = getGame(gameMode);
   const discovery = state.settings.gameMode.discovered[gameMode];
   if (game === undefined || discovery?.path === undefined) {
-    throw new Error(`${gameMode} is not a discovered game`);
+    throw new VortexError(`${gameMode} is not a discovered game`, {
+      kind: "planner:game-not-discovered",
+      gameMode,
+    });
   }
   const gameId = numericNexusGameId(gameMode);
   if (gameId === null) {
-    throw new Error(`${gameMode} has no Nexus game id`);
-  }
-  if (discovery.store === undefined) {
-    throw new Error(`${gameMode} has no store recorded`);
+    throw new VortexError(`${gameMode} has no Nexus game id`, {
+      kind: "planner:no-nexus-game-id",
+      gameMode,
+    });
   }
   return { game, discovery, gamePath: discovery.path, gameId: NexusGameId(gameId) };
 }
@@ -337,11 +356,16 @@ export async function gatherResolverInput(
   input: ResolverInput;
   /** where `files` are staged */
   stagedFilesFor: (files: readonly FileSource[]) => StagedFiles;
+  /** why the store's install record couldn't be read, when it couldn't */
+  storeScanFailure: string | null;
 }> {
   const state: IState = api.getState();
   const profile = profileById(state, profileId);
   if (profile === undefined) {
-    throw new Error(`there is no profile ${profileId}`);
+    throw new VortexError(`there is no profile ${profileId}`, {
+      kind: "planner:no-profile",
+      profileId,
+    });
   }
   const gameMode = VortexGameId(profile.gameId);
   const { game, discovery, gamePath, gameId } = resolvableGame(state, gameMode);
@@ -397,8 +421,10 @@ export async function gatherResolverInput(
     sources,
     await addHashedFiles(sources, pendingArchiveFiles, hashFile),
   );
+  const { install, storeScanFailure } = await gameInstall(gameMode, discovery);
   return {
-    input: { gameId, install: await gameInstall(gameMode, discovery), mods },
+    input: { gameId, install, mods },
+    storeScanFailure,
     // one path per destination, so the lookup and its sources end with the plan
     stagedFilesFor: (files) =>
       stagedFilesAt(
@@ -611,8 +637,9 @@ export async function gatherDeployedInput(
   await addHashedFiles(sources, pendingArchiveFiles, hashFile);
 
   const mods = [...resolverMods.values()];
+  const { install } = await gameInstall(gameMode, discovery);
   return {
-    input: { gameId, install: await gameInstall(gameMode, discovery), mods },
+    input: { gameId, install, mods },
     notes,
     stagedFiles: stagedFilesAt(stagedPathByKey),
   };

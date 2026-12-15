@@ -15,10 +15,12 @@ export const GameStore = {
   Gog: "gog",
   Epic: "epic",
   Xbox: "xbox",
+  /** no store recorded, a store without lockfile ids, or a store install record that can't be read */
+  Unknown: "unknown",
 } as const;
 export type GameStore = (typeof GameStore)[keyof typeof GameStore];
 
-/** A game install, identified by its store's own ids. */
+/** A game install, identified by its store's own ids where it has them. */
 export type GameInstall =
   | {
       store: typeof GameStore.Steam;
@@ -28,7 +30,8 @@ export type GameInstall =
     }
   | { store: typeof GameStore.Gog; productId: GogProductId; buildId: GogBuildId }
   | { store: typeof GameStore.Epic }
-  | { store: typeof GameStore.Xbox };
+  | { store: typeof GameStore.Xbox }
+  | { store: typeof GameStore.Unknown };
 
 const gameInstallSchema = z.discriminatedUnion("store", [
   z.object({
@@ -49,6 +52,7 @@ const gameInstallSchema = z.discriminatedUnion("store", [
   }),
   z.object({ store: z.literal(GameStore.Epic) }),
   z.object({ store: z.literal(GameStore.Xbox) }),
+  z.object({ store: z.literal(GameStore.Unknown) }),
 ]);
 
 // typecheck fails when the schema and its type drift apart

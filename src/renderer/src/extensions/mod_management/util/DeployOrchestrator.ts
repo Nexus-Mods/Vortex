@@ -2,8 +2,13 @@ import * as path from "node:path";
 
 import { FileSourceKind, resolve, type Lockfile } from "@nexusmods/mod-pipeline";
 import {
+  PlannerComparison,
+  PlannerPlanning,
+  PlannerRunKind,
+  PlannerStage,
+} from "@vortex/nexus-api-v3";
+import {
   getErrorMessageOrDefault,
-  parseError,
   VortexDeploymentMethodId,
   VortexError,
   VortexGameId,
@@ -21,6 +26,7 @@ import getVortexPath from "../../../util/getVortexPath";
 import {
   emitPlannerPlanEvent,
   type PlannerPlanFigures,
+  type PlannerPlanRun,
 } from "../../analytics/utils/plannerPlanEvent";
 import { gameIdOfProfile, lastActiveProfileForGame } from "../../profile_management/selectors";
 import type { IMergeResultByType } from "../modMerging";
@@ -57,9 +63,11 @@ import {
   hashingChangedFilesOnly,
   operationsInApplyOrder,
   planAndLogOperations,
+  PlanRunStages,
   resolveAndScan,
   scanDeployedDestinations,
   seededLockfile,
+  timed,
   type DeploymentPlan,
   type StagedLockfile,
 } from "./deploymentPlan";
@@ -150,8 +158,8 @@ export function progressBarFor(
 }
 
 /** What an Apply run does. */
-export const ApplyRunKind = { Deployment: "deployment", Purge: "purge" } as const;
-export type ApplyRunKind = (typeof ApplyRunKind)[keyof typeof ApplyRunKind];
+export const ApplyRunKind = PlannerRunKind;
+export type ApplyRunKind = PlannerRunKind;
 
 /** How the failure messages name each kind of run. */
 const wordingOfRunKind: Record<ApplyRunKind, { noun: string; verb: string }> = {
@@ -348,9 +356,38 @@ export interface PlannedDeployment {
   // TODO(MOD-134): remove with deployed()
   /** the game's manifests as they were when it was planned */
   manifestFilesBefore: ManifestFiles;
-  /** what its plan run measured; none for a purge */
-  figures?: PlannerPlanFigures;
+  /** its plan run and what the run has measured so far; none for a purge */
+  report?: PlanRunReport;
 }
+
+/** A plan run, and what it measured. */
+export interface PlanRunReport {
+  run: PlannerPlanRun;
+  figures: PlannerPlanFigures;
+}
+
+/** How a deployment's plan reaches the disk, and by which deployment method. */
+export interface PlanRunOptions {
+  planning: PlannerPlanning;
+  deploymentMethod: VortexDeploymentMethodId;
+}
+
+/** A plan run through Apply, by the deployment method Apply deploys with. */
+export const THROUGH_APPLY: PlanRunOptions = {
+  planning: PlannerPlanning.ThroughApply,
+  deploymentMethod: APPLY_DEPLOYMENT_METHOD,
+};
+
+/** A new plan run: its id, what it plans, and how its plan reaches the disk. */
+const newPlanRun = (
+  kind: PlannerRunKind,
+  { planning, deploymentMethod }: PlanRunOptions,
+): PlannerPlanRun => ({
+  plan_id: crypto.randomUUID(),
+  run: kind,
+  planning,
+  deployment_method: deploymentMethod,
+});
 
 /**
  * Runs a deployment's steps in order (seed, resolve and scan, plan, apply, report) and holds what
@@ -385,26 +422,43 @@ export class DeployOrchestrator {
    * Plans the deployment of a resolved game's profile against the game's last deployed lockfile,
    * before the disk changes. Undefined for other games and on a failure, which is logged and reported.
    */
-  public async plan(profileId: VortexProfileId): Promise<PlannedDeployment | undefined> {
-    const gameMode = gameIdOfProfile(this.#api.getState(), profileId);
+  public async plan(
+    profileId: VortexProfileId,
+    options: PlanRunOptions,
+  ): Promise<PlannedDeployment | undefined> {
+    const state = this.#api.getState();
+    const gameMode = gameIdOfProfile(state, profileId);
     if (gameMode !== PLANNED_GAME) {
       return undefined;
     }
-    const figures: PlannerPlanFigures = {};
+    const run = newPlanRun(PlannerRunKind.Deployment, options);
+    const stages = new PlanRunStages(PlannerStage.Seed);
+    const figures: PlannerPlanFigures = {
+      store: state.settings.gameMode.discovered[gameMode]?.store ?? null,
+    };
     try {
+      const remembered = this.#previousLockfiles.get(gameMode);
+      figures.first_run = remembered === undefined;
       const previous =
-        this.#previousLockfiles.get(gameMode) ??
-        (await seededLockfile(this.#api, gameMode, this.#hashFile));
+        remembered ??
+        (await stages.run(PlannerStage.Seed, () =>
+          seededLockfile(this.#api, gameMode, this.#hashFile),
+        ));
+      figures.seed_ms = stages.msOf(PlannerStage.Seed);
       // out until the deployment is confirmed: one that fails or never finishes may have changed
       // the disk, and the next plan then reseeds
       this.#previousLockfiles.delete(gameMode);
 
-      const [{ current, resolveMs, diskScan, scanMs }, manifestFilesBefore] = await Promise.all([
-        resolveAndScan(this.#api, gameMode, profileId, previous.lockfile, this.#hashFile),
-        readManifestFiles(this.#api, gameMode),
-      ]);
+      const [{ current, mods, storeScanFailure, diskScan, scanMs }, manifestFilesBefore] =
+        await Promise.all([
+          resolveAndScan(this.#api, gameMode, profileId, previous.lockfile, this.#hashFile, stages),
+          // read for the comparison after the deployment
+          stages.run(PlannerStage.Compare, () => readManifestFiles(this.#api, gameMode)),
+        ]);
       const { lockfile } = current;
-      figures.resolve_ms = resolveMs;
+      figures.mods = mods;
+      figures.store_scan_failure = storeScanFailure;
+      figures.resolve_ms = stages.msOf(PlannerStage.Resolve);
       figures.lockfile_files = lockfile.files.length;
       figures.generated_files = lockfile.files.filter(
         (file) => file.source === FileSourceKind.VortexGenerated,
@@ -413,12 +467,8 @@ export class DeployOrchestrator {
       figures.disk_entries = diskScan.entries.length;
       figures.scan_roots = diskScan.roots.length;
 
-      const { planMs, counts, destinations } = planAndLogOperations(
-        gameMode,
-        lockfile,
-        previous.lockfile,
-        diskScan,
-        scanMs,
+      const { planMs, counts, destinations } = await stages.run(PlannerStage.Plan, () =>
+        planAndLogOperations(gameMode, lockfile, previous.lockfile, diskScan, scanMs),
       );
       figures.plan_ms = planMs;
       figures.operations = counts;
@@ -431,43 +481,46 @@ export class DeployOrchestrator {
         plan: deploymentPlanOf(current, previous, destinations),
         current,
         manifestFilesBefore,
-        figures,
+        report: { run, figures },
       };
     } catch (err) {
       log("warn", "failed to plan deployment", { gameMode, error: getErrorMessageOrDefault(err) });
-      void emitPlannerPlanEvent(this.#api, gameMode, () => ({
-        ...figures,
-        error_kind: parseError(err).data.kind,
-      }));
+      void emitPlannerPlanEvent(this.#api, gameMode, () => figures, {
+        run,
+        stage: stages.stage,
+        failed: true,
+        error: err,
+      });
       return undefined;
     }
   }
 
   /**
    * Plans a purge of a planned game, from the lockfile its manifests seed to one with no files.
-   * Undefined for other games and on a failure, which is logged.
+   * Undefined for other games and on a failure, which is logged and reported.
    */
   public async planPurge(gameMode: VortexGameId): Promise<PlannedDeployment | undefined> {
     this.#previousLockfiles.delete(gameMode);
     if (gameMode !== PLANNED_GAME) {
       return undefined;
     }
+    const stages = new PlanRunStages(PlannerStage.Seed);
     try {
-      const previous = await seededLockfile(this.#api, gameMode, this.#hashFile);
+      const previous = await stages.run(PlannerStage.Seed, () =>
+        seededLockfile(this.#api, gameMode, this.#hashFile),
+      );
       const current: StagedLockfile = {
         lockfile: { ...previous.lockfile, files: [] },
         stagedFiles: { pathOf: () => undefined },
       };
       const [{ diskScan, scanMs }, manifestFilesBefore] = await Promise.all([
-        scanDeployedDestinations(this.#api, gameMode, previous.lockfile),
-        readManifestFiles(this.#api, gameMode),
+        stages.run(PlannerStage.Scan, () =>
+          scanDeployedDestinations(this.#api, gameMode, previous.lockfile),
+        ),
+        stages.run(PlannerStage.Compare, () => readManifestFiles(this.#api, gameMode)),
       ]);
-      const { destinations } = planAndLogOperations(
-        gameMode,
-        current.lockfile,
-        previous.lockfile,
-        diskScan,
-        scanMs,
+      const { destinations } = await stages.run(PlannerStage.Plan, () =>
+        planAndLogOperations(gameMode, current.lockfile, previous.lockfile, diskScan, scanMs),
       );
       return {
         gameMode,
@@ -477,6 +530,12 @@ export class DeployOrchestrator {
       };
     } catch (err) {
       log("warn", "failed to plan purge", { gameMode, error: getErrorMessageOrDefault(err) });
+      void emitPlannerPlanEvent(this.#api, gameMode, () => ({}), {
+        run: newPlanRun(PlannerRunKind.Purge, THROUGH_APPLY),
+        stage: stages.stage,
+        failed: true,
+        error: err,
+      });
       return undefined;
     }
   }
@@ -489,24 +548,26 @@ export class DeployOrchestrator {
    * journal keeps none, so the next plan seeds from the manifests.
    */
   public async apply(
-    { gameMode, plan, current, figures }: PlannedDeployment,
+    { gameMode, plan, current, report }: PlannedDeployment,
     run: Pick<ApplyOptions, "fs" | "journal" | "keptPathOf" | "onProgress">,
     deploymentMethod: VortexDeploymentMethodId,
   ): Promise<{ result: ApplyResult; savedManifestFiles?: ManifestFiles }> {
     let savedManifestFiles: ManifestFiles | undefined;
-    const result = await apply(operationsInApplyOrder(plan.destinations), {
-      ...run,
-      stagedFiles: plan.stagedFiles,
-      backupPathOf,
-      folderTag: DEPLOYMENT_FOLDER_TAG,
-      manifestSaveDetails: {
-        deploymentMethod,
-        clearedDestinations: clearedDestinationsOf(plan.destinations),
-      },
-      recordDeployment: recordDeploymentSavingManifests(this.#api, gameMode, run.fs, (saved) => {
-        savedManifestFiles = saved;
+    const { result, ms: applyMs } = await timed(() =>
+      apply(operationsInApplyOrder(plan.destinations), {
+        ...run,
+        stagedFiles: plan.stagedFiles,
+        backupPathOf,
+        folderTag: DEPLOYMENT_FOLDER_TAG,
+        manifestSaveDetails: {
+          deploymentMethod,
+          clearedDestinations: clearedDestinationsOf(plan.destinations),
+        },
+        recordDeployment: recordDeploymentSavingManifests(this.#api, gameMode, run.fs, (saved) => {
+          savedManifestFiles = saved;
+        }),
       }),
-    });
+    );
     switch (result.status) {
       case ApplyStatus.Applied:
         this.#previousLockfiles.set(gameMode, current);
@@ -524,12 +585,19 @@ export class DeployOrchestrator {
         return exhausted;
       }
     }
-    if (figures !== undefined) {
-      void emitPlannerPlanEvent(this.#api, gameMode, () => ({
-        ...figures,
-        manifest_diff: null,
-        manifest_entry_diff: null,
-      }));
+    if (report !== undefined) {
+      const applied = result.status === ApplyStatus.Applied;
+      void emitPlannerPlanEvent(
+        this.#api,
+        gameMode,
+        () => ({
+          ...report.figures,
+          apply_ms: applyMs,
+          apply_status: result.status,
+          error_kind: applied ? null : ("deployment:apply-failed" satisfies VortexErrorKind),
+        }),
+        { run: report.run, stage: PlannerStage.Apply, failed: !applied },
+      );
     }
     return { result, savedManifestFiles };
   }
@@ -560,7 +628,7 @@ export class DeployOrchestrator {
         "A deployment through Apply can't deploy merged files",
       );
     }
-    const planned = await this.plan(profileId);
+    const planned = await this.plan(profileId, THROUGH_APPLY);
     if (planned === undefined) {
       throw applyFailedError(
         ApplyRunKind.Deployment,
@@ -647,17 +715,14 @@ export class DeployOrchestrator {
     plan: { destinations },
     current,
     manifestFilesBefore,
-    figures,
+    report,
   }: PlannedDeployment): Promise<void> {
     // the lockfile is only what's deployed when every file was placed
     if (deploymentFailures(this.#api, gameMode).length === 0) {
       this.#previousLockfiles.set(gameMode, current);
     }
-    const { manifestDiff, manifestEntryDiff } = await compareWithManifests(
-      this.#api,
-      gameMode,
-      current.lockfile,
-      () =>
+    const { result: compared, ms: compareMs } = await timed(() =>
+      compareWithManifests(this.#api, gameMode, current.lockfile, () =>
         manifestFilesAfter(
           this.#api,
           gameMode,
@@ -666,12 +731,35 @@ export class DeployOrchestrator {
           deployedOperationsOf(destinations, current.stagedFiles),
           clearedDestinationsOf(destinations),
         ),
+      ),
     );
-    void emitPlannerPlanEvent(this.#api, gameMode, () => ({
-      ...figures,
-      manifest_diff: manifestDiff,
-      manifest_entry_diff: manifestEntryDiff,
-    }));
+    if (report === undefined) {
+      return;
+    }
+    const comparedFigures = {
+      ...report.figures,
+      compare_ms: compareMs,
+      comparison: compared.comparison,
+    };
+    const reported = { run: report.run, stage: PlannerStage.Compare };
+    if (compared.comparison === PlannerComparison.Failed) {
+      void emitPlannerPlanEvent(this.#api, gameMode, () => comparedFigures, {
+        ...reported,
+        failed: true,
+        error: compared.error,
+      });
+      return;
+    }
+    void emitPlannerPlanEvent(
+      this.#api,
+      gameMode,
+      () => ({
+        ...comparedFigures,
+        manifest_diff: compared.manifestDiff,
+        manifest_entry_diff: compared.manifestEntryDiff,
+      }),
+      { ...reported, failed: false },
+    );
   }
 
   /** The game's disk changed outside a deployment: the next plan reseeds from the manifests. */

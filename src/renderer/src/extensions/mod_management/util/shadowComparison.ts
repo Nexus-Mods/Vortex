@@ -1,5 +1,9 @@
 import { FileSourceKind, pathKeyOf, sameOrigin, type Lockfile } from "@nexusmods/mod-pipeline";
-import type { ManifestDiff, ManifestDiffReason } from "@vortex/nexus-api-v3";
+import {
+  PlannerComparison,
+  type ManifestDiff,
+  type ManifestDiffReason,
+} from "@vortex/nexus-api-v3";
 import { getErrorMessageOrDefault, type VortexGameId } from "@vortex/shared";
 
 import { log } from "../../../logging";
@@ -91,16 +95,25 @@ export function compareManifestFiles(
   });
 }
 
+/** How a comparison with a deployment's manifests ended: both diffs, or why it couldn't be made. */
+export type ManifestComparison =
+  | {
+      comparison: typeof PlannerComparison.Compared;
+      manifestDiff: ManifestDiff;
+      manifestEntryDiff: ManifestDiff;
+    }
+  | { comparison: typeof PlannerComparison.Failed; error: unknown };
+
 /**
  * Compares a lockfile, and the manifest entries its plan's operations leave, with the manifests its
- * deployment saved, and logs both results. Both are null when either side can't be read.
+ * deployment saved, and logs both results, or the error when either side can't be read.
  */
 export async function compareWithManifests(
   api: IExtensionApi,
   gameMode: VortexGameId,
   lockfile: Lockfile,
   plannedEntries: () => Promise<ManifestFiles>,
-): Promise<{ manifestDiff: ManifestDiff | null; manifestEntryDiff: ManifestDiff | null }> {
+): Promise<ManifestComparison> {
   try {
     const { origins, manifestFiles } = await gatherDeployed(api, gameMode);
     const manifestDiff = compareWithDeployment(lockfile, origins);
@@ -115,12 +128,12 @@ export async function compareWithManifests(
       verdict: manifestEntryDiff.verdict,
       ...manifestEntryDiff.counts,
     });
-    return { manifestDiff, manifestEntryDiff };
+    return { comparison: PlannerComparison.Compared, manifestDiff, manifestEntryDiff };
   } catch (err) {
     log("warn", "failed to compare with the deployment", {
       gameMode,
       error: getErrorMessageOrDefault(err),
     });
-    return { manifestDiff: null, manifestEntryDiff: null };
+    return { comparison: PlannerComparison.Failed, error: err };
   }
 }

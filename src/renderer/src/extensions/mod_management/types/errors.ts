@@ -14,5 +14,11 @@ declare module "@vortex/shared/errors" {
       runKind: ApplyRunKind;
       applyStatus?: Exclude<ApplyResult, AppliedResult>["status"];
     };
+    /** A lockfile can't be resolved for a game that isn't discovered. */
+    "planner:game-not-discovered": { gameMode: string };
+    /** A lockfile can't be resolved for a game without a Nexus Mods game id. */
+    "planner:no-nexus-game-id": { gameMode: string };
+    /** A lockfile can't be resolved for a profile that doesn't exist. */
+    "planner:no-profile": { profileId: string };
   }
 }

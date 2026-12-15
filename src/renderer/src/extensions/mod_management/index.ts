@@ -1,5 +1,6 @@
 import * as path from "path";
 
+import { PlannerPlanning } from "@vortex/nexus-api-v3";
 import {
   getErrorCode,
   parseError,
@@ -923,7 +924,10 @@ function genUpdateModDeployment(installManager: InstallManager) {
               );
               if (planning === DeploymentPlanning.BesideTodaysDeployment) {
                 // plans the disk as external changes left it
-                plannedBesideTodaysDeployment = await deployOrchestrator.plan(deployingProfileId);
+                plannedBesideTodaysDeployment = await deployOrchestrator.plan(deployingProfileId, {
+                  planning: PlannerPlanning.BesideDeployment,
+                  deploymentMethod: VortexDeploymentMethodId(activator.id),
+                });
               } else if (planning === DeploymentPlanning.Unplanned) {
                 // the game's last lockfile doesn't see the files today's deployment changes
                 deployOrchestrator.forget(deployingVortexGameId);
