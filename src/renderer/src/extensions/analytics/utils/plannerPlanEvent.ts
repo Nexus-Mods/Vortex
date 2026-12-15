@@ -22,7 +22,7 @@ import { createVortexNexusV3InternalClient } from "../../nexus_integration/nexus
 import { isLoggedIn } from "../../nexus_integration/selectors";
 import { numericNexusGameId } from "../mixpanel/numericGameId";
 
-/** What a plan run is: set when it starts, the same in every event it sends. */
+/** What a plan run is, set when it starts. */
 export type PlannerPlanRun = Pick<
   PlannerPlanPayload,
   "plan_id" | "run" | "planning" | "deployment_method"
@@ -74,8 +74,6 @@ export function plannerPlanPayload(
     apply_ms: null,
     compare_ms: null,
     comparison: PlannerComparison.Skipped,
-    mismatches_sent: 0,
-    files_truncated: false,
     ...figures,
     stage,
     failure_stage: failed ? stage : null,

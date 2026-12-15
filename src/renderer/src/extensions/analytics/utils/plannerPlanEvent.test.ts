@@ -113,8 +113,6 @@ describe("plannerPlanPayload", () => {
       apply_ms: null,
       compare_ms: null,
       comparison: PlannerComparison.Skipped,
-      mismatches_sent: 0,
-      files_truncated: false,
     });
   });
 });

@@ -160,7 +160,7 @@ export type PlannerPlanPayload = {
   /** the kind of the run's failure */
   error_kind: string | null;
 
-  /** shared with this run's planner_plan_files event and its OpenTelemetry error span */
+  /** shared with this run's OpenTelemetry error span */
   plan_id: string;
   run: PlannerRunKind;
   planning: PlannerPlanning;
@@ -182,10 +182,6 @@ export type PlannerPlanPayload = {
   apply_ms: number | null;
   compare_ms: number | null;
   comparison: PlannerComparison;
-  /** mismatches its planner_plan_files event lists; 0 when none was sent */
-  mismatches_sent: number;
-  /** some mismatches were left out of the files event */
-  files_truncated: boolean;
 };
 
 /** The operations a plan would perform, by kind. */
