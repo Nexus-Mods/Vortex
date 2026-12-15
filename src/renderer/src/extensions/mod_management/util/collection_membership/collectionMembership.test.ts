@@ -2,14 +2,16 @@ import { VortexGameId } from "@vortex/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import { makeInstalledCollection, makeMod, makeRule } from "../../../../test-utils/builders";
-import { test } from "../../../../test-utils/harnessTest";
+import { type IHarnessFixtures, test } from "../../../../test-utils/harnessTest";
 import type { IApiHarness } from "../../../../test-utils/harnessTypes";
 import type { IChoiceType, IMod, IModRule } from "../../types/IMod";
+import { findModByRef } from "../findModByRef";
 import {
   collectionNamesByMod,
   ignorePinnedCollectionRules,
   isOwnCollection,
   isUsedByOtherCollection,
+  repointOwnCollectionPins,
 } from "./collectionMembership";
 
 vi.mock("../../../../util/log", () => ({
@@ -235,6 +237,140 @@ describe("ignorePinnedCollectionRules", () => {
 
     expect(rulesOf(harness, "col-1")).toEqual([{ ...pinned, ignored: true }]);
     expect(rulesOf(harness, "col-2")).toEqual([{ ...pinned, ignored: true }]);
+  });
+
+  test("leaves the pin of a collection the user owns", ({ makeApi }) => {
+    const pinned = requiresRule("md5-a");
+    const own = makeInstalledCollection({
+      id: "own",
+      attributes: { uploaderId: 42 },
+      rules: [pinned],
+    });
+    const harness = makeApi({
+      mods: { [GAME]: toMap(createCollection("col-1", "Pack", [pinned]), own, memberA) },
+      userInfo: { userId: 42 },
+    });
+
+    ignorePinnedCollectionRules(harness.api, GAME, ["member-a"]);
+
+    expect(rulesOf(harness, "col-1")).toEqual([{ ...pinned, ignored: true }]);
+    expect(rulesOf(harness, "own")).toEqual([pinned]);
+  });
+});
+
+describe("repointOwnCollectionPins", () => {
+  const GAME = VortexGameId("skyrimse");
+  const USER = 42;
+
+  const nexusFile = (fileId: number, version: string, fileMD5: string) => ({
+    source: "nexus",
+    modId: 12604,
+    fileId,
+    version,
+    fileMD5,
+    fileSize: fileId * 100,
+    logicalFileName: "SkyUI",
+    fileName: `SkyUI-v${fileId}.7z`,
+  });
+  // an update replaces the mod under the same id
+  const previous = makeMod({
+    id: "skyui",
+    attributes: { ...nexusFile(1, "1.0.0", "md5-old"), referenceTag: "skyui-tag" },
+  });
+  const updated = makeMod({ id: "skyui", attributes: nexusFile(2, "1.1.0", "md5-new") });
+
+  // a member rule as installing a published collection writes it, pinned to the exact file
+  const pinned = makeRule({
+    reference: {
+      description: "SkyUI",
+      fileMD5: "md5-old",
+      fileSize: 100,
+      versionMatch: "1.0.0",
+      logicalFileName: "SkyUI",
+      fileExpression: "SkyUI-v1",
+      repo: { repository: "nexus", gameId: "skyrimse", modId: "12604", fileId: "1" },
+      tag: "skyui-tag",
+    },
+  });
+
+  const collectionOf = (uploaderId: number, rules: IModRule[]) =>
+    makeInstalledCollection({ id: "col", attributes: { uploaderId }, rules });
+
+  const setUp = (makeApi: IHarnessFixtures["makeApi"], collection: IMod, mod: IMod = updated) =>
+    makeApi({
+      mods: { [GAME]: toMap(collection, mod) },
+      userInfo: { userId: USER },
+    });
+
+  const rulesOf = (harness: IApiHarness) => harness.getState().persistent.mods[GAME].col.rules;
+
+  test("moves the user's pin to the update, so the collection still finds the mod", ({
+    makeApi,
+  }) => {
+    const harness = setUp(makeApi, collectionOf(USER, [pinned]));
+
+    repointOwnCollectionPins(harness.api, GAME, previous, "skyui");
+
+    const [rule] = rulesOf(harness);
+    expect(rule).toEqual({
+      ...pinned,
+      reference: {
+        ...pinned.reference,
+        fileMD5: "md5-new",
+        fileSize: 200,
+        versionMatch: "1.1.0",
+        fileExpression: "SkyUI-v2",
+        repo: { ...pinned.reference.repo, fileId: "2" },
+      },
+    });
+    expect(findModByRef(rule.reference, harness.getState().persistent.mods[GAME])?.id).toBe(
+      "skyui",
+    );
+  });
+
+  test("leaves another curator's pin", ({ makeApi }) => {
+    const harness = setUp(makeApi, collectionOf(7, [pinned]));
+
+    repointOwnCollectionPins(harness.api, GAME, previous, "skyui");
+
+    expect(rulesOf(harness)).toEqual([pinned]);
+  });
+
+  test("leaves a rule that follows the mod's latest version", ({ makeApi }) => {
+    const latest = makeRule({
+      reference: { ...pinned.reference, fileMD5: undefined, versionMatch: "*" },
+    });
+    const harness = setUp(makeApi, collectionOf(USER, [latest]));
+
+    repointOwnCollectionPins(harness.api, GAME, previous, "skyui");
+
+    expect(rulesOf(harness)).toEqual([latest]);
+  });
+
+  test("leaves the pin of a mod the update did not replace", ({ makeApi }) => {
+    const other = makeRule({ reference: { fileMD5: "md5-unrelated", versionMatch: "2.0.0" } });
+    const harness = setUp(makeApi, collectionOf(USER, [other]));
+
+    repointOwnCollectionPins(harness.api, GAME, previous, "skyui");
+
+    expect(rulesOf(harness)).toEqual([other]);
+  });
+
+  test("ignores a pin it can't move to the update", ({ makeApi }) => {
+    // a bundled member has no hash or Nexus file to match on, only its archive name, and this
+    // update has none
+    const bundled = makeRule({
+      reference: { versionMatch: "1.0.0", logicalFileName: "SkyUI", fileExpression: "SkyUI-v1" },
+    });
+    const nameless = makeMod({
+      id: "skyui",
+      attributes: { ...nexusFile(2, "1.1.0", "md5-new"), fileName: undefined },
+    });
+    const harness = setUp(makeApi, collectionOf(USER, [bundled]), nameless);
+
+    repointOwnCollectionPins(harness.api, GAME, previous, "skyui");
+
+    expect(rulesOf(harness)).toEqual([{ ...bundled, ignored: true }]);
   });
 });
 

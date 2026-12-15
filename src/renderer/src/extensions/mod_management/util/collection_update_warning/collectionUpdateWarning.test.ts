@@ -186,13 +186,15 @@ describe("collections the user owns", () => {
   const rulesOf = (harness: IApiHarness, collectionId: string) =>
     harness.getState().persistent.mods[GAME][collectionId].rules;
 
-  test("updates a mod only in the user's collections without asking", async ({ makeApi }) => {
+  test("updates a mod only in the user's collections without asking, keeping their pin", async ({
+    makeApi,
+  }) => {
     const harness = makeOwnerApi(makeApi, USER);
 
     await expect(confirmCollectionModUpdate(harness.api, GAME, "own-member")).resolves.toBe(true);
 
     expect(ask).not.toHaveBeenCalled();
-    expect(rulesOf(harness, "published")).toEqual([{ ...ownMemberRule, ignored: true }]);
+    expect(rulesOf(harness, "published")).toEqual([ownMemberRule]);
   });
 
   test("passes a batch of the user's own collection mods straight through", async ({ makeApi }) => {
@@ -203,7 +205,7 @@ describe("collections the user owns", () => {
     ).resolves.toEqual(["own-member", "standalone"]);
 
     expect(ask).not.toHaveBeenCalled();
-    expect(rulesOf(harness, "published")).toEqual([{ ...ownMemberRule, ignored: true }]);
+    expect(rulesOf(harness, "published")).toEqual([ownMemberRule]);
   });
 
   test("still asks when the user isn't known, naming the uploaded collection", async ({
@@ -234,6 +236,6 @@ describe("collections the user owns", () => {
       hasNonCollectionMods: true,
     });
     expect(rulesOf(harness, "col")).toEqual([memberRule, otherMemberRule]);
-    expect(rulesOf(harness, "published")).toEqual([{ ...ownMemberRule, ignored: true }]);
+    expect(rulesOf(harness, "published")).toEqual([ownMemberRule]);
   });
 });

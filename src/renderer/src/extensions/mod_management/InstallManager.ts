@@ -12,7 +12,7 @@ import {
   getErrorMessageOrDefault,
   unknownToError,
 } from "@vortex/shared";
-import { parseError, VortexModStagingFolder } from "@vortex/shared";
+import { parseError, VortexGameId, VortexModStagingFolder } from "@vortex/shared";
 import { AlreadyDownloaded, InsufficientDiskSpace } from "@vortex/shared/errors";
 import * as _ from "lodash";
 import type { IHashResult, ILookupResult, IRule } from "modmeta-db";
@@ -189,7 +189,11 @@ import type { IInstallationDetails, InstallFunc } from "./types/InstallFunc";
 import type { IReplaceChoice, ReplaceChoice } from "./types/IReplaceChoice";
 import type { ISupportedResult, ITestSupportedDetails, TestSupported } from "./types/TestSupported";
 import { calculateModSize } from "./util/calculate_mod_size/calculateModSize.util";
-import { isUsedByOtherCollection } from "./util/collection_membership/collectionMembership";
+import {
+  isUsedByOtherCollection,
+  ownsCollection,
+  repointOwnCollectionPins,
+} from "./util/collection_membership/collectionMembership";
 import { getCSharpScriptAllowListForGame } from "./util/cSharpScriptAllowList";
 import gatherDependencies, {
   findDownloadByRef,
@@ -1672,8 +1676,9 @@ class InstallManager {
                       iter,
                     ) => {
                       // Skip the source collection when checking dependents — it's
-                      // being updated itself so its rules will be replaced.
-                      if (iter === sourceModId) {
+                      // being updated itself so its rules will be replaced. The user's own
+                      // collections follow the update once it installs instead.
+                      if (iter === sourceModId || ownsCollection(api.getState(), mods[iter])) {
                         return prev;
                       }
                       const depRule = (mods[iter].rules ?? []).find(
@@ -1962,6 +1967,9 @@ class InstallManager {
                         skipStateChangeEvent: true,
                       });
                     }
+                  }
+                  if (existingMod !== undefined) {
+                    repointOwnCollectionPins(api, VortexGameId(installGameId), existingMod, modId);
                   }
                   this.setModSize(api, modId, installGameId);
                   promiseCallback?.(null, modId);

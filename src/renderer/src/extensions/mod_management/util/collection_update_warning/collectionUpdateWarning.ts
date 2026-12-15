@@ -1,23 +1,20 @@
 import type { VortexGameId } from "@vortex/shared";
 
-import { userInfo } from "@/extensions/nexus_integration/selectors";
-
 import type { IExtensionApi } from "../../../../types/IExtensionContext";
 import type { IMod } from "../../types/IMod";
 import {
   collectionNamesByMod,
   ignorePinnedCollectionRules,
-  isOwnCollection,
+  ownsCollection,
 } from "../collection_membership/collectionMembership";
 import { askCollectionUpdate } from "../collection_update_prompt/collectionUpdatePrompt";
 
 // The user's own collections are left out: their curator is the one updating.
 const modsToWarnAbout = (api: IExtensionApi, gameId: VortexGameId): { [modId: string]: IMod } => {
   const state = api.getState();
-  const userId = userInfo(state)?.userId;
   return Object.fromEntries(
     Object.entries(state.persistent.mods[gameId] ?? {}).filter(
-      ([, mod]) => !isOwnCollection(mod, userId),
+      ([, mod]) => !ownsCollection(state, mod),
     ),
   );
 };
@@ -51,7 +48,8 @@ const chooseModsToUpdate = async (
 /**
  * Asks the user to confirm updating a mod that belongs to another curator's collections. Resolves
  * true when it belongs to none, or when they choose to update anyway. Either way the update
- * ignores the collections' pins on its version.
+ * ignores other curators' collections' pins on its version; the user's own pins follow the update
+ * once it installs.
  */
 export async function confirmCollectionModUpdate(
   api: IExtensionApi,
@@ -72,7 +70,8 @@ export async function confirmCollectionModUpdate(
  * Narrows a batch update to what the user is happy to update. A batch with no mods in another
  * curator's collections passes straight through. Otherwise the user chooses between updating
  * everything, only the mods outside those collections, or nothing. Resolves with the ids to
- * update, empty when they cancel. The collections' pins on the versions of those ids are ignored.
+ * update, empty when they cancel. Other curators' collections' pins on the versions of those ids
+ * are ignored; the user's own pins follow the update once it installs.
  *
  * Collection revision updates never come through here: they run through the collection's own
  * install flow, which the curator controls.
