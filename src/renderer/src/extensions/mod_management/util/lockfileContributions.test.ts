@@ -1,3 +1,6 @@
+import { writeFile } from "node:fs/promises";
+import * as path from "node:path";
+
 import { pathKeyOf } from "@nexusmods/mod-pipeline";
 import { VortexGameId, VortexProfileId } from "@vortex/shared";
 import { expect, test, vi } from "vitest";
@@ -7,8 +10,10 @@ vi.mock("../../../logging", () => ({ log: vi.fn() }));
 import { log } from "../../../logging";
 import { makeApiHarness, makeDeclaredFile } from "../../../test-utils/builders";
 import { makeGeneratedFileSource } from "../../../test-utils/lockfileBuilders";
+import { makeTempDir } from "../../../test-utils/tempDir";
 import { checksum } from "../../../util/checksum";
 import {
+  filesOnDisk,
   LockfileContributions,
   type IGeneratedFile,
   type LockfileContribution,
@@ -31,6 +36,16 @@ const generatedFrom = (declared: IGeneratedFile, destinationPath = declared.dest
 });
 
 const NOTHING_GENERATED = { files: [], contents: new Map() };
+
+test("files on disk leave out one that isn't there", async () => {
+  const folder = await makeTempDir("generated-");
+  const present = path.join(folder, "Skyrim.ini");
+  await writeFile(present, "[General]\r\n");
+
+  expect(await filesOnDisk([present, path.join(folder, "SkyrimCustom.ini")])).toEqual([
+    { destinationPath: present, content: Buffer.from("[General]\r\n") },
+  ]);
+});
 
 test("a contributed file comes back with its hash, its content and / separators", async () => {
   const declared = makeDeclaredFile({

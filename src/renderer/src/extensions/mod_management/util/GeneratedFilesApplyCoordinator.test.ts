@@ -130,6 +130,16 @@ describe("GeneratedFilesApplyCoordinator", () => {
     write.release(WRITTEN);
   });
 
+  it("gives a module's latest part", () => {
+    const { coordinator } = makeCoordinator();
+    const part = inis("/mygames");
+
+    coordinator.write(SKYRIM_SE, part);
+
+    expect(coordinator.partOf(SKYRIM_SE, "inis")).toBe(part.files);
+    expect(coordinator.partOf(FALLOUT_4, "inis")).toBeUndefined();
+  });
+
   it("forgets another game's render", async () => {
     const { coordinator, requestWrite } = makeCoordinator();
     coordinator.write(FALLOUT_4, pluginLists("/plugins"));

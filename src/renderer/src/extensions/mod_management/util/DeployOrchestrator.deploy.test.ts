@@ -78,6 +78,8 @@ interface DeclaredGeneratedFiles {
   loadOrderTxt?: string;
   /** a generated file where mod.esp deploys */
   atModFileDestination?: string;
+  /** declared by a second contribution */
+  skyrimIni?: string;
 }
 
 /**
@@ -102,10 +104,14 @@ async function makeGameWithUndeployedMod({
   const loadOrderTxt = QualifiedPath.fromNative(
     path.join(game.dataPath, "..", "appdata", "loadorder.txt"),
   );
+  const skyrimIni = QualifiedPath.fromNative(
+    path.join(game.dataPath, "..", "mygames", "Skyrim.ini"),
+  );
   const disk = installInMemoryFS((builder) => {
     builder.file(QualifiedPath.fromNative(stagedPath), { type: "text", data: "mod" });
     builder.dir(QualifiedPath.fromNative(game.dataPath));
     builder.dir(QualifiedPath.fromNative(game.stagingPath));
+    builder.dir(skyrimIni.parent());
     builder.file(pluginsTxt, { type: "text", data: "*Earlier.esp" });
     builder.file(loadOrderTxt, { type: "text", data: "Earlier.esp" });
   });
@@ -153,6 +159,21 @@ async function makeGameWithUndeployedMod({
       }
       return Promise.resolve(files);
     },
+  );
+  contributions.register(
+    "game-settings-files",
+    () => true,
+    () =>
+      Promise.resolve(
+        declared.skyrimIni === undefined
+          ? []
+          : [
+              makeDeclaredFile({
+                destinationPath: skyrimIni.path,
+                content: Buffer.from(declared.skyrimIni),
+              }),
+            ],
+      ),
   );
   const orchestrator = new DeployOrchestrator(game.api, hashFile, contributions);
   const runOptions = {
@@ -213,14 +234,15 @@ async function makeGameWithUndeployedMod({
     QualifiedPath.fromNative(
       stagedPathOfGenerated(game.stagingPath, checksum(Buffer.from(content))),
     );
-  /** Whether plugins.txt is a hardlink of the staged copy of `content`. */
-  const isPluginsTxtLinkedToStaged = async (content: string) => {
+  /** Whether `file` is a hardlink of the staged copy of `content`. */
+  const isLinkedToStaged = async (file: QualifiedPath, content: string) => {
     const [destination, stagedCopy] = await Promise.all([
-      disk.fs.stat(pluginsTxt),
+      disk.fs.stat(file),
       disk.fs.stat(stagedCopyOf(content)),
     ]);
     return destination.exists && stagedCopy.exists && destination.id === stagedCopy.id;
   };
+  const isPluginsTxtLinkedToStaged = (content: string) => isLinkedToStaged(pluginsTxt, content);
   /**
    * Makes the next `times` `op` calls on the game's disk, or only those on `onlyAt`, fail with
    * `code`: busy, unless it says otherwise.
@@ -302,7 +324,9 @@ async function makeGameWithUndeployedMod({
     readPluginsTxt,
     readKeptBesidePluginsTxt,
     stagedCopyOf,
+    isLinkedToStaged,
     isPluginsTxtLinkedToStaged,
+    skyrimIni,
     loadOrderTxt,
     readLoadOrderTxt,
     failEvery,
@@ -336,6 +360,18 @@ test("a deployment through Apply leaves the files contributions declare to their
   expect(await isModFileDeployed()).toBe(true);
   expect(await readPluginsTxt()).toBe("*Earlier.esp");
   expect(listener).not.toHaveBeenCalled();
+});
+
+test("deploys files from two contributions", async () => {
+  const { pluginsTxt, skyrimIni, writeGeneratedFilesWith, isLinkedToStaged } =
+    await makeGameWithUndeployedMod({
+      declared: { pluginsTxt: "*mod.esp", skyrimIni: "[General]\r\nsLanguage=ENGLISH\r\n" },
+    });
+
+  await writeGeneratedFilesWith(await newJournal());
+
+  expect(await isLinkedToStaged(pluginsTxt, "*mod.esp")).toBe(true);
+  expect(await isLinkedToStaged(skyrimIni, "[General]\r\nsLanguage=ENGLISH\r\n")).toBe(true);
 });
 
 test("links plugins.txt from staging", async () => {

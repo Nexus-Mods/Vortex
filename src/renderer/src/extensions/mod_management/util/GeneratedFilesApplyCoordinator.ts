@@ -99,6 +99,11 @@ export class GeneratedFilesApplyCoordinator {
     this.#requestWrite(gameMode, files);
   }
 
+  /** A module's latest part of the game's files; undefined while it handed none over. */
+  public partOf(gameMode: VortexGameId, contributor: string): IGeneratedFile[] | undefined {
+    return gameMode === this.#gameMode ? this.#parts.get(contributor)?.files : undefined;
+  }
+
   /** Looks at the files once a change to them settles, and writes over one made outside Vortex. */
   public outsideChangeSeen(): void {
     this.#outsideChangeCheck.schedule();
