@@ -16,7 +16,7 @@ import { showError } from "../../../util/message";
 import type { IStarterInfo } from "../../../util/StarterInfo";
 import StarterInfo from "../../../util/StarterInfo";
 import { MainContext } from "../../MainWindow";
-import { useToolsData } from "./useToolsData";
+import { useToolsData } from "./use_tools_data/useToolsData";
 
 function swapInOrder(ids: string[], fromIdx: number, toIdx: number): string[] {
   const copy = [...ids];
