@@ -1,3 +1,4 @@
+import type { VortexGameId } from "@vortex/shared";
 import * as _ from "lodash";
 
 import { actionsToReducerSpec } from "@/reducers/builder";
@@ -19,8 +20,7 @@ const defaultState: ISettingsGameMode = {
 
 const withToolHidden = (
   state: ISettingsGameMode,
-  // raw string because setToolVisible's payload isn't branded yet
-  gameId: string,
+  gameId: VortexGameId,
   toolId: string,
   hidden: boolean,
 ): ISettingsGameMode => ({

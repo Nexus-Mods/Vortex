@@ -12,18 +12,21 @@ const { data } = vi.hoisted(() => ({
 const game = { id: "skyrimse", exePath: "SkyrimSE.exe" } as IStarterInfo;
 const skse = { id: "skse64", exePath: "skse64_loader.exe" } as IStarterInfo;
 
-vi.mock("../useToolsData", () => ({
-  useToolsData: () => ({
-    gameId: "skyrimse",
-    gameStarter: game,
-    tools: [skse],
-    discoveredTools: data.discoveredTools,
-    discoveryPath: "C:/games/skyrim",
-    primaryToolId: "skse64",
-    pinnedToolsMap: {},
-    deploymentCounter: 0,
-  }),
-}));
+vi.mock("../useToolsData", async () => {
+  const { VortexGameId } = await import("@vortex/shared");
+  return {
+    useToolsData: () => ({
+      gameId: VortexGameId("skyrimse"),
+      gameStarter: game,
+      tools: [skse],
+      discoveredTools: data.discoveredTools,
+      discoveryPath: "C:/games/skyrim",
+      primaryToolId: "skse64",
+      pinnedToolsMap: {},
+      deploymentCounter: 0,
+    }),
+  };
+});
 
 vi.mock("../useToolsValidation", () => ({
   useToolsValidation: () => ({ isToolValid: () => true }),

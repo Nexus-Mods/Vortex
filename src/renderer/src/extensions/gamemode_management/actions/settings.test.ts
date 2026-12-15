@@ -1,3 +1,4 @@
+import { VortexGameId } from "@vortex/shared";
 import { describe, it, expect } from "vitest";
 
 import { makeDiscoveredTool } from "../../../test-utils/builders";
@@ -6,7 +7,7 @@ import * as actions from "./settings";
 
 describe("setToolVisible", () => {
   it("creates the correct action", () => {
-    expect(actions.setToolVisible("gameId1", "toolId1", true)).toEqual({
+    expect(actions.setToolVisible(VortexGameId("gameId1"), "toolId1", true)).toEqual({
       error: false,
       type: "SET_TOOL_VISIBLE",
       payload: { gameId: "gameId1", toolId: "toolId1", visible: true },

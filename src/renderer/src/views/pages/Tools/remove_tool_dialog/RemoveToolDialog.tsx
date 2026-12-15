@@ -12,7 +12,6 @@ export interface IRemoveToolDialogProps {
   onConfirm: () => void;
 }
 
-/** Built-in tools can't be deleted, only hidden, so this says so before hiding one. */
 export const RemoveToolDialog = ({ tool, onCancel, onConfirm }: IRemoveToolDialogProps) => {
   const { t } = useTranslation();
 

@@ -47,17 +47,14 @@ export const addDiscoveredTool = createAction(
  */
 export const setToolVisible = createAction(
   "SET_TOOL_VISIBLE",
-  (gameId: string, toolId: string, visible: boolean) => ({
+  (gameId: VortexGameId, toolId: string, visible: boolean) => ({
     gameId,
     toolId,
     visible,
   }),
 );
 
-/**
- * hide a tool the game supports, keeping its settings. Unlike setToolVisible this never deletes,
- * because a built-in tool the user edited is marked custom too
- */
+/** Unlike setToolVisible this never deletes, since editing a built-in tool marks it custom too. */
 export const hideBuiltInTool = createAction(
   "HIDE_BUILT_IN_TOOL",
   (gameId: VortexGameId, toolId: string) => ({ gameId, toolId }),

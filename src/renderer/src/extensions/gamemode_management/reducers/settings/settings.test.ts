@@ -95,7 +95,7 @@ describe("setToolVisible", () => {
     });
     const result = settingsReducer.reducers.SET_TOOL_VISIBLE(
       input,
-      setToolVisible("gameId1", "toolId1", true).payload,
+      setToolVisible(VortexGameId("gameId1"), "toolId1", true).payload,
     );
     expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(false);
     expect(result.discovered.gameId1.tools.toolId1.path).toBe("C:/tools/skse64_loader.exe");

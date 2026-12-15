@@ -25,8 +25,11 @@ vi.mock("react-redux", () => ({
   useSelector: (selector: (input: unknown) => unknown) => selector(state.current),
 }));
 
-vi.mock("../../../../util/selectors", () => ({ activeGameId: () => "skyrimse" }));
-vi.mock("../../../../extensions/starter_dashlet/util", () => ({ updateJumpList: vi.fn() }));
+vi.mock("@/util/selectors", async () => {
+  const { VortexGameId } = await import("@vortex/shared");
+  return { activeGameId: () => VortexGameId("skyrimse") };
+});
+vi.mock("@/extensions/starter_dashlet/util", () => ({ updateJumpList: vi.fn() }));
 vi.mock("../toolStarters", () => ({
   generateGameStarter: () => null,
   generateToolStarters: () => [],
