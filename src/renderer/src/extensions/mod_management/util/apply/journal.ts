@@ -143,7 +143,8 @@ export const LineType = {
 
 const positionSchema = z.number().int().nonnegative();
 
-const headerSchema = z.object({
+/** What a journal holds of its run besides its entries and progress. */
+export const JournalHeaderSchema = z.object({
   type: z.literal(LineType.Header),
   version: z.literal(JOURNAL_VERSION),
   runId: z.string(),
@@ -186,7 +187,8 @@ const progressSchema = z.discriminatedUnion("type", [
 /** A line a run appends to its journal as it progresses. */
 export type ProgressLine = z.input<typeof progressSchema>;
 
-const parseLine = <T>(schema: z.ZodType<T>, line: string): T | undefined => {
+/** The value a JSON text holds, or undefined when it doesn't match the schema. */
+export const parseLine = <T>(schema: z.ZodType<T>, line: string): T | undefined => {
   try {
     const result = schema.safeParse(JSON.parse(line));
     return result.success ? result.data : undefined;
@@ -198,7 +200,7 @@ const parseLine = <T>(schema: z.ZodType<T>, line: string): T | undefined => {
 /** Drops a torn last line; anything else malformed fails the whole journal. */
 function parseJournal(text: string): Journal | undefined {
   const [headerLine = "", ...lines] = text.split("\n").slice(0, -1);
-  const header = parseLine(headerSchema, headerLine);
+  const header = parseLine(JournalHeaderSchema, headerLine);
   if (header === undefined || lines.length < header.count) {
     return undefined;
   }
@@ -272,22 +274,25 @@ function parseJournal(text: string): Journal | undefined {
 const encodeLines = (lines: readonly object[]): Uint8Array =>
   new TextEncoder().encode(lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
 
+export const journalHeaderOf = (
+  entries: readonly JournalEntry[],
+  runId: string,
+  details: JournalHeaderDetails = {},
+): z.input<typeof JournalHeaderSchema> => ({
+  type: LineType.Header,
+  version: JOURNAL_VERSION,
+  runId,
+  count: entries.length,
+  manifestSaveDetails: details.manifestSaveDetails,
+  generatedFiles: details.generatedFiles === undefined ? undefined : [...details.generatedFiles],
+});
+
 /** A new journal: the run's header and entries. */
 export const encodeJournal = (
   entries: readonly JournalEntry[],
   runId: string,
-  details: JournalHeaderDetails = {},
-): Uint8Array =>
-  encodeLines([
-    {
-      type: LineType.Header,
-      version: JOURNAL_VERSION,
-      runId,
-      count: entries.length,
-      ...details,
-    },
-    ...entries,
-  ]);
+  details?: JournalHeaderDetails,
+): Uint8Array => encodeLines([journalHeaderOf(entries, runId, details), ...entries]);
 
 export const encodeProgress = (line: ProgressLine): Uint8Array => encodeLines([line]);
 
