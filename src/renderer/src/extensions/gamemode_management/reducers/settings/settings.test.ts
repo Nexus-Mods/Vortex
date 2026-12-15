@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { makeDiscoveredTool } from "../../../../test-utils/builders";
 import type { ISettingsGameMode } from "../../../../types/IState";
+import { setToolVisible } from "../../actions/settings";
 import type { IDiscoveryResult } from "../../types/IDiscoveryResult";
 import { settingsReducer } from "./settings";
 
@@ -81,6 +82,22 @@ describe("setToolVisible", () => {
     });
     expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(true);
     expect(result.discovered.gameId2.tools.toolId1.hidden).toBe(false);
+  });
+
+  it("brings a hidden built-in tool back with its settings", () => {
+    const input = makeSettings({
+      gameId1: makeGame({
+        tools: {
+          toolId1: makeDiscoveredTool({ hidden: true, path: "C:/tools/skse64_loader.exe" }),
+        },
+      }),
+    });
+    const result = settingsReducer.reducers.SET_TOOL_VISIBLE(
+      input,
+      setToolVisible("gameId1", "toolId1", true).payload,
+    );
+    expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(false);
+    expect(result.discovered.gameId1.tools.toolId1.path).toBe("C:/tools/skse64_loader.exe");
   });
 });
 

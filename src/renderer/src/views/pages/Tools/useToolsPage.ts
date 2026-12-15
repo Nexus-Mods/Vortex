@@ -115,6 +115,14 @@ export const useToolsPage = () => {
     [reduxDispatch, gameMode],
   );
 
+  const restoreTool = useCallback(
+    (starter: IStarterInfo) => {
+      context.api.events.emit("analytics-track-click-event", "Tools", "Restored tool");
+      reduxDispatch(setToolVisible(gameMode, starter.id, true));
+    },
+    [reduxDispatch, gameMode],
+  );
+
   const togglePin = useCallback(
     (starter: IStarterInfo) => {
       const currentlyPinned = data.otherPinnedTools.some((s) => s.id === starter.id);
@@ -175,6 +183,7 @@ export const useToolsPage = () => {
     addNewTool,
     editTool,
     removeTool,
+    restoreTool,
     startTool,
     setToolPrimary,
     togglePin,

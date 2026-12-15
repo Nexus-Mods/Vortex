@@ -94,7 +94,6 @@ export const useToolsData = () => {
   );
 
   const { launcherTool, otherPinnedTools, unpinnedTools } = useMemo(() => {
-    // Hidden tools (removed in classic UI) are excluded entirely
     const visible = tools.filter(
       (s) => s.isGame || discoveredTools[s.id] === undefined || !isToolHidden(s),
     );
@@ -114,6 +113,12 @@ export const useToolsData = () => {
       unpinnedTools: unpinned,
     };
   }, [tools, primaryTool, discoveredTools, pinnedToolsMap, isToolHidden, isToolPinned]);
+
+  // Only built-in tools get hidden; removing a tool the user added deletes it.
+  const hiddenTools = useMemo(
+    () => tools.filter((s) => !s.isGame && isToolHidden(s)),
+    [tools, isToolHidden],
+  );
 
   const pinnedCount = otherPinnedTools.length;
   const maxPinnedReached = pinnedCount >= MAX_PINNED_TOOLS;
@@ -142,6 +147,7 @@ export const useToolsData = () => {
     launcherTool,
     otherPinnedTools,
     unpinnedTools,
+    hiddenTools,
     pinnedCount,
     maxPinnedReached,
     MAX_PINNED_TOOLS,

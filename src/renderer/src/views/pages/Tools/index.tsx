@@ -1,7 +1,6 @@
 import React, { type FC, type PropsWithChildren, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "@/ui/components/button/Button";
 import { Icon, type IIconSource } from "@/ui/components/icon/Icon";
 import { getIconProps } from "@/ui/components/icon/utils/icon_props/iconProps.util";
 import { Typography } from "@/ui/components/typography/Typography";
@@ -11,6 +10,7 @@ import { PageScroll } from "@/views/components/Page/PageScroll";
 
 import EmptyPlaceholder from "../../../controls/EmptyPlaceholder";
 import ToolEditDialog from "../../../extensions/starter_dashlet/ToolEditDialog";
+import { AddToolMenu } from "./add_tool_menu/AddToolMenu";
 import { ToolRow } from "./ToolRow";
 import { useToolsPage } from "./useToolsPage";
 
@@ -54,6 +54,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
     launcherTool,
     otherPinnedTools,
     unpinnedTools,
+    hiddenTools,
     isToolValid,
     isToolRunning,
     pinnedCount,
@@ -62,6 +63,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
     addNewTool,
     editTool,
     removeTool,
+    restoreTool,
     startTool,
     setToolPrimary,
     togglePin,
@@ -165,12 +167,10 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
             {/* Tools section */}
             <Panel
               actions={() => (
-                <Button
-                  appearance="moderate"
-                  brand="neutral"
-                  leftIcon="add"
-                  title={t("Add tool")}
-                  onClick={addNewTool}
+                <AddToolMenu
+                  hiddenTools={hiddenTools}
+                  onAddNew={addNewTool}
+                  onRestore={restoreTool}
                 />
               )}
               heading={t("Tools")}
