@@ -1,3 +1,4 @@
+import { VortexGameId } from "@vortex/shared";
 import { beforeEach, describe, expect, vi } from "vitest";
 
 import { makeInstalledCollection, makeMod, makeRule } from "../../../../test-utils/builders";
@@ -17,7 +18,7 @@ vi.mock("../collection_update_prompt/collectionUpdatePrompt", () => ({
   askCollectionUpdate: vi.fn(),
 }));
 
-const GAME = "skyrimse";
+const GAME = VortexGameId("skyrimse");
 
 const ask = vi.mocked(askCollectionUpdate);
 const userChooses = (choice: CollectionUpdateChoice) => ask.mockResolvedValue(choice);
@@ -154,5 +155,87 @@ describe("selectModsToUpdate", () => {
       collectionNames: ["Pack"],
       hasNonCollectionMods: false,
     });
+  });
+});
+
+describe("collections the user owns", () => {
+  const USER = 42;
+
+  const ownMemberRule = makeRule({ reference: { fileMD5: "md5-own-member" } });
+  const ownMember = makeMod({ id: "own-member", attributes: { fileMD5: "md5-own-member" } });
+  const workshop = makeInstalledCollection({
+    id: "workshop",
+    attributes: { customFileName: "My Workshop Pack", editable: true, uploaderId: USER },
+    rules: [ownMemberRule],
+  });
+  const published = makeInstalledCollection({
+    id: "published",
+    attributes: { customFileName: "My Published Pack", uploaderId: USER },
+    rules: [ownMemberRule],
+  });
+
+  const makeOwnerApi = (
+    makeApi: IHarnessFixtures["makeApi"],
+    userId: number | undefined,
+  ): IApiHarness =>
+    makeApi({
+      mods: { [GAME]: { ...mods, "own-member": ownMember, workshop, published } },
+      userInfo: userId === undefined ? undefined : { userId },
+    });
+
+  const rulesOf = (harness: IApiHarness, collectionId: string) =>
+    harness.getState().persistent.mods[GAME][collectionId].rules;
+
+  test("updates a mod only in the user's collections without asking, keeping their pin", async ({
+    makeApi,
+  }) => {
+    const harness = makeOwnerApi(makeApi, USER);
+
+    await expect(confirmCollectionModUpdate(harness.api, GAME, "own-member")).resolves.toBe(true);
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(rulesOf(harness, "published")).toEqual([ownMemberRule]);
+  });
+
+  test("passes a batch of the user's own collection mods straight through", async ({ makeApi }) => {
+    const harness = makeOwnerApi(makeApi, USER);
+
+    await expect(
+      selectModsToUpdate(harness.api, GAME, ["own-member", "standalone"]),
+    ).resolves.toEqual(["own-member", "standalone"]);
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(rulesOf(harness, "published")).toEqual([ownMemberRule]);
+  });
+
+  test("still asks when the user isn't known, naming the uploaded collection", async ({
+    makeApi,
+  }) => {
+    const harness = makeOwnerApi(makeApi, undefined);
+    userChooses("cancel");
+
+    await expect(confirmCollectionModUpdate(harness.api, GAME, "own-member")).resolves.toBe(false);
+
+    expect(ask).toHaveBeenCalledWith({ kind: "single", collectionNames: ["My Published Pack"] });
+    expect(rulesOf(harness, "published")).toEqual([ownMemberRule]);
+  });
+
+  test("asks only about another curator's collections, treating the user's own as free", async ({
+    makeApi,
+  }) => {
+    const harness = makeOwnerApi(makeApi, USER);
+    userChooses("non-collection");
+
+    await expect(
+      selectModsToUpdate(harness.api, GAME, ["member", "own-member", "standalone"]),
+    ).resolves.toEqual(["own-member", "standalone"]);
+
+    expect(ask).toHaveBeenCalledWith({
+      kind: "batch",
+      collectionNames: ["Pack"],
+      hasNonCollectionMods: true,
+    });
+    expect(rulesOf(harness, "col")).toEqual([memberRule, otherMemberRule]);
+    expect(rulesOf(harness, "published")).toEqual([ownMemberRule]);
   });
 });
