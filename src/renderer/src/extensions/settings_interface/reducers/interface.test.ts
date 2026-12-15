@@ -133,24 +133,33 @@ describe("setReduceMotion", () => {
 });
 
 describe("setLastPage", () => {
-  it("remembers Home's page and each game's apart", () => {
+  it("remembers Home's page and one page for every game", () => {
     let state = settingsReducer.reducers.SET_LAST_PAGE(
       defaults,
-      actions.setLastPage({ pageId: "Dashboard" }).payload,
+      actions.setLastPage({ pageId: "Dashboard", scope: "home" }).payload,
     );
     state = settingsReducer.reducers.SET_LAST_PAGE(
       state,
-      actions.setLastPage({ pageId: "Mods", gameId: VortexGameId("skyrim") }).payload,
+      actions.setLastPage({ pageId: "Mods", scope: "game" }).payload,
     );
     state = settingsReducer.reducers.SET_LAST_PAGE(
       state,
-      actions.setLastPage({ pageId: "health", gameId: VortexGameId("stardew") }).payload,
+      actions.setLastPage({ pageId: "health", scope: "game" }).payload,
     );
 
-    expect(state.lastPages).toEqual({
-      home: "Dashboard",
-      games: { [VortexGameId("skyrim")]: "Mods", [VortexGameId("stardew")]: "health" },
-    });
+    expect(state.lastPages).toEqual({ home: "Dashboard", game: "health" });
+  });
+
+  it("drops each game's own page once a game page is saved", () => {
+    const state = settingsReducer.reducers.SET_LAST_PAGE(
+      {
+        ...defaults,
+        lastPages: { home: "Dashboard", games: { [VortexGameId("skyrim")]: "Mods" } },
+      },
+      actions.setLastPage({ pageId: "health", scope: "game" }).payload,
+    );
+
+    expect(state.lastPages).toEqual({ home: "Dashboard", game: "health" });
   });
 });
 
@@ -158,13 +167,13 @@ describe("setLastPage when the page is already remembered", () => {
   it("returns the same state, so nothing re-renders or is written", () => {
     const state = settingsReducer.reducers.SET_LAST_PAGE(
       defaults,
-      actions.setLastPage({ pageId: "Mods", gameId: VortexGameId("skyrim") }).payload,
+      actions.setLastPage({ pageId: "Mods", scope: "game" }).payload,
     );
 
     expect(
       settingsReducer.reducers.SET_LAST_PAGE(
         state,
-        actions.setLastPage({ pageId: "Mods", gameId: VortexGameId("skyrim") }).payload,
+        actions.setLastPage({ pageId: "Mods", scope: "game" }).payload,
       ),
     ).toBe(state);
   });
