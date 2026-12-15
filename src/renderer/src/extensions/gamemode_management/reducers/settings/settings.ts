@@ -19,6 +19,7 @@ const defaultState: ISettingsGameMode = {
 
 const withToolHidden = (
   state: ISettingsGameMode,
+  // raw string because setToolVisible's payload isn't branded yet
   gameId: string,
   toolId: string,
   hidden: boolean,

@@ -3,6 +3,7 @@ import path from "path";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 
+import { findGame } from "../../../extensions/gamemode_management/queries";
 import { updateJumpList } from "../../../extensions/starter_dashlet/util";
 import type { IState } from "../../../types/IState";
 import * as fs from "../../../util/fs";
@@ -92,7 +93,9 @@ export const useToolsData = () => {
   const builtInToolIds = useMemo(
     () =>
       new Set(
-        (knownGames.find((g) => g.id === gameMode)?.supportedTools ?? []).map((tool) => tool.id),
+        (findGame({ known: knownGames }, { vortexGameId: gameMode })?.supportedTools ?? []).map(
+          (tool) => tool.id,
+        ),
       ),
     [knownGames, gameMode],
   );
@@ -128,7 +131,7 @@ export const useToolsData = () => {
     };
   }, [tools, primaryTool, discoveredTools, pinnedToolsMap, isToolHidden, isToolPinned]);
 
-  // Only built-in tools get hidden; removing a tool the user added deletes it.
+  // Hidden tools, which Add tool can bring back.
   const hiddenTools = useMemo(
     () => tools.filter((s) => !s.isGame && isToolHidden(s)),
     [tools, isToolHidden],
