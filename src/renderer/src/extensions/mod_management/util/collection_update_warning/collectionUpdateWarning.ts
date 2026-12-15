@@ -1,5 +1,8 @@
+import type { VortexGameId } from "@vortex/shared";
+
+import { userInfo } from "@/extensions/nexus_integration/selectors";
+
 import type { IExtensionApi } from "../../../../types/IExtensionContext";
-import { userInfo } from "../../../nexus_integration/selectors";
 import type { IMod } from "../../types/IMod";
 import {
   collectionNamesByMod,
@@ -9,7 +12,7 @@ import {
 import { askCollectionUpdate } from "../collection_update_prompt/collectionUpdatePrompt";
 
 // The user's own collections are left out: their curator is the one updating.
-const modsToWarnAbout = (api: IExtensionApi, gameId: string): { [modId: string]: IMod } => {
+const modsToWarnAbout = (api: IExtensionApi, gameId: VortexGameId): { [modId: string]: IMod } => {
   const state = api.getState();
   const userId = userInfo(state)?.userId;
   return Object.fromEntries(
@@ -19,9 +22,30 @@ const modsToWarnAbout = (api: IExtensionApi, gameId: string): { [modId: string]:
   );
 };
 
-const approve = (api: IExtensionApi, gameId: string, modIds: string[]): string[] => {
-  ignorePinnedCollectionRules(api, gameId, modIds);
-  return modIds;
+const chooseModsToUpdate = async (
+  modIds: string[],
+  memberships: { [modId: string]: string[] },
+): Promise<string[]> => {
+  if (Object.keys(memberships).length === 0) {
+    return modIds;
+  }
+
+  const nonCollectionModIds = modIds.filter((modId) => memberships[modId] === undefined);
+
+  const choice = await askCollectionUpdate({
+    kind: "batch",
+    collectionNames: Array.from(new Set(Object.values(memberships).flat())),
+    hasNonCollectionMods: nonCollectionModIds.length > 0,
+  });
+
+  switch (choice) {
+    case "all":
+      return modIds;
+    case "non-collection":
+      return nonCollectionModIds;
+    default:
+      return [];
+  }
 };
 
 /**
@@ -31,7 +55,7 @@ const approve = (api: IExtensionApi, gameId: string, modIds: string[]): string[]
  */
 export async function confirmCollectionModUpdate(
   api: IExtensionApi,
-  gameId: string,
+  gameId: VortexGameId,
   modId: string,
 ): Promise<boolean> {
   const collectionNames = collectionNamesByMod(modsToWarnAbout(api, gameId), [modId])[modId];
@@ -39,7 +63,7 @@ export async function confirmCollectionModUpdate(
     collectionNames === undefined ||
     (await askCollectionUpdate({ kind: "single", collectionNames })) === "all";
   if (confirmed) {
-    approve(api, gameId, [modId]);
+    ignorePinnedCollectionRules(api, gameId, [modId]);
   }
   return confirmed;
 }
@@ -55,28 +79,11 @@ export async function confirmCollectionModUpdate(
  */
 export async function selectModsToUpdate(
   api: IExtensionApi,
-  gameId: string,
+  gameId: VortexGameId,
   modIds: string[],
 ): Promise<string[]> {
   const memberships = collectionNamesByMod(modsToWarnAbout(api, gameId), modIds);
-  if (Object.keys(memberships).length === 0) {
-    return approve(api, gameId, modIds);
-  }
-
-  const nonCollectionModIds = modIds.filter((modId) => memberships[modId] === undefined);
-
-  const choice = await askCollectionUpdate({
-    kind: "batch",
-    collectionNames: Array.from(new Set(Object.values(memberships).flat())),
-    hasNonCollectionMods: nonCollectionModIds.length > 0,
-  });
-
-  switch (choice) {
-    case "all":
-      return approve(api, gameId, modIds);
-    case "non-collection":
-      return approve(api, gameId, nonCollectionModIds);
-    default:
-      return [];
-  }
+  const toUpdate = await chooseModsToUpdate(modIds, memberships);
+  ignorePinnedCollectionRules(api, gameId, toUpdate);
+  return toUpdate;
 }
