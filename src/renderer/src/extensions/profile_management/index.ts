@@ -603,8 +603,7 @@ function manageGameDiscovered(api: IExtensionApi, gameId: VortexGameId) {
         }),
       );
       api.store.dispatch(setNextProfile(profileId));
-      // A game just added opens on Browse once the switch above lands, in place of any
-      // page left over from managing it before.
+      // Opens on Browse once the switch lands; not remembered, so other games keep their page.
       api.events.emit("open-game", gameId, { page: "Browse" });
       emitGameManaged(api, gameId);
       queueGameFolderCheck(api, VortexGameId(gameId));

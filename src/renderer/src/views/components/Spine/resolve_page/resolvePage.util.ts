@@ -1,4 +1,5 @@
 /** Load order is one page to the user, registered under a different id by each kind of game. */
+// Only the two core kinds map: a game's own page (kcd-load-order) falls back, so no list to keep.
 const LOAD_ORDER_PAGES = ["file-based-loadorder", "generic-loadorder"];
 
 /** What `resolvePage` needs. */
@@ -9,10 +10,7 @@ export interface IResolvePageOptions {
   pageId: string | undefined;
 }
 
-/**
- * The page to show for `pageId`: itself if it can be shown, else the context's own load order
- * page for a load order page, else undefined.
- */
+/** `pageId` if the context can show it, else its load order counterpart, else undefined. */
 export const resolvePage = ({ pageIds, pageId }: IResolvePageOptions): string | undefined => {
   if (!pageId) {
     return undefined;

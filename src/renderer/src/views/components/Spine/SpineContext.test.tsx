@@ -8,7 +8,7 @@ import type { ISettingsInterface } from "@/types/IState";
 const store = vi.hoisted(() => ({
   state: {} as {
     mainPage: string;
-    activeGameId: string | undefined;
+    activeGameId: VortexGameId | undefined;
     activeProfileId: string | undefined;
     nextProfileId?: string;
     lastActiveProfiles: Record<string, string>;
@@ -35,13 +35,6 @@ vi.mock("../../../util/selectors", () => ({
   profileById: (_s: unknown, id: string) => ({ id, gameId: id.replace(/-profile$/, "") }),
 }));
 
-/** Games that have each page; pages not listed are in every game. */
-const gamesWith = vi.hoisted<Record<string, string[]>>(() => ({
-  Plugins: ["skyrim", "fallout4"],
-  "file-based-loadorder": ["skyrim"],
-  "generic-loadorder": ["stardew"],
-}));
-
 const pages = vi.hoisted(() =>
   [
     ["Dashboard", "dashboard"],
@@ -58,7 +51,10 @@ const pages = vi.hoisted(() =>
   ].map(([id, group]) => ({
     id,
     group,
-    visible: () => !gamesWith[id] || gamesWith[id].includes(store.state.activeGameId ?? ""),
+    visible: () => {
+      const games = gamesWith()[id];
+      return !games || (!!store.state.activeGameId && games.includes(store.state.activeGameId));
+    },
   })),
 );
 
@@ -80,6 +76,13 @@ import { setLastPage } from "../../../extensions/settings_interface/actions/inte
 import interfaceReducer from "../../../extensions/settings_interface/reducers/interface";
 import { defaultState as sessionDefaultState } from "../../../reducers/session";
 import { SpineProvider, useSpineContext } from "./SpineContext";
+
+/** Games that have each page; pages not listed are in every game. */
+const gamesWith = (): Record<string, VortexGameId[]> => ({
+  Plugins: [VortexGameId("skyrim"), VortexGameId("fallout4")],
+  "file-based-loadorder": [VortexGameId("skyrim")],
+  "generic-loadorder": [VortexGameId("stardew")],
+});
 
 let spine: ReturnType<typeof useSpineContext>;
 
@@ -113,7 +116,7 @@ const renderSpine = () => {
     store.state.mainPage = page;
     update();
   };
-  const activate = (gameId: string) => {
+  const activate = (gameId: VortexGameId) => {
     store.state.activeGameId = gameId;
     store.state.activeProfileId = `${gameId}-profile`;
     update();
@@ -125,7 +128,7 @@ describe("SpineProvider", () => {
   beforeEach(() => {
     store.state = {
       mainPage: "Mods",
-      activeGameId: "skyrim",
+      activeGameId: VortexGameId("skyrim"),
       activeProfileId: "skyrim-profile",
       lastActiveProfiles: {
         skyrim: "skyrim-profile",
@@ -205,7 +208,7 @@ describe("SpineProvider", () => {
     expect(store.dispatch).toHaveBeenCalledWith(setNextProfile("stardew-profile"));
     expect(store.dispatch).not.toHaveBeenCalledWith(setOpenMainPage("Mods", false));
 
-    activate("stardew");
+    activate(VortexGameId("stardew"));
 
     expect(store.dispatch).toHaveBeenCalledWith(setOpenMainPage("Mods", false));
   });
@@ -215,7 +218,7 @@ describe("SpineProvider", () => {
     navigate("health");
 
     act(() => spine.selectGame(VortexGameId("stardew")));
-    activate("stardew");
+    activate(VortexGameId("stardew"));
 
     expect(navigations().at(-1)).toEqual(setOpenMainPage("health", false));
   });
@@ -225,7 +228,7 @@ describe("SpineProvider", () => {
     navigate("Plugins");
 
     act(() => spine.selectGame(VortexGameId("stardew")));
-    activate("stardew");
+    activate(VortexGameId("stardew"));
     navigate("Mods");
 
     expect(navigations().at(-1)).toEqual(setOpenMainPage("Mods", false));
@@ -236,11 +239,11 @@ describe("SpineProvider", () => {
     const { navigate, activate } = renderSpine();
     navigate("Plugins");
     act(() => spine.selectGame(VortexGameId("stardew")));
-    activate("stardew");
+    activate(VortexGameId("stardew"));
     navigate("Mods");
 
     act(() => spine.selectGame(VortexGameId("fallout4")));
-    activate("fallout4");
+    activate(VortexGameId("fallout4"));
 
     expect(navigations().at(-1)).toEqual(setOpenMainPage("Plugins", false));
   });
@@ -249,7 +252,7 @@ describe("SpineProvider", () => {
     const { navigate, activate } = renderSpine();
     navigate("Plugins");
     act(() => spine.selectGame(VortexGameId("stardew")));
-    activate("stardew");
+    activate(VortexGameId("stardew"));
     navigate("Mods");
 
     navigate("health");
@@ -262,7 +265,7 @@ describe("SpineProvider", () => {
     navigate("file-based-loadorder");
 
     act(() => spine.selectGame(VortexGameId("stardew")));
-    activate("stardew");
+    activate(VortexGameId("stardew"));
 
     expect(navigations().at(-1)).toEqual(setOpenMainPage("generic-loadorder", false));
   });
@@ -281,7 +284,7 @@ describe("SpineProvider", () => {
     expect(store.dispatch).toHaveBeenCalledWith(setNextProfile("stardew-profile"));
     expect(navigations()).toEqual([]);
 
-    activate("stardew");
+    activate(VortexGameId("stardew"));
 
     expect(navigations()).toEqual([setOpenMainPage("health", false)]);
   });
@@ -289,8 +292,8 @@ describe("SpineProvider", () => {
   // Adding a game starts the switch to its new profile, then asks for the game. The
   // profile was never active, so going on to activate it would raise the profile picker.
   it("opens a game that was just added on the page asked for, and doesn't ask for a profile", () => {
-    store.state.settings.interface.lastPages = { game: "health" };
     const { navigate, activate } = renderSpine();
+    navigate("health");
     navigate("Games");
     store.state.nextProfileId = "terraria-profile";
 
@@ -300,14 +303,14 @@ describe("SpineProvider", () => {
     expect(store.emit).not.toHaveBeenCalledWith("activate-game", expect.anything());
     expect(store.dispatch).not.toHaveBeenCalledWith(setNextProfile(expect.anything()));
 
-    activate("terraria");
+    activate(VortexGameId("terraria"));
 
     expect(navigations()).toEqual([setOpenMainPage("Browse", false)]);
 
     navigate("Browse");
 
-    // Remembered in place of the page chosen before, so the next pick in the spine agrees.
-    expect(store.state.settings.interface.lastPages?.game).toBe("Browse");
+    // Not remembered, so the other games keep the page chosen in them.
+    expect(store.state.settings.interface.lastPages?.game).toBe("health");
   });
 
   it("remembers the page open in a game and on Home", () => {
@@ -337,7 +340,10 @@ describe("SpineProvider", () => {
     navigate("health");
 
     expect(navigations()).toEqual([setOpenMainPage("health", false)]);
-    expect(store.state.settings.interface.lastPages).toEqual({ game: "health" });
+    expect(store.state.settings.interface.lastPages).toEqual({
+      game: "health",
+      games: { [VortexGameId("skyrim")]: "health" },
+    });
   });
 
   it("opens the game's first page when its remembered page can no longer be shown", () => {
@@ -365,7 +371,7 @@ describe("SpineProvider", () => {
     const { activate } = renderSpine();
 
     act(() => spine.selectGame(VortexGameId("stardew")));
-    activate("stardew");
+    activate(VortexGameId("stardew"));
 
     expect(navigations().at(-1)).toEqual(setOpenMainPage("Mods", false));
   });

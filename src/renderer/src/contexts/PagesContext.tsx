@@ -81,9 +81,8 @@ export const PagesProvider: FC<React.PropsWithChildren<IPagesProviderProps>> = (
     [mainPages, useModernLayout],
   );
 
-  // Redirect to first visible page when current page becomes invisible. The page is read from the
-  // store, not this render: on a game switch the spine, a child, has already moved on from a page
-  // the new game hasn't got, and redirecting from the stale one would undo its choice.
+  // Redirect to first visible page when current page becomes invisible
+  // Read from the store, not this render: on a game switch the spine has already moved on.
   useEffect(() => {
     const currentPage = mainPageSelector(store.getState());
     const page = sortedPages.find((iter) => iter.id === currentPage);

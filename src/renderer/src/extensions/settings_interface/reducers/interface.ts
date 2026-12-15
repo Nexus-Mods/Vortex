@@ -48,12 +48,9 @@ const settingsReducer = actionsToPartialReducerSpec<ISettingsInterface, typeof a
           ? state
           : { ...state, lastPages: { ...lastPages, home: pageId } };
       }
-      if (lastPages?.game === pageId) {
-        return state;
-      }
-      // The per-game pages are only read until this is first saved.
-      const { games: _games, ...rest } = lastPages ?? {};
-      return { ...state, lastPages: { ...rest, game: pageId } };
+      return lastPages?.game === pageId
+        ? state
+        : { ...state, lastPages: { ...lastPages, game: pageId } };
     },
   },
 );

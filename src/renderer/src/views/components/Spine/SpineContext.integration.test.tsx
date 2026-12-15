@@ -62,7 +62,7 @@ const defaultInterface: ISettingsInterface = {
 const activeGame = () => {
   const state = app.getState() as {
     settings: { profiles: { activeProfileId: string } };
-    persistent: { profiles: Record<string, { gameId: string }> };
+    persistent: { profiles: Record<string, { gameId: VortexGameId }> };
   };
   return state.persistent.profiles[state.settings.profiles.activeProfileId]?.gameId;
 };
@@ -81,7 +81,7 @@ const page = (
   icon: "",
   component: () => null,
   propsFunc: () => ({}),
-  visible: () => !app.hidden.has(title) && (!games || games.includes(activeGame() as VortexGameId)),
+  visible: () => !app.hidden.has(title) && (!games || games.includes(activeGame())),
 });
 
 /** Ids and priorities as registered today. */
@@ -90,8 +90,8 @@ const registeredPages = [
   page("Mods", "per-game", 1),
   page("Collections", "per-game", 10),
   page("Health check", "per-game", 60),
-  page("Plugins", "per-game", 70, [GAME]),
-  page("file-based-loadorder", "per-game", 80, [GAME]),
+  page("gamebryo-plugins", "per-game", 30, [GAME]),
+  page("file-based-loadorder", "per-game", 30, [GAME]),
   page("generic-loadorder", "per-game", 120, [OTHER_GAME]),
   page("Dashboard", "dashboard", 1),
   page("Games", "global", 10),
@@ -236,12 +236,12 @@ describe("SpineProvider in the app's store", () => {
     const store = makeStore();
     start(store);
     act(() => {
-      store.dispatch(setOpenMainPage("Plugins", false));
+      store.dispatch(setOpenMainPage("gamebryo-plugins", false));
     });
 
     act(() => spine.selectGame(OTHER_GAME));
 
     expect(openPage(store)).toBe("Browse");
-    expect(remembered(store)).toBe("Plugins");
+    expect(remembered(store)).toBe("gamebryo-plugins");
   });
 });

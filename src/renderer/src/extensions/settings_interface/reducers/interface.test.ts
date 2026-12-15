@@ -150,7 +150,7 @@ describe("setLastPage", () => {
     expect(state.lastPages).toEqual({ home: "Dashboard", game: "health" });
   });
 
-  it("drops each game's own page once a game page is saved", () => {
+  it("keeps each game's own page for older builds once a game page is saved", () => {
     const state = settingsReducer.reducers.SET_LAST_PAGE(
       {
         ...defaults,
@@ -159,7 +159,11 @@ describe("setLastPage", () => {
       actions.setLastPage({ pageId: "health", scope: "game" }).payload,
     );
 
-    expect(state.lastPages).toEqual({ home: "Dashboard", game: "health" });
+    expect(state.lastPages).toEqual({
+      home: "Dashboard",
+      game: "health",
+      games: { [VortexGameId("skyrim")]: "Mods" },
+    });
   });
 });
 

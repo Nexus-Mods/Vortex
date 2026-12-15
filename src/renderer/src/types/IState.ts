@@ -269,7 +269,7 @@ export interface ISettingsInterface {
     home?: string;
     /** One page across games: switching games keeps it. */
     game?: string;
-    /** Each game's own page, from before `game`. Read until `game` is first saved. */
+    /** Each game's own page, from before `game`: read until it's set, kept for older builds. */
     games?: Record<VortexGameId, string>;
   };
 }

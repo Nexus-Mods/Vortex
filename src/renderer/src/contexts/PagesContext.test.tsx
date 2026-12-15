@@ -26,11 +26,13 @@ vi.mock("react-redux", async () => {
     persistent: { profiles: { "profile-1": { gameId: "stardewvalley" } } },
   });
 
+  const mockStore = { getState };
+
   return {
     ...actual,
     useDispatch: () => vi.fn(),
     useSelector: (selector: (state: unknown) => unknown) => selector(getState()),
-    useStore: () => ({ getState }),
+    useStore: () => mockStore,
   };
 });
 
