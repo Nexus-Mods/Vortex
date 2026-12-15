@@ -247,6 +247,16 @@ describe("isOwnCollection", () => {
     expect(isOwnCollection(collectionWith({ editable: true }), undefined)).toBe(true);
   });
 
+  it("owns a workshop collection made while logged in, after logging out", () => {
+    expect(isOwnCollection(collectionWith({ editable: true, uploaderId: USER }), undefined)).toBe(
+      true,
+    );
+  });
+
+  it("does not own an uploaded workshop collection that has no uploader yet", () => {
+    expect(isOwnCollection(collectionWith({ editable: true, collectionId: 5 }), USER)).toBe(false);
+  });
+
   it("owns a collection the user uploaded", () => {
     expect(isOwnCollection(collectionWith({ uploaderId: USER }), USER)).toBe(true);
     expect(isOwnCollection(collectionWith({ editable: true, uploaderId: USER }), USER)).toBe(true);
@@ -254,7 +264,9 @@ describe("isOwnCollection", () => {
 
   it("does not own a collection another curator uploaded, even one being edited", () => {
     expect(isOwnCollection(collectionWith({ uploaderId: 7 }), USER)).toBe(false);
-    expect(isOwnCollection(collectionWith({ editable: true, uploaderId: 7 }), USER)).toBe(false);
+    expect(
+      isOwnCollection(collectionWith({ editable: true, collectionId: 5, uploaderId: 7 }), USER),
+    ).toBe(false);
   });
 
   it("does not own an uploaded collection while the user is unknown", () => {

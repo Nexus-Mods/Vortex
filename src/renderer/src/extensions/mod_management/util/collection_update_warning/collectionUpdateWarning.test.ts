@@ -164,7 +164,7 @@ describe("collections the user owns", () => {
   const ownMember = makeMod({ id: "own-member", attributes: { fileMD5: "md5-own-member" } });
   const workshop = makeInstalledCollection({
     id: "workshop",
-    attributes: { customFileName: "My Workshop Pack", editable: true },
+    attributes: { customFileName: "My Workshop Pack", editable: true, uploaderId: USER },
     rules: [ownMemberRule],
   });
   const published = makeInstalledCollection({

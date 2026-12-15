@@ -58,9 +58,9 @@ export function isOwnCollection(mod: IMod, userId: number | undefined): boolean 
   if (mod.type !== COLLECTION_TYPE) {
     return false;
   }
-  const uploaderId = mod.attributes?.uploaderId;
-  if (uploaderId === undefined) {
-    return mod.attributes?.editable === true;
+  const { editable, collectionId, uploaderId } = mod.attributes ?? {};
+  if (editable === true && collectionId === undefined) {
+    return true;
   }
   return userId !== undefined && uploaderId === userId;
 }
