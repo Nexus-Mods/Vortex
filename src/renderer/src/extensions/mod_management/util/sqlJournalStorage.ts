@@ -89,7 +89,7 @@ function openDatabase(databaseFile: string): DatabaseSync {
   const database = new DatabaseSync(databaseFile, { timeout: BUSY_TIMEOUT_MS });
   try {
     // FULL flushes every commit to disk, which WAL alone doesn't
-    database.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+    database.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
     inTransaction(database, () => database.exec(SCHEMA));
     return database;
   } catch (err) {
