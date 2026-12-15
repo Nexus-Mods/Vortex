@@ -1,9 +1,12 @@
 import {
   actions,
+  Button,
   ComponentEx,
   DNDContainer,
   Icon,
   log,
+  ModalPanel,
+  ModalWrapper,
   selectors,
   Spinner,
   types,
@@ -12,7 +15,7 @@ import {
 } from "@nexusmods/vortex-api";
 import * as TreeT from "@nosferatu500/react-sortable-tree";
 import * as React from "react";
-import { Button, Dropdown, MenuItem, Modal } from "react-bootstrap";
+import { Dropdown, MenuItem } from "react-bootstrap";
 import { Trans, withTranslation, WithTranslation } from "react-i18next";
 import { connect } from "react-redux";
 import { Action } from "redux-act";
@@ -63,6 +66,7 @@ interface IConnectedProps {
   profile: types.IProfile;
   installPath: string;
   discovery: types.IDiscoveryResult;
+  conflictEditorOpen: boolean;
 }
 
 interface IActionProps {
@@ -82,10 +86,6 @@ interface IComponentState {
   modRules: IBiDirRule[];
   sorting: boolean;
   sortError: boolean;
-}
-
-function nop() {
-  // nop
 }
 
 class OverrideEditor extends ComponentEx<IProps, IComponentState> {
@@ -179,7 +179,7 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
       );
     } else if (sortError) {
       content = (
-        <div className="file-override-sorting">
+        <div className="file-override-sort-error">
           <div>
             <Icon name="feedback-error" />
             <div style={{ marginLeft: 8, display: "inline" }}>
@@ -249,18 +249,37 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
     }
 
     return (
-      <Modal id="file-override-dialog" show={modId !== undefined} onHide={nop}>
-        <Modal.Header>
-          <Modal.Title>{modName}</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>{content}</Modal.Body>
-        <Modal.Footer>
-          <Button onClick={this.close}>{t("Cancel")}</Button>
-          <Button disabled={hasUnsolved || sorting || sortError} onClick={this.apply}>
-            {t("Save")}
-          </Button>
-        </Modal.Footer>
-      </Modal>
+      // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
+      // Save close it.
+      <ModalWrapper isOpen={modId !== undefined} size="xl">
+        <ModalPanel
+          className="file-override-panel"
+          passClicksToDocument
+          showCloseButton={false}
+          title={modName}
+        >
+          <div id="file-override-dialog">
+            <div className="file-override-body">{content}</div>
+            <div className="file-override-footer">
+              <Button
+                appearance="moderate"
+                brand="neutral"
+                data-testid="override-editor-cancel"
+                onClick={this.close}
+              >
+                {t("Cancel")}
+              </Button>
+              <Button
+                data-testid="override-editor-save"
+                disabled={hasUnsolved || sorting || sortError}
+                onClick={this.apply}
+              >
+                {t("Save")}
+              </Button>
+            </div>
+          </div>
+        </ModalPanel>
+      </ModalWrapper>
     );
   }
 
@@ -270,9 +289,14 @@ class OverrideEditor extends ComponentEx<IProps, IComponentState> {
   };
 
   private openConflictEditor = () => {
-    const { gameId, modId, onConflictDialog } = this.props;
+    const { conflictEditorOpen, gameId, modId, onClose, onConflictDialog } = this.props;
     const { modRules } = this.state;
 
+    // Already open underneath: go back to it, keeping its unsaved edits for other mods.
+    if (conflictEditorOpen) {
+      onClose();
+      return;
+    }
     onConflictDialog(gameId, [modId], modRules);
   };
 
@@ -635,6 +659,9 @@ function mapStateToProps(state: types.IState): IConnectedProps {
       ["session", "dependencies", "conflicts", dialog.modId],
       emptyArr,
     ),
+    conflictEditorOpen:
+      util.getSafe(state, ["session", "dependencies", "conflictDialog", "modIds"], undefined) !==
+      undefined,
   };
 }
 

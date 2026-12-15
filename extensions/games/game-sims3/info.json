@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: The Sims 3",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for The Sims 3",
+  "contributes": {
+    "games": {
+      "thesims3": {
+        "name": "The Sims 3",
+        "nexusGameId": 301,
+        "gameUid": "cc24405e-b89b-527e-ac56-841b99bc241a"
+      }
+    }
+  }
+}

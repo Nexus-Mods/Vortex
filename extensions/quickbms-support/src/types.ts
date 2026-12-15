@@ -1,4 +1,4 @@
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 export class QuickBMSError extends Error {
   private mErrorLines: string;
@@ -114,7 +114,7 @@ export interface IQBMSOpProps {
 
   // Extension specific attachments; should only be populated
   //  by officially supported game extensions.
-  additionalAttachments?: () => Promise<IAttachmentData[]>;
+  additionalAttachments?: () => Bluebird<IAttachmentData[]>;
 
   // Callback functor called once QBMS finishes its operations.
   callback?: (err: Error, data: any) => void;

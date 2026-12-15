@@ -11,7 +11,7 @@
   },
   "scripts": {
     "_assets": "copyfiles -u 1 -f ./assets/* dist && copyfiles -u 1 -f ./tools/* dist/tools",
-    "build": "node build.mjs && pnpm run _assets && pnpm extractInfo",
+    "build": "node build.mjs && pnpm run _assets && copyfiles -f ./info.json dist",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "pnpm exec tsc",
     "lint:strict": "pnpm exec node ../../../scripts/strict-lint.mjs"
@@ -50,7 +50,8 @@
         "inputs": [
           "default",
           "typescript",
-          "vortex-api"
+          "vortex-api",
+          "{projectRoot}/info.json"
         ]
       }
     }

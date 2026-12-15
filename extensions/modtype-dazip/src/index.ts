@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { log, types, selectors, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import { DA_GAMES } from "./constants";
 import { migrate100 } from "./migrations";
@@ -11,14 +11,14 @@ const DA_MODULE_ERF_SUFFIX = "_module.erf";
 function testDazip(instructions: types.IInstruction[]) {
   // we can't (currently) know the files that are inside a dazip, the outer installer
   // has to tell us
-  return Promise.resolve(false);
+  return Bluebird.resolve(false);
 }
 
 function testSupportedOuter(files: string[]) {
   const dazips = files.filter(
     (file) => !file.endsWith(path.sep) && path.extname(file) === ".dazip",
   );
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: dazips.length > 0,
     requiredFiles: dazips,
   });
@@ -29,7 +29,7 @@ function shortestPath(lhs: string, rhs: string) {
 }
 
 function testSupportedInner(files: string[], gameId: string) {
-  const unsupported = () => Promise.resolve({ supported: false, requiredFiles: [] });
+  const unsupported = () => Bluebird.resolve({ supported: false, requiredFiles: [] });
 
   if (!isDragonAge(gameId)) {
     return unsupported();
@@ -55,7 +55,7 @@ function testSupportedInner(files: string[], gameId: string) {
     }
   }
 
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported: true,
     requiredFiles: [],
   });
@@ -66,7 +66,7 @@ function installOuter(
   destinationPath: string,
   gameId: string,
   progressDelegate,
-): Promise<types.IInstallResult> {
+): Bluebird<types.IInstallResult> {
   const dazips = files.filter(
     (file) => !file.endsWith(path.sep) && path.extname(file) === ".dazip",
   );
@@ -79,7 +79,7 @@ function installOuter(
       submoduleType: "dazip",
     }),
   );
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 // Dragon Age 2 does not have an official creation kit and any dazip
@@ -91,7 +91,7 @@ function installInner(
   destinationPath: string,
   gameId: string,
   progressDelegate,
-): Promise<types.IInstallResult> {
+): Bluebird<types.IInstallResult> {
   const result: types.IInstallResult = {
     instructions: [
       {
@@ -153,7 +153,7 @@ function installInner(
     });
   });
 
-  return Promise.resolve(result);
+  return Bluebird.resolve(result);
 }
 
 function isDragonAge(gameId: string): boolean {

@@ -12,6 +12,7 @@ import ExtensibleControl from "../ExtensibleControl";
 import ExtensionGate from "../ExtensionGate";
 import FormInput from "../FormInput";
 import Icon from "../Icon";
+import { notModernOnly } from "../IconBar";
 import SelectUpDown from "../SelectUpDown";
 import type { ITableRowAction } from "../Table";
 import Toggle from "../Toggle";
@@ -422,6 +423,7 @@ class TableRow extends React.Component<IRowProps, IRowState> {
           <ContextMenu
             t={t}
             id={`${tableId}-${data.__id}-action-context`}
+            filter={notModernOnly}
             group={`${tableId}-action-icons`}
             instanceId={data.__id}
             className="table-actions"
@@ -433,6 +435,7 @@ class TableRow extends React.Component<IRowProps, IRowState> {
           <ActionDropdown
             t={t}
             id={`${tableId}-${data.__id}-action-icons`}
+            filter={notModernOnly}
             group={`${tableId}-action-icons`}
             instanceId={data.__id}
             className="table-actions"

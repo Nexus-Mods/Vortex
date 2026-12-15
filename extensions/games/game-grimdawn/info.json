@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Grim Dawn",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Grim Dawn",
+  "contributes": {
+    "games": {
+      "grimdawn": {
+        "name": "Grim Dawn",
+        "nexusGameId": 1190,
+        "gameUid": "8f3d23ec-c8a9-5561-beb4-6b1acb28f092"
+      }
+    }
+  }
+}

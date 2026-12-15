@@ -1,4 +1,3 @@
-/* eslint-disable */
 import path from "path";
 
 import { actions, fs, log, types, util, VortexGameId } from "@nexusmods/vortex-api";
@@ -123,10 +122,10 @@ async function getGameVersion(gamePath: string) {
   return Promise.resolve(exeVersion.getProductVersionLocalized(path.join(gamePath, EXEC)));
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "No Man's Sky",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     getGameVersion,

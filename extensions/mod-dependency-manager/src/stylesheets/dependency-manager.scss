@@ -238,20 +238,53 @@
     }
 }
 
-#file-override-dialog {
-    .modal-dialog {
-        width: 75vw;
+// The conflict and override editors: a column whose body scrolls, with the buttons kept below it.
+.conflict-editor-panel,
+.file-override-panel {
+    display: flex;
+    flex-direction: column;
+}
 
-        .modal-body {
-            .file-override-unsolved,
-            .file-override-sorting {
-                font-size: medium;
-                height: 60vh;
-                display: flex;
-                flex-direction: column;
-                justify-content: center;
-            }
+#conflict-editor-dialog,
+#file-override-dialog {
+    display: flex;
+    flex-direction: column;
+    // Lets the panel's column shrink it on a short window, keeping the buttons below in view.
+    min-height: 0;
+}
+
+.conflict-editor-body,
+.file-override-body {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.conflict-editor-footer,
+.file-override-footer {
+    display: flex;
+    margin-top: $gutter-width;
+}
+
+#file-override-dialog {
+    .file-override-body {
+        .file-override-unsolved,
+        .file-override-sort-error {
+            font-size: medium;
         }
+
+        // Holds the tree's place while the mods are sorted.
+        .file-override-sorting {
+            font-size: medium;
+            height: 60vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+    }
+
+    .file-override-footer {
+        justify-content: flex-end;
+        gap: 4px;
     }
 
     .ReactVirtualized__Grid__innerScrollContainer {
@@ -307,14 +340,27 @@
     min-width: 10em;
 }
 
-#conflict-editor-dialog {
-    .modal-dialog {
-        width: 60vw;
+// Clip popovers at the window edge instead of scrolling the dialog sideways.
+.conflict-editor-modal {
+    overflow-x: hidden;
+}
+
+.conflict-editor-panel {
+    // The title runs up to the info icon, which sits where ModalPanel's close button would.
+    .nxm-modal-title {
+        margin-right: calc(var(--spacing) * 7);
     }
-    .modal-body {
-        padding: $gutter-width;
-        max-height: 80vh;
-        overflow-y: auto;
+
+    // tooltip.Icon puts the class on the svg too, which would offset it a second time.
+    a.conflict-editor-info {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+    }
+}
+
+#conflict-editor-dialog {
+    .conflict-editor-body {
         .mod-conflict-group-header {
             label {
                 margin-top: 5px;
@@ -324,6 +370,8 @@
 
         table {
             table-layout: fixed;
+            // The table's own background matched react-bootstrap's modal; on the panel it stood out.
+            background-color: transparent;
         }
 
         td {
@@ -331,16 +379,17 @@
         }
     }
 
-    .modal-footer {
-        display: flex;
+    .conflict-editor-footer {
         justify-content: space-between;
-        .conflict-editor-main-actions {
-            width: 100%;
-        }
+        gap: 8px;
+        .conflict-editor-main-actions,
         .conflict-editor-secondary-actions {
             display: flex;
+            gap: 4px;
             width: 100%;
-            justify-self: left;
+        }
+        .conflict-editor-main-actions {
+            justify-content: flex-end;
         }
     }
 }

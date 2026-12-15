@@ -47,7 +47,12 @@ export type LookupSuccess = {
 export type LookupResult = LookupSuccess | { readonly ok: false; readonly failure: WalkFailure };
 
 export type EnsureDirectoryResult =
-  | { readonly ok: true; readonly dir: DirNode }
+  | {
+      readonly ok: true;
+      readonly dir: DirNode;
+      /** The existing directory that gained the first created directory, if any was created. */
+      readonly modified: DirNode | undefined;
+    }
   | { readonly ok: false; readonly failure: WalkFailure };
 
 export type AttachResult =
@@ -55,16 +60,39 @@ export type AttachResult =
   | { readonly ok: false; readonly failure: WalkFailure };
 
 export type DetachResult =
-  | { readonly ok: true; readonly node: Node }
+  | { readonly ok: true; readonly node: Node; readonly parent: DirNode }
   | { readonly ok: false; readonly failure: WalkFailure };
 
 export type RemoveEntryResult =
-  | { readonly ok: true; readonly node: Node }
+  | { readonly ok: true; readonly node: Node; readonly parent: DirNode }
   | { readonly ok: false; readonly failure: WalkFailure };
 
 export class InMemoryStore {
   readonly #roots: Map<string, DirNode> = new Map();
   #nextId: bigint = 1n;
+  #now: Temporal.Instant = DEFAULT_INSTANT;
+
+  /**
+   * The instant "now" stamps use. Starts at {@link DEFAULT_INSTANT} and only
+   * moves through {@link setNow}, so tests stay deterministic.
+   */
+  get now(): Temporal.Instant {
+    return this.#now;
+  }
+
+  setNow(instant: Temporal.Instant): void {
+    this.#now = instant;
+  }
+
+  /** Times for an entry created now. A new object on every call, never shared. */
+  freshTimes(): StatusTime {
+    return {
+      accessTime: this.#now,
+      modifiedTime: this.#now,
+      changeTime: this.#now,
+      creationTime: this.#now,
+    };
+  }
 
   /**
    * Resolves a {@link QualifiedPath} to the node stored at it.
@@ -109,10 +137,12 @@ export class InMemoryStore {
    *
    * Existing entries along the walk are reused. A component that is a
    * symlink to a directory is followed and the walk continues inside the
-   * target. Created directories receive the store's default timestamps.
+   * target. Created directories are stamped with the store's current time.
    *
-   * Returns `{ ok: true, dir }` where `dir` is the created or existing
-   * directory at `path`.
+   * Returns `{ ok: true, dir, modified }` where `dir` is the created or
+   * existing directory at `path`, and `modified` is the existing directory that
+   * gained the first created directory (`undefined` when nothing was created).
+   * The store only reports this, it never changes any times itself.
    *
    * Returns `{ ok: false, failure }` when no directory can exist at `path`:
    *
@@ -133,7 +163,7 @@ export class InMemoryStore {
         type: "dir",
         id: this.nextId(),
         name: path.root,
-        times: DEFAULT_TIMES,
+        times: this.freshTimes(),
         children: new Map(),
       };
       this.#roots.set(rootKey, root);
@@ -202,8 +232,8 @@ export class InMemoryStore {
    * The final symlink component is not followed: detaching a path that holds
    * a symlink removes the link, not its target.
    *
-   * Returns `{ ok: true, node }` when the node was detached, where `node` is
-   * the removed entry.
+   * Returns `{ ok: true, node, parent }` when the node was detached, where
+   * `node` is the removed entry and `parent` the directory it was removed from.
    *
    * Returns `{ ok: false, failure }` when nothing was removed:
    *
@@ -225,7 +255,7 @@ export class InMemoryStore {
     }
 
     lookup.parent.children.delete(lookup.key);
-    return { ok: true, node: lookup.node };
+    return { ok: true, node: lookup.node, parent: lookup.parent };
   }
 
   /**
@@ -237,8 +267,8 @@ export class InMemoryStore {
    * The final symlink component is not followed: removing a path that holds
    * a symlink removes the link, not its target.
    *
-   * Returns `{ ok: true, node }` when the entry was removed, where `node` is
-   * the removed entry.
+   * Returns `{ ok: true, node, parent }` when the entry was removed, where
+   * `node` is the removed entry and `parent` the directory it was removed from.
    *
    * Returns `{ ok: false, failure }` when nothing was removed:
    *
@@ -266,7 +296,7 @@ export class InMemoryStore {
     }
 
     lookup.parent.children.delete(lookup.key);
-    return { ok: true, node };
+    return { ok: true, node, parent: lookup.parent };
   }
 
   nextId(): bigint {
@@ -284,6 +314,7 @@ export class InMemoryStore {
     }
 
     let node: Node = start;
+    let modified: DirNode | undefined;
     for (const [index, component] of components.entries()) {
       if (node.type !== "dir") {
         return { ok: false, failure: { type: "not-a-directory", path: failurePath } };
@@ -292,11 +323,13 @@ export class InMemoryStore {
       const key = component.toLowerCase();
       const child = node.children.get(key);
       if (child === undefined) {
+        // Everything below the first created directory is new, so only the first one counts.
+        modified ??= node;
         const dir: DirNode = {
           type: "dir",
           id: this.nextId(),
           name: component,
-          times: DEFAULT_TIMES,
+          times: this.freshTimes(),
           children: new Map(),
         };
         node.children.set(key, dir);
@@ -320,7 +353,7 @@ export class InMemoryStore {
       return { ok: false, failure: { type: "not-a-directory", path: failurePath } };
     }
 
-    return { ok: true, dir: node };
+    return { ok: true, dir: node, modified };
   }
 
   #resolve(
@@ -371,17 +404,9 @@ export class InMemoryStore {
 /** Maximum number of symlinks followed while resolving one path. @public */
 export const MAX_SYMLINK_DEPTH: number = 32;
 
-/** Timestamp every store-created entry receives by default. @public */
+/** The instant a store's clock starts at. @public */
 export const DEFAULT_INSTANT: Temporal.Instant =
   Temporal.Instant.fromEpochMilliseconds(997792946000);
-
-/** StatusTime built from {@link DEFAULT_INSTANT}. @public */
-export const DEFAULT_TIMES: StatusTime = {
-  accessTime: DEFAULT_INSTANT,
-  modifiedTime: DEFAULT_INSTANT,
-  changeTime: DEFAULT_INSTANT,
-  creationTime: DEFAULT_INSTANT,
-};
 
 /**
  * Key of the root entry a path belongs to: the lowercased prefix of the path

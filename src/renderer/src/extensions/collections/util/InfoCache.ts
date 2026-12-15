@@ -41,6 +41,14 @@ class InfoCache {
     return this.mCacheColRules[cacheId];
   }
 
+  /**
+   * The collection's mod rules read from its collection.json now, bypassing the cache, which lives
+   * for the whole session: a local collection can be edited in between without a new revision id.
+   */
+  public async readCollectionModRules(collection: IMod, gameId: string) {
+    return this.cacheCollectionModRules(undefined, collection, gameId);
+  }
+
   public async getCollectionInfo(slug: string, forceFetch?: boolean): Promise<ICollection> {
     if (slug === undefined) {
       return;

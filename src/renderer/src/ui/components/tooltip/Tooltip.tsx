@@ -56,6 +56,10 @@ const TRANSITION_MS = 30;
 
 export type ITooltipPlacement = Placement;
 
+/** Whether a tooltip is up, which the next Escape closes wherever focus is. */
+export const hasOpenTooltip = (doc: Document) =>
+  doc.querySelector(`#${OVERLAY_HOST_ID} [role="tooltip"]`) !== null;
+
 export type ITooltipDelay = number | { close?: number; open?: number };
 
 interface ITooltipBaseProps {
@@ -247,7 +251,6 @@ export const Tooltip = ({
   if (disabled || !isValidElement(children) || !body) {
     // Kept as the reference so a tooltip re-enabled mid-close has somewhere to be placed.
     // cloneElement is the only way to put a ref on a caller's element before React 19.
-    // eslint-disable-next-line @eslint-react/no-clone-element
     return isValidElement(children) ? cloneElement(trigger, { ref: triggerRef }) : children;
   }
 
@@ -270,7 +273,6 @@ export const Tooltip = ({
   return (
     <>
       {/* Floating UI's documented trigger pattern, for the reason given above. */}
-      {/* eslint-disable-next-line @eslint-react/no-clone-element */}
       {cloneElement(trigger, { ...referenceProps, onPointerDown: handlePointerDown })}
 
       {isMounted && (

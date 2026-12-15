@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Fallout: New Vegas",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.2.0",
+  "description": "Support for Fallout: New Vegas",
+  "contributes": {
+    "games": {
+      "falloutnv": {
+        "name": "Fallout: New Vegas",
+        "nexusGameId": 130,
+        "gameUid": "95092b49-57be-5d86-a1d6-a9e88d8066ff"
+      }
+    }
+  }
+}

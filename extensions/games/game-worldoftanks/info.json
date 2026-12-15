@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: World of Tanks",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for World of Tanks",
+  "contributes": {
+    "games": {
+      "worldoftanks": {
+        "name": "World Of Tanks",
+        "nexusGameId": 160,
+        "gameUid": "5a592338-e2e4-5816-8de8-b85b59ae22be"
+      }
+    }
+  }
+}

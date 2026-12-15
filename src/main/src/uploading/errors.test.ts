@@ -1,7 +1,7 @@
 import { VortexError } from "@vortex/shared";
 import { describe, it, expect } from "vitest";
 
-import { redactUrl, toUploadError } from "./errors";
+import { toUploadError } from "./errors";
 
 describe("toUploadError", () => {
   it("classifies an unrecognised failure as unknown", () => {
@@ -10,16 +10,13 @@ describe("toUploadError", () => {
     expect(err).toBeInstanceOf(VortexError);
     expect(err.data.kind).toBe("unknown");
   });
-});
 
-describe("redactUrl", () => {
-  it("drops the query string that carries the credential", () => {
-    expect(
-      redactUrl("https://s3.example.com/bucket/key?X-Amz-Signature=secret&X-Amz-Expires=900"),
-    ).toBe("https://s3.example.com/bucket/key");
-  });
+  it("keeps the signature out of the error's url", () => {
+    const err = toUploadError(
+      "https://s3.example.com/bucket/key?X-Amz-Signature=secret&X-Amz-Expires=900",
+      new Error("something odd"),
+    );
 
-  it("does not throw on a value that is not a URL", () => {
-    expect(redactUrl("not a url")).toBe("<unparseable url>");
+    expect(JSON.stringify(err.data)).not.toContain("secret");
   });
 });

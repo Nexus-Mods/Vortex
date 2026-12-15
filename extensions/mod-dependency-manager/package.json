@@ -14,6 +14,9 @@
   "devDependencies": {
     "@nosferatu500/react-sortable-tree": "catalog:",
     "@nosferatu500/theme-file-explorer": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "@types/lodash": "catalog:",
     "@types/minimatch": "catalog:",
     "@types/react": "catalog:",

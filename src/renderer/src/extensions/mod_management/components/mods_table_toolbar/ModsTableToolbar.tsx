@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EditedViewStrip } from "@/ui/components/edited_view_strip/EditedViewStrip";
-import { FilterChip } from "@/ui/components/filters/filter_chip/FilterChip";
+import { FilterChips } from "@/ui/components/filters/filter_chips/FilterChips";
 import { FilterMenu } from "@/ui/components/filters/filter_menu/FilterMenu";
+import { SearchChip } from "@/ui/components/filters/search_chip/SearchChip";
 import { Toolbar } from "@/ui/components/toolbar/Toolbar";
 import { ToolbarSearch } from "@/ui/components/toolbar/toolbar_search/ToolbarSearch";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
@@ -13,14 +14,19 @@ import { useToolbarAnalytics } from "@/ui/components/toolbar/useToolbarAnalytics
 import { DeleteViewModal } from "@/ui/components/view_picker/delete_view_modal/DeleteViewModal";
 import { ViewNameModal } from "@/ui/components/view_picker/view_name_modal/ViewNameModal";
 import { type IViewPickerView, ViewPicker } from "@/ui/components/view_picker/ViewPicker";
+import { useSplitRoom } from "@/ui/utils/split_room/useSplitRoom.hook";
 
 import {
   MODS_TABLE_TOOLBARS,
   type ModsTableViewSource,
 } from "../../hooks/use_mods_table_analytics/useModsTableAnalytics.hook";
-import type { IModsTableFilters } from "../../util/mods_table_filters/modsTableFilters";
+import { useModsTableFilterControls } from "../../hooks/use_mods_table_filter_controls/useModsTableFilterControls.hook";
+import type { IModWithState } from "../../types/IModProps";
+import type {
+  CollectionMemberships,
+  IModsTableFilters,
+} from "../../util/mods_table_filters/modsTableFilters";
 import type { IModsTableView } from "../../util/mods_table_views/modsTableViews";
-import { ModsTableStatusMenu } from "../mods_table_filters/ModsTableStatusMenu";
 
 /** Where the new Mods table's users tell us what they think of it, while it's in beta. */
 export const MODS_TABLE_FEEDBACK_URL =
@@ -29,8 +35,8 @@ export const MODS_TABLE_FEEDBACK_URL =
 interface IModsTableToolbarProps {
   /** The views to offer: the built-in ones, then the user's own. */
   views: IModsTableView[];
-  /** The open view's id. */
-  selectedView: string;
+  /** The open view's id; unset while none is. */
+  selectedView?: string;
   /** Opens a view, by id. */
   onSelectView: (viewId: string) => void;
   /** Makes a view of the user's own from what's showing, by name, and opens it, from `source`. */
@@ -39,14 +45,20 @@ interface IModsTableToolbarProps {
   onRenameView: (viewId: string, name: string) => void;
   /** Deletes a view of the user's own, by id. */
   onRemoveView: (viewId: string) => void;
+  /** The game's mods before any filter, which the Category and Collection menus count. */
+  mods: { [id: string]: IModWithState };
+  /** The collections each mod belongs to. */
+  memberships: CollectionMemberships;
   /** Which mods the open view shows. */
   filters: IModsTableFilters;
-  /** Which of its filters differ from the view's defaults; none on the user's own. */
+  /** Which of its filters differ from the view's defaults, or on the user's own, from its save. */
   changedFilters: Array<keyof IModsTableFilters>;
-  /** Whether the open view's filters differ from its defaults; only a built-in one's can. */
+  /** Whether the open view's filters differ from its defaults, or those it saved. */
   isEdited: boolean;
   /** Changes some of the open view's filters. */
   onFiltersChange: (change: Partial<IModsTableFilters>) => void;
+  /** Saves the filters showing to the open view, one of the user's own; `source` says how. */
+  onUpdateView: (source: ModsTableViewSource) => void;
   /** Puts the given filters, or all of them, back as the open view has them; `source` says how. */
   onResetFilters: (
     source: ModsTableViewSource,
@@ -65,11 +77,8 @@ interface IModsTableToolbarProps {
 }
 
 /**
- * The new Mods table's views and actions, in its sticky head: its views in a
- * `ViewPicker`, the user's own with a menu to rename, edit or delete them. On the right,
- * the Status filter's chip while it narrows the mods, the feedback form, the filter menu, the view
- * options, the search, then the Properties panel's toggle. Below, while a built-in view's filters
- * are changed, the bar to reset them or save the view as a new one, as the picker's add does.
+ * The new Mods table's sticky head: its views, sharing the row with the search and filter chips,
+ * the toolbar, and while a built-in view's filters are changed, the bar to reset or save it.
  */
 export const ModsTableToolbar = ({
   views,
@@ -78,11 +87,14 @@ export const ModsTableToolbar = ({
   onAddView,
   onRenameView,
   onRemoveView,
+  mods,
+  memberships,
   filters,
   changedFilters,
   isEdited,
   onFiltersChange,
   onResetFilters,
+  onUpdateView,
   displayOptions,
   search,
   onSearchChange,
@@ -95,24 +107,34 @@ export const ModsTableToolbar = ({
   const optionsPanelRef = useRef<IToolbarPanelHandle>(null);
   const tracking = useToolbarAnalytics(MODS_TABLE_TOOLBARS.head);
   const [optionsFor, setOptionsFor] = useState<string>();
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const split = useSplitRoom();
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+
+  /** Closes the search, dropping one of only spaces, which has no chip to show or clear it. */
+  const closeSearch = () => {
+    if (search && !search.trim()) {
+      onSearchChange("");
+    }
+
+    setIsSearchOpen(false);
+  };
 
   const open = views.find((view) => view.id === selectedView);
   const changedCount = changedFilters.length;
-
-  /** The Status choices, with a reset only from the Filter menu, as Browse's chips have none. */
-  const statusMenu = (onSelect: () => void, fromFilterMenu?: { onClose: () => void }) => (
-    <ModsTableStatusMenu
-      status={filters.status}
-      onChange={(status) => onFiltersChange({ status })}
-      onClose={fromFilterMenu?.onClose}
-      onReset={
-        fromFilterMenu && changedFilters.includes("status")
-          ? () => onResetFilters("filter_menu", ["status"])
-          : undefined
-      }
-      onSelect={onSelect}
-    />
-  );
+  const {
+    menuItems: filterMenuItems,
+    chips: filterChips,
+    clearFilters,
+  } = useModsTableFilterControls({
+    mods,
+    memberships,
+    filters,
+    changedFilters,
+    onFiltersChange,
+    onResetFilters,
+    isOwnView: !!open?.isCustom,
+  });
 
   const actions: IToolbarAction[] = [
     {
@@ -128,18 +150,18 @@ export const ModsTableToolbar = ({
       icon: "filter_list",
       testId: "mods-table-filter",
       panelRole: "menu",
+      panelSize: "md",
       panel: ({ dismiss }) => (
         <FilterMenu
           comingSoon={t("modsTable::filters::comingSoon")}
-          items={[
-            {
-              label: t("modsTable::filters::status"),
-              icon: "toggle_on",
-              panel: ({ close, dismiss: dismissAll }) => statusMenu(dismissAll, { onClose: close }),
-            },
-          ]}
+          items={filterMenuItems}
           label={t("modsTable::filters::filter")}
-          resetLabel={t("modsTable::filters::resetCount", { count: changedCount })}
+          resetLabel={t(
+            open?.isCustom
+              ? "modsTable::filters::clearCountChanges"
+              : "modsTable::filters::resetCount",
+            { count: changedCount },
+          )}
           onReset={changedCount ? () => onResetFilters("filter_menu", undefined) : undefined}
           onSelect={dismiss}
         />
@@ -213,32 +235,45 @@ export const ModsTableToolbar = ({
     };
   });
 
-  const statusChipLabel =
-    filters.status.length === 1
-      ? t(`modsTable::filters::${filters.status[0]}`)
-      : t("modsTable::filters::statusCount", { count: filters.status.length });
-
+  const hasSearchChip = !isSearchOpen && !!search.trim();
   return (
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-y-2">
-        <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="flex min-w-0 items-start justify-between gap-x-8" ref={split.rowRef}>
           <ViewPicker
-            className="min-w-0 flex-1"
             label={t("modsTable::toolbar::views")}
             selectedView={selectedView}
             views={pickerViews}
             onAddView={() => setNaming("picker")}
+            onMeasure={split.onFirstMeasure}
             onSelectView={onSelectView}
           />
 
-          {filters.status.length > 0 && (
-            <FilterChip
-              icon="toggle_on"
-              label={statusChipLabel}
-              panel={({ close }) => statusMenu(close)}
-              removeLabel={t("modsTable::filters::clearStatus")}
-              testId="mods-table-status-chip"
-              onRemove={() => onFiltersChange({ status: [] })}
+          {(hasSearchChip || !!filterChips.length) && (
+            <FilterChips
+              width={split.secondWidth}
+              onMeasure={split.onSecondMeasure}
+              leadingKey={hasSearchChip ? search : ""}
+              moreLabel={(count) => t("modsTable::filters::more", { count })}
+              moreMenuLabel={t("modsTable::filters::moreMenu")}
+              moreRemoveLabel={(count) => t("modsTable::filters::clearMore", { count })}
+              chips={filterChips}
+              leading={
+                hasSearchChip && (
+                  <SearchChip
+                    editLabel={t("modsTable::toolbar::editSearch", { term: search })}
+                    removeLabel={t("modsTable::toolbar::clearSearch")}
+                    term={search}
+                    testId="mods-table-search-chip"
+                    onEdit={() => setIsSearchOpen(true)}
+                    onRemove={() => {
+                      onSearchChange("");
+                      searchButtonRef.current?.focus();
+                    }}
+                  />
+                )
+              }
+              onRemoveMany={clearFilters}
             />
           )}
 
@@ -246,10 +281,15 @@ export const ModsTableToolbar = ({
             <ToolbarGroup actions={actions} />
 
             <ToolbarSearch
+              isOpen={isSearchOpen}
               label={t("modsTable::toolbar::search")}
+              ref={searchButtonRef}
               testId="mods-table-search"
               value={search}
+              onBlur={closeSearch}
               onChange={onSearchChange}
+              onOpenChange={setIsSearchOpen}
+              onSubmit={closeSearch}
             />
 
             <ToolbarGroup actions={panelActions} />
@@ -258,13 +298,24 @@ export const ModsTableToolbar = ({
 
         {isEdited && !!open && (
           <div className="rounded-sm bg-surface-mid px-3 py-2">
-            <EditedViewStrip
-              resetHint={t("modsTable::editedView::resetHint")}
-              saveHint={t("modsTable::editedView::saveHint")}
-              viewLabel={t(open.label)}
-              onReset={() => onResetFilters("edited_strip", undefined)}
-              onSave={() => setNaming("edited_strip")}
-            />
+            {open.isCustom ? (
+              <EditedViewStrip
+                isOwnView
+                resetHint={t("modsTable::editedView::clearHint")}
+                saveHint={t("modsTable::editedView::updateHint")}
+                viewLabel={open.label}
+                onReset={() => onResetFilters("edited_strip", undefined)}
+                onSave={() => onUpdateView("edited_strip")}
+              />
+            ) : (
+              <EditedViewStrip
+                resetHint={t("modsTable::editedView::resetHint")}
+                saveHint={t("modsTable::editedView::saveHint")}
+                viewLabel={t(open.label)}
+                onReset={() => onResetFilters("edited_strip", undefined)}
+                onSave={() => setNaming("edited_strip")}
+              />
+            )}
           </div>
         )}
       </div>

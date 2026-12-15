@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Team Fortress 2",
+  "author": "AtomicTEM",
+  "version": "1.2.1",
+  "description": "Support for Team Fortress 2",
+  "contributes": {
+    "games": {
+      "teamfortress2": {
+        "name": "Team Fortress 2",
+        "nexusGameId": 322,
+        "gameUid": "ae625a3e-b5f7-5d8b-a430-95513567a671"
+      }
+    }
+  }
+}

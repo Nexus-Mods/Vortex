@@ -76,7 +76,7 @@
       "properties": {
         "games": {
           "type": "object",
-          "description": "The games the extension registers, keyed by the id it passes to `registerGame`. Keys must be non-empty and must not start with `tier-0-`, which is reserved. Registering an id that isn't listed is an error. An empty object for a game declares the game and nothing else.",
+          "description": "The games the extension registers, keyed by the id it passes to `registerGame`. Keys must be non-empty and must not start with `vortex-`, which Vortex reserves for the game ids it makes itself. Registering an id that isn't listed is an error. Every game sets `name` and at least one of `nexusGameId` and `gameUid`.",
           "additionalProperties": {
             "$ref": "#/$defs/game"
           }
@@ -92,10 +92,16 @@
     },
     "game": {
       "type": "object",
+      "description": "Sets `name` and at least one of `nexusGameId` and `gameUid`. A game with no `name`, or with neither id, makes `contributes` invalid.",
+      "required": ["name"],
+      "anyOf": [
+        { "required": ["nexusGameId"], "properties": { "nexusGameId": true } },
+        { "required": ["gameUid"], "properties": { "gameUid": true } }
+      ],
       "properties": {
         "nexusGameId": {
           "type": "integer",
-          "description": "The Nexus Mods game this game's mods are published on. Must be a positive integer, and `null` isn't allowed. Leave it out when the game has no page on Nexus Mods. Several games may declare the same one: Skyrim Special Edition and Skyrim VR both publish on 1704."
+          "description": "The Nexus Mods game this game's mods are published on. Must be a positive integer, and `null` isn't allowed. Leave it out when the game has no page on Nexus Mods, and set `gameUid` instead. Several games may declare the same one: Skyrim Special Edition and Skyrim VR both publish on 1704."
         },
         "gameUid": {
           "type": "string",
@@ -103,7 +109,8 @@
         },
         "name": {
           "type": "string",
-          "description": "Name for listings that can't run the extension. Must be non-empty. Vortex itself shows the name passed to `registerGame`."
+          "minLength": 1,
+          "description": "Required. Name for listings that can't run the extension. Must be non-empty. Vortex itself shows the name passed to `registerGame`."
         }
       }
     },

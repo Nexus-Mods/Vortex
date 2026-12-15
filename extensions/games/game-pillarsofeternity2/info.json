@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Pillars of Eternity 2: Deadfire",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "0.2.3",
+  "description": "Support for Pillars of Eternity 2: Deadfire",
+  "contributes": {
+    "games": {
+      "pillarsofeternity2": {
+        "name": "Pillars of Eternity II: Deadfire",
+        "nexusGameId": 2176,
+        "gameUid": "af19ed50-636b-56c3-a1ea-f101d4de24ce"
+      }
+    }
+  }
+}

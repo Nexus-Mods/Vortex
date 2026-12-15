@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Torchlight II",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.3",
+  "description": "Support for Torchlight II",
+  "contributes": {
+    "games": {
+      "torchlight2": {
+        "name": "Torchlight II",
+        "nexusGameId": 251,
+        "gameUid": "5d580ebb-5e63-5ffc-8f35-6bd508fffddc"
+      }
+    }
+  }
+}

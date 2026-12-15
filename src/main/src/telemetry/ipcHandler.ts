@@ -1,7 +1,8 @@
 import { deserializeSpan } from "@vortex/shared/telemetry";
 
 import { betterIpcMain } from "../ipc";
-import { getProcessor, setTelemetryEnabled } from "./state";
+import { setRendererErrorContext, updateTelemetryConsent } from "./crashContext";
+import { getProcessor } from "./state";
 
 /**
  * Register IPC handlers for telemetry:
@@ -16,13 +17,20 @@ export const initTelemetryIpcHandler = (): void => {
     getProcessor()?.onEnd(deserializeSpan(serializedSpan));
   });
 
+  // Mirror of the renderer's error context, for crash reports raised in main
+  // (the renderer can't report its own hard crash) and the next session's
+  // reports of native crashes.
+  betterIpcMain.on("telemetry:set-error-context", (_event, context) => {
+    setRendererErrorContext(context);
+  });
+
   // Watch for analytics opt-in state changes via persistence diffs.
   // The settings hive includes ["analytics", "enabled"].
   betterIpcMain.on("persist:diff", (_event, hive, operations) => {
     if (hive !== "settings") return;
     for (const op of operations) {
       if (op.path.length === 2 && op.path[0] === "analytics" && op.path[1] === "enabled") {
-        setTelemetryEnabled(op.type === "set" && op.value === true);
+        updateTelemetryConsent(op.type === "set" && op.value === true);
         break;
       }
     }

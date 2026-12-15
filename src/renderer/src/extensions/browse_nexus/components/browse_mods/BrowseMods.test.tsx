@@ -10,8 +10,9 @@ import type { ModSummary } from "@/extensions/nexus_integration/queries/mod_sear
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
 import type { IExtensionApi } from "@/types/IExtensionContext";
 import type { ListingStatus } from "@/ui/components/listing/listing_status/listingStatus";
-import { queryClient } from "@/util/queryClient";
+import { queryClient } from "@/util/query_client/queryClient";
 
+import { ShownModPositionContext } from "../../hooks/use_browse_website_link/useBrowseWebsiteLink.hook";
 import type { IModSearch } from "../../hooks/use_mod_search/useModSearch.hook";
 import { NO_FILTERS } from "../../util/mod_views/modViews";
 import { websiteModSearchUrl } from "../../util/website_mod_search_url/websiteModSearchUrl";
@@ -51,8 +52,13 @@ vi.mock("@/extensions/nexus_integration/nexusV3Client", () => ({
 vi.mock("./mod_details/ModDetails", () => ({
   ModDetails: React.forwardRef<
     HTMLDivElement,
-    { mod: ModSummary; gallery: Array<{ large_thumbnail_url: string }>; onFocusList: () => void }
-  >(({ mod, gallery, onFocusList }, ref) => {
+    {
+      mod: ModSummary;
+      images: Array<{ url: string }>;
+      onPick: (index: number) => void;
+      onFocusList: () => void;
+    }
+  >(({ mod, images, onPick, onFocusList }, ref) => {
     React.useEffect(() => {
       mounts.push(mod.id);
     }, []);
@@ -60,11 +66,13 @@ vi.mock("./mod_details/ModDetails", () => ({
     return (
       <div aria-label={`Details of ${mod.name}`} ref={ref} role="region" tabIndex={-1}>
         <p data-testid="details">{mod.name}</p>
-        {gallery.map(({ large_thumbnail_url }) => (
-          <p data-testid="gallery-image" key={large_thumbnail_url}>
-            {large_thumbnail_url}
+        <p data-testid="details-position">{React.useContext(ShownModPositionContext)}</p>
+        {images.map(({ url }) => (
+          <p data-testid="gallery-image" key={url}>
+            {url}
           </p>
         ))}
+        <button data-testid="pick-second" onClick={() => onPick(1)} />
         <button onClick={onFocusList}>Back to the list</button>
       </div>
     );
@@ -201,6 +209,7 @@ const searched = {
   has_search: false,
   time_range: "7",
   adult: "include",
+  categories: [],
 };
 
 const renderComponent = (initial: IModSearch, isInitiallyShown = true) => {
@@ -301,10 +310,10 @@ describe("BrowseMods", () => {
     expect(screen.getAllByTestId("gallery-image").map((image) => image.textContent)).toEqual([
       "thumb.png",
     ]);
-    expect(await screen.findByText("b-large.png")).toBeInTheDocument();
+    expect(await screen.findByText("b.png")).toBeInTheDocument();
     expect(screen.getAllByTestId("gallery-image").map((image) => image.textContent)).toEqual([
-      "a-large.png",
-      "b-large.png",
+      "a.png",
+      "b.png",
     ]);
   });
 
@@ -314,8 +323,20 @@ describe("BrowseMods", () => {
     };
     renderComponent(search([mod("1", "thumb.png")]));
 
-    expect(await screen.findByText("a-large.png")).toBeInTheDocument();
+    expect(await screen.findByText("a.png")).toBeInTheDocument();
     expect(screen.getByTestId("backdrop")).toHaveTextContent("a-large.png a-blurred-large.png");
+  });
+
+  it("puts the picture picked in the details behind", async () => {
+    mocks.mods = {
+      "1": { primary_image: null, gallery_images: [image("a"), image("b")] } as unknown as Mod,
+    };
+    renderComponent(search([mod("1", "thumb.png")]));
+    expect(await screen.findByText("b.png")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("pick-second"));
+
+    expect(screen.getByTestId("backdrop")).toHaveTextContent("b-large.png b-blurred-large.png");
   });
 
   it("moves focus to the open mod in the list when the details ask", async () => {
@@ -349,6 +370,14 @@ describe("BrowseMods", () => {
     expect(propertiesOf("browse_mods_mod_selected")).toEqual([
       { mod_uid: "2", view: "trending", position: 2, input: "pointer" },
     ]);
+  });
+
+  it("gives the shown mod's details its place in the list, for the website links they open", () => {
+    renderComponent(search([mod("1"), mod("2"), mod("3")]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Mod 2" }));
+
+    expect(screen.getByTestId("details-position")).toHaveTextContent("2");
   });
 
   it("shows and counts only the mod that moving through the list from the keyboard stops on", () => {

@@ -8,10 +8,9 @@
  * listing those ETags in part order. That protocol — not just the URLs — is
  * what ties this file to S3-compatible storage.
  */
-import { VortexError } from "@vortex/shared";
+import { VortexError, redactUrlForLog } from "@vortex/shared";
 
 import { log } from "../logging";
-import { redactUrl } from "./errors";
 import type { UploadOptions, UploadSession } from "./transport";
 import { createSession, postBody, putFile } from "./transport";
 
@@ -37,7 +36,7 @@ export async function uploadS3Multipart(
     throw new VortexError(
       `Multipart layout mismatch: server returned ${totalParts} presigned URLs ` +
         `but ${fileSize} bytes at ${partSizeBytes} bytes/part needs ${expectedParts}`,
-      { kind: "http:protocol-violation", url: redactUrl(completePresignedUrl) },
+      { kind: "http:protocol-violation", url: redactUrlForLog(completePresignedUrl) },
     );
   }
 
@@ -66,7 +65,7 @@ export async function uploadS3Multipart(
     if (!etag) {
       throw new VortexError(
         `Server did not return an ETag for part ${partNumber} of multipart upload`,
-        { kind: "http:protocol-violation", url: redactUrl(url) },
+        { kind: "http:protocol-violation", url: redactUrlForLog(url) },
       );
     }
 
@@ -94,7 +93,7 @@ async function completeMultipart(
   if (response.body.includes("<Error>")) {
     throw new VortexError(
       `Multipart completion reported an error: ${extractS3ErrorCode(response.body) ?? "unknown"}`,
-      { kind: "http:protocol-violation", url: redactUrl(url) },
+      { kind: "http:protocol-violation", url: redactUrlForLog(url) },
     );
   }
 }

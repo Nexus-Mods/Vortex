@@ -179,11 +179,11 @@ function merge(filePath, mergeDir) {
     });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.requireExtension("modtype-dazip");
   context.registerGame({
     id: "dragonage",
-    name: "Dragon Age: Origins",
+    name: declaration.games.dragonage.name,
     mergeMods: true,
     requiresLauncher,
     queryPath: findGame,

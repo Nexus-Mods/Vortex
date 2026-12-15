@@ -2,7 +2,13 @@ import { mkdirSync, statSync } from "node:fs";
 import { readFile, writeFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { getErrorCode, getErrorMessageOrDefault, parseError, unknownToError } from "@vortex/shared";
+import {
+  getErrorCode,
+  getErrorMessageOrDefault,
+  parseError,
+  redactArgvForLog,
+  unknownToError,
+} from "@vortex/shared";
 import type { IParameters, ISetItem } from "@vortex/shared/cli";
 import {
   DataInvalid,
@@ -50,7 +56,8 @@ import {
   finalizeMainWrite,
 } from "./store/mainPersistence";
 import SubPersistor from "./store/SubPersistor";
-import { isTelemetryEnabled, setTelemetryEnabled, setTelemetryInstanceId } from "./telemetry/state";
+import { confirmTelemetryIdentity } from "./telemetry/crashContext";
+import { isTelemetryEnabled } from "./telemetry/state";
 import TrayIcon from "./TrayIcon";
 import { UnleashClient } from "./unleash/client";
 import { synchronizeFeatureFlags } from "./unleash/ipc";
@@ -241,7 +248,7 @@ class Application {
     });
 
     app.on("second-instance", (_event, secondaryArgv) => {
-      log("debug", "getting arguments from second instance", secondaryArgv);
+      log("debug", "getting arguments from second instance", redactArgvForLog(secondaryArgv));
       this.applyArguments(parseCommandline(secondaryArgv, true)).catch((err: unknown) =>
         log("error", "error applying arguments", unknownToError(err)),
       );
@@ -463,7 +470,7 @@ class Application {
   private async regularStartInner(args: IParameters): Promise<void> {
     log("info", "--------------------------");
     log("info", "Vortex Version", app.getVersion());
-    log("info", "Parameters", process.argv.join(" "));
+    log("info", "Parameters", redactArgvForLog(process.argv).join(" "));
 
     this.testUserEnvironment();
     await this.validateFiles();
@@ -1097,17 +1104,15 @@ class Application {
         log("debug", "startup instance", { instanceId });
         this.mAppMetadata.instanceId = instanceId;
       }
-      setTelemetryInstanceId(this.mAppMetadata.instanceId);
-
       // 8. Read initial analytics opt-in state for telemetry gating.
       // Subsequent changes are picked up via persist:diff listener in ipcHandler.
       const analyticsEnabled = await readPersistedValue<boolean>("settings", [
         "analytics",
         "enabled",
       ]);
-      if (analyticsEnabled === true) {
-        setTelemetryEnabled(true);
-      }
+      // set both even when consent is off: until now they hold the previous
+      // session's values, restored for early crash reports
+      confirmTelemetryIdentity(this.mAppMetadata.instanceId, analyticsEnabled === true);
 
       log("debug", "persistence setup complete");
     } catch (err) {

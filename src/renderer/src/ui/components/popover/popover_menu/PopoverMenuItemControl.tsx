@@ -12,6 +12,7 @@ import { Tooltip } from "@/ui/components/tooltip/Tooltip";
  * unreachable, and Tab took focus out of the panel, closing the menu.
  */
 export const PopoverMenuItemControl = ({
+  className = "nxm-dropdown-item-pin",
   hasFocus,
   icon,
   label,
@@ -19,6 +20,8 @@ export const PopoverMenuItemControl = ({
   showTooltip = false,
   onActivate,
 }: {
+  /** Its look, a pin's unless it's another kind of control. */
+  className?: string;
   /** Whether its row is the one the keyboard is on, which makes it tabbable. */
   hasFocus: boolean;
   /** Its icon. */
@@ -44,7 +47,7 @@ export const PopoverMenuItemControl = ({
     <span
       aria-label={label}
       aria-pressed={pressed}
-      className="nxm-dropdown-item-pin"
+      className={className}
       role="button"
       tabIndex={hasFocus ? 0 : -1}
       onClick={activate}

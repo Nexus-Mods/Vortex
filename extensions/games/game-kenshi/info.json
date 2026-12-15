@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Kenshi",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for Kenshi",
+  "contributes": {
+    "games": {
+      "kenshi": {
+        "name": "Kenshi",
+        "nexusGameId": 736,
+        "gameUid": "7d2929d0-98f8-5c90-8332-c4ec26cfe28c"
+      }
+    }
+  }
+}

@@ -19,7 +19,7 @@ interface IModSortOptionsProps {
 }
 
 /** The sorts by a date, ordered by age rather than size. */
-const DATE_FIELDS: readonly ModSortField[] = ["new", "updated"];
+const DATE_FIELDS: readonly ModSortField[] = ["new", "updated", "latest_comment"];
 
 /** How the mods are ordered, in words: by age for dates, else by size. */
 const orderLabel = (t: TFunction, { field, direction }: IModSort) => {
@@ -62,9 +62,12 @@ export const ModSortOptions = ({ sort, onChange }: IModSortOptionsProps) => {
             button={{ size: "sm" }}
             options={[
               { label: t("Downloads"), value: "downloads" },
+              { label: t("Unique downloads"), value: "unique_downloads" },
               { label: t("Endorsements"), value: "endorsements" },
+              { label: t("File size"), value: "size" },
               { label: t("Date added"), value: "new" },
               { label: t("Date updated"), value: "updated" },
+              { label: t("Latest comment"), value: "latest_comment" },
             ]}
             value={sort.field}
             onChange={(field) => onChange({ field })}

@@ -66,6 +66,7 @@ import {
 import { onCollectionUpdate } from "./eventHandlers";
 import initIniTweaks from "./initweaks";
 import { makeInstall } from "./makeInstall";
+import { applyCollectionRulesForMod } from "./postprocessCollection";
 import persistentReducer from "./reducers/persistent";
 import sessionReducer from "./reducers/session";
 import settingsReducer from "./reducers/settings";
@@ -75,6 +76,7 @@ import type { CollectionPauseTrigger } from "./types/CollectionPauseTrigger";
 import type { ICollection } from "./types/ICollection";
 import type { IExtendedInterfaceProps } from "./types/IExtendedInterfaceProps";
 import { applyCollectionRules } from "./util/apply_collection_rules/applyCollectionRules";
+import { waitForPendingPatches } from "./util/binaryPatching";
 import { cloneCollection } from "./util/cloneCollection";
 import { collectionsByMod } from "./util/collectionsByMod";
 import { createCollection } from "./util/createCollection";
@@ -616,6 +618,14 @@ function collectionListEqual(lArgs: IModTable[], rArgs: IModTable[]): boolean {
   return ruleDiff === undefined;
 }
 
+// kept for the session so each change of mods only retests the mods that changed
+const resolveCollectionMembers = makeCollectionModsResolver();
+/** The installed collections each mod belongs to, by mod id (see collectionsByMod). */
+const collectionsMapFunc = memoize(
+  (mods: { [modId: string]: IMod }) => collectionsByMod(mods, resolveCollectionMembers),
+  collectionListEqual,
+);
+
 function generateCollectionOptions(mods: {
   [modId: string]: IMod;
 }): Array<{ label: string; value: string }> {
@@ -850,13 +860,6 @@ function register(context: IExtensionContext, collectionsCB: ICallbackMap) {
 
   const emptyArray = [];
   const emptyObj = {};
-
-  // kept for the session so each change of mods only retests the mods that changed
-  const resolveCollectionMembers = makeCollectionModsResolver();
-  const collectionsMapFunc = memoize(
-    (mods: { [modId: string]: IMod }) => collectionsByMod(mods, resolveCollectionMembers),
-    collectionListEqual,
-  );
 
   const collectionsMap = () =>
     collectionsMapFunc(
@@ -1436,50 +1439,57 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
           message: "Collection can't be installed as another one is being installed already",
         });
       }
-    } else if (driver.collection !== undefined) {
-      const { collection, revisionId } = driver;
+    } else {
+      // "installed" is recorded on the session by InstallManager (the single lifecycle writer)
+      // when the dependency loop installs or reuses the mod; here we only put the collection's
+      // mod rules onto the freshly installed mod.
+      const vortexGameId = VortexGameId(gameId);
 
-      const dependency = (collection?.rules ?? []).find((rule) => {
-        const validType = isDependencyRule(rule);
-        if (!validType) {
-          return false;
+      if (driver.collection !== undefined) {
+        // while a collection installs, only its own members are checked: testing every install
+        // against every installed collection would be slow on large collections
+        const { collection, revisionId } = driver;
+        const isMember = (collection.rules ?? []).some(
+          (rule) => isDependencyRule(rule) && testModReference(mod, rule.reference),
+        );
+        if (isMember) {
+          const modRules = await driver.infoCache.getCollectionModRules(
+            revisionId,
+            collection,
+            gameId,
+          );
+          applyCollectionRulesForMod(api, vortexGameId, modRules, modId);
         }
-        const matchedRule = testModReference(mod, rule.reference);
-        return matchedRule;
-      });
-      const isDependency = dependency !== undefined;
-      if (isDependency) {
-        // "installed" is recorded on the session by InstallManager (the single lifecycle
-        // writer) when the dependency loop installs or reuses the mod; here we only wire
-        // the collection's bidirectional mod rules onto the freshly installed mod.
-        const modRules = await driver.infoCache.getCollectionModRules(
-          revisionId,
-          collection,
-          gameId,
-        );
-        batchDispatch(
-          api.store,
-          (modRules ?? []).reduce((prev, rule) => {
-            if (testModReference(mod, rule.source)) {
-              prev.push(
-                actions.addModRule(gameId, modId, {
-                  type: rule.type,
-                  reference: rule.reference,
-                  extra: {
-                    fromCollection: collection.id,
-                  },
-                }),
-              );
-            }
-            return prev;
-          }, []),
-        );
+      } else {
+        // A member that installs with no collection install running (one that finished after
+        // its collection did, after a pause, or from outside the collection) still needs its
+        // collections' rules, which the finishing step skipped because it wasn't installed yet.
+        // Only collections enabled in the profile count, newest first: a pair that already has a
+        // rule is left alone, so where two collections disagree the newer one decides.
+        // a collection is listed once per rule that resolves to the mod
+        const memberOf = _.uniq(collectionsMapFunc(state().persistent.mods[gameId] ?? {})[modId]);
+        const collections = memberOf
+          .filter((iter) => profile.modState?.[iter.id]?.enabled === true)
+          .sort(
+            (lhs, rhs) =>
+              new Date(rhs.attributes?.installTime ?? 0).getTime() -
+              new Date(lhs.attributes?.installTime ?? 0).getTime(),
+          );
+        for (const collection of collections) {
+          const modRules = await driver.infoCache.readCollectionModRules(collection, gameId);
+          applyCollectionRulesForMod(api, vortexGameId, modRules, modId);
+        }
       }
     }
   });
 
   api.onAsync("will-remove-mods", makeWillRemoveMods(api));
   api.onAsync("did-remove-mods", makeDidRemoveMods());
+
+  // binary patches run after a member installs, and nothing else waits for them; a deploy that
+  // overtakes one would link or move the unpatched file, so every deploy waits for them first
+  api.onAsync("will-deploy", () => waitForPendingPatches());
+  api.onAsync("will-deploy-single-mod", () => waitForPendingPatches());
 
   api.onAsync("unfulfilled-rules", makeOnUnfulfilledRules(api));
   api.events.on("collection-update", onCollectionUpdate(api, driver));

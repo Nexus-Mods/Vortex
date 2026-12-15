@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Darkest Dungeon",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.2.0",
+  "description": "Support for Darkest Dungeon",
+  "contributes": {
+    "games": {
+      "darkestdungeon": {
+        "name": "Darkest Dungeon",
+        "nexusGameId": 804,
+        "gameUid": "8b48ce5b-4c67-5a56-bc16-17b5b39eeeaf"
+      }
+    }
+  }
+}

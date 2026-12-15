@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Elex",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "0.0.1",
+  "description": "Support for Elex",
+  "contributes": {
+    "games": {
+      "elex": {
+        "name": "Elex",
+        "nexusGameId": 2144,
+        "gameUid": "153667a7-d647-5463-aed6-69a0fc3295d9"
+      }
+    }
+  }
+}

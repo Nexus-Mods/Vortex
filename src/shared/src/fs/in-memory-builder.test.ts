@@ -2,6 +2,7 @@ import { QualifiedPath } from "@nexusmods/paths";
 import { assert, describe, expect, it } from "vitest";
 
 import { VortexError } from "../errors/base";
+import type { StatusTime } from "./filesystem";
 import { InMemoryFS } from "./in-memory";
 import { Builder, TimeSeed } from "./in-memory-builder";
 
@@ -21,6 +22,12 @@ function fileContents(builder: Builder, path: QualifiedPath): Uint8Array {
   const node = lookup.node;
   assert(node.type === "file", `expected '${path.value}' to be a file`);
   return node.contents;
+}
+
+function timesOf(builder: Builder, path: string): StatusTime {
+  const lookup = builder.store.lookup(QualifiedPath.fromNative(path));
+  assert(lookup.ok, `expected '${path}' to be seeded`);
+  return lookup.node.times;
 }
 
 function decode(bytes: Uint8Array): string {
@@ -169,6 +176,65 @@ describe("Builder.dir", () => {
     const lookup = builder.store.lookup(QualifiedPath.fromNative("/a/b"));
     assert(lookup.ok);
     expect(lookup.node.type).toBe("dir");
+  });
+
+  describe("status", () => {
+    const custom = Temporal.Instant.from("2020-05-05T05:05:05.123Z");
+
+    it("leaves the times alone without a status", () => {
+      const builder = new Builder();
+
+      builder.dir(QualifiedPath.fromNative("/x"));
+
+      expect(timesOf(builder, "/x")).toEqual({
+        accessTime: TimeSeed,
+        modifiedTime: TimeSeed,
+        changeTime: TimeSeed,
+        creationTime: TimeSeed,
+      });
+    });
+
+    it("overrides only the fields that are set", () => {
+      const builder = new Builder();
+
+      builder.dir(QualifiedPath.fromNative("/x"), { modifiedTime: custom });
+
+      expect(timesOf(builder, "/x")).toEqual({
+        accessTime: TimeSeed,
+        modifiedTime: custom,
+        changeTime: TimeSeed,
+        creationTime: TimeSeed,
+      });
+    });
+
+    it("keeps times set earlier when an existing directory is reused without a status", () => {
+      const builder = new Builder();
+      builder.dir(QualifiedPath.fromNative("/x"), { modifiedTime: custom });
+
+      builder.dir(QualifiedPath.fromNative("/x"));
+
+      expect(timesOf(builder, "/x").modifiedTime).toBe(custom);
+    });
+
+    it("keeps times set earlier for fields a later status leaves out", () => {
+      const builder = new Builder();
+      builder.dir(QualifiedPath.fromNative("/x"), { modifiedTime: custom });
+
+      builder.dir(QualifiedPath.fromNative("/x"), { accessTime: custom });
+
+      expect(timesOf(builder, "/x")).toMatchObject({ accessTime: custom, modifiedTime: custom });
+    });
+
+    it("only changes the directory itself, not its parents or other directories", () => {
+      const builder = new Builder();
+      builder.dir(QualifiedPath.fromNative("/other"));
+
+      builder.dir(QualifiedPath.fromNative("/a/b"), { modifiedTime: custom });
+
+      expect(timesOf(builder, "/a/b").modifiedTime).toBe(custom);
+      expect(timesOf(builder, "/a").modifiedTime).toBe(TimeSeed);
+      expect(timesOf(builder, "/other").modifiedTime).toBe(TimeSeed);
+    });
   });
 });
 

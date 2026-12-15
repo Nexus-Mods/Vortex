@@ -6,9 +6,21 @@
         flex-shrink: 0;
         align-items: stretch;
 
+        /* Narrowed by its caller, the label ends in an ellipsis. */
         & .nxm-split-button-main {
+            flex-shrink: 1;
             border-start-end-radius: 0;
             border-end-end-radius: 0;
+
+            & > .nxm-button-icon {
+                flex-shrink: 0;
+            }
+
+            & > span:not(.nxm-button-icon) {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
         }
 
         /* Over the main part's last pixel, so the divider lies on whichever part is hovered. */

@@ -9,7 +9,7 @@ import type { ModInstallState } from "@/extensions/browse_nexus/util/mod_install
 import type { ModSummary } from "@/extensions/nexus_integration/queries/mod_search/modSearch.query";
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
 import type { IExtensionApi } from "@/types/IExtensionContext";
-import { queryClient } from "@/util/queryClient";
+import { queryClient } from "@/util/query_client/queryClient";
 
 const mocks = vi.hoisted(() => ({
   installs: true,
@@ -187,8 +187,15 @@ describe("MainFileCard", () => {
     await userEvent.click(screen.getByTestId("main-file-card-details-link-42"));
 
     expect(openUrl).toHaveBeenCalledWith(
-      "https://www.nexusmods.com/skyrimspecialedition/mods/1?tab=files&file_id=42&nmm=1",
+      "https://www.nexusmods.com/skyrimspecialedition/mods/1?tab=files&file_id=42&nmm=1&source=vortex_browse",
     );
+  });
+
+  it("links a video in its description rather than playing it in the card", () => {
+    const { container } = renderCards(file(42, { description: "[youtube]dQw4w9WgXcQ[/youtube]" }));
+
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(screen.queryByTestId("youtube-video")).toBeNull();
   });
 
   it("says the file's exact size, on hover", async () => {

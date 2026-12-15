@@ -23,7 +23,10 @@ import { nexusGames } from "./util";
 import { checkModVersion } from "./util/checkModsVersion";
 import { convertGameIdReverse, nexusGameId } from "./util/convertGameId";
 import { fillNexusIdByMD5, queryResetSource } from "./util/guessModID";
-import { EndorseModButton } from "./views/endorse_mod_button/EndorseModButton";
+import {
+  type EndorseRestriction,
+  EndorseModButton,
+} from "./views/endorse_mod_button/EndorseModButton";
 import EndorsementFilter from "./views/EndorsementFilter";
 import NexusModIdDetail from "./views/NexusModIdDetail";
 
@@ -113,13 +116,12 @@ function createEndorsedIcon(
   }
 
   const allowRating: boolean = getSafe(mod.attributes, ["allowRating"], true);
-  if (!allowRating) {
-    endorsed = "Disabled";
-  }
+  let restriction: EndorseRestriction | undefined = allowRating ? undefined : "disabled";
 
   if (
     (endorsed === undefined && state === "installing") ||
-    (endorsed === undefined && isNexusMod)
+    (endorsed === undefined && isNexusMod) ||
+    (endorsed === undefined && restriction)
   ) {
     endorsed = "Undecided";
   }
@@ -136,7 +138,10 @@ function createEndorsedIcon(
   if (mod.attributes?.collectionId) {
     const collectionInfo =
       store.getState().persistent.collections?.collections?.[mod.attributes.collectionId]?.info;
-    endorsed = collectionInfo?.viewerIsBlocked ? "Blocked" : endorsed;
+    if (collectionInfo?.viewerIsBlocked) {
+      endorsed ??= "Undecided";
+      restriction = "blocked";
+    }
     endorseFunc = undefined;
   }
 
@@ -149,6 +154,7 @@ function createEndorsedIcon(
         t={t}
         gameId={gameId}
         modId={mod.id}
+        restriction={restriction}
         onEndorseMod={endorseFunc}
       />
     );

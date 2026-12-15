@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Shadowrun Returns",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for Shadowrun Returns",
+  "contributes": {
+    "games": {
+      "shadowrunreturns": {
+        "name": "Shadowrun Returns",
+        "nexusGameId": 102,
+        "gameUid": "71f2e982-ba3f-51a1-b6eb-d6c2c7f12e71"
+      }
+    }
+  }
+}

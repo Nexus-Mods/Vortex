@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
 import type { IExtensionApi } from "@/types/IExtensionContext";
 import type { FeedbackSentiment } from "@/ui/components/feedback_modal/FeedbackModal";
+import { toastDuration } from "@/util/message";
 
 import { modBrowsingReducer } from "../../reducers/mod_browsing/modBrowsing";
 import { useModBrowsingFeedback } from "./useModBrowsingFeedback.hook";
@@ -20,6 +21,7 @@ const BROWSING = {
   has_search: false,
   time_range: "7",
   adult: "exclude",
+  categories: [] as string[],
   pages_loaded: 2,
 } as const;
 
@@ -86,10 +88,11 @@ describe("useModBrowsingFeedback", () => {
       expect.objectContaining({
         id: "browse-mods-feedback-sent",
         type: "success",
+        localize: { message: false },
       }),
     );
-    // Up to 5s is shown as a toast; longer goes to notifications.
-    expect(sendNotification.mock.calls[0][0].displayMS).toBeLessThanOrEqual(5000);
+    const [sent] = sendNotification.mock.calls[0];
+    expect(sent.displayMS).toBe(toastDuration(sent.message.length));
   });
 
   it("counts a Load more vote without a toast", async () => {

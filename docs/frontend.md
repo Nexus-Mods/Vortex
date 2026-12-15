@@ -11,7 +11,7 @@ precedent.
   concurrent features, or `StrictMode` yet; the createRoot flip is a separate,
   later release. Class components, legacy context and `findDOMNode` remain
   functional but deprecated. Don't introduce new usages.
-- **TypeScript** (type-checked ESLint). `import type { ... }` for types
+- **TypeScript** (type-aware oxlint, see [linting.md](linting.md)). `import type { ... }` for types
   (`consistent-type-imports` is an error).
 - **Tailwind v4** for styling, **react-redux** for state, **react-i18next** for
   copy, Electron renderer process.
@@ -256,7 +256,7 @@ The answer is published as `data-reduce-motion="true"` on `<html>`
 ## API data (TanStack Query)
 
 Nexus Mods API data goes through TanStack Query, not Redux. The client's
-defaults are in `src/renderer/src/util/queryClient.ts`.
+defaults are in `src/renderer/src/util/query_client/queryClient.ts`.
 
 - Queries and mutations are `queryOptions` and `mutationOptions` factories,
   one directory each under
@@ -269,6 +269,10 @@ defaults are in `src/renderer/src/util/queryClient.ts`.
   to repeat.
 - Pass `skipToken` rather than `enabled: false` while a query's inputs aren't
   ready, so its function never runs with them missing.
+- Offline, queries and mutations fail straight away rather than pausing
+  (`networkMode: "always"`), so a query's error state covers being offline;
+  there's no paused state to show. Queries on screen refetch once the
+  connection's back.
 
 ## i18n
 

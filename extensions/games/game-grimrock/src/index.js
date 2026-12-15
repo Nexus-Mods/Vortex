@@ -22,10 +22,10 @@ function prepareForModding() {
   return fs.ensureDirAsync(modPath());
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "grimrock",
-    name: "Legend of Grimrock",
+    name: declaration.games.grimrock.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

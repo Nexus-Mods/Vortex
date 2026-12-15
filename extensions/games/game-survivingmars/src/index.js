@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const winapi = require("winapi-bindings");
 const { log, fs, util } = require("@nexusmods/vortex-api");
@@ -25,7 +25,7 @@ function findGame() {
     if (!instPath) {
       throw new Error("empty registry key");
     }
-    return Promise.resolve(instPath.value);
+    return Bluebird.resolve(instPath.value);
   } catch (err) {
     return util.GameStoreHelper.findByAppId("464920", "steam")
       .catch(() => util.GameStoreHelper.findByAppId("Ovenbird", "epic"))
@@ -62,7 +62,7 @@ function installContent(files, destinationPath, gameId, progressDelegate) {
     };
   });
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function testSupportedContent(files, gameId) {
@@ -70,7 +70,7 @@ function testSupportedContent(files, gameId) {
   const supported =
     gameId === SURVIVINGMARS_ID &&
     files.find((file) => path.basename(file).toLowerCase() === MOD_FILE) !== undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -106,13 +106,13 @@ function getExecutable(discoveryPath) {
   return STEAM_EXE;
 }
 
-function main(context) {
+function main(context, declaration) {
   // We're going to register the game with the steam
   //  executable by default as theoretically we expect more users
   //  to have the Steam version installed.
   context.registerGame({
     id: SURVIVINGMARS_ID,
-    name: "Surviving Mars",
+    name: declaration.games[SURVIVINGMARS_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

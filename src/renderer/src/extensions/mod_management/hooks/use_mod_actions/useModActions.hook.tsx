@@ -1,5 +1,5 @@
 import { getErrorMessageOrDefault } from "@vortex/shared";
-import React, { type ReactNode, useCallback, useEffect, useMemo } from "react";
+import React, { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector, useStore } from "react-redux";
 
@@ -11,12 +11,14 @@ import type { IState } from "@/types/IState";
 import { NexusBadge } from "@/ui/components/badges/nexus_badge/NexusBadge";
 import type { IIconProp } from "@/ui/components/icon/Icon";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
-import { nxmCollection, nxmCollectionOutline } from "@/ui/icon-paths";
+import { nxmCollection, nxmCollectionOutline, nxmHighlight } from "@/ui/icon-paths";
 import { activeGameId } from "@/util/selectors";
 import { getIcon } from "@/views/components/icon_map/iconMap";
 
 import { calculateModSize } from "../../util/calculate_mod_size/calculateModSize.util";
+import { isBeingRemoved, removableMods } from "../../util/confirm_remove_mods/confirmRemoveMods";
 import { useCheckModUpdate } from "../use_check_mod_update/useCheckModUpdate.hook";
+import { useRemoveMods } from "../use_remove_mods/useRemoveMods.hook";
 import { useUninstallMods } from "../use_uninstall_mods/useUninstallMods.hook";
 
 /** Where the rows' pins are stored, shared so an action pinned on one row shows on every row. */
@@ -48,6 +50,23 @@ const NO_TITLES = new Set<string>();
 
 const byPosition = (a: IActionDefinition, b: IActionDefinition) =>
   (a.position ?? 100) - (b.position ?? 100);
+
+const MAINTENANCE_SECTION = "maintenance";
+
+/** Where an action the design doesn't name goes: a section of its own, last. */
+const OTHER_SECTION = "other";
+
+/**
+ * The menus' section for managing what's known about mods (Assign category, Properties), which
+ * the Mods table adds itself rather than an extension registering them.
+ */
+export const DETAILS_SECTION = "details";
+
+/** The menus' sections that come after the details section: maintenance, then the rest. */
+export const SECTIONS_AFTER_DETAILS: ReadonlySet<string> = new Set([
+  MAINTENANCE_SECTION,
+  OTHER_SECTION,
+]);
 
 /** How the row menu shows an action, matched by its registered title. */
 interface IRowMenuItem {
@@ -134,10 +153,16 @@ const ROW_MENU: Array<{ section: string; items: IRowMenuItem[] }> = [
         label: "modsTable::actions::untrack",
         icon: { name: "pets", filled: true },
       },
+      {
+        title: "Highlight Mods",
+        label: "modsTable::actions::highlightMods",
+        icon: { path: nxmHighlight },
+      },
     ],
   },
+  // The Mods table's details section (Assign category, Properties) goes here, before maintenance.
   {
-    section: "maintenance",
+    section: MAINTENANCE_SECTION,
     items: [
       {
         title: "Refresh Content",
@@ -175,10 +200,15 @@ const SELECTION_MENU = ROW_MENU.map(({ section, items }) => ({
       : items,
 }));
 
-const OTHER_SECTION = "other";
-
 /** The mod-content extension's, which also works out the mods' sizes again here. */
 const REFRESH_CONTENT = "Refresh Content";
+
+/**
+ * The legacy table's that act on a mod's files or its archive, none of which knows a row is
+ * being removed: Remove related removes straight away, and the others install from an archive
+ * a removal may be deleting, or into a mod it's taking away.
+ */
+const NOT_WHILE_REMOVING = new Set(["Remove related", "Install", "Unpack (as-is)", "Reinstall"]);
 
 type IMenuItems = Map<string, IRowMenuItem & { section: string; order: number }>;
 
@@ -247,6 +277,7 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
   const store = useStore<IState>();
   const checkForUpdate = useCheckModUpdate();
   const uninstall = useUninstallMods();
+  const remove = useRemoveMods();
 
   // Titles are the ids pins are stored against, so the first of a title wins.
   const definitions = useMemo(() => {
@@ -258,14 +289,23 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
     };
 
     // Installed, and with the archive to install it again from: one without would be gone
-    // for good, which is Remove's to do, as it asks first.
+    // for good, which is Remove's to do, as it asks first. Not while it's being removed.
     const uninstallable = (modIds: string[]) => {
       const state = store.getState();
       const installed = state.persistent.mods?.[activeGameId(state)] ?? {};
       return modIds.filter((modId) => {
         const archiveId = installed[modId]?.archiveId;
-        return archiveId !== undefined && state.persistent.downloads.files[archiveId] !== undefined;
+        return (
+          archiveId !== undefined &&
+          state.persistent.downloads.files[archiveId] !== undefined &&
+          !isBeingRemoved(state, modId)
+        );
       });
+    };
+
+    const removable = (modIds: string[]) => {
+      const state = store.getState();
+      return removableMods(state, activeGameId(state), modIds);
     };
 
     // In place of the legacy table's, a component: offered for an installed mod, as that was.
@@ -280,6 +320,13 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
       title: "Uninstall",
       action: (modIds: string[]) => void uninstall(uninstallable(modIds)),
       condition: (modIds: string[]) => uninstallable(modIds).length > 0,
+    };
+
+    // In place of the legacy table's, so the rows being removed show it and can't be again.
+    const removeAction: IActionDefinition = {
+      title: "Remove",
+      action: (modIds: string[]) => void remove(modIds),
+      condition: (modIds: string[]) => removable(modIds).length > 0,
     };
 
     // The Mod size column can't be clicked to work a size out, as the legacy table's can,
@@ -298,13 +345,35 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
             },
           };
 
+    // So none of these starts on a mod that's being removed or uninstalled.
+    const notWhileBusy = (definition: IActionDefinition): IActionDefinition =>
+      !NOT_WHILE_REMOVING.has(definition.title)
+        ? definition
+        : {
+            ...definition,
+            condition: (...args: Parameters<NonNullable<IActionDefinition["condition"]>>) => {
+              const [instanceIds] = args;
+              const modIds = Array.isArray(instanceIds) ? instanceIds : [instanceIds];
+              const state = store.getState();
+              if (modIds.some((modId) => isBeingRemoved(state, modId))) {
+                return false;
+              }
+              return definition.condition?.(...args) ?? true;
+            },
+          };
+
     return [
       checkForUpdateAction,
       uninstallAction,
-      ...rowActions.filter(source.offers),
+      removeAction,
+      // The classic Remove comes first by position, so it's dropped rather than outranked.
+      ...rowActions.filter(
+        (definition) => definition.title !== removeAction.title && source.offers(definition),
+      ),
       ...registered,
     ]
       .map(withSizeRefresh)
+      .map(notWhileBusy)
       .filter(
         (definition) =>
           definition.title !== undefined &&
@@ -315,7 +384,7 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
       .sort(byPosition)
       .sort((a, b) => menuOrder(source.menu, a) - menuOrder(source.menu, b))
       .filter((definition) => !seen.has(definition.title) && !!seen.add(definition.title));
-  }, [checkForUpdate, registered, rowActions, source, store, uninstall]);
+  }, [checkForUpdate, registered, remove, rowActions, source, store, uninstall]);
 
   const isPinned = useCallback(
     (title: string) => pins[title] ?? source.defaultPins.has(title),
@@ -343,6 +412,7 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
         }
 
         const menuItem = source.menu.get(definition.title);
+        const panel = definition.options?.panel;
 
         list.push({
           // The registered title, not its translation, so a pin survives a language change.
@@ -357,7 +427,9 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
           pinned: source.defaultPins.has(definition.title),
           disabled: condition !== true,
           extension: definition.options?.namespace,
-          onClick: () => definition.action?.(instanceIds),
+          ...(panel !== undefined
+            ? { panel: (controls) => panel(instanceIds, controls) }
+            : { onClick: () => definition.action?.(instanceIds) }),
         });
 
         return list;
@@ -379,22 +451,32 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
 export const useModRowActions = (rowActions: ITableRowAction[]) => {
   const { build, pinnedCount, store } = useModActions(rowActions, ROW_SOURCE);
 
-  // keyed by mod id; a fresh one whenever what the actions are built from changes
-  const cache = useMemo(() => new Map<string, IToolbarAction[]>(), [build]);
-  useEffect(() => store.subscribe(() => cache.clear()), [cache, store]);
+  // Keyed by mod id, for the state and build they were made with: one a store listener of a
+  // row's own asks for is current, whichever listener hears of the change first.
+  const [cache] = useState(() => ({
+    builtFrom: undefined as IState | undefined,
+    builtWith: undefined as typeof build | undefined,
+    actions: new Map<string, IToolbarAction[]>(),
+  }));
 
   const actionsFor = useCallback(
     (modId: string): IToolbarAction[] => {
-      const cached = cache.get(modId);
+      const state = store.getState();
+      if (state !== cache.builtFrom || build !== cache.builtWith) {
+        cache.builtFrom = state;
+        cache.builtWith = build;
+        cache.actions.clear();
+      }
+      const cached = cache.actions.get(modId);
       if (cached !== undefined) {
         return cached;
       }
 
       const actions = build([modId]);
-      cache.set(modId, actions);
+      cache.actions.set(modId, actions);
       return actions;
     },
-    [build, cache],
+    [build, cache, store],
   );
 
   return { actionsFor, pinnedCount };
@@ -405,9 +487,34 @@ export const useModRowActions = (rowActions: ITableRowAction[]) => {
  * extension's in `mods-multirow-actions`, but Enable and Disable, which the bar's switch
  * does. Add to Collection, Reinstall, Uninstall, Check for updates and Remove are pinned until
  * the user unpins them.
+ *
+ * They're worked out again whenever the store changes, as their conditions read it, and kept
+ * as they were while every action comes out the same.
  */
 export const useModSelectionActions = (rowActions: ITableRowAction[], modIds: string[]) => {
-  const { build } = useModActions(rowActions, SELECTION_SOURCE);
+  const { build, store } = useModActions(rowActions, SELECTION_SOURCE);
 
-  return useMemo(() => build(modIds), [build, modIds]);
+  const actionsNow = useMemo(() => {
+    let builtFrom: IState | undefined;
+    let actions: IToolbarAction[] = [];
+    return () => {
+      const state = store.getState();
+      if (state !== builtFrom) {
+        builtFrom = state;
+        const next = build(modIds);
+        if (!sameActions(actions, next)) {
+          actions = next;
+        }
+      }
+      return actions;
+    };
+  }, [build, modIds, store]);
+
+  return useSyncExternalStore(store.subscribe, actionsNow);
 };
+
+const sameActions = (lhs: IToolbarAction[], rhs: IToolbarAction[]) =>
+  lhs.length === rhs.length &&
+  lhs.every(
+    (action, index) => action.id === rhs[index].id && action.disabled === rhs[index].disabled,
+  );

@@ -10,12 +10,13 @@ import {
   FormGroup,
   HelpBlock,
   InputGroup,
-  Jumbotron,
-  Modal,
   ProgressBar,
 } from "react-bootstrap";
 import type * as Redux from "redux";
 import type { ThunkDispatch } from "redux-thunk";
+
+import { ModalPanel, ModalWrapper } from "@/ui/components/modal/Modal";
+import { Typography } from "@/ui/components/typography/Typography";
 
 import { showDialog } from "../../../actions/notifications";
 import { ComponentEx, connect, translate } from "../../../controls/ComponentEx";
@@ -120,8 +121,6 @@ interface IComponentState {
   progressFile: string;
 }
 
-const nop = () => null;
-
 class Settings extends ComponentEx<IProps, IComponentState> {
   private mLastFileUpdate: number = 0;
   constructor(props: IProps) {
@@ -202,17 +201,22 @@ class Settings extends ComponentEx<IProps, IComponentState> {
             {validationState.reason ? (
               <ControlLabel>{t(validationState.reason)}</ControlLabel>
             ) : null}
-            <Modal show={this.state.busy !== undefined} onHide={nop}>
-              <Modal.Body>
-                <Jumbotron>
-                  <div className="container">
-                    <h2>{this.state.busy}</h2>
-                    {progressFile !== undefined ? <p>{progressFile}</p> : null}
-                    <ProgressBar style={{ height: "1.5em" }} now={progress} max={100} />
-                  </div>
-                </Jumbotron>
-              </Modal.Body>
-            </Modal>
+            {/* No onClose: it stays up until the move ends. */}
+            <ModalWrapper isOpen={this.state.busy !== undefined}>
+              <ModalPanel showCloseButton={false} title={this.state.busy}>
+                {progressFile !== undefined && (
+                  <Typography
+                    appearance="subdued"
+                    className="mb-3 truncate"
+                    typographyType="body-sm"
+                  >
+                    {progressFile}
+                  </Typography>
+                )}
+
+                <ProgressBar style={{ height: "1.5em" }} now={progress} max={100} />
+              </ModalPanel>
+            </ModalWrapper>
           </div>
         </FormGroup>
         <FormGroup>

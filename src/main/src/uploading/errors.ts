@@ -1,21 +1,8 @@
-import { VortexError, parseError } from "@vortex/shared";
+import { VortexError, parseError, redactUrlForLog } from "@vortex/shared";
 import { TimeoutError, HTTPError, RequestError } from "got";
 
 /** How much of an unrecognised error body to keep in the message. */
 const MAX_BODY_CHARS = 400;
-
-/**
- * Upload URLs are signed, with the credential in the query string. Strip it
- * before the URL reaches a log line or an error message.
- */
-export function redactUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.origin}${parsed.pathname}`;
-  } catch {
-    return "<unparseable url>";
-  }
-}
 
 /**
  * S3-compatible storage answers a rejected request with an XML document naming
@@ -119,7 +106,7 @@ function parseAmzDate(value: string | null): Date | undefined {
 }
 
 export function toUploadError(url: string, err: unknown): VortexError {
-  const redacted = redactUrl(url);
+  const redacted = redactUrlForLog(url);
 
   if (err instanceof TimeoutError) {
     return new VortexError(

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Surviving Mars",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Surviving Mars",
+  "contributes": {
+    "games": {
+      "survivingmars": {
+        "name": "Surviving Mars",
+        "nexusGameId": 2347,
+        "gameUid": "41341b15-387a-5a39-b378-81e56f1ebab6"
+      }
+    }
+  }
+}

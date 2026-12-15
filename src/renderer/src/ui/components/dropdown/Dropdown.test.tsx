@@ -4,12 +4,25 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 
+import type { IDropdownSize } from "@/ui/components/popover/popoverPanelClass";
+
 import { Dropdown } from "./Dropdown";
 import { DropdownDivider } from "./DropdownDivider";
 import { DropdownItem } from "./DropdownItem";
 import { DropdownItems } from "./DropdownItems";
 
 // --- Helpers ---
+
+const renderSized = (size?: IDropdownSize) =>
+  render(
+    <Dropdown>
+      <MenuButton>Options</MenuButton>
+
+      <DropdownItems size={size}>
+        <DropdownItem onClick={() => undefined}>Edit</DropdownItem>
+      </DropdownItems>
+    </Dropdown>,
+  );
 
 const renderComponent = () => {
   const onEdit = vi.fn();
@@ -95,5 +108,20 @@ describe("Dropdown", () => {
     expect(screen.getByRole("menuitem", { name: "Edit" }).className).not.toMatch(
       /nxm-dropdown-item-(primary|info|neutral|success|danger|premium)/,
     );
+  });
+
+  it.each([
+    [undefined, false, false],
+    ["md" as const, true, false],
+    ["lg" as const, false, true],
+  ])("is the %s size", async (size, isMedium, isLarge) => {
+    renderSized(size);
+
+    await userEvent.click(screen.getByRole("button", { name: "Options" }));
+
+    const items = screen.getByRole("menu");
+    expect(items).toHaveClass("nxm-dropdown-items");
+    expect(items.classList.contains("nxm-dropdown-items-md")).toBe(isMedium);
+    expect(items.classList.contains("nxm-dropdown-items-lg")).toBe(isLarge);
   });
 });

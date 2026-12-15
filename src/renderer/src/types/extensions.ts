@@ -1,6 +1,7 @@
 import type { NexusGameDomain, NexusGameId } from "@vortex/shared";
 
 import type { Contributes } from "../extensions/extension_manager/contributes";
+import type { ExtensionDeclaration } from "./ExtensionDeclaration";
 import type { IExtensionContext, IReducerSpec } from "./IExtensionContext";
 import type { IExtensionLoadFailure, IExtensionState } from "./IState";
 
@@ -17,7 +18,10 @@ export interface IExtensionReducer {
   reducer: IReducerSpec;
 }
 
-export type ExtensionInit = (context: IExtensionContext) => boolean;
+export type ExtensionInit = (
+  context: IExtensionContext,
+  declaration: ExtensionDeclaration | undefined,
+) => boolean;
 
 export type ExtensionType = "game" | "translation" | "theme";
 
@@ -48,6 +52,8 @@ export interface ExtensionInfo {
    * What the extension declares it contributes. Set means the extension is in
    * manifest mode, unset means legacy mode (no `contributes` in info.json, or
    * one that failed validation).
+   *
+   * @internal
    */
   contributes?: Contributes;
 

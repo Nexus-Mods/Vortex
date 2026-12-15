@@ -12,6 +12,7 @@ import { useDispatch, useSelector } from "react-redux";
 
 import ErrorBoundary from "@/controls/ErrorBoundary";
 import type { ITableRowAction } from "@/controls/Table";
+import { knownCategories } from "@/extensions/category_management/selectors";
 import type { IState } from "@/types/IState";
 import { useDisplayOptionsAction } from "@/ui/components/display_options/useDisplayOptionsAction.hook";
 import { DropdownBlock } from "@/ui/components/dropdown/DropdownBlock";
@@ -32,12 +33,18 @@ import { Typography } from "@/ui/components/typography/Typography";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import { setModsTablePropertiesOpen } from "../../actions/settings";
+import {
+  isAssignCategoryPinnedToRows,
+  useAssignCategoryAction,
+} from "../../hooks/use_assign_category_action/useAssignCategoryAction.hook";
 import { useCollectionGroupActions } from "../../hooks/use_collection_group_actions/useCollectionGroupActions.hook";
 import { useGroupEnabled } from "../../hooks/use_group_enabled/useGroupEnabled.hook";
 import { useInstallMods } from "../../hooks/use_install_mods/useInstallMods.hook";
 import {
+  DETAILS_SECTION,
   MOD_ROW_PINNING_ID,
   MOD_SELECTION_PINNING_ID,
+  SECTIONS_AFTER_DETAILS,
   useModRowActions,
   useModSelectionActions,
 } from "../../hooks/use_mod_actions/useModActions.hook";
@@ -48,6 +55,7 @@ import {
   type PropertiesOpenedVia,
   useModsTableAnalytics,
 } from "../../hooks/use_mods_table_analytics/useModsTableAnalytics.hook";
+import { useModsTableCollectionRequest } from "../../hooks/use_mods_table_collection_request/useModsTableCollectionRequest.hook";
 import {
   type IModsTableColumn,
   useModsTableColumns,
@@ -65,19 +73,22 @@ import {
   RegisteredModsInputsProvider,
   useRegisteredModsColumns,
 } from "../../hooks/use_registered_mods_columns/useRegisteredModsColumns.hook";
+import { useRemoveMods } from "../../hooks/use_remove_mods/useRemoveMods.hook";
 import type { IModWithState } from "../../types/IModProps";
-import { filterModsByStatus } from "../../util/mods_table_filters/modsTableFilters";
+import { filterMods, isFilteringMods } from "../../util/mods_table_filters/modsTableFilters";
 import {
   allModRows,
+  filterGroups,
   type IModGroup,
   type IModRow,
+  makeModRowCache,
 } from "../../util/mods_table_views/modsTableViews";
 import { CollectionHoverCard } from "../collection_hover_card/CollectionHoverCard";
 import { CollectionRevision } from "../collection_revision/CollectionRevision";
 import { DisableSharedModsModal } from "../disable_shared_mods_modal/DisableSharedModsModal";
 import { ModHoverCard } from "../mod_hover_card/ModHoverCard";
 import { ModPropertiesPanel } from "../mod_properties_panel/ModPropertiesPanel";
-import { actionsWidth, ModRowActions, PINNED_ACTION_WIDTH } from "../mod_row_actions/ModRowActions";
+import { actionsWidth, PINNED_ACTION_WIDTH } from "../mod_row_actions/ModRowActions";
 import {
   MOD_VERSION_GROUPS,
   ModVersion,
@@ -87,6 +98,10 @@ import {
 } from "../mod_version/ModVersion";
 import { ModsTableColumnToggles } from "../mods_table_column_toggles/ModsTableColumnToggles";
 import { ModsTableGroupBy } from "../mods_table_group_by/ModsTableGroupBy";
+import {
+  ModsTableRowActions,
+  ModsTableRowActionsContext,
+} from "../mods_table_row_actions/ModsTableRowActions";
 import { ModsTableToolbar } from "../mods_table_toolbar/ModsTableToolbar";
 
 interface IModsTableSwitchProps {
@@ -102,8 +117,6 @@ interface IModsTableSwitchProps {
   alternatives?: { [modId: string]: IModWithState[] };
   /** Switches from a mod to another of its versions or variants, by id. */
   onSelectVersion?: (modId: string, alternativeId: string) => void;
-  /** Removes one of a mod's versions or variants, by id, asking first. */
-  onRemoveVersion?: (alternativeId: string) => void;
 }
 
 const betaTable = (state: IState) => state.settings.mods?.betaTable === true;
@@ -114,13 +127,14 @@ const propertiesOpen = (state: IState) => state.settings.mods?.propertiesOpen ==
 const PROPERTIES_WIDTH = "26.5rem" as const;
 
 /**
- * A menu's actions with Properties after its "open" section's, where it reads as one more thing
- * to open; at the end if there's none.
+ * A menu's actions with those about managing what's known about the mods (Assign category,
+ * Properties) in a section of their own, ahead of its maintenance; at the end if there's none.
  */
-const withProperties = (actions: IToolbarAction[], properties: IToolbarAction) => {
-  const lastOpen = actions.findLastIndex(({ section }) => section === "open");
-  const at = lastOpen === -1 ? actions.length : lastOpen + 1;
-  return [...actions.slice(0, at), properties, ...actions.slice(at)];
+const withDetails = (actions: IToolbarAction[], details: Array<IToolbarAction | undefined>) => {
+  const after = actions.findIndex(({ section }) => SECTIONS_AFTER_DETAILS.has(section ?? ""));
+  const at = after === -1 ? actions.length : after;
+  const shown = details.filter((action): action is IToolbarAction => action !== undefined);
+  return [...actions.slice(0, at), ...shown, ...actions.slice(at)];
 };
 
 /**
@@ -183,11 +197,11 @@ export const ModsTableSwitch = ({
   rowActions = NO_ROW_ACTIONS,
   alternatives = NO_ALTERNATIVES,
   onSelectVersion = nop,
-  onRemoveVersion,
 }: IModsTableSwitchProps) => {
   const { t } = useTranslation("mod_management");
   const newTable = useSelector(betaTable);
   const showProperties = useSelector(propertiesOpen);
+  const categories = useSelector(knownCategories);
   // Whether the panel's content is drawn: while it's open, and as it slides shut.
   const [panelMounted, setPanelMounted] = useState(showProperties);
   useEffect(() => {
@@ -205,6 +219,14 @@ export const ModsTableSwitch = ({
   const enableInstalled = useCallback((ids: string[]) => setEnabled(ids, true), [setEnabled]);
   const installMods = useInstallMods(enableInstalled);
   const install = useCallback((modId: string) => void installMods([modId]), [installMods]);
+  // Through the table's own Remove, as the row menu's, so a version can't be removed twice: a
+  // second click while it's being removed does nothing. The picker doesn't show it as removing,
+  // as a version that isn't in use has no row of its own.
+  const removeMods = useRemoveMods();
+  const removeVersion = useCallback(
+    (alternativeId: string) => void removeMods([alternativeId]),
+    [removeMods],
+  );
 
   const {
     setGroupEnabled,
@@ -251,17 +273,21 @@ export const ModsTableSwitch = ({
     [analytics, setPropertiesOpen, showProperties],
   );
   const toggleProperties = useCallback(
-    () => (showProperties ? setPropertiesOpen(false) : openProperties("toolbar")),
+    (via: PropertiesOpenedVia) => (showProperties ? setPropertiesOpen(false) : openProperties(via)),
     [openProperties, setPropertiesOpen, showProperties],
   );
-  // In the "open" section, as one more way to look at what's selected; not pinnable, as it's no
+  const togglePropertiesFromToolbar = useCallback(
+    () => toggleProperties("toolbar"),
+    [toggleProperties],
+  );
+  // With Assign category, as both manage what's known about the mods; not pinnable, as it's no
   // row action, so it has no id to pin it by. Without an id the menu doesn't count it, so it's
   // counted with the panel's other opens instead.
   const propertiesActionFor = useCallback(
     (via: PropertiesOpenedVia): IToolbarAction => ({
       label: t("modsTable::properties::open"),
       icon: { name: "dock_to_left", filled: false },
-      section: "open",
+      section: DETAILS_SECTION,
       onClick: () => openProperties(via),
     }),
     [openProperties, t],
@@ -271,11 +297,39 @@ export const ModsTableSwitch = ({
     () => propertiesActionFor("selection_menu"),
     [propertiesActionFor],
   );
+  const assignCategory = useAssignCategoryAction();
+  // One for the selected mods' menu and their bar, pinnable on the bar.
+  const selectionCategoryAction = useMemo(
+    () => assignCategory(selectedMods, "selection"),
+    [assignCategory, selectedMods],
+  );
+  const barActions = useMemo(
+    () => withDetails(selectionActions, [selectionCategoryAction]),
+    [selectionActions, selectionCategoryAction],
+  );
   const selectedEnabled = selectedIds.filter((id) => isEnabled(mods[id])).length;
+
+  // A row's own actions with Assign category, so the user can pin it to the rows, where it's a
+  // button on every row. Each row's are kept as the same array while its mod and its own actions
+  // are, as rows re-render on each frame of a scroll.
+  const rowActionsFor = useMemo(() => {
+    const kept = new WeakMap<IToolbarAction[], { mod: IModWithState; actions: IToolbarAction[] }>();
+    return (mod: IModWithState): IToolbarAction[] => {
+      const own = actionsFor(mod.id);
+      const cached = kept.get(own);
+      if (cached?.mod === mod) {
+        return cached.actions;
+      }
+      const actions = withDetails(own, [assignCategory([mod], "row")]);
+      kept.set(own, { mod, actions });
+      return actions;
+    };
+  }, [actionsFor, assignCategory]);
+  const categoryPinnedToRows = useSelector(isAssignCategoryPinnedToRows);
 
   // A row's actions are for its own mod, which would read as for every selected one.
   const multiSelected = selectedIds.length > 1;
-  const shownPins = multiSelected ? 0 : pinnedCount;
+  const shownPins = multiSelected ? 0 : pinnedCount + (categoryPinnedToRows ? 1 : 0);
 
   // Apart from the columns, which a toggle rebuilds, as only the language changes these.
   const groupNames = useMemo(
@@ -331,24 +385,24 @@ export const ModsTableSwitch = ({
         resizable: false,
         revealWidth: shownPins ? `${PINNED_ACTION_WIDTH * shownPins}px` : undefined,
         sticky: "end",
-        groupBy: ({ mod }) => {
+        groupBy: ({ mod, enabled }) => {
           if (mod.state === "downloaded") {
             return mod.attributes?.wasInstalled ? "uninstalled" : "never-installed";
           }
           if (mod.state === "installing") {
             return "installing";
           }
-          return isEnabled(mod) ? "enabled" : "disabled";
+          return enabled ? "enabled" : "disabled";
         },
         groupOrder: STATUS_GROUPS,
         groupValueLabel: groupNames.status,
-        cell: ({ mod, name }) => (
-          <ModRowActions
-            actions={actionsFor(mod.id)}
-            enabled={isEnabled(mod)}
+        cell: ({ mod, name, enabled, changing: isChanging }) => (
+          <ModsTableRowActions
+            enabled={enabled}
             installLabel={t("modsTable::rowActions::installMod", { name })}
-            isLoading={changing.has(mod.id)}
+            isLoading={isChanging}
             label={t("modsTable::rowActions::enabled", { name })}
+            mod={mod}
             modId={mod.id}
             modState={mod.state}
             switchOnly={multiSelected}
@@ -363,7 +417,7 @@ export const ModsTableSwitch = ({
          * switches.
          */
         groupCell: (group) => {
-          const enabled = group.rows.filter(({ mod }) => isEnabled(mod)).length;
+          const enabled = group.rows.filter((row) => row.enabled).length;
 
           return (
             <div className="flex min-w-0 flex-1 items-center justify-end">
@@ -371,7 +425,7 @@ export const ModsTableSwitch = ({
                 aria-label={t("modsTable::rowActions::enabled", { name: group.label })}
                 checked={group.rows.length > 0 && enabled === group.rows.length}
                 indeterminate={enabled > 0 && enabled < group.rows.length}
-                isLoading={group.rows.some(({ mod }) => changing.has(mod.id))}
+                isLoading={group.rows.some((row) => row.changing)}
                 onChange={(checked) => setGroupEnabled(group, checked)}
               />
             </div>
@@ -385,15 +439,15 @@ export const ModsTableSwitch = ({
         width: "160px",
         isToggleable: true,
         position: 40,
-        searchText: ({ mod }) => modVersionText(mod, alternatives[mod.id], t),
+        searchText: ({ mod, alternatives: versions }) => modVersionText(mod, versions, t),
         groupBy: ({ mod }) => modVersionGroup(mod),
         groupOrder: MOD_VERSION_GROUPS,
         groupValueLabel: groupNames.version,
-        cell: ({ mod }) => (
+        cell: ({ mod, alternatives: versions }) => (
           <ModVersion
-            alternatives={alternatives[mod.id]}
+            alternatives={versions}
             mod={mod}
-            onRemove={onRemoveVersion}
+            onRemove={removeVersion}
             onSelect={onSelectVersion}
           />
         ),
@@ -404,16 +458,12 @@ export const ModsTableSwitch = ({
       ...dataColumns,
     ],
     [
-      actionsFor,
-      alternatives,
-      changing,
       dataColumns,
       groupNames,
       install,
-      isEnabled,
       multiSelected,
-      onRemoveVersion,
       onSelectVersion,
+      removeVersion,
       setEnabled,
       setGroupEnabled,
       shownPins,
@@ -444,12 +494,13 @@ export const ModsTableSwitch = ({
 
   const {
     views,
-    view,
+    selectedViewId,
     grouping,
     groupingLocked,
     isColumnShown,
     columnWidths,
     sort,
+    collapsed,
     filters,
     changedFilters,
     isEdited,
@@ -457,9 +508,11 @@ export const ModsTableSwitch = ({
     select: selectView,
     setGrouping,
     setSort,
+    setCollapsed,
     setFilters,
+    showUnselected,
     resetFilters,
-    suspendFilters,
+    updateView,
     setColumnVisible,
     setColumnWidths,
     reset: resetView,
@@ -477,21 +530,37 @@ export const ModsTableSwitch = ({
   const { visibleColumns, toggles, groupable } = useModsTableColumns(allColumns, isColumnShown);
 
   const filteredMods = useMemo(
-    () => filterModsByStatus(tableMods, filters.status, isEnabled),
-    [filters.status, isEnabled, tableMods],
+    () => filterMods({ mods: tableMods, filters, isEnabled, categories, memberships }),
+    [categories, filters, isEnabled, memberships, tableMods],
   );
-  const allRows = useMemo(() => allModRows(tableMods), [tableMods]);
-  const isFiltering = filters.status.length > 0;
+  const [rowCache] = useState(makeModRowCache);
+  const rowFor = useCallback(
+    (mod: IModWithState) =>
+      rowCache(mod, {
+        enabled: isEnabled(mod),
+        changing: changing.has(mod.id),
+        alternatives: alternatives[mod.id],
+      }),
+    [alternatives, changing, isEnabled, rowCache],
+  );
+  const rowActionsLookup = useMemo(() => ({ actionsFor: rowActionsFor }), [rowActionsFor]);
+  const allRows = useMemo(() => allModRows(tableMods, rowFor), [tableMods, rowFor]);
+  useEffect(() => rowCache.forget(tableMods), [rowCache, tableMods]);
+  const isFiltering = isFilteringMods(filters);
   const rows = useMemo(
-    () => (isFiltering ? allModRows(filteredMods) : allRows),
-    [allRows, filteredMods, isFiltering],
+    () => (isFiltering ? allModRows(filteredMods, rowFor) : allRows),
+    [allRows, filteredMods, isFiltering, rowFor],
   );
 
   if ([...selected].some((id) => !!tableMods[id] && !filteredMods[id])) {
     setSelected(new Set([...selected].filter((id) => !tableMods[id] || !!filteredMods[id])));
   }
 
-  const groups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t);
+  const allGroups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t, rowFor);
+  const groups = useMemo(
+    () => filterGroups({ groups: allGroups, grouping, filters }),
+    [allGroups, filters, grouping],
+  );
 
   const { search, setSearch, changeSearch, isSearching, shownRows, shownGroups } =
     useModsTableSearch({
@@ -504,15 +573,15 @@ export const ModsTableSwitch = ({
       textChanges: registered.textChanges,
     });
 
-  const { focusGroupId, onGroupFocused, focusModId, onModFocused } = useModsTableFocusRequest({
-    groups,
+  const { focusModId, onModFocused } = useModsTableFocusRequest({
     rows: allRows,
     search,
     setSearch,
     isFilteredOut: useCallback((modId: string) => !filteredMods[modId], [filteredMods]),
-    clearFilters: suspendFilters,
+    clearFilters: useCallback(() => showUnselected({ filters: {} }), [showUnselected]),
   });
   useModsTableNameFilter(setSearch, newTable);
+  useModsTableCollectionRequest({ showUnselected, setSearch });
 
   const displayOptions = useDisplayOptionsAction({
     label: t("modsTable::toolbar::viewOptions"),
@@ -545,7 +614,7 @@ export const ModsTableSwitch = ({
       >
         {/* Always on the bar, ahead of the menu: the one action that can't be unpinned. */}
         <ToolbarGroup
-          actions={selectionActions}
+          actions={barActions}
           beforeOverflow={
             <Switch
               aria-label={t("modsTable::selection::enabled")}
@@ -574,8 +643,6 @@ export const ModsTableSwitch = ({
   };
 
   const tableProps = {
-    focusGroupId,
-    onGroupFocused,
     focusRowId: focusModId,
     onRowFocused: onModFocused,
     className: "min-w-0 flex-1 [--nxm-table-end-padding:--spacing(2)]",
@@ -585,18 +652,21 @@ export const ModsTableSwitch = ({
         displayOptions={displayOptions}
         filters={filters}
         isEdited={isEdited}
+        memberships={memberships}
+        mods={tableMods}
         search={search}
-        selectedView={view.id}
+        selectedView={selectedViewId}
         views={views}
         onAddView={addView}
         onFiltersChange={setFilters}
         onRemoveView={removeView}
         onRenameView={renameView}
         onResetFilters={resetFilters}
+        onUpdateView={updateView}
         propertiesOpen={showProperties}
         onSearchChange={changeSearch}
         onSelectView={selectView}
-        onToggleProperties={toggleProperties}
+        onToggleProperties={togglePropertiesFromToolbar}
       />
     ),
     columns: visibleColumns,
@@ -609,8 +679,8 @@ export const ModsTableSwitch = ({
     getRowLabel: ({ name }: IModRow) => name,
     selectedIds: selected,
     onSelectedIdsChange: setSelected,
-    // The table selects the row alone first, so the panel shows just it.
-    onRowDoubleClick: () => openProperties("double_click"),
+    // Toggles the panel from any row, like the classic table; that row is selected alone first.
+    onRowDoubleClick: () => toggleProperties("double_click"),
     onHeaderOffsetChange: setHeaderOffset,
     asideWidth: showProperties ? PROPERTIES_WIDTH : undefined,
     rowMenu: ({ mod, name }: IModRow, close: () => void) =>
@@ -625,7 +695,10 @@ export const ModsTableSwitch = ({
           <DropdownDivider />
 
           <ToolbarMenu
-            actions={withProperties(selectionActions, selectionPropertiesAction)}
+            actions={withDetails(selectionActions, [
+              selectionCategoryAction,
+              selectionPropertiesAction,
+            ])}
             label={t("modsTable::selection::actions")}
             tracking={selectionTracking}
             onSelect={close}
@@ -633,7 +706,10 @@ export const ModsTableSwitch = ({
         </>
       ) : (
         <ToolbarMenu
-          actions={withProperties(actionsFor(mod.id), rowPropertiesAction)}
+          actions={withDetails(actionsFor(mod.id), [
+            assignCategory([mod], "row"),
+            rowPropertiesAction,
+          ])}
           label={t("modsTable::rowActions::menu", { name })}
           pinningId={MOD_ROW_PINNING_ID}
           pinTarget="row"
@@ -651,6 +727,8 @@ export const ModsTableSwitch = ({
     onMenuOpen: analytics.onMenuOpen,
     sort,
     onSortChange: setSort,
+    collapsed,
+    onCollapsedChange: setCollapsed,
     footer,
     empty: emptyState(),
   };
@@ -673,43 +751,45 @@ export const ModsTableSwitch = ({
       >
         <RegisteredModsInputsProvider value={registered.inputs}>
           <LegacyTitleTooltips>
-            <Table
-              {...tableProps}
-              {...data}
-              aside={
-                <div
-                  className={joinClasses([
-                    "absolute top-(--properties-top) right-0 h-[calc(100cqb-var(--properties-top))]",
-                    "pointer-events-auto overflow-x-clip bg-surface-low transition-[width]",
-                    "before:absolute before:inset-y-0 before:left-0 before:w-px",
-                    "before:bg-[linear-gradient(to_bottom,transparent,var(--color-stroke-weak)_3rem)]",
-                    showProperties ? "w-(--properties-width)" : "w-0",
-                  ])}
-                  data-testid="mod-properties-slot"
-                  onTransitionEnd={(event) => {
-                    if (event.target === event.currentTarget && !showProperties) {
-                      setPanelMounted(false);
-                    }
-                  }}
-                >
-                  {(showProperties || panelMounted) && (
-                    <ErrorBoundary
-                      className="w-(--properties-width)"
-                      resetKey={selectedIds.join("\n")}
-                      visible
-                      onHide={() => setPropertiesOpen(false)}
-                    >
-                      <ModPropertiesPanel
-                        className="max-h-[calc(100%-0.5rem)] w-(--properties-width)"
-                        memberships={memberships}
-                        mods={selectedMods}
-                        registered={registeredDetails}
-                      />
-                    </ErrorBoundary>
-                  )}
-                </div>
-              }
-            />
+            <ModsTableRowActionsContext.Provider value={rowActionsLookup}>
+              <Table
+                {...tableProps}
+                {...data}
+                aside={
+                  <div
+                    className={joinClasses([
+                      "absolute top-(--properties-top) right-0 h-[calc(100cqb-var(--properties-top))]",
+                      "pointer-events-auto overflow-x-clip bg-surface-low transition-[width]",
+                      "before:absolute before:inset-y-0 before:left-0 before:w-px",
+                      "before:bg-[linear-gradient(to_bottom,transparent,var(--color-stroke-weak)_3rem)]",
+                      showProperties ? "w-(--properties-width)" : "w-0",
+                    ])}
+                    data-testid="mod-properties-slot"
+                    onTransitionEnd={(event) => {
+                      if (event.target === event.currentTarget && !showProperties) {
+                        setPanelMounted(false);
+                      }
+                    }}
+                  >
+                    {(showProperties || panelMounted) && (
+                      <ErrorBoundary
+                        className="w-(--properties-width)"
+                        resetKey={selectedIds.join("\n")}
+                        visible
+                        onHide={() => setPropertiesOpen(false)}
+                      >
+                        <ModPropertiesPanel
+                          className="max-h-[calc(100%-0.5rem)] w-(--properties-width)"
+                          memberships={memberships}
+                          mods={selectedMods}
+                          registered={registeredDetails}
+                        />
+                      </ErrorBoundary>
+                    )}
+                  </div>
+                }
+              />
+            </ModsTableRowActionsContext.Provider>
           </LegacyTitleTooltips>
         </RegisteredModsInputsProvider>
       </div>

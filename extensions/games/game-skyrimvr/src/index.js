@@ -1,4 +1,3 @@
-/* eslint-disable */
 const { getFileVersion, getFileVersionLocalized } = require("exe-version");
 const path = require("path");
 const { actions, selectors, util } = require("@nexusmods/vortex-api");
@@ -137,10 +136,10 @@ const sortAndResolve = (api) => {
   return Promise.resolve();
 };
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Skyrim VR",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: tools,

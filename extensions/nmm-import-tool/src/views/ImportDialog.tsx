@@ -14,7 +14,7 @@ import {
   types,
   util,
 } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as React from "react";
 import {
   Alert,
@@ -272,7 +272,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
     const { importEnabled, modsToImport } = this.state;
     if (modsToImport === undefined) {
       // happens if there are no NMM mods for this game
-      return Promise.resolve();
+      return Bluebird.resolve();
     }
     entries.forEach((key: string) => {
       if (importEnabled[key] !== undefined && importEnabled[key] === enable) {
@@ -317,13 +317,13 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
     return `${enabledMods.length} / ${modList.length}`;
   }
 
-  private onStartUp(): Promise<void> {
+  private onStartUp(): Bluebird<void> {
     const { selectedSource } = this.state;
     const { parsedMods } = this.nextState;
     if (selectedSource === undefined || parsedMods === undefined) {
       // happens if there are no NMM mods for this game, or if we were
       //  unable to find source instances.
-      return Promise.resolve();
+      return Bluebird.resolve();
     }
 
     const progCB = (err: Error, mod: string) => {
@@ -339,7 +339,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
     });
   }
 
-  private getModsCapacity(modList: IModEntry[], cb: ProgressCB): Promise<void> {
+  private getModsCapacity(modList: IModEntry[], cb: ProgressCB): Bluebird<void> {
     return (calculateModsCapacity(modList, cb) as any).then((modCapacityInfo) => {
       this.nextState.modsCapacity = modCapacityInfo;
       this.recalculate();
@@ -839,13 +839,13 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
     const downloads = util.getSafe(state, ["persistent", "downloads", "files"], undefined);
     if (downloads === undefined) {
       // We clearly didn't manage to import anything.
-      return Promise.reject(new Error("persistent.downloads.files is empty!"));
+      return Bluebird.reject(new Error("persistent.downloads.files is empty!"));
     }
 
     const archiveIds = Object.keys(downloads).filter(
       (key) => modEntries.find((mod) => mod.modFilename === downloads[key].localPath) !== undefined,
     );
-    return Promise.each(archiveIds, (archiveId) => {
+    return Bluebird.each(archiveIds, (archiveId) => {
       this.context.api.events.emit("start-install-download", archiveId, true);
     });
   }
@@ -893,7 +893,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
     const virtualPath = getVirtualConfigFilePath(this.state.selectedSource[0]);
     return testAccess(this.props.t, this.state.selectedSource[2])
       .then(() => parseNMMConfigFile(virtualPath, mods))
-      .catch((err) => (err instanceof ParseError ? Promise.resolve([]) : Promise.reject(err)))
+      .catch((err) => (err instanceof ParseError ? Bluebird.resolve([]) : Bluebird.reject(err)))
       .then((modEntries: IModEntry[]) => {
         this.nextState.parsedMods = modEntries.reduce((prev, value) => {
           // modfilename appears to be the only field that we can rely on being set and it being
@@ -908,7 +908,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
       .finally(() => this.onStartUp());
   }
 
-  private populateModsTable(cb: ProgressCB): Promise<ModsMap> {
+  private populateModsTable(cb: ProgressCB): Bluebird<ModsMap> {
     const { t } = this.props;
     const { selectedSource, parsedMods } = this.state;
     const api = this.context.api;
@@ -923,7 +923,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
             )
           : err.message;
       this.nextState.error = errorMessage;
-      return Promise.resolve({});
+      return Bluebird.resolve({});
     });
   }
 
@@ -951,7 +951,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
       this.context.api.events.emit("autosort-plugins", false);
     }
 
-    const startImportProcess = (): Promise<void> => {
+    const startImportProcess = (): Bluebird<void> => {
       if (autoSortEnabled) {
         // If we're able to start the import process, then clearly
         //  the user had already disabled the mods through NMM
@@ -963,13 +963,13 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
         this.mTrace = new TraceImport();
       } catch (err) {
         if (err.code === "EEXIST") {
-          return Promise.delay(1000).then(() => startImportProcess());
+          return Bluebird.delay(1000).then(() => startImportProcess());
         } else {
           this.context.api.showErrorNotification(
             "Failed to initialize trace log for NMM import",
             err,
           );
-          return Promise.resolve();
+          return Bluebird.resolve();
         }
       }
       const modList = Object.keys(modsToImport).map((id) => modsToImport[id]);
@@ -982,7 +982,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
         .catch((err) => {
           // Do not stop the import process just because we can't import categories.
           this.mTrace.log("error", "Failed to import categories from NMM", err);
-          return Promise.resolve({});
+          return Bluebird.resolve({});
         })
         .then((categories) => {
           this.mTrace.log(
@@ -1013,11 +1013,11 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
         });
     };
 
-    const validateLoop = (): Promise<void> => {
+    const validateLoop = (): Bluebird<void> => {
       if (this.canImport()) {
-        return Promise.resolve(startImportProcess());
+        return Bluebird.resolve(startImportProcess());
       } else {
-        return new Promise<void>((resolve) => {
+        return new Bluebird<void>((resolve) => {
           setTimeout(() => {
             validateLoop().then(resolve);
           }, 2000);

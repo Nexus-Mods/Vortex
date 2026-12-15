@@ -41,11 +41,11 @@ function prepareForModding() {
   return fs.ensureDirAsync(queryModPath());
 }
 
-function main(context) {
+function main(context, declaration) {
   context.requireExtension("modtype-dazip");
   context.registerGame({
     id: "dragonage2",
-    name: "Dragon Age 2",
+    name: declaration.games.dragonage2.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath,

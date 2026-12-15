@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { VortexModId } from "@vortex/shared";
+import { VortexGameId, VortexModId } from "@vortex/shared";
 import React from "react";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   emit: vi.fn<(channel: string, event?: { eventName: string; properties: object }) => void>(),
   installMods: vi.fn(),
+  removeMods: vi.fn(),
   registeredColumns: [] as unknown[],
 }));
 
@@ -31,6 +32,10 @@ vi.mock("../../hooks/use_install_mods/useInstallMods.hook", async (importOrigina
   useInstallMods: () => mocks.installMods,
 }));
 
+vi.mock("../../hooks/use_remove_mods/useRemoveMods.hook", () => ({
+  useRemoveMods: () => mocks.removeMods,
+}));
+
 // Spied on, still working them out, to see which mods the panel's properties are worked out for.
 vi.mock("../../hooks/use_mod_properties/useModProperties.hook", async (importOriginal) => {
   const original = await importOriginal<typeof ModProperties>();
@@ -38,12 +43,15 @@ vi.mock("../../hooks/use_mod_properties/useModProperties.hook", async (importOri
 });
 
 import type { ITableRowAction } from "@/controls/Table";
-import { makeModsTableStore } from "@/test-utils/modsTableStore";
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
+import { makeMod } from "@/test-utils/builders";
+import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
 
-import { focusModsTableGroup } from "../../actions/session";
+import { addMod } from "../../actions/mods";
 import type * as ModProperties from "../../hooks/use_mod_properties/useModProperties.hook";
 import { useModProperties } from "../../hooks/use_mod_properties/useModProperties.hook";
 import type { IModWithState } from "../../types/IModProps";
+import { NO_COLLECTION } from "../../util/mods_table_filters/modsTableFilters";
 import { MODS_TABLE_FEEDBACK_URL } from "../mods_table_toolbar/ModsTableToolbar";
 import { ModsTableSwitch } from "./ModsTableSwitch";
 
@@ -137,6 +145,123 @@ describe("ModsTableSwitch", () => {
     expect(
       within(first).getByRole("checkbox", { name: "modsTable::rowActions::enabled" }),
     ).toHaveAttribute("aria-checked", "true");
+  });
+
+  // Some conditions scan every mod, so asking them for every mod on each change is quadratic.
+  it("asks a row action's condition only about the mods whose rows it draws", () => {
+    // jsdom has no layout: give the page's scroller a height, so only some rows are drawn.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === "page" ? 400 : 0;
+      },
+    );
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const mods = Object.fromEntries(
+      Array.from({ length: 200 }, (_, index) => [
+        `m${index}`,
+        mod(`m${index}`, `Mod ${index}`, true),
+      ]),
+    );
+    render(
+      <Provider store={makeModsTableStore()}>
+        <div data-testid="page" style={{ overflowY: "auto" }}>
+          <ModsTableSwitch
+            legacy={null}
+            mods={mods}
+            rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+            onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+          />
+        </div>
+      </Provider>,
+    );
+
+    const drawn = new Set(bodyRows(screen.getByRole("grid")).map((row) => row.dataset.testid));
+    vi.restoreAllMocks();
+    // A row's actions are asked about its one mod; the selection's about none.
+    const asked = condition.mock.calls
+      .filter(([ids]) => ids.length === 1)
+      .map(([[id]]) => `table-row-${id}`);
+    expect(drawn.size).toBeLessThan(200);
+    expect(asked.filter((id) => !drawn.has(id))).toEqual([]);
+  });
+
+  // Its conditions read the store, so a shown row's actions follow it, though its mod is the same.
+  it("asks a shown row's actions again once the store changes", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    await hoverRow(bodyRows(screen.getByRole("grid"))[0]);
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+
+    expect(before).toBeGreaterThan(0);
+    expect(asked()).toBeGreaterThan(before);
+  });
+
+  it("stops asking a row's actions once the pointer has left it", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    const row = bodyRows(screen.getByRole("grid"))[0];
+    await hoverRow(row);
+    await userEvent.unhover(row);
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+
+    expect(asked()).toBe(before);
+  });
+
+  it("asks a row's actions again once it's pointed at again", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    const row = bodyRows(screen.getByRole("grid"))[0];
+    await hoverRow(row);
+    await userEvent.unhover(row);
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    await hoverRow(row);
+
+    expect(asked()).toBeGreaterThan(before);
   });
 
   it("leaves a collection's own row out of the flat list", () => {
@@ -476,13 +601,85 @@ describe("ModsTableSwitch", () => {
     await showView("modsTable::views::collections");
 
     const rows = bodyRows(screen.getByRole("treegrid"));
-    expect(rows.map(cellText)).toEqual([
-      "modsTable::groups::noCollection1",
-      "Alpha",
-      "Xenon2",
-      "Beta",
-      "Gamma",
+    expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2", "1", "2", "2"]);
+    expect(rows[2]).toHaveTextContent("Xenon");
+    expect(rows.map((row) => row.dataset.testid)).toEqual([
+      undefined,
+      "table-row-a",
+      undefined,
+      "table-row-b",
+      "table-row-c",
     ]);
+  });
+
+  it("leaves out the groups a filter empties, as a search does", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b"]),
+        y: collection("y", "Yttrium", ["c"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: { collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: ["x"] } } } },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map(cellText)).toEqual(["Xenon1", "Beta"]);
+  });
+
+  it("shows only the ticked collections' groups, not others sharing their mods", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+        y: collection("y", "Yttrium", ["c"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: { collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: ["x"] } } } },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map(cellText)).toEqual(["Xenon2", "Beta", "Gamma"]);
+  });
+
+  it("shows the group of mods in no collection while Not in a collection is ticked", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        x: collection("x", "Xenon", ["b"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: {
+            collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: [NO_COLLECTION] } } },
+          },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2"]);
+    expect(rows[1]).toHaveAttribute("data-testid", "table-row-a");
   });
 
   it("shows a collection's switch as part on while only some of its mods are", async () => {
@@ -591,7 +788,9 @@ describe("ModsTableSwitch", () => {
     });
 
     it("installs a mod only downloaded from the button in its switch's place", async () => {
-      renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) });
+      renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) }, [], {
+        downloads: { a: { state: "finished" } },
+      });
 
       const [row] = bodyRows(screen.getByRole("grid"));
       expect(
@@ -607,7 +806,9 @@ describe("ModsTableSwitch", () => {
     });
 
     it("says what installing does, under its title", async () => {
-      renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) });
+      renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) }, [], {
+        downloads: { a: { state: "finished" } },
+      });
 
       const [row] = bodyRows(screen.getByRole("grid"));
       await hoverRow(row);
@@ -640,12 +841,95 @@ describe("ModsTableSwitch", () => {
       expect(await screen.findByRole("tooltip")).toBeInTheDocument();
     });
 
+    it("shows a mod being removed with the install button, loading, saying it's removing", async () => {
+      renderSwitch({ a: mod("a", "Alpha", true, { state: "installed" }) }, [], {
+        activity: { "mods-removing": ["a"] },
+        mods: { a: {} },
+      });
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      expect(
+        within(row).queryByRole("checkbox", { name: "modsTable::rowActions::enabled" }),
+      ).toBeNull();
+      expect(installButton(row)).toBeDisabled();
+      expect(installButton(row)).toHaveClass("nxm-button-weak");
+
+      await hoverRow(row);
+      await userEvent.hover(installButton(row).parentElement!);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::removing",
+      );
+    });
+
+    it("shows an archive being removed as removing, not as one to install", async () => {
+      renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) }, [], {
+        activity: { "mods-removing": ["a"] },
+      });
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      expect(installButton(row)).toBeDisabled();
+
+      await hoverRow(row);
+      await userEvent.hover(installButton(row).parentElement!);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::removing",
+      );
+    });
+
     // The list catches up after a debounce, so the row outlives the mod for a moment.
     it("keeps it loading once uninstalled, until the list drops its row", () => {
       renderSwitch({ a: mod("a", "Alpha", true, { state: "installed" }) }, [], { mods: {} });
 
       const [row] = bodyRows(screen.getByRole("grid"));
       expect(installButton(row)).toBeDisabled();
+    });
+
+    // The store no longer says whether a gone mod was removed or uninstalled, so the row
+    // keeps saying what it was doing.
+    it.each([
+      ["mods-removing", "modsTable::rowActions::removing"],
+      ["mods-uninstalling", "modsTable::rowActions::uninstalling"],
+    ])(
+      "keeps saying what it was doing once %s is done, until the list drops its row",
+      async (group, label) => {
+        const props = {
+          legacy: <div />,
+          mods: { a: mod("a", "Alpha", true, { state: "installed" }) },
+          onSetModsEnabled: vi.fn(),
+        };
+        const { rerender } = render(
+          <Provider store={makeModsTableStore({ activity: { [group]: ["a"] }, mods: { a: {} } })}>
+            <ModsTableSwitch {...props} />
+          </Provider>,
+        );
+
+        rerender(
+          <Provider store={makeModsTableStore({ mods: {} })}>
+            <ModsTableSwitch {...props} />
+          </Provider>,
+        );
+
+        const [row] = bodyRows(screen.getByRole("grid"));
+        expect(installButton(row)).toBeDisabled();
+        await hoverRow(row);
+        await userEvent.hover(installButton(row).parentElement!);
+        expect(await screen.findByRole("tooltip")).toHaveTextContent(label);
+      },
+    );
+
+    it("keeps an archive removing once deleted, until the list drops its row", async () => {
+      renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) }, [], {
+        downloads: {},
+      });
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      expect(installButton(row)).toBeDisabled();
+
+      await hoverRow(row);
+      await userEvent.hover(installButton(row).parentElement!);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::removing",
+      );
     });
 
     it("keeps the switch for an installed mod nothing is happening to", () => {
@@ -986,7 +1270,12 @@ describe("ModsTableSwitch", () => {
         await groupBy("modsTable::columns::category");
 
         const rows = bodyRows(screen.getByRole("treegrid"));
-        expect(rows.map(cellText)).toEqual(["modsTable::groups::noCategory2", "Alpha", "Beta"]);
+        expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2", "2"]);
+        expect(rows.map((row) => row.dataset.testid)).toEqual([
+          undefined,
+          "table-row-a",
+          "table-row-b",
+        ]);
         expect(pressedViews()).toEqual(["true", "false", "false"]);
       });
 
@@ -1066,17 +1355,21 @@ describe("ModsTableSwitch", () => {
         expect(picker()).toBeEnabled();
       });
 
-      it("shows what a view groups by", async () => {
+      it("shows what a view groups by, as the picker names that column", async () => {
         renderSwitch(CATEGORISED);
+        const viewOptions = () =>
+          screen.getByRole("button", { name: "modsTable::toolbar::viewOptions" });
+        const picker = () =>
+          screen.getByRole("button", { name: /modsTable::displayOptions::groupBy/ });
+
+        await groupBy("modsTable::columns::category");
+        const category = picker().textContent;
+        await userEvent.click(viewOptions());
 
         await showView("modsTable::views::categories");
-        await userEvent.click(
-          screen.getByRole("button", { name: "modsTable::toolbar::viewOptions" }),
-        );
+        await userEvent.click(viewOptions());
 
-        expect(
-          screen.getByRole("button", { name: /modsTable::displayOptions::groupBy/ }),
-        ).toHaveTextContent("modsTable::columns::category");
+        expect(picker().textContent).toBe(category);
       });
 
       it("doesn't show the edited bar for a change of grouping", async () => {
@@ -1130,49 +1423,51 @@ describe("ModsTableSwitch", () => {
     });
 
     it("opens a row's menu of its actions, run against that mod", async () => {
-      const remove = vi.fn();
+      const reinstall = vi.fn();
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) }, [
-        { title: "Remove", action: remove },
+        { title: "Reinstall", action: reinstall },
       ]);
 
       await openMenu("Beta");
-      await userEvent.click(screen.getByRole("menuitem", { name: "modsTable::actions::remove" }));
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "modsTable::actions::reinstall" }),
+      );
 
-      expect(remove).toHaveBeenCalledWith(["b"]);
+      expect(reinstall).toHaveBeenCalledWith(["b"]);
     });
 
     it("puts an action pinned from one row's menu on every row", async () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) }, [
-        { title: "Remove", action: vi.fn() },
+        { title: "Reinstall", action: vi.fn() },
       ]);
 
       await openMenu("Alpha");
       // reached through its menu row, as the test `t` leaves every pin's label alike
       await userEvent.click(
-        within(screen.getByRole("menuitem", { name: /^modsTable::actions::remove\b/ })).getByRole(
-          "button",
-        ),
+        within(
+          screen.getByRole("menuitem", { name: /^modsTable::actions::reinstall\b/ }),
+        ).getByRole("button"),
       );
       await userEvent.keyboard("{Escape}");
 
       expect(
-        within(rowOf("Alpha")).getByRole("button", { name: "modsTable::actions::remove" }),
+        within(rowOf("Alpha")).getByRole("button", { name: "modsTable::actions::reinstall" }),
       ).toBeInTheDocument();
 
       await hoverRow(rowOf("Beta"));
       expect(
-        within(rowOf("Beta")).getByRole("button", { name: "modsTable::actions::remove" }),
+        within(rowOf("Beta")).getByRole("button", { name: "modsTable::actions::reinstall" }),
       ).toBeInTheDocument();
     });
 
     it("shows a pinned action before the switch, and the menu after it", async () => {
-      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Remove", action: vi.fn() }]);
+      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Reinstall", action: vi.fn() }]);
 
       await openMenu("Alpha");
       await userEvent.click(
-        within(screen.getByRole("menuitem", { name: /^modsTable::actions::remove\b/ })).getByRole(
-          "button",
-        ),
+        within(
+          screen.getByRole("menuitem", { name: /^modsTable::actions::reinstall\b/ }),
+        ).getByRole("button"),
       );
       await userEvent.keyboard("{Escape}");
 
@@ -1182,7 +1477,7 @@ describe("ModsTableSwitch", () => {
       ).map((control) => control.getAttribute("aria-label"));
       // the switch by its untranslated label, which `t` leaves uninterpolated here
       expect(controls).toEqual([
-        "modsTable::actions::remove",
+        "modsTable::actions::reinstall",
         "modsTable::rowActions::enabled",
         "More actions",
       ]);
@@ -1217,12 +1512,12 @@ describe("ModsTableSwitch", () => {
       await tickStatus(0);
 
       expect(shownIds()).toEqual(["a"]);
-      expect(screen.getByTestId("mods-table-status-chip")).toBeInTheDocument();
+      expect(screen.getByTestId("filter-chip-status")).toBeInTheDocument();
 
       await userEvent.click(screen.getByTestId("edited-view-reset"));
 
       expect(shownIds()).toEqual(["a", "b"]);
-      expect(screen.queryByTestId("mods-table-status-chip")).toBeNull();
+      expect(screen.queryByTestId("filter-chip-status")).toBeNull();
     });
 
     it("deselects a selected mod the filter hides", async () => {
@@ -1261,16 +1556,17 @@ describe("ModsTableSwitch", () => {
       expect(screen.queryByRole("region")).toBeNull();
     });
 
-    it("shows a mod a saved filter hides when asked to, leaving the filter saved", async () => {
+    it("shows a mod a saved filter hides when asked to with no view selected, until one is picked", async () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) }, undefined, {
         ...filteredView("custom-1"),
         focusedModId: VortexModId("a"),
       });
 
       expect(shownIds()).toEqual(["a", "b"]);
-      expect(screen.queryByTestId("mods-table-status-chip")).toBeNull();
+      expect(screen.queryByTestId("filter-chip-status")).toBeNull();
+      expect(pressedViews()).not.toContain("true");
+      expect(screen.queryByTestId("edited-view-reset")).toBeNull();
 
-      await userEvent.click(viewButtons()[0]);
       await lastView();
 
       expect(shownIds()).toEqual(["b"]);
@@ -1298,6 +1594,96 @@ describe("ModsTableSwitch", () => {
         "data-symbol",
         "search",
       );
+    });
+
+    describe("search chip", () => {
+      const chip = () => screen.queryByTestId("mods-table-search-chip");
+      const input = () => screen.queryByTestId("mods-table-search-input");
+
+      it("closes the search into a chip on Enter", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(input()).toBeNull();
+        expect(chip()).toBeInTheDocument();
+      });
+
+      it("puts focus on the search button once Enter closes the search", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(screen.getByTestId("mods-table-search")).toHaveFocus();
+      });
+
+      it("puts focus on the search button once the chip's × clears it from the keyboard", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+        act(() => screen.getByTestId("mods-table-search-chip-remove").focus());
+
+        await userEvent.keyboard("{Enter}");
+
+        expect(chip()).toBeNull();
+        expect(screen.getByTestId("mods-table-search")).toHaveFocus();
+      });
+
+      it("shows no chip for a search of only spaces", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("  {Enter}");
+
+        expect(chip()).toBeNull();
+      });
+
+      it("drops a search of only spaces once it closes", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("  {Enter}");
+
+        await userEvent.click(screen.getByTestId("mods-table-search"));
+
+        expect(input()).toHaveValue("");
+      });
+
+      it("closes the search into a chip on blur", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp");
+        await userEvent.tab();
+        await userEvent.tab();
+
+        expect(input()).toBeNull();
+        expect(chip()).toBeInTheDocument();
+      });
+
+      it("keeps the rows filtered once the search closes", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+
+        await search("Alp{Enter}");
+
+        expect(shownIds()).toEqual(["a"]);
+      });
+
+      it("reopens the search from the chip", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+
+        await userEvent.click(chip()!);
+
+        expect(input()).toHaveValue("Alp");
+        expect(input()).toHaveFocus();
+        expect(chip()).toBeNull();
+      });
+
+      it("clears the search from the chip's ×", async () => {
+        renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) });
+        await search("Alp{Enter}");
+
+        await userEvent.click(screen.getByTestId("mods-table-search-chip-remove"));
+
+        expect(shownIds()).toEqual(["a", "b"]);
+        expect(chip()).toBeNull();
+      });
     });
   });
 
@@ -1397,18 +1783,18 @@ describe("ModsTableSwitch", () => {
     });
 
     it("runs a bar action against every selected mod", async () => {
-      const remove = vi.fn();
+      const reinstall = vi.fn();
       renderSwitch(
         { a: mod("a", "Alpha", true), b: mod("b", "Beta", true), c: mod("c", "Gamma", true) },
-        [{ title: "Remove", action: remove }],
+        [{ title: "Reinstall", action: reinstall }],
       );
 
       await selectWithCtrl("Alpha", "Gamma");
       await userEvent.click(
-        within(bar()!).getByRole("button", { name: "modsTable::actions::remove" }),
+        within(bar()!).getByRole("button", { name: "modsTable::actions::reinstall" }),
       );
 
-      expect(remove).toHaveBeenCalledWith(["a", "c"]);
+      expect(reinstall).toHaveBeenCalledWith(["a", "c"]);
     });
 
     it("shows the bar's switch part on for a mix, and disables them all from it", async () => {
@@ -1426,7 +1812,7 @@ describe("ModsTableSwitch", () => {
 
     it("shows only the rows' switches while several mods are selected", async () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) }, [
-        { title: "Remove", action: vi.fn() },
+        { title: "Reinstall", action: vi.fn() },
       ]);
       const rowOf = (name: string) =>
         bodyRows(screen.getByRole("grid")).find((row) => within(row).queryByText(name))!;
@@ -1434,20 +1820,20 @@ describe("ModsTableSwitch", () => {
       await hoverRow(rowOf("Alpha"));
       await userEvent.click(within(rowOf("Alpha")).getByRole("button", { name: "More actions" }));
       await userEvent.click(
-        within(screen.getByRole("menuitem", { name: /^modsTable::actions::remove\b/ })).getByRole(
-          "button",
-        ),
+        within(
+          screen.getByRole("menuitem", { name: /^modsTable::actions::reinstall\b/ }),
+        ).getByRole("button"),
       );
       await userEvent.keyboard("{Escape}");
 
       await userEvent.click(screen.getByText("Alpha"));
       expect(
-        within(rowOf("Alpha")).getByRole("button", { name: "modsTable::actions::remove" }),
+        within(rowOf("Alpha")).getByRole("button", { name: "modsTable::actions::reinstall" }),
       ).toBeInTheDocument();
 
       await selectWithCtrl("Alpha", "Beta");
       expect(
-        within(rowOf("Alpha")).queryByRole("button", { name: "modsTable::actions::remove" }),
+        within(rowOf("Alpha")).queryByRole("button", { name: "modsTable::actions::reinstall" }),
       ).toBeNull();
       expect(within(rowOf("Alpha")).queryByRole("button", { name: "More actions" })).toBeNull();
       expect(
@@ -1603,6 +1989,95 @@ describe("ModsTableSwitch", () => {
     });
   });
 
+  describe("Assign category", () => {
+    const CATEGORIES = {
+      "1": { name: "Gameplay", parentCategory: undefined, order: 0 },
+    } as unknown as ICategoryDictionary;
+    const MODS = { a: mod("a", "Alpha", true), b: mod("b", "Beta", true) };
+    const ROW_ACTIONS = [
+      { title: "Open in File Manager", action: vi.fn() },
+      { title: "Refresh Content", action: vi.fn() },
+    ];
+    const items = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
+    const rowNamed = (name: string) => screen.getByText(name).closest<HTMLElement>('[role="row"]')!;
+
+    it("sits with Properties in a row's menu, between its Open items and Refresh content", () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      expect(items()).toEqual([
+        "modsTable::actions::openInFileManager",
+        "modsTable::actions::assignCategory",
+        "modsTable::properties::open",
+        "modsTable::actions::refreshContent",
+      ]);
+    });
+
+    it("isn't offered while the game has no categories", () => {
+      renderSwitch(MODS, ROW_ACTIONS);
+
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      expect(items()).not.toContain("modsTable::actions::assignCategory");
+    });
+
+    it("opens the game's categories from a row's menu", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      fireEvent.contextMenu(rowNamed("Beta"));
+
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "modsTable::actions::assignCategory" }),
+      );
+
+      expect(await screen.findByRole("menuitemradio", { name: "Gameplay" })).toBeInTheDocument();
+    });
+
+    it("is in the selection bar's menu, off the bar until the user pins it", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      const user = userEvent.setup();
+      await user.click(rowNamed("Alpha"));
+      await user.keyboard("{Control>}");
+      await user.click(rowNamed("Beta"));
+      await user.keyboard("{/Control}");
+      const toolbar = within(screen.getByRole("region", { name: "{{count}} selected" })).getByRole(
+        "toolbar",
+      );
+
+      expect(
+        within(toolbar).queryByRole("button", { name: "modsTable::actions::assignCategory" }),
+      ).toBeNull();
+      await userEvent.click(within(toolbar).getByRole("button", { name: "More actions" }));
+      expect(
+        screen.getByRole("menuitem", { name: /^modsTable::actions::assignCategory\b/ }),
+      ).toBeInTheDocument();
+    });
+
+    it("pinned from one row's … menu, is a button on every row that opens the categories", async () => {
+      renderSwitch(MODS, ROW_ACTIONS, { categories: CATEGORIES });
+      await hoverRow(rowNamed("Alpha"));
+      await userEvent.click(
+        within(rowNamed("Alpha")).getByRole("button", { name: "More actions" }),
+      );
+      // reached through its menu row, as the test `t` leaves every pin's label alike
+      await userEvent.click(
+        within(
+          screen.getByRole("menuitem", { name: /^modsTable::actions::assignCategory\b/ }),
+        ).getByRole("button"),
+      );
+      await userEvent.keyboard("{Escape}");
+
+      await hoverRow(rowNamed("Beta"));
+      await userEvent.click(
+        within(rowNamed("Beta")).getByRole("button", {
+          name: "modsTable::actions::assignCategory",
+        }),
+      );
+
+      expect(await screen.findByRole("menuitemradio", { name: "Gameplay" })).toBeInTheDocument();
+    });
+  });
+
   describe("Properties", () => {
     const panel = () => screen.queryByTestId("mod-properties-panel");
 
@@ -1694,7 +2169,7 @@ describe("ModsTableSwitch", () => {
 
     it("offers no pin toggle for Properties in a menu, though its other items have one", () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) }, [
-        { title: "Remove", action: vi.fn() },
+        { title: "Reinstall", action: vi.fn() },
       ]);
 
       fireEvent.contextMenu(rowAt(BETA));
@@ -1738,14 +2213,26 @@ describe("ModsTableSwitch", () => {
       expect(propertiesOpened()).toEqual([opened("double_click")]);
     });
 
-    it("doesn't report a double-click while Properties is open", async () => {
+    it("closes on a second double-click, reporting only the open", async () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) });
-      await userEvent.dblClick(rowAt(BETA));
       mocks.emit.mockClear();
 
-      await userEvent.dblClick(rowAt(ALPHA));
+      await userEvent.dblClick(rowAt(BETA));
+      await userEvent.dblClick(rowAt(BETA));
+      slideShut();
 
-      expect(propertiesOpened()).toHaveLength(0);
+      expect(panel()).toBeNull();
+      expect(propertiesOpened()).toEqual([opened("double_click")]);
+    });
+
+    it("closes on a double-click on another mod, like the classic table", async () => {
+      renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) });
+      await userEvent.dblClick(rowAt(BETA));
+
+      await userEvent.dblClick(rowAt(ALPHA));
+      slideShut();
+
+      expect(panel()).toBeNull();
       expect(rowAt(ALPHA)).toHaveAttribute("aria-selected", "true");
     });
 
@@ -1992,8 +2479,9 @@ describe("ModsTableSwitch", () => {
       expect(onSelectVersion).toHaveBeenCalledWith("a", "a1");
     });
 
-    it("removes one of a mod's versions from its row, as ModList does", async () => {
-      const onRemoveVersion = vi.fn();
+    // Through the table's own Remove, so a version already being removed isn't removed again.
+    it("removes one of a mod's versions from its row through the table's Remove", async () => {
+      mocks.removeMods.mockClear();
       const current = mod("a", "Alpha", true, { attributes: { name: "Alpha", version: "2.0" } });
       const older = mod("a1", "Alpha", false, { attributes: { name: "Alpha", version: "1.0" } });
       render(
@@ -2002,7 +2490,6 @@ describe("ModsTableSwitch", () => {
             alternatives={{ a: [current, older] }}
             legacy={<div />}
             mods={{ a: current }}
-            onRemoveVersion={onRemoveVersion}
             onSetModsEnabled={vi.fn()}
           />
         </Provider>,
@@ -2014,7 +2501,7 @@ describe("ModsTableSwitch", () => {
         within(screen.getByRole("menuitemradio", { name: /^1\.0 / })).getByRole("button"),
       );
 
-      expect(onRemoveVersion).toHaveBeenCalledWith("a1");
+      expect(mocks.removeMods).toHaveBeenCalledWith(["a1"]);
     });
   });
 
@@ -2265,90 +2752,11 @@ describe("ModsTableSwitch", () => {
       );
       expect(menuItems()).toEqual(["Collapse", "Collapse all", "Select all in group"]);
     });
-
-    describe("asked to show it", () => {
-      beforeEach(() => {
-        Element.prototype.scrollIntoView = vi.fn();
-      });
-
-      afterEach(() => {
-        delete (Element.prototype as Partial<Element>).scrollIntoView;
-      });
-
-      const renderAsked = () => {
-        const store = makeModsTableStore({
-          views: { selected: "collections", changes: {}, custom: [] },
-          focusedGroupId: "x",
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-        return store;
-      };
-
-      it("opens its group and drops the request", async () => {
-        const store = renderAsked();
-
-        expect(screen.getByRole("button", { name: "Xenon" })).toHaveAttribute(
-          "aria-expanded",
-          "true",
-        );
-        await waitFor(() => expect(store.getState().session.mods.focusedGroupId).toBeUndefined());
-      });
-
-      it("drops a request no group answers, leaving the table as it was", async () => {
-        const store = makeModsTableStore({
-          views: { selected: "all", changes: {}, custom: [] },
-          focusedGroupId: "x",
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-
-        await waitFor(() => expect(store.getState().session.mods.focusedGroupId).toBeUndefined());
-        expect(screen.queryByRole("button", { name: "Xenon" })).toBeNull();
-      });
-
-      it("lets the user search once the request is honoured", async () => {
-        renderAsked();
-        await userEvent.click(screen.getByRole("button", { name: "modsTable::toolbar::search" }));
-        await userEvent.keyboard("Alpha");
-
-        expect(screen.getByRole("textbox", { name: "modsTable::toolbar::search" })).toHaveValue(
-          "Alpha",
-        );
-      });
-
-      it("clears a search that would hide it", async () => {
-        const store = makeModsTableStore({
-          views: { selected: "collections", changes: {}, custom: [] },
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-        await userEvent.click(screen.getByRole("button", { name: "modsTable::toolbar::search" }));
-        await userEvent.keyboard("Alpha");
-        expect(screen.queryByRole("button", { name: "Xenon" })).toBeNull();
-
-        act(() => {
-          store.dispatch(focusModsTableGroup("x"));
-        });
-
-        expect(await screen.findByRole("button", { name: "Xenon" })).toBeInTheDocument();
-        expect(screen.getByRole("textbox", { name: "modsTable::toolbar::search" })).toHaveValue("");
-      });
-    });
   });
 
   describe("a row's context menu", () => {
     it("changes the row's pins from its pin toggles", async () => {
-      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Remove", action: vi.fn() }]);
+      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Reinstall", action: vi.fn() }]);
       const pins = () =>
         within(screen.getByRole("menu", { name: "modsTable::rowActions::menu" }))
           .getAllByRole("button", { name: /the row/ })
@@ -2369,13 +2777,13 @@ describe("ModsTableSwitch", () => {
     });
 
     it("opens the row's own menu, as its … has it, its pins for the row", () => {
-      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Remove", action: vi.fn() }]);
+      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Reinstall", action: vi.fn() }]);
 
       fireEvent.contextMenu(screen.getByText("Alpha"));
 
       const menu = screen.getByRole("menu", { name: "modsTable::rowActions::menu" });
       expect(
-        within(menu).getByRole("menuitem", { name: /^modsTable::actions::remove\b/ }),
+        within(menu).getByRole("menuitem", { name: /^modsTable::actions::reinstall\b/ }),
       ).toBeInTheDocument();
       expect(within(menu).getAllByRole("button", { name: /the row/ }).length).toBeGreaterThan(0);
     });
@@ -2413,15 +2821,17 @@ describe("ModsTableSwitch", () => {
     });
 
     it("reports a row's action from its … menu, as the row toolbar's overflow", async () => {
-      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Remove", action: vi.fn() }]);
+      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Reinstall", action: vi.fn() }]);
 
       await hoverRow(rowOf("Alpha"));
       await userEvent.click(within(rowOf("Alpha")).getByRole("button", { name: "More actions" }));
-      await userEvent.click(screen.getByRole("menuitem", { name: "modsTable::actions::remove" }));
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "modsTable::actions::reinstall" }),
+      );
 
       expect(sent("app_toolbar_action_clicked")).toEqual([
         expect.objectContaining({
-          action: "Remove",
+          action: "Reinstall",
           toolbar: "mods-table-row",
           surface: "overflow",
         }),
@@ -2429,13 +2839,19 @@ describe("ModsTableSwitch", () => {
     });
 
     it("reports a row's action from its right-click menu", async () => {
-      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Remove", action: vi.fn() }]);
+      renderSwitch({ a: mod("a", "Alpha", true) }, [{ title: "Reinstall", action: vi.fn() }]);
 
       fireEvent.contextMenu(rowOf("Alpha"), { clientX: 10, clientY: 10 });
-      await userEvent.click(screen.getByRole("menuitem", { name: "modsTable::actions::remove" }));
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "modsTable::actions::reinstall" }),
+      );
 
       expect(sent("app_toolbar_action_clicked")).toEqual([
-        expect.objectContaining({ action: "Remove", toolbar: "mods-table-row", surface: "menu" }),
+        expect.objectContaining({
+          action: "Reinstall",
+          toolbar: "mods-table-row",
+          surface: "menu",
+        }),
       ]);
     });
 

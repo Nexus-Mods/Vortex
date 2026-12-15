@@ -2,7 +2,7 @@ import { access, constants } from "fs";
 import { mkdir, stat as fsStat } from "fs/promises";
 import * as path from "path";
 
-import { getErrorMessageOrDefault } from "@vortex/shared";
+import { getErrorMessageOrDefault, VortexGameId } from "@vortex/shared";
 import { VortexError } from "@vortex/shared/errors";
 import Bluebird from "bluebird";
 import type I18next from "i18next";
@@ -32,7 +32,7 @@ import {
   profileById,
 } from "../profile_management/selectors";
 import { profilePath } from "../profile_management/util/manage";
-/* eslint-disable */
+/* oxlint-disable no-underscore-dangle, no-unused-vars, prefer-const, promise/always-return, typescript/consistent-return, typescript/consistent-type-imports, typescript/no-explicit-any, typescript/no-floating-promises, typescript/no-misused-promises, typescript/no-unnecessary-type-arguments, typescript/no-unnecessary-type-assertion, typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-return, typescript/no-unsafe-type-assertion, typescript/restrict-plus-operands, unicorn/consistent-function-scoping */
 import { setPluginEnabled } from "./actions/loadOrder";
 import { clearNewPluginCounter, setPluginFilePath, setPluginList } from "./actions/plugins";
 import { clearUserlist, setGroup } from "./actions/userlist";
@@ -1244,11 +1244,13 @@ function init(context: IExtensionContextExt) {
             const state = context.api.getState<IStateWithGamebryo>();
             const flushed: Promise<void> =
               pluginPersistor !== undefined
-                ? pluginPersistor.syncFromState(gameId, state.loadOrder ?? {}).catch((err) => {
-                    log("error", "failed to sync plugin state after collection install", {
-                      error: getErrorMessageOrDefault(err),
-                    });
-                  })
+                ? pluginPersistor
+                    .syncFromState(VortexGameId(gameId), state.loadOrder ?? {})
+                    .catch((err) => {
+                      log("error", "failed to sync plugin state after collection install", {
+                        error: getErrorMessageOrDefault(err),
+                      });
+                    })
                 : Promise.resolve();
             void flushed.then(() => onDidDeploy(context.api, profileId));
           },

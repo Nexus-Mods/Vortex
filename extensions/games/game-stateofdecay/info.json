@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: State of Decay",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for State of Decay",
+  "contributes": {
+    "games": {
+      "stateofdecay": {
+        "name": "State of Decay",
+        "nexusGameId": 223,
+        "gameUid": "37d75a89-5e5f-54a3-8880-d8610054865a"
+      }
+    }
+  }
+}

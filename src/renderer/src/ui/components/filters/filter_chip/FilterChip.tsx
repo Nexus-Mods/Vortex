@@ -2,11 +2,12 @@ import React from "react";
 
 import type { IIconProp } from "@/ui/components/icon/Icon";
 import type { IPopoverPanel } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
+import type { IDropdownSize } from "@/ui/components/popover/popoverPanelClass";
 import { SplitButton, SplitButtonAction } from "@/ui/components/split_button/SplitButton";
 
 interface IFilterChipProps {
-  /** The filter's icon. */
-  icon: IIconProp;
+  /** The filter's icon; none for a chip that stands for several filters. */
+  icon?: IIconProp;
   /** What's on, in brief. */
   label: string;
   /** The × button's accessible name. */
@@ -15,6 +16,8 @@ interface IFilterChipProps {
   onRemove: () => void;
   /** The filter's choices, which the chip opens. */
   panel: IPopoverPanel;
+  /** How wide the menu of choices is, `md` unless they need `lg`. */
+  panelSize?: IDropdownSize;
   /** Turns the chip off, such as while the filter's locked. */
   isDisabled?: boolean;
   /** Classes for the chip. */
@@ -30,6 +33,7 @@ export const FilterChip = ({
   removeLabel,
   onRemove,
   panel,
+  panelSize = "md",
   isDisabled,
   className,
   testId,
@@ -51,6 +55,7 @@ export const FilterChip = ({
     leftIcon={icon}
     panel={panel}
     panelRole="menu"
+    panelSize={panelSize}
     size="sm"
   >
     {label}

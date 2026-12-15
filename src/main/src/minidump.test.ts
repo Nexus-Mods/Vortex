@@ -10,7 +10,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { IMinidumpSummary, MinidumpResult } from "./minidump";
 import { parseMinidump, summarizeMinidumpFile } from "./minidump";
 
-// File position at which reads fail, and the error they fail with
+// File position that cannot be read, and the error reads covering it fail
+// with. Any read whose range includes the position fails, so the tests do not
+// depend on where the reader's read-ahead happens to start.
 const failingRead = vi.hoisted(() => ({
   at: -1,
   error: (): Error => Object.assign(new Error("i/o error"), { code: "EIO" }),
@@ -29,7 +31,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
         position: number,
       ) => ReturnType<typeof handle.read>;
       handle.read = ((buffer: Buffer, offset: number, length: number, position: number) =>
-        position === failingRead.at
+        position <= failingRead.at && failingRead.at < position + length
           ? Promise.reject(failingRead.error())
           : read(buffer, offset, length, position)) as typeof handle.read;
       return handle;

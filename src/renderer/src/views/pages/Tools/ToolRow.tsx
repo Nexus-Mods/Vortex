@@ -119,7 +119,7 @@ export const ToolRow: FC<React.PropsWithChildren<ToolRowProps>> = ({
               brand="neutral"
               appearance="weak"
               disabled={!isPinned && pinDisabled}
-              leftIcon={isPinned ? "keep_off" : "keep"}
+              leftIcon={{ name: isPinned ? "keep" : "keep_off", filled: isPinned }}
               title={
                 !isPinned && pinDisabled
                   ? pinDisabledReason

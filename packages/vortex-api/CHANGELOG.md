@@ -11,12 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A JSON Schema for `info.json`, published as `@nexusmods/vortex-api/schemas/info.schema.json`, and an [`info.json` reference](./docs/INFO-JSON.md) covering every field, including `contributes`. Add `"$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json"` to your `info.json` for editor completion
 - `GameUid`, the id of a game in the Nexus Mods game catalogue, with its brander
+- `RecordedGameUid`, a `GameUid` as it was written in a manifest, which the catalogue may since have retired, with its brander
+- `ExtensionDeclaration`, `DeclaredGame` and `DeclaredGameEnhancement`, and a second argument to an extension's init function: the `contributes` from its own `info.json`, as Vortex parsed it. It is `undefined` for an extension without a valid `contributes`, and Vortex versions before this one don't pass it. See [reading `contributes` from your extension](./docs/INFO-JSON.md#reading-contributes-from-your-extension)
 - `IMainPageOptions`: `menuIcon` property, a Material Symbol by name (such as `"settings"`) or an SVG path as `{ path }`, for the page's icon in the menu. A misspelled symbol name fails the typecheck
 - Game info entries from `registerGameInfoProvider` accept `type: "path"`, shown as a link that opens the file or folder. The built-in `game-path` entry uses it
 - `IPartialReducerSpec<T>`, for a reducer that shares its state slice with other reducers at the same path: it supplies defaults only for the fields it owns, and is marked `partial: true`
 - `StatePath`, `StateSlice<TState, P>` and `ReducerSpecFor<P>`, the types `registerReducer` uses to match a spec to the state at its path
 - `util.actionsToReducerSpec` and `util.actionsToPartialReducerSpec`, which build a reducer spec from your action creators with each handler's payload typed from its action, so a spec needs no `as any` keys - see the [reducer section of the migration guide](./docs/MIGRATION.md#vortex-2x-typed-registerreducer)
 - `util.setField`, which sets one field of a slice and keeps the same state when the value is unchanged
+- `ModalWrapper` and `ModalPanel`, the modal Vortex's own dialogs use. Unlike `Modal`, a dialog opened over one keeps keyboard focus. Leave out `onClose` for a modal that only its own buttons close: Escape and clicks outside then do nothing
+- `Button`, the button Vortex's own dialogs use. In a modal, the primary action is the default `Button` and a secondary one such as "Cancel" next to it is `appearance="moderate" brand="neutral"`
+- `IActionOptions`: `panel` property, for an action that opens a panel instead of running. It's given the ids the action is for, plus `close` and `dismiss` to put the panel (and the menu it opened from) away. Only the new Mods table's row menu and selection bar (`mods-action-icons`, `mods-multirow-actions`) support it, so set `isModernOnly` too
 
 ### Removed
 
@@ -32,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `contributes.games` keys must not start with `vortex-`, which Vortex reserves for the game ids it makes itself. An `info.json` with such a key has its `contributes` ignored, with a warning. `tier-0-` is no longer reserved
 - React peer dependency upgraded to 18.3.1; `@types/react` and `@types/react-dom` peer dependencies are now 18. Extension source may need type-level fixes on next rebuild (explicit `children` props, removed type aliases) - see the [React 18 section of the migration guide](./docs/MIGRATION.md#vortex-2x-react-18)
 - `react-markdown` supplied at runtime is now 9.1.0 instead of 6.0.3. Every way of importing 6 still works. Links only open if they go to a web page or an email address, images from network shares don't load, a custom `a` or `img` component gets `href` or `src` as `undefined` for a link or image that's filtered out, and remark or rehype plugins made for 6 are dropped when they throw. Custom components no longer get 6's `inline`, `level`, `ordered`, `index`, `checked` or `isHeader` props - see the [react-markdown section of the migration guide](./docs/MIGRATION.md#vortex-2x-react-markdown-9)
 - `IExtensionContext` registration surfaces and `IMainPage` now use `React.FC` instead of the removed `React.StatelessComponent` (source-compatible)

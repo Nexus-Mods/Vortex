@@ -2,6 +2,8 @@
 // Everything in here is compile-time only, meaning the interfaces you find here
 // are never used to create an object. They are only used for type inferrence.
 
+import type { Pattern } from "@nexusmods/paths";
+
 import type { SerializedVortexError } from "../errors/serialization";
 import type { FileSystem, Status } from "../fs/filesystem";
 import type { QualifiedPathWire } from "../fs/paths";
@@ -303,6 +305,9 @@ export interface RendererChannels extends RendererCallbackChannels {
   // Telemetry: Forward a completed span from renderer to main for buffering/export
   "telemetry:forward-span": (span: SerializedSpan) => void;
 
+  // Telemetry: The renderer's error context changed (setErrorContext), for crash reports raised in main
+  "telemetry:set-error-context": (context: Record<string, string>) => void;
+
   // Feature flags: renderer reports evaluation metrics to main for forwarding to Unleash
   "flags:metrics": (bucket: FlagMetricsBucket) => void;
 
@@ -477,7 +482,7 @@ export interface InvokeChannels {
   // Redux state transfer
   // NOTE: Redux state is a complex nested object that is serializable but too complex to type precisely. The actual data is always serializable.
 
-  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  // oxlint-disable-next-line typescript/no-empty-object-type
   "redux:getState": () => Promise<{}>;
   // Returns a base64-encoded msgpack chunk of the Redux state
   "redux:getStateMsgpack": (idx?: number) => Promise<string | undefined>;
@@ -562,6 +567,10 @@ export interface InvokeChannels {
     to: QualifiedPathWire,
     type: Parameters<FileSystem["createLink"]>[2],
   ) => Promise<void>;
+  "fs:setModifiedTime": (
+    path: QualifiedPathWire,
+    modifiedTime: TemporalWire<Temporal.Instant>,
+  ) => Promise<void>;
   "fs:delete": (path: QualifiedPathWire) => Promise<void>;
   "fs:deleteRecursive": (path: QualifiedPathWire) => Promise<void>;
   "fs:readFile": (path: QualifiedPathWire) => Promise<Uint8Array>;
@@ -605,7 +614,36 @@ export interface InvokeChannels {
   "fs:stream-read": (handle: number, max: number) => Promise<StreamReadReply>;
   "fs:stream-write": (handle: number, bytes: Uint8Array) => Promise<void>;
   "fs:stream-close": (handle: number) => Promise<void>;
+
+  /**
+   * Opens a watcher session on the main process. Returns a handle the
+   * renderer long-polls with {@link InvokeChannels["fs:watch-next"]} (one call
+   * in flight at a time) until done, then releases with
+   * {@link InvokeChannels["fs:watch-close"]}.
+   */
+  "fs:watch-open": (
+    path: QualifiedPathWire,
+    kind: "directory" | "file",
+    options?: WatchOptionsWire,
+  ) => Promise<number>;
+  "fs:watch-next": (handle: number) => Promise<WatchReply>;
+  "fs:watch-close": (handle: number) => Promise<void>;
 }
+
+/** Wire form of the watch options. `signal` does not cross IPC (the renderer
+ *  closes the session instead) and durations travel as milliseconds. */
+export type WatchOptionsWire = {
+  include?: Pattern;
+  settleMs?: number;
+  reconcileMs?: number | false;
+};
+
+/** Wire reply of {@link InvokeChannels["fs:watch-next"]}. A `done: true`
+ *  reply ends the session and carries no events. */
+export type WatchReply = {
+  done: boolean;
+  events: { kind: "created" | "modified" | "deleted" | "rescan"; path: QualifiedPathWire }[];
+};
 
 /** Wire reply of {@link InvokeChannels["fs:stream-read"]}. `bytes` holds the
  *  chunks read during this call; sizing is chunk-granular, so a reply may

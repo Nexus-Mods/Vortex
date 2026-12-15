@@ -1,0 +1,126 @@
+import React, { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
+import { categoryChildren } from "@/extensions/category_management/util/category_children/categoryChildren";
+import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
+import type { IMenuAction } from "@/ui/components/popover/popover_menu/PopoverMenu.types";
+
+interface ICategoryMenuProps {
+  /** The active game's categories. */
+  categories: ICategoryDictionary;
+  /** The category the mods share, "" for none; unset while they differ, which checks nothing. */
+  value: string | undefined;
+  /**
+   * Whether the top-level categories are left out: each one with categories under it then shows
+   * them in its place, headed by itself.
+   */
+  hideTopLevel?: boolean;
+  /**
+   * Saves a pick to the mods: a category's id, or "" for none. Not called for the category the
+   * mods already share, as there's nothing to save.
+   */
+  onPick: (categoryId: string) => void;
+  /** A row was picked: puts away this menu and every one it was opened from. */
+  onSelect: () => void;
+  /** Puts away this menu alone, for one opened from another's row. */
+  onClose?: () => void;
+}
+
+interface ILevelProps extends ICategoryMenuProps {
+  /** The categories under each, by its id, "" for the top level's. */
+  childIds: Map<string, string[]>;
+  /** The category this level is the submenu of; unset for the top level. */
+  parentId?: string;
+}
+
+/** One level of the menu, each category with children opening the next as a submenu. */
+const CategoryMenuLevel = ({
+  categories,
+  childIds,
+  hideTopLevel,
+  parentId,
+  value,
+  onClose,
+  onPick,
+  onSelect,
+}: ILevelProps) => {
+  const { t } = useTranslation("mod_management");
+
+  // One of a choice: checked while it's the mods' category, keeping the check's room otherwise.
+  const pick = (categoryId: string, label: string): IMenuAction => ({
+    label,
+    checked: value === categoryId,
+    onClick: () => {
+      if (value !== categoryId) {
+        onPick(categoryId);
+      }
+    },
+  });
+
+  const row = (categoryId: string): IMenuAction => {
+    const name = categories[categoryId].name;
+    if (!childIds.has(categoryId)) {
+      return pick(categoryId, name);
+    }
+
+    return {
+      label: name,
+      panelRole: "menu",
+      panel: ({ close, dismiss }) => (
+        <CategoryMenuLevel
+          categories={categories}
+          childIds={childIds}
+          parentId={categoryId}
+          value={value}
+          onClose={close}
+          onPick={onPick}
+          onSelect={dismiss}
+        />
+      ),
+    };
+  };
+
+  // A submenu's own category comes first, as its row opens the submenu rather than picking it.
+  const first =
+    parentId === undefined
+      ? pick("", t("modsTable::categoryMenu::none"))
+      : pick(parentId, categories[parentId].name);
+
+  const levelIds = childIds.get(parentId ?? "") ?? [];
+  // Hidden, a top-level category gives its place to what's under it, headed by itself, as the
+  // submenu it would have opened lists them.
+  const rows =
+    hideTopLevel && parentId === undefined
+      ? levelIds.flatMap((id) => {
+          if (categories[id].parentCategory || !childIds.has(id)) {
+            return [row(id)];
+          }
+
+          return [pick(id, categories[id].name), ...(childIds.get(id) ?? []).map(row)];
+        })
+      : levelIds.map(row);
+
+  return (
+    <PopoverMenu
+      actions={[[first, ...rows]]}
+      label={
+        parentId === undefined ? t("modsTable::actions::assignCategory") : categories[parentId].name
+      }
+      onClose={onClose}
+      onSelect={onSelect}
+    />
+  );
+};
+
+/**
+ * The active game's categories to pick one for some mods from, as cascading menus: No category,
+ * then the top-level categories, any with categories under it opening those as a submenu headed
+ * by the category itself, as deep as the user nested them. The mods' category is checked, and
+ * picking it again saves nothing. Where the user hides the top level, its categories' own rows
+ * take their place.
+ */
+export const CategoryMenu = ({ categories, ...props }: ICategoryMenuProps) => {
+  const childIds = useMemo(() => categoryChildren(categories), [categories]);
+  return <CategoryMenuLevel categories={categories} childIds={childIds} {...props} />;
+};

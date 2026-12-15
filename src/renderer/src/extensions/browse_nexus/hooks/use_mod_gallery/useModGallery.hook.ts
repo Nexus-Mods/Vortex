@@ -1,11 +1,20 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
-import { type Mod, modQuery } from "@/extensions/nexus_integration/queries/mod/mod.query";
+import {
+  type Mod,
+  type ModImage,
+  modQuery,
+} from "@/extensions/nexus_integration/queries/mod/mod.query";
 import type { ModSummary } from "@/extensions/nexus_integration/queries/mod_search/modSearch.query";
 import type { IExtensionApi } from "@/types/IExtensionContext";
+import type { IGalleryImage, IGalleryPicture } from "@/ui/components/gallery/gallery.types";
 
-import type { IGalleryImage } from "../../components/browse_mods/mod_details/mod_gallery/ModGallery";
+/**
+ * A mod's picture as the API sends it, with its title where it has one, and the picture before the
+ * mod where it's the after picture of a before/after comparison.
+ */
+export type ModGalleryImage = ModImage & { title?: string; before?: ModImage };
 
 /**
  * A before/after comparison's after image starts its title with `[compare:<before id>:<before
@@ -18,7 +27,7 @@ const COMPARE_PREFIX = /^\[compare:\d+:(?:[^\]]*\/)?([^/\]]+)\]/;
  * A gallery image with its comparison's before image, in each size, when it's a comparison's
  * after image. Both are in the same folder, so each size's URL names the before file instead.
  */
-const withComparison = (image: IGalleryImage): IGalleryImage => {
+const withComparison = (image: ModGalleryImage): ModGalleryImage => {
   const title = image.title ?? "";
   const match = COMPARE_PREFIX.exec(title);
 
@@ -57,7 +66,7 @@ const withComparison = (image: IGalleryImage): IGalleryImage => {
  * a picture or a comparison's before picture, or the search's thumbnail until the mod's own query
  * has them, standing in for every size.
  */
-const getGalleryImages = (summary: ModSummary, mod?: Mod): IGalleryImage[] => {
+const getGalleryImages = (summary: ModSummary, mod?: Mod): ModGalleryImage[] => {
   if (!mod) {
     if (!summary.thumbnail_url) {
       return [];
@@ -84,15 +93,39 @@ const getGalleryImages = (summary: ModSummary, mod?: Mod): IGalleryImage[] => {
   return [primary, ...gallery];
 };
 
+/** One size set of a picture, in the gallery's shape. */
+const toGalleryPicture = (image: ModImage): IGalleryPicture => ({
+  url: image.url,
+  thumbnailUrl: image.thumbnail_url,
+  blurredUrl: image.blurred_large_thumbnail_url,
+  blurredThumbnailUrl: image.blurred_thumbnail_url,
+});
+
+/** A mod's picture in the gallery's shape, with its title and its comparison's before picture. */
+const toGalleryImage = (image: ModGalleryImage): IGalleryImage => ({
+  ...toGalleryPicture(image),
+  title: image.title,
+  ...(image.before && { before: toGalleryPicture(image.before) }),
+});
+
 /**
- * The open mod's gallery, and the image behind Browse: the one picked from it, or its first until
- * one is. Another mod's gallery starts over at its first.
+ * The open mod's gallery, in the gallery's shape, with the index picked in it and the picture
+ * behind Browse, in the API's shape for its large size: the picked one, or the first until one is.
+ * Another mod's gallery starts over at its first.
  */
 export const useModGallery = (api: IExtensionApi, mod?: ModSummary) => {
   const { data: details } = useQuery(modQuery(api, mod?.id ?? skipToken));
-  const gallery = useMemo(() => (mod ? getGalleryImages(mod, details) : []), [mod, details]);
-  const [picked, setPicked] = useState<IGalleryImage>();
-  const backdrop = picked && gallery.includes(picked) ? picked : gallery[0];
+  const pictures = useMemo(() => (mod ? getGalleryImages(mod, details) : []), [mod, details]);
+  const images = useMemo(() => pictures.map(toGalleryImage), [pictures]);
+  const [pick, setPick] = useState(0);
+  const [pickedMod, setPickedMod] = useState(mod?.id);
 
-  return { gallery, backdrop, setBackdrop: setPicked };
+  if (mod?.id !== pickedMod) {
+    setPickedMod(mod?.id);
+    setPick(0);
+  }
+
+  const picked = pick < pictures.length ? pick : 0;
+
+  return { images, picked, setPicked: setPick, backdrop: pictures[picked] };
 };

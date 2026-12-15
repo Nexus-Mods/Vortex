@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Total War: Three Kingdoms",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "0.0.2",
+  "description": "Support for Total War: Three Kingdoms",
+  "contributes": {
+    "games": {
+      "totalwarthreekingdoms": {
+        "name": "Total War: Three Kingdoms",
+        "nexusGameId": 2847,
+        "gameUid": "0022a1d0-ede6-51e9-89f0-bba35cc95c37"
+      }
+    }
+  }
+}
