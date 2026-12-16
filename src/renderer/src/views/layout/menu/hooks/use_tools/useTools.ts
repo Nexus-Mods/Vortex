@@ -6,9 +6,9 @@ import { activeProfile } from "@/util/selectors";
 import type { IStarterInfo } from "@/util/StarterInfo";
 import StarterInfo from "@/util/StarterInfo";
 
-import { useToolsData } from "./useToolsData";
-import { useToolsRunning } from "./useToolsRunning";
-import { useToolsValidation } from "./useToolsValidation";
+import { useToolsData } from "../useToolsData";
+import { useToolsRunning } from "../useToolsRunning";
+import { useToolsValidation } from "../useToolsValidation";
 
 const MAX_VISIBLE_TOOLS = 10;
 
@@ -60,14 +60,15 @@ export const useTools = (onShowError: ShowErrorCallback, api: IExtensionApi): Us
 
   // Determine the primary starter (tool or game)
   const primaryStarter = useMemo((): IStarterInfo | undefined => {
-    if (primaryToolId) {
+    // A removed launcher keeps its setting so restoring it brings it back, but doesn't launch.
+    if (primaryToolId && discoveredTools[primaryToolId]?.hidden !== true) {
       const primaryTool = tools.find((tool) => tool.id === primaryToolId);
       if (primaryTool?.exePath) {
         return primaryTool;
       }
     }
     return gameStarter;
-  }, [primaryToolId, tools, gameStarter]);
+  }, [primaryToolId, tools, discoveredTools, gameStarter]);
 
   // Check if primary starter is running
   const isPrimaryRunning = useMemo(

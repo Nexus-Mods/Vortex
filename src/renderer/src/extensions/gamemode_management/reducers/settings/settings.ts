@@ -1,3 +1,4 @@
+import type { VortexGameId } from "@vortex/shared";
 import * as _ from "lodash";
 
 import { actionsToReducerSpec } from "@/reducers/builder";
@@ -16,6 +17,25 @@ const defaultState: ISettingsGameMode = {
   sortDetected: "recentlydetected",
   confirmTierZero: true,
 };
+
+const withToolHidden = (
+  state: ISettingsGameMode,
+  gameId: VortexGameId,
+  toolId: string,
+  hidden: boolean,
+): ISettingsGameMode => ({
+  ...state,
+  discovered: {
+    ...state.discovered,
+    [gameId]: {
+      ...state.discovered[gameId],
+      tools: {
+        ...state.discovered[gameId]?.tools,
+        [toolId]: { ...state.discovered[gameId]?.tools?.[toolId], hidden },
+      },
+    },
+  },
+});
 
 /**
  * reducer for changes to the discovered games
@@ -97,9 +117,11 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
     const old = _.omit(state.discovered[payload.gameId].tools?.[payload.toolId] ?? {}, [
       "timestamp",
     ]) as IDiscoveredTool;
-    if (!payload.manual && _.isEqual(old, payload.result)) {
+    if (!payload.manual && _.isEqual(_.omit(old, ["builtIn"]), payload.result)) {
       return state;
     }
+    // custom: false also covers records saved before the builtIn flag existed
+    const builtIn = payload.result.custom !== true || old.builtIn === true || old.custom === false;
 
     return {
       ...state,
@@ -112,6 +134,7 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
             [payload.toolId]: {
               ...payload.result,
               hidden: old.hidden,
+              ...(builtIn ? { builtIn } : {}),
               timestamp: Date.now(),
             },
           },
@@ -129,24 +152,13 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
         discovered: { ...state.discovered, [payload.gameId]: { ...game, tools } },
       };
     } else {
-      return {
-        ...state,
-        discovered: {
-          ...state.discovered,
-          [payload.gameId]: {
-            ...state.discovered[payload.gameId],
-            tools: {
-              ...state.discovered[payload.gameId]?.tools,
-              [payload.toolId]: {
-                ...state.discovered[payload.gameId]?.tools?.[payload.toolId],
-                hidden: !payload.visible,
-              },
-            },
-          },
-        },
-      };
+      return withToolHidden(state, payload.gameId, payload.toolId, !payload.visible);
     }
   },
+  hideBuiltInTool: (state, payload) =>
+    state.discovered[payload.gameId] === undefined
+      ? state
+      : withToolHidden(state, payload.gameId, payload.toolId, true),
   setGameParameters: (state, payload) =>
     state.discovered[payload.gameId] === undefined
       ? state
