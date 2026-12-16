@@ -418,8 +418,8 @@ export const ModsTableSwitch = ({
          * switches.
          */
         groupCell: (group) => {
-          const enabled = group.rows.filter((row) => row.enabled).length;
-          const allEnabled = group.rows.length > 0 && enabled === group.rows.length;
+          const enabledCount = group.rows.filter((row) => row.enabled).length;
+          const allEnabled = group.rows.length > 0 && enabledCount === group.rows.length;
 
           return (
             <div className="flex min-w-0 flex-1 items-center justify-end">
@@ -434,7 +434,7 @@ export const ModsTableSwitch = ({
                 <Switch
                   aria-label={t("modsTable::rowActions::enabled", { name: group.label })}
                   checked={allEnabled}
-                  indeterminate={enabled > 0 && enabled < group.rows.length}
+                  indeterminate={enabledCount > 0 && enabledCount < group.rows.length}
                   isLoading={group.rows.some((row) => row.changing)}
                   onChange={(checked) => setGroupEnabled(group, checked)}
                 />

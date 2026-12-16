@@ -787,17 +787,20 @@ describe("ModsTableSwitch", () => {
       expect(onSetModsEnabled).toHaveBeenCalledWith(["a"], false);
     });
 
-    it("says what a mod's switch will do, and updates once it's pressed", async () => {
+    // The change never settles, so each switch keeps the state it was pressed to.
+    const renderUnsettled = (mods: { [id: string]: IModWithState }) =>
       render(
         <Provider store={makeModsTableStore()}>
           <ModsTableSwitch
             legacy={<div />}
-            mods={{ a: mod("a", "Alpha", true) }}
-            // never settles, so the switch keeps the state it was pressed to
+            mods={mods}
             onSetModsEnabled={vi.fn(() => new Promise<void>(() => {}))}
           />
         </Provider>,
       );
+
+    it("says what a mod's switch will do, and updates once it's pressed", async () => {
+      renderUnsettled({ a: mod("a", "Alpha", true) });
 
       const [row] = bodyRows(screen.getByRole("grid"));
       await hoverRow(row);
@@ -814,19 +817,11 @@ describe("ModsTableSwitch", () => {
     });
 
     it("says what a group's switch will do, and updates once it's pressed", async () => {
-      render(
-        <Provider store={makeModsTableStore()}>
-          <ModsTableSwitch
-            legacy={<div />}
-            mods={{
-              b: mod("b", "Beta", true),
-              c: mod("c", "Gamma", true),
-              x: collection("x", "Xenon", ["b", "c"]),
-            }}
-            onSetModsEnabled={vi.fn(() => new Promise<void>(() => {}))}
-          />
-        </Provider>,
-      );
+      renderUnsettled({
+        b: mod("b", "Beta", true),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+      });
       await showView("modsTable::views::collections");
 
       await userEvent.hover(groupSwitch("Xenon"));
