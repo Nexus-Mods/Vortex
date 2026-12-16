@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { describe, expect, it, type Mock, vi } from "vitest";
 
+import { Switch } from "@/ui/components/form/switch/Switch";
+
 import { Tooltip, type ITooltipPlacement } from "./Tooltip";
 import { TooltipDelayGroup } from "./TooltipDelayGroup";
 
@@ -272,6 +274,35 @@ describe("Tooltip", () => {
     await userEvent.hover(screen.getByRole("button", { name: "Clipped trigger" }));
     await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument());
     expect(screen.getByTestId("clipper")).not.toContainElement(screen.getByRole("tooltip"));
+  });
+});
+
+describe("Tooltip on a Headless UI trigger", () => {
+  const renderSwitch = () => {
+    render(
+      <Tooltip closeOnPress={false} content="Enable mod" delay={0}>
+        <Switch aria-label="SkyUI" />
+      </Tooltip>,
+    );
+
+    return { trigger: screen.getByRole("checkbox", { name: "SkyUI" }) };
+  };
+
+  it("shows the content when tabbed onto", async () => {
+    renderSwitch();
+
+    await userEvent.tab();
+    await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument());
+  });
+
+  // As Headless UI refocuses its own trigger when its panel closes.
+  it("stays closed when a pointer press focuses it", async () => {
+    const { trigger } = renderSwitch();
+
+    fireEvent.pointerDown(trigger);
+    act(() => trigger.focus());
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });
 

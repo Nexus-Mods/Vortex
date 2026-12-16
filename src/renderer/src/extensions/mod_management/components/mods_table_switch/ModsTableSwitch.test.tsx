@@ -1097,6 +1097,19 @@ describe("ModsTableSwitch", () => {
       ).toBeInTheDocument();
     });
 
+    it("closes a group switch's tooltip once it asks about shared mods", async () => {
+      renderSwitch(sharedMods());
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+
+      await userEvent.click(groupSwitch("Xenon"));
+
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    });
+
     it("keeps the shared mods on, if asked to", async () => {
       const onSetModsEnabled = renderSwitch(sharedMods());
       await showView("modsTable::views::collections");

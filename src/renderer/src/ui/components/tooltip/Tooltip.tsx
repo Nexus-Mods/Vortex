@@ -29,6 +29,7 @@ import React, {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -157,17 +158,34 @@ export const Tooltip = ({
   const arrowRef = useRef<SVGSVGElement>(null);
   const referenceRef = useRef<HTMLElement | null>(null);
 
+  const focusCheckRef = useRef<number | null>(null);
+
+  const cancelFocusCheck = () => {
+    if (focusCheckRef.current !== null) {
+      cancelAnimationFrame(focusCheckRef.current);
+      focusCheckRef.current = null;
+    }
+  };
+
+  useEffect(() => cancelFocusCheck, []);
+
   // Headless UI refocuses its own trigger when its panel closes and the browser calls that
   // :focus-visible, so only its data-focus — React Aria's modality tracking — means keyboard.
+  // It's set by a render after the focus event, hence the wait of a frame before reading it.
   const handleOpenChange = (next: boolean, _event?: Event, reason?: OpenChangeReason) => {
+    cancelFocusCheck();
+
     const element = referenceRef.current;
 
-    if (
-      next &&
-      reason === "focus" &&
-      element?.hasAttribute("data-headlessui-state") === true &&
-      !element.hasAttribute("data-focus")
-    ) {
+    if (next && reason === "focus" && element?.hasAttribute("data-headlessui-state") === true) {
+      focusCheckRef.current = requestAnimationFrame(() => {
+        focusCheckRef.current = null;
+
+        if (element.hasAttribute("data-focus") && element.ownerDocument.activeElement === element) {
+          setOpen(true, reason);
+        }
+      });
+
       return;
     }
 
