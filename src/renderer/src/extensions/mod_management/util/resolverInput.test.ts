@@ -47,7 +47,7 @@ import { installInMemoryFS } from "../../../test-utils/fsApi";
 import { test } from "../../../test-utils/harnessTest";
 import type { IDeployedGameHarness } from "../../../test-utils/harnessTypes";
 import { makeNexusFileSource } from "../../../test-utils/lockfileBuilders";
-import { makeLinkOperation, makeUnlinkOperation } from "../../../test-utils/operationBuilders";
+import { makeAddOperation, makeRemoveOperation } from "../../../test-utils/operationBuilders";
 import { writeInto } from "../../../test-utils/tempDir";
 import { checksum } from "../../../util/checksum";
 import getNormalizeFunc from "../../../util/getNormalizeFunc";
@@ -90,8 +90,8 @@ async function makeResolvableGame(): Promise<IDeployedGameHarness> {
   return game;
 }
 
-/** The LINK of each file the game's profile resolves to, with where the file is staged. */
-async function linkOperationsOf(game: IDeployedGameHarness) {
+/** The ADD of each file the game's profile resolves to, with where the file is staged. */
+async function addOperationsOf(game: IDeployedGameHarness) {
   const { input, stagedFilesFor } = await gatherResolverInput(
     game.api,
     VortexProfileId(game.profileId),
@@ -101,14 +101,14 @@ async function linkOperationsOf(game: IDeployedGameHarness) {
   const { files } = resolve(input);
   const stagedFiles = stagedFilesFor(files);
   return files.map((file) => ({
-    operation: makeLinkOperation({ file }),
+    operation: makeAddOperation({ file }),
     stagedPath: stagedFiles.pathOf(file),
   }));
 }
 
-/** An UNLINK of a file at `destinationPath`, as a run records it. */
-const unlinkAt = (destinationPath: string) => ({
-  operation: makeUnlinkOperation({
+/** A REMOVE of a file at `destinationPath`, as a run records it. */
+const removeAt = (destinationPath: string) => ({
+  operation: makeRemoveOperation({
     file: makeNexusFileSource({ destinationPath: toPortablePath(destinationPath) }),
   }),
 });
@@ -120,7 +120,7 @@ const resolvedManifestFiles = async (game: IDeployedGameHarness) =>
     VortexGameId(game.gameId),
     window.api.fs,
     new Map(),
-    await linkOperationsOf(game),
+    await addOperationsOf(game),
     [],
   );
 
@@ -561,7 +561,7 @@ test("the manifests saved for an applied plan seed the lockfile it deployed", as
     game.api,
     VortexGameId(game.gameId),
     window.api.fs,
-    await linkOperationsOf(game),
+    await addOperationsOf(game),
     [],
     "hardlink_activator",
   );
@@ -685,13 +685,13 @@ test("a path two mod types deploy is listed once, under the type of the mod that
   ]);
 });
 
-test("an applied run's manifests keep the entries its operations leave alone and drop the ones it unlinks or empties", async () => {
+test("an applied run's manifests keep the entries its operations leave alone and drop the ones it removes or empties", async () => {
   const game = await makeResolvableGame();
   await installMods(game, [{ mod: makeStagedMod(MOD_A), relPaths: ["ModA.esp"] }]);
   const before = new Map([
     [
       VortexModTypeId(""),
-      ["kept.esp", "unlinked.esp", "emptied.esp"].map((relPath) =>
+      ["kept.esp", "removed.esp", "emptied.esp"].map((relPath) =>
         makeDeployedFile({ relPath, source: MOD_B }),
       ),
     ],
@@ -702,7 +702,7 @@ test("an applied run's manifests keep the entries its operations leave alone and
     VortexGameId(game.gameId),
     window.api.fs,
     before,
-    [...(await linkOperationsOf(game)), unlinkAt(path.join(game.dataPath, "unlinked.esp"))],
+    [...(await addOperationsOf(game)), removeAt(path.join(game.dataPath, "removed.esp"))],
     [toPortablePath(path.join(game.dataPath, "emptied.esp"))],
   );
 
@@ -722,10 +722,10 @@ test("an applied run's manifests keep the entries its operations leave alone and
   ]);
 });
 
-test("an applied run's manifests can't be built for a LINK whose staged file no installed mod has", async () => {
+test("an applied run's manifests can't be built for an ADD whose staged file no installed mod has", async () => {
   const game = await makeResolvableGame();
   await installMods(game, [{ mod: makeStagedMod(MOD_A), relPaths: ["ModA.esp"] }]);
-  const [link] = await linkOperationsOf(game);
+  const [added] = await addOperationsOf(game);
   const stagedPath = toPortablePath(path.join(game.stagingPath, "Uninstalled", "ModA.esp"));
 
   await expect(
@@ -734,13 +734,13 @@ test("an applied run's manifests can't be built for a LINK whose staged file no 
       VortexGameId(game.gameId),
       window.api.fs,
       new Map(),
-      [{ ...link, stagedPath }],
+      [{ ...added, stagedPath }],
       [],
     ),
   ).rejects.toThrow("Uninstalled");
 });
 
-test("a mod type whose last file an applied run unlinks has its manifest removed", async () => {
+test("a mod type whose last file an applied run removes has its manifest removed", async () => {
   const game = await makeResolvableGame();
   const gameRoot = path.dirname(game.dataPath);
   registerTestModType("dinput", gameRoot);
@@ -753,7 +753,7 @@ test("a mod type whose last file an applied run unlinks has its manifest removed
     game.api,
     VortexGameId(game.gameId),
     window.api.fs,
-    [...(await linkOperationsOf(game)), unlinkAt(path.join(gameRoot, "loader.exe"))],
+    [...(await addOperationsOf(game)), removeAt(path.join(gameRoot, "loader.exe"))],
     [],
     "hardlink_activator",
   );

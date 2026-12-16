@@ -1,16 +1,16 @@
 {
-  "name": "a removed file that isn't the staged one is set aside",
+  "name": "an ADD whose destination is already the staged file does nothing",
   "disk": {
     "files": {
-      "/fixture-root/game/Data/SkyUI_SE.esp": "my edit",
+      "/fixture-root/game/Data/SkyUI_SE.esp": "SkyUI esp v1",
       "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1"
     }
   },
   "staged": { "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp" },
   "operations": [
     {
-      "kind": "UNLINK",
-      "reason": "DAx",
+      "kind": "ADD",
+      "reason": "xxA",
       "file": {
         "source": "NEXUS",
         "nexusFileId": "7318624307791",
@@ -22,19 +22,12 @@
   ],
   "expected": {
     "status": "applied",
-    "kept": [
-      {
-        "destinationPath": "/fixture-root/game/Data/SkyUI_SE.esp",
-        "keptPath": "/fixture-root/kept/0",
-        "reason": "not-ours"
-      }
-    ],
+    "kept": [],
     "disk": {
       "files": {
-        "/fixture-root/kept/0": "my edit",
+        "/fixture-root/game/Data/SkyUI_SE.esp": "SkyUI esp v1",
         "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1"
-      },
-      "folders": ["/fixture-root/game/Data"]
+      }
     }
   }
 }

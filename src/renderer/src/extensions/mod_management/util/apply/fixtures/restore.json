@@ -10,7 +10,7 @@
   "staged": { "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp" },
   "operations": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DAx",
       "file": {
         "source": "NEXUS",

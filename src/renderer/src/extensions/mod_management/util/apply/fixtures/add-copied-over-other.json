@@ -1,0 +1,50 @@
+{
+  "name": "sets aside a foreign file before copying",
+  "disk": {
+    "files": {
+      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*Old.esp",
+      "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+    }
+  },
+  "staged": { "plugins-txt-hash": "/fixture-root/staging/__vortex_generated/plugins-txt-hash" },
+  "otherDrive": "/fixture-root/localAppData",
+  "operations": [
+    {
+      "kind": "REMOVE",
+      "reason": "BxA",
+      "file": {
+        "source": "VORTEX_GENERATED",
+        "fileHash": "plugins-txt-hash",
+        "hashType": "md5",
+        "destinationPath": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt"
+      }
+    },
+    {
+      "kind": "ADD",
+      "reason": "BxA",
+      "file": {
+        "source": "VORTEX_GENERATED",
+        "fileHash": "plugins-txt-hash",
+        "hashType": "md5",
+        "destinationPath": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt"
+      }
+    }
+  ],
+  "expected": {
+    "status": "applied",
+    "kept": [
+      {
+        "destinationPath": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt",
+        "keptPath": "/fixture-root/localAppData/kept/0",
+        "reason": "not-ours"
+      }
+    ],
+    "disk": {
+      "files": {
+        "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp",
+        "/fixture-root/localAppData/kept/0": "*Old.esp",
+        "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+      }
+    }
+  }
+}

@@ -13,6 +13,7 @@ import {
 import { VortexDeploymentMethodId } from "@vortex/shared";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
+import { makeGeneratedFileSource } from "../../../../test-utils/lockfileBuilders";
 import { journalStorageAt } from "../journalStorage";
 import {
   createJournal,
@@ -63,7 +64,7 @@ const makeEntries = (): JournalEntry[] => [
   },
   {
     operation: {
-      kind: OperationKind.Link,
+      kind: OperationKind.Add,
       file: makeFileSource("plugin.dll"),
       reason: DestinationState.NewOverOther,
     },
@@ -135,6 +136,15 @@ describe("readJournal", () => {
     expect((await foundJournal()).manifestSaveDetails).toEqual(manifestSaveDetails);
   });
 
+  test("reads back the generated files its run records", async () => {
+    const generatedFiles = [makeGeneratedFileSource()];
+
+    const writer = await startJournal(makeEntries(), RUN_ID, { generatedFiles });
+    await writer.close();
+
+    expect((await foundJournal()).generatedFiles).toEqual(generatedFiles);
+  });
+
   test("reads back what a run recorded, without it being closed", async () => {
     const writer = await startJournal();
 
@@ -185,7 +195,7 @@ describe("readJournal", () => {
     expect(await fs.readFile(journalFile, "utf8")).toBe(before);
   });
 
-  const header = JSON.stringify({ type: "header", version: 2, runId: "run", count: 0 });
+  const header = JSON.stringify({ type: "header", version: 3, runId: "run", count: 0 });
 
   test.each([
     ["is empty", ""],
@@ -196,16 +206,16 @@ describe("readJournal", () => {
     ],
     [
       "has an unknown version",
-      `${JSON.stringify({ type: "header", version: 3, runId: "run", count: 0 })}\n`,
+      `${JSON.stringify({ type: "header", version: 4, runId: "run", count: 0 })}\n`,
     ],
     [
       "has fewer entries than its header says",
-      `${JSON.stringify({ type: "header", version: 2, runId: "run", count: 1 })}\n`,
+      `${JSON.stringify({ type: "header", version: 3, runId: "run", count: 1 })}\n`,
     ],
     [
       "has a relative path",
       [
-        JSON.stringify({ type: "header", version: 2, runId: "run", count: 1 }),
+        JSON.stringify({ type: "header", version: 3, runId: "run", count: 1 }),
         JSON.stringify({
           operation: {
             kind: OperationKind.Restore,
@@ -243,7 +253,7 @@ describe("readJournal", () => {
       { length: count },
       (_, index): JournalEntry => ({
         operation: {
-          kind: OperationKind.Link,
+          kind: OperationKind.Add,
           file: makeFileSource(`textures/file_${index}.dds`),
           reason: DestinationState.NewFile,
         },

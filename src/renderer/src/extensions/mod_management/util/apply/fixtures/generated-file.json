@@ -1,12 +1,19 @@
 {
-  "name": "a plan that links a generated file is refused",
+  "name": "adds a generated file from staging",
   "disk": {
-    "files": { "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1" }
+    "files": {
+      "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1",
+      "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+    },
+    "folders": ["/fixture-root/game/Data", "/fixture-root/localAppData/Skyrim Special Edition"]
   },
-  "staged": { "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp" },
+  "staged": {
+    "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp",
+    "plugins-txt-hash": "/fixture-root/staging/__vortex_generated/plugins-txt-hash"
+  },
   "operations": [
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",
@@ -17,7 +24,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "VORTEX_GENERATED",
@@ -27,5 +34,16 @@
       }
     }
   ],
-  "expected": { "status": "refused", "reason": "generated-file" }
+  "expected": {
+    "status": "applied",
+    "kept": [],
+    "disk": {
+      "files": {
+        "/fixture-root/game/Data/SkyUI_SE.esp": "SkyUI esp v1",
+        "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp",
+        "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1",
+        "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+      }
+    }
+  }
 }

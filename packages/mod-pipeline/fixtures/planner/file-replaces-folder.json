@@ -1,5 +1,5 @@
 {
-  "name": "a file replacing a folder of ours is linked after the folder's files are unlinked",
+  "name": "a file replacing a folder of ours is added after the folder's files are removed",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -52,7 +52,7 @@
   },
   "expected": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DAx",
       "file": {
         "source": "NEXUS",
@@ -63,7 +63,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

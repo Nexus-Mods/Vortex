@@ -1,12 +1,12 @@
 {
-  "name": "a plan that links a file with no staged file is refused",
+  "name": "a plan that adds a file with no staged file is refused",
   "disk": {
     "files": { "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1" }
   },
   "staged": { "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp" },
   "operations": [
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",
@@ -17,7 +17,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

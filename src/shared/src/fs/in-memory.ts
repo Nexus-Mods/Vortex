@@ -253,8 +253,8 @@ export class InMemoryFS implements FileSystem {
       exclude?: Pattern;
     },
   ): AsyncGenerator<QualifiedPath | [QualifiedPath, Status], undefined, undefined> {
-    for (const child of node.children.values()) {
-      const childPath = nodePath.join(child.name);
+    for (const [key, child] of node.children) {
+      const childPath = nodePath.join(node.names?.get(key) ?? child.name);
 
       const filtered =
         (options.types === "files" && child.type !== "file") ||
@@ -408,6 +408,7 @@ export class InMemoryFS implements FileSystem {
       name: node.name,
       times: { ...node.times },
       children,
+      ...(node.names === undefined ? {} : { names: new Map(node.names) }),
     };
   }
 

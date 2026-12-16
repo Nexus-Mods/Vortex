@@ -1,5 +1,5 @@
 {
-  "name": "a new file is linked from staging, with the folders it needs, each tagged",
+  "name": "a new file is added from staging, with the folders it needs, each tagged",
   "disk": {
     "files": { "/fixture-root/staging/SkyUI/SKSE/Plugins/SkyUI.dll": "SkyUI dll" },
     "folders": ["/fixture-root/game/Data"]
@@ -7,7 +7,7 @@
   "staged": { "skyui-dll-hash": "/fixture-root/staging/SkyUI/SKSE/Plugins/SkyUI.dll" },
   "operations": [
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",
