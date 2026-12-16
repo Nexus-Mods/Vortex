@@ -6,13 +6,22 @@ import * as actions from "../../actions";
 import { log } from "../../logging";
 import type { IExtensionApi } from "../../types/IExtensionContext";
 import { batchDispatch, toPromise } from "../../util/util";
-import type { IMod, IModRule } from "../mod_management/types/IMod";
+import type { IMod, IModReference, IModRule } from "../mod_management/types/IMod";
 import { findModByRef } from "../mod_management/util/findModByRef";
 import testModReference from "../mod_management/util/testModReference";
 import type { ICollection, ICollectionModRule } from "./types/ICollection";
 import type { IExtensionFeature } from "./util/extension";
 import { findExtensions } from "./util/extension";
 import { parseGameSpecifics } from "./util/gameSupport";
+
+/** The installed mod a rule's reference names, never the rule's own source mod. */
+function findRuleTarget(
+  reference: IModReference,
+  sourceMod: IMod,
+  mods: { [modId: string]: IMod },
+): IMod | undefined {
+  return findModByRef(reference, _.omit(mods, sourceMod.id));
+}
 
 /** The actions that put one collection rule on its (installed) source mod. */
 function collectionRuleActions(
@@ -24,7 +33,7 @@ function collectionRuleActions(
   const result: Redux.Action[] = [];
   // copied so a rule list shared with a cache is never rewritten
   const rule = { ...collectionRule };
-  const destMod = findModByRef(rule.reference, mods);
+  const destMod = findRuleTarget(rule.reference, sourceMod, mods);
 
   let exists: boolean = false;
   if (destMod !== undefined) {
@@ -99,14 +108,15 @@ function hasOrderRuleFor(
   if (!isOrderRule(collectionRule)) {
     return false;
   }
-  const destMod = findModByRef(collectionRule.reference, mods);
+  const destMod = findRuleTarget(collectionRule.reference, sourceMod, mods);
   if (destMod === undefined) {
-    const { idHint: _hint, ...wanted } = collectionRule.reference;
+    // rules saved before references were pinned to a mod page carry no repo
+    const { idHint: _hint, repo: _repo, ...wanted } = collectionRule.reference;
     return (sourceMod.rules ?? []).some((iter) => {
       if (!isOrderRule(iter)) {
         return false;
       }
-      const { idHint: _iterHint, ...have } = iter.reference;
+      const { idHint: _iterHint, repo: _iterRepo, ...have } = iter.reference;
       return _.isEqual(_.omitBy(have, _.isUndefined), _.omitBy(wanted, _.isUndefined));
     });
   }

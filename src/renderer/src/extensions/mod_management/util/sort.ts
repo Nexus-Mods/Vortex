@@ -78,8 +78,23 @@ function sortMods(gameId: string, mods: IMod[], api: IExtensionApi): Promise<IMo
         }
         const rules = [].concat(getSafe(metaInfo, [0, "value", "rules"], []), mod.rules || []);
         rules.forEach((rule: IRule) => {
-          const ref = findModByRef(rule.reference, modsById, { gameId, modId: mod.id });
-          if (ref !== undefined) {
+          const source = { gameId, modId: mod.id };
+          const firstMatch = findModByRef(rule.reference, modsById, source);
+          // a reference matched by file name alone can hit its own mod: look among the others
+          const ref =
+            firstMatch?.id === mod.id
+              ? findModByRef(rule.reference, _.omit(modsById, mod.id), source)
+              : firstMatch;
+          if (
+            firstMatch?.id === mod.id &&
+            ref === undefined &&
+            ["before", "after"].includes(rule.type)
+          ) {
+            log("warn", "ignoring a rule that orders a mod against itself", {
+              modId: mod.id,
+              type: rule.type,
+            });
+          } else if (ref !== undefined) {
             ++numRules;
             if (rule.type === "before") {
               dependencies.setEdge(mod.id, ref.id);

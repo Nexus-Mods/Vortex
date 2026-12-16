@@ -30,7 +30,9 @@ export async function readCollection(api: IExtensionApi, manifest: string): Prom
       readErrors.map(validationMessage));
     */
   }
-  collection.modRules = (collection.modRules ?? []).map((rule) => postProcessRule(rule));
+  collection.modRules = (collection.modRules ?? []).map((rule) =>
+    postProcessRule(rule, collection.mods ?? []),
+  );
 
   return collection;
 }
