@@ -114,13 +114,13 @@ describe("CollectionTile", () => {
 
     it("rounds the endorsement count down, like the website", () => {
       renderComponent({ collection: makeCollection({ endorsements: 19990 }) });
-      expect(screen.getByText("19.9k")).toBeInTheDocument();
+      expect(screen.getByTestId("collection-tile-endorsements")).toHaveTextContent("19.9k");
     });
 
     it("shows the exact endorsement count on hover", async () => {
       renderComponent({ collection: makeCollection({ endorsements: 19990 }) });
-      await userEvent.hover(screen.getByText("19.9k"));
-      expect(await screen.findByText("Endorsements: 19,990")).toBeInTheDocument();
+      await userEvent.hover(screen.getByTestId("collection-tile-endorsements"));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("19,990");
     });
 
     it("does not show the Adult label for non-adult collections", () => {

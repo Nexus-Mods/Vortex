@@ -180,7 +180,7 @@ export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTi
                 total: numeral(collection.endorsements).format("0,0"),
               })}
             >
-              <div>
+              <div data-testid="collection-tile-endorsements">
                 <Stat icon={{ name: "thumb_up", filled: true }}>
                   {formatShortCount(collection.endorsements)}
                 </Stat>
