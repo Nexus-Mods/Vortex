@@ -1,3 +1,4 @@
+import { VortexGameId } from "@vortex/shared";
 import { useCallback, useContext, useState } from "react";
 import { useDispatch } from "react-redux";
 import { generate as shortid } from "shortid";
@@ -10,7 +11,7 @@ import type { IStarterInfo } from "@/util/StarterInfo";
 import StarterInfo from "@/util/StarterInfo";
 import { MainContext } from "@/views/MainWindow";
 
-import { useToolsData } from "./use_tools_data/useToolsData";
+import { useToolsData } from "../use_tools_data/useToolsData";
 
 function swapInOrder(ids: string[], fromIdx: number, toIdx: number): string[] {
   const copy = [...ids];
@@ -122,10 +123,11 @@ export const useToolsPage = () => {
   const confirmRemove = useCallback(() => {
     if (toolBeingRemoved !== undefined) {
       context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
-      reduxDispatch(hideBuiltInTool(gameMode, toolBeingRemoved.id));
+      // the tool's own game, since the active game can change while the dialog is open
+      reduxDispatch(hideBuiltInTool(VortexGameId(toolBeingRemoved.gameId), toolBeingRemoved.id));
     }
     setToolBeingRemoved(undefined);
-  }, [toolBeingRemoved, reduxDispatch, gameMode]);
+  }, [toolBeingRemoved, reduxDispatch]);
 
   const cancelRemove = useCallback(() => setToolBeingRemoved(undefined), []);
 

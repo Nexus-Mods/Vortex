@@ -117,9 +117,10 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
     const old = _.omit(state.discovered[payload.gameId].tools?.[payload.toolId] ?? {}, [
       "timestamp",
     ]) as IDiscoveredTool;
-    if (!payload.manual && _.isEqual(old, payload.result)) {
+    if (!payload.manual && _.isEqual(_.omit(old, ["builtIn"]), payload.result)) {
       return state;
     }
+    const builtIn = payload.result.custom !== true || old.builtIn === true;
 
     return {
       ...state,
@@ -132,6 +133,7 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
             [payload.toolId]: {
               ...payload.result,
               hidden: old.hidden,
+              ...(builtIn ? { builtIn } : {}),
               timestamp: Date.now(),
             },
           },

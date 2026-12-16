@@ -13,7 +13,7 @@ import ToolEditDialog from "../../../extensions/starter_dashlet/ToolEditDialog";
 import { AddToolMenu } from "./add_tool_menu/AddToolMenu";
 import { RemoveToolDialog } from "./remove_tool_dialog/RemoveToolDialog";
 import { ToolRow } from "./tool_row/ToolRow";
-import { useToolsPage } from "./useToolsPage";
+import { useToolsPage } from "./use_tools_page/useToolsPage";
 
 const Panel = ({
   actions,

@@ -336,4 +336,51 @@ describe("addDiscoveredTool", () => {
     expect(result.discovered.gameId1.tools.toolId1.path).toBe("tool2 path");
     expect(result.discovered.gameId2.tools.toolId1.path).toBe("tool1 path");
   });
+
+  it("marks a tool discovery or an extension added as built-in, and keeps that when the user edits it", () => {
+    const added = settingsReducer.reducers.ADD_DISCOVERED_TOOL(
+      makeSettings({ gameId1: makeGame() }),
+      {
+        gameId: "gameId1",
+        toolId: "toolId1",
+        result: makeDiscoveredTool({ custom: false }),
+        manual: true,
+      },
+    );
+    const edited = settingsReducer.reducers.ADD_DISCOVERED_TOOL(added, {
+      gameId: "gameId1",
+      toolId: "toolId1",
+      result: makeDiscoveredTool({ custom: true, path: "edited path" }),
+      manual: true,
+    });
+    expect(edited.discovered.gameId1.tools.toolId1.builtIn).toBe(true);
+    expect(edited.discovered.gameId1.tools.toolId1.custom).toBe(true);
+  });
+
+  it("doesn't mark a tool the user added as built-in", () => {
+    const result = settingsReducer.reducers.ADD_DISCOVERED_TOOL(
+      makeSettings({ gameId1: makeGame() }),
+      {
+        gameId: "gameId1",
+        toolId: "toolId1",
+        result: makeDiscoveredTool({ custom: true }),
+        manual: true,
+      },
+    );
+    expect(result.discovered.gameId1.tools.toolId1.builtIn).toBeUndefined();
+  });
+
+  it("leaves the state alone when discovery finds an unchanged built-in tool again", () => {
+    const tool = makeDiscoveredTool({ custom: false });
+    const input = makeSettings({
+      gameId1: makeGame({ tools: { toolId1: { ...tool, builtIn: true } } }),
+    });
+    const result = settingsReducer.reducers.ADD_DISCOVERED_TOOL(input, {
+      gameId: "gameId1",
+      toolId: "toolId1",
+      result: tool,
+      manual: false,
+    });
+    expect(result).toBe(input);
+  });
 });

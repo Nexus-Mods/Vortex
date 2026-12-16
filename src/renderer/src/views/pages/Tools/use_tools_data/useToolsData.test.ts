@@ -54,6 +54,10 @@ describe("useToolsData isToolBuiltIn", () => {
     expect(isBuiltIn("UnityModManager", { custom: false })).toBe(true);
   });
 
+  it("treats a tool an extension set up as built-in after the user edits it", () => {
+    expect(isBuiltIn("UnityModManager", { custom: true, builtIn: true })).toBe(true);
+  });
+
   it("treats a tool the user added as theirs to delete", () => {
     expect(isBuiltIn("my-tool", { custom: true })).toBe(false);
   });

@@ -90,7 +90,7 @@ export const useToolsData = () => {
     [discoveredTools],
   );
 
-  // Removing only hides the game's tools (editing one sets custom too) and extension-added ones.
+  // Removing only hides the game's tools and extension-added ones; editing either sets custom too.
   const builtInToolIds = useMemo(
     () =>
       new Set(
@@ -103,7 +103,9 @@ export const useToolsData = () => {
 
   const isToolBuiltIn = useCallback(
     (starter: IStarterInfo) =>
-      builtInToolIds.has(starter.id) || discoveredTools[starter.id]?.custom !== true,
+      builtInToolIds.has(starter.id) ||
+      discoveredTools[starter.id]?.custom !== true ||
+      discoveredTools[starter.id]?.builtIn === true,
     [builtInToolIds, discoveredTools],
   );
 
