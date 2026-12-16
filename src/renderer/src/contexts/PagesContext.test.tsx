@@ -15,21 +15,24 @@ vi.mock("./builtInPages", () => ({ builtInPages: [] }));
 
 vi.mock("react-redux", async () => {
   const actual = await vi.importActual<typeof ReactReduxTypes>("react-redux");
+  const getState = () => ({
+    settings: {
+      window: { useModernLayout: store.useModernLayout },
+      profiles: { activeProfileId: "profile-1" },
+      interface: { profilesVisible: false },
+      gameMode: { discovered: {} },
+    },
+    session: { base: { mainPage: "Mods" } },
+    persistent: { profiles: { "profile-1": { gameId: "stardewvalley" } } },
+  });
+
+  const mockStore = { getState };
 
   return {
     ...actual,
     useDispatch: () => vi.fn(),
-    useSelector: (selector: (state: unknown) => unknown) =>
-      selector({
-        settings: {
-          window: { useModernLayout: store.useModernLayout },
-          profiles: { activeProfileId: "profile-1" },
-          interface: { profilesVisible: false },
-          gameMode: { discovered: {} },
-        },
-        session: { base: { mainPage: "Mods" } },
-        persistent: { profiles: { "profile-1": { gameId: "stardewvalley" } } },
-      }),
+    useSelector: (selector: (state: unknown) => unknown) => selector(getState()),
+    useStore: () => mockStore,
   };
 });
 
