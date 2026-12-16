@@ -787,6 +787,71 @@ describe("ModsTableSwitch", () => {
       expect(onSetModsEnabled).toHaveBeenCalledWith(["a"], false);
     });
 
+    it("says what a mod's switch will do, and updates once it's pressed", async () => {
+      render(
+        <Provider store={makeModsTableStore()}>
+          <ModsTableSwitch
+            legacy={<div />}
+            mods={{ a: mod("a", "Alpha", true) }}
+            // never settles, so the switch keeps the state it was pressed to
+            onSetModsEnabled={vi.fn(() => new Promise<void>(() => {}))}
+          />
+        </Provider>,
+      );
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      await hoverRow(row);
+      const modSwitch = within(row).getByRole("checkbox", {
+        name: "modsTable::rowActions::enabled",
+      });
+      await userEvent.hover(modSwitch);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableMod",
+      );
+
+      await userEvent.click(modSwitch);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("modsTable::rowActions::enableMod");
+    });
+
+    it("says what a group's switch will do, and updates once it's pressed", async () => {
+      render(
+        <Provider store={makeModsTableStore()}>
+          <ModsTableSwitch
+            legacy={<div />}
+            mods={{
+              b: mod("b", "Beta", true),
+              c: mod("c", "Gamma", true),
+              x: collection("x", "Xenon", ["b", "c"]),
+            }}
+            onSetModsEnabled={vi.fn(() => new Promise<void>(() => {}))}
+          />
+        </Provider>,
+      );
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableGroup",
+      );
+
+      await userEvent.click(groupSwitch("Xenon"));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("modsTable::rowActions::enableGroup");
+    });
+
+    it("offers to enable all of a group whose mods are only part on", async () => {
+      renderSwitch({
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+      });
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::enableGroup",
+      );
+    });
+
     it("installs a mod only downloaded from the button in its switch's place", async () => {
       renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) }, [], {
         downloads: { a: { state: "finished" } },

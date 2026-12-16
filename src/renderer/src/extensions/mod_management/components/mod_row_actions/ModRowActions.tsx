@@ -170,13 +170,20 @@ export const ModRowActions = memo(
 
     const toggle =
       onInstall === undefined && busy === undefined ? (
-        <Switch
-          {...{ [ROW_CONTROL]: true }}
-          aria-label={label}
-          checked={enabled}
-          isLoading={isLoading}
-          onChange={(checked) => onSetEnabled([modId], checked)}
-        />
+        <Tooltip
+          closeOnPress={false}
+          content={t(
+            enabled ? "modsTable::rowActions::disableMod" : "modsTable::rowActions::enableMod",
+          )}
+        >
+          <Switch
+            {...{ [ROW_CONTROL]: true }}
+            aria-label={label}
+            checked={enabled}
+            isLoading={isLoading}
+            onChange={(checked) => onSetEnabled([modId], checked)}
+          />
+        </Tooltip>
       ) : (
         // On a wrapper, as a loading button is disabled and takes no hover. As wide as the switch
         // it stands in for, with the button in its middle, so its icon lines up with the

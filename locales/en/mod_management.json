@@ -160,6 +160,10 @@
       "removing": "Removing…",
       "installMod": "Install {{name}}",
       "enabled": "{{name}} enabled",
+      "enableMod": "Enable mod",
+      "disableMod": "Disable mod",
+      "enableGroup": "Enable all mods in group",
+      "disableGroup": "Disable all mods in group",
       "menu": "{{name}} actions"
     },
     "cancel": "Cancel",
