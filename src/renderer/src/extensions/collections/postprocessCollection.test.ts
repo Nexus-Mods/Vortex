@@ -1,11 +1,17 @@
 import { VortexGameId } from "@vortex/shared";
 import { describe, expect } from "vitest";
 
-import { makeMod, makeReference } from "../../test-utils/builders";
+import {
+  makeCollectionMod,
+  makeCollectionModRule,
+  makeMod,
+  makeReference,
+} from "../../test-utils/builders";
 import { test } from "../../test-utils/harnessTest";
 import type { IMod } from "../mod_management/types/IMod";
 import { applyCollectionRulesForMod } from "./postprocessCollection";
 import type { ICollectionModRule } from "./types/ICollection";
+import { postProcessRule } from "./util/postProcessRule";
 
 const GAME_ID = VortexGameId("cyberpunk2077");
 
@@ -97,5 +103,156 @@ describe("applyCollectionRulesForMod", () => {
     applyCollectionRulesForMod(h.api, GAME_ID, rules, "late");
 
     expect(rules).toEqual([lateAfterOther]);
+  });
+
+  describe("when two members' files share a logical name", () => {
+    const sharedName = "Enclave X-02 Power Armor";
+    const powerArmorMember = makeCollectionMod({
+      domainName: "fallout4",
+      source: { type: "nexus", modId: 53545, fileId: 211111, md5: "md5-power-armor" },
+    });
+    const armamentsMember = makeCollectionMod({
+      domainName: "fallout4",
+      source: { type: "nexus", modId: 76958, fileId: 418036, md5: "md5-armaments" },
+    });
+    const powerArmor: IMod = makeMod({
+      id: "power-armor",
+      attributes: {
+        source: "nexus",
+        modId: 53545,
+        fileId: 211111,
+        fileMD5: "md5-power-armor",
+        logicalFileName: sharedName,
+      },
+    });
+    // installed at a newer version than the collection names, as "prefer" allows
+    const armaments: IMod = makeMod({
+      id: "armaments",
+      attributes: {
+        source: "nexus",
+        modId: 76958,
+        fileId: 419999,
+        fileMD5: "md5-armaments-newer",
+        logicalFileName: sharedName,
+      },
+    });
+    // the collection's "armaments loads after power armor", as read from collection.json
+    const armamentsAfterPowerArmor = postProcessRule(
+      makeCollectionModRule({
+        source: makeReference({
+          fileMD5: "md5-armaments",
+          versionMatch: "*",
+          logicalFileName: sharedName,
+          fileExpression: "Enclave X-02 Power Armor 76958 1.2.1",
+        }),
+        type: "after",
+        reference: makeReference({
+          fileMD5: "md5-power-armor",
+          versionMatch: "*",
+          logicalFileName: sharedName,
+        }),
+      }),
+      [powerArmorMember, armamentsMember],
+    );
+    const bothInstalled = {
+      mods: { [GAME_ID]: { [powerArmor.id]: powerArmor, [armaments.id]: armaments } },
+    };
+
+    test("gives the rule to the member its source names", ({ makeApi }) => {
+      const h = makeApi(bothInstalled);
+
+      applyCollectionRulesForMod(h.api, GAME_ID, [armamentsAfterPowerArmor], "armaments");
+
+      expect(h.getState().persistent.mods[GAME_ID]["armaments"].rules).toEqual([
+        expect.objectContaining({
+          type: "after",
+          reference: expect.objectContaining({ id: "power-armor" }),
+        }),
+      ]);
+    });
+
+    test("gives no rule to the other member", ({ makeApi }) => {
+      const h = makeApi(bothInstalled);
+
+      applyCollectionRulesForMod(h.api, GAME_ID, [armamentsAfterPowerArmor], "power-armor");
+
+      expect(h.getState().persistent.mods[GAME_ID]["power-armor"].rules ?? []).toEqual([]);
+    });
+
+    // the curator updated power armor after writing the rule, so no member has the
+    // reference's hash and only the shared name is left to match it
+    const afterOlderPowerArmor = postProcessRule(
+      {
+        ...armamentsAfterPowerArmor,
+        reference: makeReference({
+          fileMD5: "md5-power-armor-older",
+          versionMatch: "*",
+          logicalFileName: sharedName,
+        }),
+      },
+      [powerArmorMember, armamentsMember],
+    );
+    // armaments first, so a match by name alone finds it before power armor
+    const armamentsListedFirst = {
+      mods: { [GAME_ID]: { [armaments.id]: armaments, [powerArmor.id]: powerArmor } },
+    };
+    const afterPowerArmor = expect.objectContaining({
+      type: "after",
+      reference: expect.objectContaining({ id: "power-armor" }),
+    });
+
+    test("pins a rule matched by name to the other member with that name", ({ makeApi }) => {
+      const h = makeApi(armamentsListedFirst);
+
+      applyCollectionRulesForMod(h.api, GAME_ID, [afterOlderPowerArmor], "armaments");
+
+      expect(h.getState().persistent.mods[GAME_ID]["armaments"].rules).toEqual([afterPowerArmor]);
+    });
+
+    test("applies the rule over a self-rule saved by 2.12.0", ({ makeApi }) => {
+      const selfRule = {
+        type: "after" as const,
+        reference: { id: "armaments", idHint: "armaments" },
+      };
+      const h = makeApi({
+        mods: {
+          [GAME_ID]: {
+            [armaments.id]: { ...armaments, rules: [selfRule] },
+            [powerArmor.id]: powerArmor,
+          },
+        },
+      });
+
+      applyCollectionRulesForMod(h.api, GAME_ID, [afterOlderPowerArmor], "armaments");
+
+      expect(h.getState().persistent.mods[GAME_ID]["armaments"].rules).toContainEqual(
+        afterPowerArmor,
+      );
+    });
+
+    test("keeps one rule to a missing mod saved before pinning", ({ makeApi }) => {
+      const { repo: _repo, ...unpinnedReference } = armamentsAfterPowerArmor.reference;
+      const savedRule = { type: "after" as const, reference: unpinnedReference };
+      const h = makeApi({
+        mods: { [GAME_ID]: { [armaments.id]: { ...armaments, rules: [savedRule] } } },
+      });
+
+      applyCollectionRulesForMod(h.api, GAME_ID, [armamentsAfterPowerArmor], "armaments");
+
+      expect(h.getState().persistent.mods[GAME_ID]["armaments"].rules).toEqual([savedRule]);
+    });
+
+    test("never points a member's rule at the member itself", ({ makeApi }) => {
+      const h = makeApi({ mods: { [GAME_ID]: { [armaments.id]: armaments } } });
+
+      applyCollectionRulesForMod(h.api, GAME_ID, [afterOlderPowerArmor], "armaments");
+
+      expect(h.getState().persistent.mods[GAME_ID]["armaments"].rules).toEqual([
+        expect.objectContaining({
+          type: "after",
+          reference: expect.not.objectContaining({ id: "armaments" }),
+        }),
+      ]);
+    });
   });
 });

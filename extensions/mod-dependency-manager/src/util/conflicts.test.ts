@@ -5,7 +5,9 @@ import * as path from "node:path";
 import type { types } from "@nexusmods/vortex-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { makeFuzzyRef, makeRule } from "../../../../src/renderer/src/test-utils/builders";
 import findConflicts from "./conflicts";
+import { isConflictResolved } from "./findRule";
 
 const GAME_ID = "tier0-game";
 
@@ -25,7 +27,7 @@ describe("findConflicts", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  const addMod = (id: string, files: string[]): types.IMod => {
+  const addMod = (id: string, files: string[], attributes: object = {}): types.IMod => {
     for (const file of files) {
       const full = path.join(stagingPath, id, file);
       fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -36,7 +38,7 @@ describe("findConflicts", () => {
       type: "",
       state: "installed",
       installationPath: id,
-      attributes: { name: id },
+      attributes: { name: id, ...attributes },
     } as types.IMod;
   };
 
@@ -78,5 +80,22 @@ describe("findConflicts", () => {
     const conflicts = await findConflicts(makeApi(), makeGame(), stagingPath, mods, undefined);
 
     expect(conflicts).toEqual({});
+  });
+
+  it("lets a rule naming the other mod's page resolve the conflict", async () => {
+    const outfits = addMod("outfits", ["shared.ba2"]);
+    const distribution = addMod("distribution", ["shared.ba2"], { source: "nexus", modId: 100 });
+    outfits.rules = [makeRule({ type: "before", reference: makeFuzzyRef() })];
+    const mods = { outfits, distribution };
+
+    const conflicts = await findConflicts(
+      makeApi(),
+      makeGame(),
+      stagingPath,
+      Object.values(mods),
+      undefined,
+    );
+
+    expect(isConflictResolved(mods, "outfits", conflicts["outfits"][0].otherMod)).toBe(true);
   });
 });
