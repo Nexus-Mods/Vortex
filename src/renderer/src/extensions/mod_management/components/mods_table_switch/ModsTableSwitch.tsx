@@ -230,12 +230,15 @@ export const ModsTableSwitch = ({
     [removeMods],
   );
 
+  // The groups as a group's switch is clicked, which are worked out after the columns it's in.
+  const currentGroups = useRef<IModGroup[] | undefined>(undefined);
+  const groupsNow = useCallback(() => currentGroups.current, []);
   const {
     setGroupEnabled,
     pending: pendingDisable,
     disablePending,
     cancelPending,
-  } = useGroupEnabled(memberships, setEnabled);
+  } = useGroupEnabled({ memberships, groups: groupsNow, setEnabled });
 
   const dataColumns = useModsTableDataColumns(memberships);
 
@@ -579,6 +582,7 @@ export const ModsTableSwitch = ({
     t,
     rowFor,
   );
+  currentGroups.current = shownGrouping === "collection" ? undefined : allGroups;
   const groups = useMemo(
     () => filterGroups({ groups: allGroups, grouping: shownGrouping, filters }),
     [allGroups, filters, shownGrouping],
@@ -818,6 +822,8 @@ export const ModsTableSwitch = ({
 
       <DisableSharedModsModal
         collections={pendingDisable?.shared.collections ?? []}
+        groups={pendingDisable?.inOtherGroups.groups ?? []}
+        inGroupsCount={pendingDisable?.inOtherGroups.rows.length ?? 0}
         isOpen={pendingDisable !== undefined}
         sharedCount={pendingDisable?.shared.rows.length ?? 0}
         onClose={cancelPending}

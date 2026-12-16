@@ -1257,24 +1257,27 @@ describe("ModsTableSwitch", () => {
           expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
         });
 
+        const CONTENT = {
+          id: "content",
+          name: "Content",
+          placement: "table",
+          isToggleable: true,
+          isGroupable: true,
+          calc: (row: IModWithState) => row.attributes?.content,
+          edit: {},
+        };
+
+        // Alpha is in Meshes and Textures, Beta only in Textures.
+        const BY_CONTENT = {
+          a: mod("a", "Alpha", true, {
+            attributes: { name: "Alpha", content: ["Meshes", "Textures"] },
+          }),
+          b: mod("b", "Beta", true, { attributes: { name: "Beta", content: ["Textures"] } }),
+        };
+
         it("groups by it, a mod with several values in each of their groups", async () => {
-          mocks.registeredColumns = [
-            {
-              id: "content",
-              name: "Content",
-              placement: "table",
-              isToggleable: true,
-              isGroupable: true,
-              calc: (row: IModWithState) => row.attributes?.content,
-              edit: {},
-            },
-          ];
-          renderSwitch({
-            a: mod("a", "Alpha", true, {
-              attributes: { name: "Alpha", content: ["Meshes", "Textures"] },
-            }),
-            b: mod("b", "Beta", true, { attributes: { name: "Beta", content: ["Textures"] } }),
-          });
+          mocks.registeredColumns = [CONTENT];
+          renderSwitch(BY_CONTENT);
 
           await groupBy("Content");
 
@@ -1285,6 +1288,27 @@ describe("ModsTableSwitch", () => {
             "Alpha",
             "Beta",
           ]);
+        });
+
+        it("asks before a group's switch disables mods its other groups have, keeping them if asked", async () => {
+          mocks.registeredColumns = [CONTENT];
+          const onSetModsEnabled = renderSwitch(BY_CONTENT);
+          await groupBy("Content");
+
+          await userEvent.click(
+            within(
+              screen
+                .getByRole("button", { name: "Textures" })
+                .closest('[role="row"]') as HTMLElement,
+            ).getByRole("checkbox"),
+          );
+
+          expect(onSetModsEnabled).not.toHaveBeenCalled();
+          await userEvent.click(
+            screen.getByRole("button", { name: "modsTable::disableShared::keepShared" }),
+          );
+
+          expect(onSetModsEnabled).toHaveBeenCalledWith(["b"], false);
         });
       });
     });

@@ -70,8 +70,8 @@ const guarded = (
 };
 
 /**
- * How a sortable attribute's column sorts: by `sortFuncRaw` on the mods, or by `sortFunc` or
- * {@link compareValues} on their values, mods without one last.
+ * How a sortable attribute's column sorts, as the legacy table picks: by `sortFunc` on its
+ * values, else `sortFuncRaw` on the mods, else {@link compareValues}; mods without a value last.
  */
 export const sortFields = ({
   attribute,
@@ -82,7 +82,7 @@ export const sortFields = ({
   if (!isSortable) {
     return {};
   }
-  if (sortFuncRaw) {
+  if (sortFuncRaw && !(sortFunc && calc)) {
     return {
       sort: guarded(attribute, (a, b) => sortFuncRaw(a.mod, b.mod, getCurrentLanguage())),
     };
@@ -160,7 +160,8 @@ export const groupFields = ({
       groupName &&
       ((key) => {
         try {
-          return groupName(byKey.get(key) ?? key);
+          const label: unknown = groupName(byKey.get(key) ?? key);
+          return typeof label === "string" ? label : key;
         } catch (err) {
           log("error", "failed to name an attribute's group", {
             attribute: attribute.id,

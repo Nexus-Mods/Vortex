@@ -120,6 +120,30 @@ describe("sortFields and groupFields", () => {
     expect(sortedIds(column, rows)).toEqual(["b", "a"]);
   });
 
+  it("sorts by the column's sortFunc ahead of its sortFuncRaw, as the classic table does", () => {
+    const column = only({
+      isSortable: true,
+      calc: byExtra,
+      sortFunc: (lhs: number, rhs: number) => rhs - lhs,
+      sortFuncRaw: reverseById,
+    });
+
+    expect(sortedIds(column, rowsWith(1, 3, 2))).toEqual(["b", "c", "a"]);
+  });
+
+  it("names a group by its key when the column's groupName gives no text", () => {
+    const column = only({ isGroupable: true, calc: byExtra, groupName: () => undefined });
+
+    expect(column.groupValueLabel("Meshes")).toBe("Meshes");
+    expect(
+      only({
+        isGroupable: true,
+        calc: byExtra,
+        groupName: () => 7 as unknown as string,
+      }).groupValueLabel("x"),
+    ).toBe("x");
+  });
+
   it("groups by the column's values, a mod with several in each, a falsy one in none", () => {
     const column = only({ isGroupable: true, calc: byExtra });
     const [a, b, c, d] = rowsWith("Textures", ["Meshes", "Textures"], 0, []);

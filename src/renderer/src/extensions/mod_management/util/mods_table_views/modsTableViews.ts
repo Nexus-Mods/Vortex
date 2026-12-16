@@ -481,6 +481,46 @@ export const sharedMods = (
 };
 
 /** The groups to filter, and what by. */
+/** A group's mods that other groups of the same grouping have too, and those groups. */
+export interface IModsInOtherGroups {
+  /** The group's mods that are in another group as well. */
+  rows: IModRow[];
+  /** The names of those other groups, by name. */
+  groups: string[];
+}
+
+/**
+ * The group's mods that are in other groups too, as a column with several values per mod puts
+ * them, and those groups: what disabling the group would also turn off there.
+ */
+export const modsInOtherGroups = (
+  group: IModGroup,
+  groups: readonly IModGroup[],
+): IModsInOtherGroups => {
+  const groupsByMod = new Map<string, IModGroup[]>();
+  groups
+    .filter((other) => other.id !== group.id)
+    .forEach((other) =>
+      other.rows.forEach(({ mod }) => {
+        const list = groupsByMod.get(mod.id);
+        if (list) {
+          list.push(other);
+          return;
+        }
+        groupsByMod.set(mod.id, [other]);
+      }),
+    );
+
+  const names = new Map<string, string>();
+  const rows = group.rows.filter(({ mod }) => {
+    const others = groupsByMod.get(mod.id) ?? [];
+    others.forEach((other) => names.set(other.id, other.label));
+    return !!others.length;
+  });
+
+  return { rows, groups: Array.from(names.values()).sort((a, b) => a.localeCompare(b)) };
+};
+
 export interface IFilterGroupsOptions {
   /** The table's groups for the filtered mods; undefined for a flat list. */
   groups: IModGroup[] | undefined;

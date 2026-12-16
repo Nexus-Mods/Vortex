@@ -139,15 +139,20 @@ export const useRegisteredValuesRevision = (
   attributeIds: readonly string[],
 ) => {
   const key = attributeIds.join("\n");
+  // The revision last handed on, so a render for another reason doesn't take a newer one early.
+  const delivered = useRef(0);
   const subscribe = useMemo(() => {
     if (!key) {
       return NOT_LISTENING;
     }
+    const ids = key.split("\n");
+    delivered.current = values.revisionOf(ids);
     return (onChange: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const unsubscribe = values.subscribe(() => {
         timer ??= setTimeout(() => {
           timer = undefined;
+          delivered.current = values.revisionOf(ids);
           onChange();
         }, REORDER_DELAY_MS);
       });
@@ -157,10 +162,7 @@ export const useRegisteredValuesRevision = (
       };
     };
   }, [key, values]);
-  const getRevision = useCallback(
-    () => (key ? values.revisionOf(key.split("\n")) : 0),
-    [key, values],
-  );
+  const getRevision = useCallback(() => (key ? delivered.current : 0), [key]);
   return useSyncExternalStore(subscribe, getRevision);
 };
 

@@ -831,4 +831,18 @@ describe("useRegisteredValuesRevision", () => {
     expect(renders).toBe(before + 1);
     vi.useRealTimers();
   });
+
+  it("keeps the last revision it handed on through a render for another reason", () => {
+    vi.useFakeTimers();
+    const values = new RegisteredValues(((key: string) => key) as unknown as TFunction);
+    const { result, rerender } = renderHook(() => useRegisteredValuesRevision(values, ["sorted"]));
+
+    act(() => values.invalidate("sorted"));
+    rerender();
+    expect(result.current).toBe(0);
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(1);
+    vi.useRealTimers();
+  });
 });

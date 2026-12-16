@@ -5,6 +5,8 @@ vi.mock("../modSource", () => ({
   getModSource: (id: string) => ({ id, options: { supportsModId: true } }),
 }));
 
+import { makeModRow } from "@/test-utils/builders";
+
 import { collectionsByMod } from "../../../collections/util/collectionsByMod";
 import type { IModWithState } from "../../types/IModProps";
 import { NO_COLLECTION, NO_MODS_TABLE_FILTERS } from "../mods_table_filters/modsTableFilters";
@@ -16,6 +18,7 @@ import {
   type IModRowState,
   makeModRowCache,
   NO_COLLECTION_GROUP,
+  modsInOtherGroups,
   sharedMods,
 } from "./modsTableViews";
 
@@ -69,6 +72,31 @@ describe("sharedMods", () => {
     const mods = { ...MODS, y: collection("y", "", ["c"]) };
 
     expect(sharedMods(group("x"), collectionsByMod(mods)).collections).toEqual(["y", "Zinc"]);
+  });
+});
+
+describe("modsInOtherGroups", () => {
+  const content = (id: string, rows: IModWithState[]) => ({
+    id: `content:${id}`,
+    label: id,
+    rows: rows.map((m) => makeModRow(m, { name: m.id })),
+  });
+  const [alpha, beta] = [MODS.a, MODS.b];
+  const meshes = content("Meshes", [alpha]);
+  const scripts = content("Scripts", [alpha]);
+  const textures = content("Textures", [alpha, beta]);
+
+  it("finds a group's mods other groups have too, and names those, by name", () => {
+    const shared = modsInOtherGroups(textures, [textures, scripts, meshes]);
+
+    expect(shared.rows.map(({ mod }) => mod.id)).toEqual(["a"]);
+    expect(shared.groups).toEqual(["Meshes", "Scripts"]);
+  });
+
+  it("finds none for a group whose mods are only in it", () => {
+    expect(modsInOtherGroups(content("Plugin", [beta]), [content("Music", [alpha])]).rows).toEqual(
+      [],
+    );
   });
 });
 
