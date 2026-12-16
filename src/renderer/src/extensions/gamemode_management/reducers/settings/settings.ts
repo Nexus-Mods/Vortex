@@ -155,7 +155,10 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
       return withToolHidden(state, payload.gameId, payload.toolId, !payload.visible);
     }
   },
-  hideBuiltInTool: (state, payload) => withToolHidden(state, payload.gameId, payload.toolId, true),
+  hideBuiltInTool: (state, payload) =>
+    state.discovered[payload.gameId] === undefined
+      ? state
+      : withToolHidden(state, payload.gameId, payload.toolId, true),
   setGameParameters: (state, payload) =>
     state.discovered[payload.gameId] === undefined
       ? state

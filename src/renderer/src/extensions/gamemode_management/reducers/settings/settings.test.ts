@@ -127,6 +127,15 @@ describe("hideBuiltInTool", () => {
     );
     expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(true);
   });
+
+  it("does nothing if the game isn't discovered", () => {
+    const input = makeSettings({ gameId1: makeGame({}) });
+    const result = settingsReducer.reducers.HIDE_BUILT_IN_TOOL(
+      input,
+      hideBuiltInTool(VortexGameId("gameId2"), "toolId1").payload,
+    );
+    expect(result).toBe(input);
+  });
 });
 
 describe("setGameHidden", () => {
