@@ -1,4 +1,4 @@
-import { getErrorMessageOrDefault } from "@vortex/shared";
+import { GameStoreId, getErrorMessageOrDefault } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 
 import { log } from "@/logging";
@@ -85,7 +85,7 @@ export async function scanGogInstall(
   const entry = atPath[0];
   const startId = entry !== undefined ? gogGameProductId(entry) : await gogInfoProductIdIn(folder);
   if (startId === undefined) {
-    return { storeId: "gog", install: null, failureReason: "store-entry-not-found" };
+    return { storeId: GameStoreId.Gog, install: null, failureReason: "store-entry-not-found" };
   }
 
   let productId = startId;
@@ -100,17 +100,17 @@ export async function scanGogInstall(
     read = await readGogInfo(folder, productId);
   }
   if (read.status === "missing") {
-    return { storeId: "gog", install: null, failureReason: "info-missing" };
+    return { storeId: GameStoreId.Gog, install: null, failureReason: "info-missing" };
   }
   if (read.status === "unreadable") {
-    return { storeId: "gog", install: null, failureReason: "info-unreadable" };
+    return { storeId: GameStoreId.Gog, install: null, failureReason: "info-unreadable" };
   }
   const info = read.value;
   if (info.buildId === undefined) {
-    return { storeId: "gog", install: null, failureReason: "info-no-build-id" };
+    return { storeId: GameStoreId.Gog, install: null, failureReason: "info-no-build-id" };
   }
   return {
-    storeId: "gog",
+    storeId: GameStoreId.Gog,
     install: { product_id: productId, build_id: info.buildId, install_language: info.language },
     failureReason: null,
   };
