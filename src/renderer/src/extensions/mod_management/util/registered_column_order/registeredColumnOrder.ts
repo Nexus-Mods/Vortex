@@ -9,6 +9,7 @@ import type { IModWithState } from "../../types/IModProps";
 import type { IModRow, IModsTableGroupingColumn } from "../mods_table_views/modsTableViews";
 import {
   logAttributeFailure,
+  type ModsById,
   type RegisteredValues,
   valueText,
 } from "../registered_values/registeredValues";
@@ -30,36 +31,77 @@ export const compareValues = (lhs: unknown, rhs: unknown, locale: string): numbe
   return (valueText(lhs) ?? "").localeCompare(valueText(rhs) ?? "", locale);
 };
 
+/** What an attribute's column sorts and groups by. */
+export interface IRegisteredOrderSource {
+  /** The attribute the column is for. */
+  attribute: ITableAttribute;
+  /** Its `calc` values, as the table's cells work them out. */
+  values: RegisteredValues;
+  /** All the mods as they are now, which a volatile attribute's values are worked out with. */
+  mods: () => ModsById;
+}
+
+/** What an attribute's column groups by. */
+export interface IRegisteredGroupSource extends IRegisteredOrderSource {
+  /** Translates, for an `isGroupable` function. */
+  t: TFunction;
+}
+
+/**
+ * An extension's compare that logs its first failure and leaves the rows it fails on in their
+ * order, so one broken sort doesn't break the table.
+ */
+const guarded = (
+  attribute: ITableAttribute,
+  compare: (a: IModRow, b: IModRow) => number,
+): ((a: IModRow, b: IModRow) => number) => {
+  let failed = false;
+  return (a, b) => {
+    try {
+      return compare(a, b);
+    } catch (err) {
+      if (!failed) {
+        failed = true;
+        logAttributeFailure("failed to sort by attribute", attribute, a.mod, err);
+      }
+      return 0;
+    }
+  };
+};
+
 /**
  * How a sortable attribute's column sorts: by `sortFuncRaw` on the mods, or by `sortFunc` or
- * {@link compareValues} on the values as last worked out, mods without one last.
+ * {@link compareValues} on their values, mods without one last.
  */
-export const sortFields = (
-  attribute: ITableAttribute,
-  values: RegisteredValues,
-): Pick<ITableColumn<IModRow>, "sort" | "isBlank"> => {
+export const sortFields = ({
+  attribute,
+  values,
+  mods,
+}: IRegisteredOrderSource): Pick<ITableColumn<IModRow>, "sort" | "isBlank"> => {
   const { calc, isSortable, sortFunc, sortFuncRaw } = attribute;
   if (!isSortable) {
     return {};
   }
   if (sortFuncRaw) {
-    return { sort: (a, b) => sortFuncRaw(a.mod, b.mod, getCurrentLanguage()) };
+    return {
+      sort: guarded(attribute, (a, b) => sortFuncRaw(a.mod, b.mod, getCurrentLanguage())),
+    };
   }
   if (!calc) {
     return {};
   }
 
-  const valueOf = ({ mod }: IModRow) => values.forSearch(attribute, mod).value;
+  const valueOf = ({ mod }: IModRow) => values.get(attribute, mod, mods()).value;
   const compare = sortFunc ?? compareValues;
   return {
-    sort: (a, b) => {
+    sort: guarded(attribute, (a, b) => {
       const lhs = valueOf(a);
       const rhs = valueOf(b);
       if (isNone(lhs) || isNone(rhs)) {
         return 0;
       }
       return compare(lhs, rhs, getCurrentLanguage());
-    },
+    }),
     isBlank: (row) => isNone(valueOf(row)),
   };
 };
@@ -76,11 +118,14 @@ const groupKey = (value: unknown): string => {
  * How a groupable attribute's column groups: by what its `isGroupable` function gives, or else
  * its value, a mod with a list in each of its groups, each named by `groupName`.
  */
-export const groupFields = (
-  attribute: ITableAttribute,
-  values: RegisteredValues,
-  t: TFunction,
-): Partial<Pick<IModsTableGroupingColumn, "groupBy" | "groupValueLabel">> => {
+export const groupFields = ({
+  attribute,
+  values,
+  mods,
+  t,
+}: IRegisteredGroupSource): Partial<
+  Pick<IModsTableGroupingColumn, "groupBy" | "groupValueLabel">
+> => {
   const { calc, groupName, isGroupable } = attribute;
   if (!isGroupable || (isGroupable === true && !calc)) {
     return {};
@@ -88,7 +133,7 @@ export const groupFields = (
 
   const valueOf = (mod: IModWithState): unknown => {
     if (typeof isGroupable !== "function") {
-      return values.forSearch(attribute, mod).value;
+      return values.get(attribute, mod, mods()).value;
     }
     try {
       return isGroupable(mod, t);

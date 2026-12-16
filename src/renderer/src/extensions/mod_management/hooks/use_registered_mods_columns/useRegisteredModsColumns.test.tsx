@@ -24,13 +24,16 @@ import { setAttributeVisible } from "@/actions/tables";
 import { makeModRow } from "@/test-utils/builders";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 import type { ITableAttribute } from "@/types/ITableAttribute";
+import type { TFunction } from "@/util/i18n";
 
 import type { IModWithState } from "../../types/IModProps";
 import type { IModRow } from "../../util/mods_table_views/modsTableViews";
+import { RegisteredValues } from "../../util/registered_values/registeredValues";
 import type { IModsTableColumn } from "../use_mods_table_columns/useModsTableColumns.hook";
 import {
   RegisteredModsInputsProvider,
   useRegisteredModsColumns,
+  useRegisteredValuesRevision,
 } from "./useRegisteredModsColumns.hook";
 
 // --- Helpers ---
@@ -797,5 +800,35 @@ describe("useRegisteredModsColumns sorting and grouping", () => {
     expect(column.sort).toBeInstanceOf(Function);
     expect(column.isBlank).toBeInstanceOf(Function);
     expect(column.groupBy(row({ attributes: { extra: "Meshes" } }))).toBe("Meshes");
+  });
+});
+
+describe("useRegisteredValuesRevision", () => {
+  it("follows only the attributes it's given, a burst of changes at once after a pause", () => {
+    vi.useFakeTimers();
+    const values = new RegisteredValues(((key: string) => key) as unknown as TFunction);
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useRegisteredValuesRevision(values, ["sorted"]);
+    });
+    const before = renders;
+
+    act(() => values.invalidate("other"));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(0);
+    expect(renders).toBe(before);
+
+    act(() => {
+      values.invalidate("sorted");
+      values.invalidate("sorted");
+      values.invalidate("sorted");
+    });
+    expect(renders).toBe(before);
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(3);
+    expect(renders).toBe(before + 1);
+    vi.useRealTimers();
   });
 });

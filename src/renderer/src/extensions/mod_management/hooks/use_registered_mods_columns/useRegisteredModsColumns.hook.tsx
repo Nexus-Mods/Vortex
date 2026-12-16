@@ -7,6 +7,7 @@ import React, {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -125,14 +126,43 @@ export const useRegisteredValues = (
 };
 
 const NOT_LISTENING = () => () => undefined;
-const NO_REVISION = () => 0;
 
-/** Counts the values' changes while `listening`, for a sort or grouping by them to follow. */
-export const useRegisteredValuesRevision = (values: RegisteredValues, listening: boolean) =>
-  useSyncExternalStore(
-    listening ? values.subscribe : NOT_LISTENING,
-    listening ? values.revision : NO_REVISION,
+/** How long changes to sorted or grouped-by values gather before the table orders them again. */
+const REORDER_DELAY_MS = 250;
+
+/**
+ * Counts the changes to these attributes' values, for a sort or grouping by them to follow,
+ * told of at most once each {@link REORDER_DELAY_MS}, as an asynchronous value comes per mod.
+ */
+export const useRegisteredValuesRevision = (
+  values: RegisteredValues,
+  attributeIds: readonly string[],
+) => {
+  const key = attributeIds.join("\n");
+  const subscribe = useMemo(() => {
+    if (!key) {
+      return NOT_LISTENING;
+    }
+    return (onChange: () => void) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const unsubscribe = values.subscribe(() => {
+        timer ??= setTimeout(() => {
+          timer = undefined;
+          onChange();
+        }, REORDER_DELAY_MS);
+      });
+      return () => {
+        clearTimeout(timer);
+        unsubscribe();
+      };
+    };
+  }, [key, values]);
+  const getRevision = useCallback(
+    () => (key ? values.revisionOf(key.split("\n")) : 0),
+    [key, values],
   );
+  return useSyncExternalStore(subscribe, getRevision);
+};
 
 /** A cell's `calc` value, as {@link useRegisteredValue} works it out. */
 const RegisteredValue = ({ attribute, mod, header, values }: IRegisteredValueProps) =>
@@ -370,6 +400,11 @@ export const useRegisteredModsColumns = (
 
   useEffect(() => values.prune(mods), [mods, values]);
 
+  // The mods as they are when the table sorts or groups, which the columns don't change with.
+  const modsNow = useRef(mods);
+  modsNow.current = mods;
+  const currentMods = useCallback(() => modsNow.current, []);
+
   const columns = useMemo(
     () =>
       offered.map((attribute): IModsTableColumn => {
@@ -381,8 +416,8 @@ export const useRegisteredModsColumns = (
           isToggleable: canUserToggle(attribute),
           // Always one, so a column the user can't toggle takes its place too, not the front.
           position: attribute.position ?? DEFAULT_POSITION,
-          ...sortFields(attribute, values),
-          ...groupFields(attribute, values, t),
+          ...sortFields({ attribute, values, mods: currentMods }),
+          ...groupFields({ attribute, values, mods: currentMods, t }),
           // The value as text, as the legacy table's filter matches it; drawn or not.
           searchText:
             attribute.calc === undefined
@@ -396,7 +431,7 @@ export const useRegisteredModsColumns = (
             ),
         };
       }),
-    [offered, t, values],
+    [currentMods, offered, t, values],
   );
 
   const { defaultShown, toggleableIds } = useMemo(() => {

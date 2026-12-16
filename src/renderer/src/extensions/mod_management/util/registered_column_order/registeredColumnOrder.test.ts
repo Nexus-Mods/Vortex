@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@/util/log", () => ({ log: vi.fn() }));
+
 import { makeModRow } from "@/test-utils/builders";
 import type { ITableAttribute } from "@/types/ITableAttribute";
 import type { TFunction } from "@/util/i18n";
+import { log } from "@/util/log";
 
 import type { IModWithState } from "../../types/IModProps";
 import type { IModRow } from "../mods_table_views/modsTableViews";
-import { RegisteredValues } from "../registered_values/registeredValues";
+import { type ModsById, RegisteredValues } from "../registered_values/registeredValues";
 import { groupFields, sortFields } from "./registeredColumnOrder";
 
 // --- Helpers ---
@@ -16,10 +19,10 @@ const t = ((key: string) => key) as unknown as TFunction;
 const attribute = (attr: Partial<ITableAttribute<IModWithState>>): ITableAttribute =>
   ({ id: "extra", name: "Extra", placement: "table", edit: {}, ...attr }) as ITableAttribute;
 
-/** The sort and grouping fields a column gets from the attribute. */
-const only = (attr: Partial<ITableAttribute<IModWithState>>) => {
-  const values = new RegisteredValues(t);
-  return { ...sortFields(attribute(attr), values), ...groupFields(attribute(attr), values, t) };
+/** The sort and grouping fields a column gets from the attribute, beside these mods. */
+const only = (attr: Partial<ITableAttribute<IModWithState>>, mods: () => ModsById = () => ({})) => {
+  const source = { attribute: attribute(attr), values: new RegisteredValues(t), mods };
+  return { ...sortFields(source), ...groupFields({ ...source, t }) };
 };
 
 type Column = ReturnType<typeof only>;
@@ -88,6 +91,33 @@ describe("sortFields and groupFields", () => {
 
     expect(column.isBlank).toBeUndefined();
     expect(sortedIds(column, rowsWith(undefined, undefined, 1))).toEqual(["c", "b", "a"]);
+  });
+
+  it("leaves the rows in their order when the column's sort fails, logging it once", () => {
+    vi.mocked(log).mockClear();
+    const column = only({
+      isSortable: true,
+      sortFuncRaw: () => {
+        throw new Error("no settings");
+      },
+    });
+
+    expect(sortedIds(column, rowsWith(1, 2, 3))).toEqual(["a", "b", "c"]);
+    expect(vi.mocked(log)).toHaveBeenCalledTimes(1);
+  });
+
+  it("works a volatile column's values out with the mods as they are when it sorts", () => {
+    let mods: ModsById = {};
+    const column = only(
+      { isSortable: true, isVolatile: true, calc: (mod) => (mods[mod.id] ? 1 : undefined) },
+      () => mods,
+    );
+    const rows = rowsWith(undefined, undefined);
+    expect(sortedIds(column, rows)).toEqual(["a", "b"]);
+
+    mods = { b: rows[1].mod };
+
+    expect(sortedIds(column, rows)).toEqual(["b", "a"]);
   });
 
   it("groups by the column's values, a mod with several in each, a falsy one in none", () => {

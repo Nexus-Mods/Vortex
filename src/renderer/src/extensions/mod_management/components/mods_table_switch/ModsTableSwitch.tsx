@@ -537,10 +537,10 @@ export const ModsTableSwitch = ({
 
   const groupTracking = useToolbarAnalytics(modsTableGroupToolbar(shownGrouping));
 
-  const isOrderedByRegistered = registered.columns.some(
-    ({ id }) => id === shownSort.columnId || id === shownGrouping,
-  );
-  const valuesRevision = useRegisteredValuesRevision(registered.textChanges, isOrderedByRegistered);
+  const orderedByRegistered = registered.columns
+    .filter(({ id }) => id === shownSort.columnId || id === shownGrouping)
+    .map(({ id }) => id);
+  const valuesRevision = useRegisteredValuesRevision(registered.textChanges, orderedByRegistered);
 
   const filteredMods = useMemo(
     () => filterMods({ mods: tableMods, filters, isEnabled, categories, memberships }),
