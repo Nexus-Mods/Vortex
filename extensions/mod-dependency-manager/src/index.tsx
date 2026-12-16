@@ -14,7 +14,7 @@ import {
   types,
   util,
 } from "@nexusmods/vortex-api";
-import { VortexModId } from "@vortex/shared";
+import { parseError, VortexModId } from "@vortex/shared";
 import Bluebird from "bluebird";
 import I18next, { WithT } from "i18next";
 import * as _ from "lodash";
@@ -836,9 +836,10 @@ function generateLoadOrder(api: types.IExtensionApi): Bluebird<void> {
       return Promise.resolve(sorted);
     })
     .catch((err) => {
-      if (!(err instanceof util.CycleError)) return;
+      const errorData = parseError(err).data;
+      if (errorData.kind !== "cycle-error") return;
 
-      updateCycles(api, err.cycles);
+      updateCycles(api, errorData.cycles);
       api.sendNotification({
         id: "mod-cycle-warning",
         type: "warning",
@@ -848,7 +849,7 @@ function generateLoadOrder(api: types.IExtensionApi): Bluebird<void> {
           {
             title: "Show",
             action: () => {
-              showCycles(api, err.cycles, gameMode);
+              showCycles(api, errorData.cycles, gameMode);
             },
           },
         ],
@@ -866,7 +867,7 @@ function generateLoadOrder(api: types.IExtensionApi): Bluebird<void> {
       loadOrderChanged();
     })
     .catch((err) => {
-      if (!(err instanceof util.CycleError)) return;
+      if (parseError(err).data.kind !== "cycle-error") return;
 
       api.sendNotification({
         id: "sorting-mods-failed",
