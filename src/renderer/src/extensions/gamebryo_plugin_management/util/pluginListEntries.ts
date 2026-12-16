@@ -14,3 +14,14 @@ export const pluginListText = (destinationPath: string, content: Uint8Array): st
   Buffer.from(content).toString(
     path.basename(destinationPath) === "plugins.txt" ? "latin1" : "utf8",
   );
+
+/** Whether a plugin list on disk holds other entries than its render; a header the game stamps doesn't count. */
+export const isPluginListOutsideChange = (
+  destinationPath: string,
+  onDisk: Uint8Array,
+  rendered: Uint8Array,
+): boolean =>
+  !sameEntries(
+    listEntriesOf(pluginListText(destinationPath, onDisk)),
+    listEntriesOf(pluginListText(destinationPath, rendered)),
+  );

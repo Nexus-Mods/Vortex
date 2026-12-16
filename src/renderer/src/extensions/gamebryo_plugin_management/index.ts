@@ -27,6 +27,7 @@ import { getSafe } from "../../util/storeHelper";
 import { batchDispatch, delay, setdefault } from "../../util/util";
 import { discoveryByGame } from "../gamemode_management/selectors";
 import { installPathForGame } from "../mod_management/selectors";
+import { sharedGeneratedFilesApplyCoordinator } from "../mod_management/util/generatedFilesApplyWriter";
 import {
   activeGameId,
   lastActiveProfileForGame,
@@ -81,7 +82,6 @@ import { handleSetPluginList } from "./util/onSetPluginList";
 import { makePluginConflictPrompt } from "./util/pluginFileConflict";
 import PluginHistory from "./util/PluginHistory";
 import { makeSetPluginLight } from "./util/pluginLight";
-import { makePluginListApplyWriter } from "./util/pluginListApplyWriter";
 import { pluginListContribution } from "./util/pluginListContribution";
 import PluginPersistor from "./util/PluginPersistor";
 import { copyIgnoringMissing, swapUserlistForProfile, userlistPaths } from "./util/profileUserlist";
@@ -470,7 +470,7 @@ function initPersistor(context: IExtensionContextExt) {
       () => context.api.store.getState().settings.plugins.autoSort,
     );
     pluginPersistor.setExternalChangeCallback(makePluginConflictPrompt(context.api));
-    pluginPersistor.setApplyWriter(makePluginListApplyWriter(context.api));
+    pluginPersistor.setApplyCoordinator(sharedGeneratedFilesApplyCoordinator(context.api));
   }
   if (userlistPersistor === undefined) {
     userlistPersistor = new UserlistPersistor("userlist", onError);

@@ -43,6 +43,7 @@ vi.mock("node:fs", async (importOriginal) => {
 
 import { settle } from "../../../test-utils/async";
 import { makeNodeFileError } from "../../../test-utils/builders";
+import { GeneratedFilesApplyCoordinator } from "../../mod_management/util/GeneratedFilesApplyCoordinator";
 import {
   GeneratedFilesWriteStatus,
   type GeneratedFilesWriteOutcome,
@@ -830,7 +831,12 @@ describe("PluginPersistor", () => {
       const onExternalChange = vi.fn(() => Promise.resolve<"keep" | "revert">("keep"));
       const made = await makePersistor(false, onError);
       made.setExternalChangeCallback(onExternalChange);
-      made.setApplyWriter({ writesThroughApply: () => writesThroughApply, requestWrite });
+      made.setApplyCoordinator(
+        new GeneratedFilesApplyCoordinator(
+          { writesThroughApply: () => writesThroughApply, requestWrite },
+          onError,
+        ),
+      );
       made.setKnownPlugins({ "old.esp": "Old.esp", "multi.esp": "Multi.esp" });
       await settleWrites(made);
       return { made, requestWrite, onError, onExternalChange };

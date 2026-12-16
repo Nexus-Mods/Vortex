@@ -6,29 +6,29 @@ vi.mock("../../../util/getVortexPath", () => ({ default: vi.fn(() => "/tmp") }))
 
 import { makeApplyDeployedGame, makeDeployedGame } from "../../../test-utils/deployedGame";
 import { test } from "../../../test-utils/harnessTest";
-import { registerDeployOrchestrator } from "../../mod_management/util/DeployOrchestrator";
-import { GeneratedFilesWriteStatus } from "../../mod_management/util/generatedFilesWrite";
-import { LockfileContributions } from "../../mod_management/util/lockfileContributions";
-import { makePluginListApplyWriter } from "./pluginListApplyWriter";
+import { registerDeployOrchestrator } from "./DeployOrchestrator";
+import { makeGeneratedFilesApplyWriter } from "./generatedFilesApplyWriter";
+import { GeneratedFilesWriteStatus } from "./generatedFilesWrite";
+import { LockfileContributions } from "./lockfileContributions";
 
-test("a game deployed through Apply has its plugin lists written through Apply", async () => {
+test("writes through Apply for a game deployed through Apply", async () => {
   const game = await makeApplyDeployedGame([]);
   registerDeployOrchestrator(game.api, new LockfileContributions());
 
-  expect(makePluginListApplyWriter(game.api).writesThroughApply(VortexGameId(game.gameId))).toBe(
-    true,
-  );
+  expect(
+    makeGeneratedFilesApplyWriter(game.api).writesThroughApply(VortexGameId(game.gameId)),
+  ).toBe(true);
 });
 
-test("a game deployed without Apply has its plugin lists written by the persistor", async () => {
+test("doesn't write through Apply for a game deployed without it", async () => {
   const game = await makeDeployedGame({ methodId: "hardlink_activator" });
 
-  expect(makePluginListApplyWriter(game.api).writesThroughApply(VortexGameId(game.gameId))).toBe(
-    false,
-  );
+  expect(
+    makeGeneratedFilesApplyWriter(game.api).writesThroughApply(VortexGameId(game.gameId)),
+  ).toBe(false);
 });
 
-test("a requested write of the plugin lists writes the game's generated files and tells whether it did", async () => {
+test("a requested write resolves how Apply's write ended", async () => {
   const game = await makeApplyDeployedGame([]);
   const orchestrator = registerDeployOrchestrator(game.api, new LockfileContributions());
   const written = { status: GeneratedFilesWriteStatus.Written };
@@ -36,7 +36,9 @@ test("a requested write of the plugin lists writes the game's generated files an
     .spyOn(orchestrator, "writeGeneratedFiles")
     .mockResolvedValue(written);
 
-  const outcome = await makePluginListApplyWriter(game.api).requestWrite(VortexGameId(game.gameId));
+  const outcome = await makeGeneratedFilesApplyWriter(game.api).requestWrite(
+    VortexGameId(game.gameId),
+  );
 
   expect(writeGeneratedFiles).toHaveBeenCalledWith(VortexGameId(game.gameId));
   expect(outcome).toEqual(written);

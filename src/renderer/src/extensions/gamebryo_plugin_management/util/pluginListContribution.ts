@@ -1,12 +1,11 @@
-import { readFile } from "node:fs/promises";
 import * as path from "node:path";
 
-import { getErrorCode, type VortexGameId } from "@vortex/shared";
+import type { VortexGameId } from "@vortex/shared";
 
-import { withFileRetry } from "../../../util/fileRetry";
-import type {
-  IGeneratedFile,
-  LockfileContribution,
+import {
+  filesOnDisk,
+  type IGeneratedFile,
+  type LockfileContribution,
 } from "../../mod_management/util/lockfileContributions";
 import { pluginPath } from "./gameSupport";
 
@@ -19,24 +18,8 @@ type RenderedPluginListsOf = (gameMode: VortexGameId) => IGeneratedFile[] | unde
  */
 export const pluginListContribution =
   (renderedPluginLists: RenderedPluginListsOf): LockfileContribution =>
-  async (_state, gameMode) => {
-    const rendered = renderedPluginLists(gameMode);
-    if (rendered !== undefined) {
-      return rendered;
-    }
-    const files: IGeneratedFile[] = [];
-    for (const fileName of ["loadorder.txt", "plugins.txt"]) {
-      const destinationPath = path.join(pluginPath(gameMode), fileName);
-      try {
-        files.push({
-          destinationPath,
-          content: await withFileRetry(() => readFile(destinationPath)),
-        });
-      } catch (err) {
-        if (getErrorCode(err) !== "ENOENT") {
-          throw err;
-        }
-      }
-    }
-    return files;
-  };
+  async (_state, gameMode) =>
+    renderedPluginLists(gameMode) ??
+    filesOnDisk(
+      ["loadorder.txt", "plugins.txt"].map((fileName) => path.join(pluginPath(gameMode), fileName)),
+    );
