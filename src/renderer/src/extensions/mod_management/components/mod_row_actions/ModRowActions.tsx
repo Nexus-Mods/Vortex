@@ -168,10 +168,12 @@ export const ModRowActions = memo(
 
     const installDescription = t("modsTable::rowActions::installDescription");
 
+    // Keyed apart, so the switch gets its own tooltip rather than one a press on Install closed.
     const toggle =
       onInstall === undefined && busy === undefined ? (
         <Tooltip
           closeOnPress={false}
+          key="switch"
           content={t(
             enabled ? "modsTable::rowActions::disableMod" : "modsTable::rowActions::enableMod",
           )}
@@ -189,6 +191,7 @@ export const ModRowActions = memo(
         // it stands in for, with the button in its middle, so its icon lines up with the
         // switches' centres, borderless spinner too.
         <Tooltip
+          key="install"
           {...(busy === undefined
             ? {
                 customContent: (

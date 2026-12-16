@@ -893,6 +893,34 @@ describe("ModsTableSwitch", () => {
       expect(await screen.findByRole("tooltip")).toBeInTheDocument();
     });
 
+    // Pressing Install closes its tooltip; the switch that replaces it once installed still opens.
+    it("says what a mod's switch will do once it's installed under the pointer", async () => {
+      const store = makeModsTableStore({
+        downloads: { a: { state: "finished" } },
+        mods: { a: {} },
+      });
+      const view = (mods: { [id: string]: IModWithState }) => (
+        <Provider store={store}>
+          <ModsTableSwitch legacy={<div />} mods={mods} onSetModsEnabled={vi.fn()} />
+        </Provider>
+      );
+      const { rerender } = render(view({ a: mod("a", "Alpha", false, { state: "downloaded" }) }));
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      await hoverRow(row);
+      // A bare press, as a mouse's: a click's focus would reopen the tooltip, which a mouse's doesn't.
+      fireEvent.pointerDown(
+        within(row).getByRole("button", { name: "modsTable::rowActions::installMod" }),
+      );
+
+      rerender(view({ a: mod("a", "Alpha", false, { state: "installed" }) }));
+      fireEvent.mouseMove(
+        within(row).getByRole("checkbox", { name: "modsTable::rowActions::enabled" }),
+      );
+
+      expect(await screen.findByText("modsTable::rowActions::enableMod")).toBeInTheDocument();
+    });
+
     const installButton = (row: HTMLElement) =>
       within(row).getByRole("button", { name: "modsTable::rowActions::installMod" });
 
