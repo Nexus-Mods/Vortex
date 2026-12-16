@@ -12,6 +12,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   HOVER_REFRESH_FLOOR,
@@ -24,8 +25,10 @@ import { Button } from "@/ui/components/button/Button";
 import { Icon, type IIconSource } from "@/ui/components/icon/Icon";
 import { getIconProps } from "@/ui/components/icon/utils/icon_props/iconProps.util";
 import { Image } from "@/ui/components/image/Image";
+import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { Typography } from "@/ui/components/typography/Typography";
 import { nxmMod } from "@/ui/icon-paths";
+import { formatShortCount } from "@/ui/utils/format_short_count/formatShortCount";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import Debouncer from "@/util/Debouncer";
 import { isCollectionModPresent } from "@/util/selectors";
@@ -68,6 +71,7 @@ export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTi
   onViewPage,
   className,
 }) => {
+  const { t } = useTranslation();
   const revision = collection.latestPublishedRevision;
 
   const [isHovered, setIsHovered] = useState(false);
@@ -171,9 +175,17 @@ export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTi
           </div>
 
           <div className="flex items-center gap-x-5 border-t border-stroke-weak pt-1.5">
-            <Stat icon={{ name: "thumb_up", filled: true }}>
-              {numeral(collection.endorsements).format("0 a")}
-            </Stat>
+            <Tooltip
+              content={t("Endorsements: {{total}}", {
+                total: numeral(collection.endorsements).format("0,0"),
+              })}
+            >
+              <div>
+                <Stat icon={{ name: "thumb_up", filled: true }}>
+                  {formatShortCount(collection.endorsements)}
+                </Stat>
+              </div>
+            </Tooltip>
 
             <Stat icon={{ name: "hard_drive", filled: true }}>
               {numeral(revision.totalSize).format("0.0 b")}
