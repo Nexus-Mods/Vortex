@@ -816,6 +816,20 @@ describe("ModsTableSwitch", () => {
       expect(screen.getByRole("tooltip")).toHaveTextContent("modsTable::rowActions::enableMod");
     });
 
+    // Pointing at the row first swaps its resting switch for the toolbar's, under the pointer.
+    it("says what a mod's switch will do when pointed at before its row", async () => {
+      renderUnsettled({ a: mod("a", "Alpha", true) });
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      const name = { name: "modsTable::rowActions::enabled" };
+      await userEvent.hover(within(row).getByRole("checkbox", name));
+      fireEvent.mouseMove(within(row).getByRole("checkbox", name));
+
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableMod",
+      );
+    });
+
     it("says what a group's switch will do, and updates once it's pressed", async () => {
       renderUnsettled({
         b: mod("b", "Beta", true),

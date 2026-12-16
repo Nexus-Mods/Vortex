@@ -147,6 +147,13 @@ export const Tooltip = ({
     }
   }
 
+  // Until it first opens or its trigger is pressed, see useHover's `move` below.
+  const [opensOnMove, setOpensOnMove] = useState(!open);
+
+  if (open && opensOnMove) {
+    setOpensOnMove(false);
+  }
+
   const arrowRef = useRef<SVGSVGElement>(null);
   const referenceRef = useRef<HTMLElement | null>(null);
 
@@ -231,8 +238,9 @@ export const Tooltip = ({
       delay: hoverDelay,
       enabled: !disabled,
       handleClose: interactive ? safePolygon({ blockPointerEvents: false }) : null,
-      // Enter only, or nudging the pointer reopens what Escape just dismissed.
-      move: false,
+      // A move opens it too at first, for a trigger mounted under a resting pointer, which sees
+      // no enter. Then enter only, or a nudge reopens what Escape or a press just closed.
+      move: opensOnMove,
     }),
     useFocus(context, { enabled: !disabled }),
     // Escape stays either way: a tooltip with no way to dismiss it is a trap.
@@ -257,7 +265,7 @@ export const Tooltip = ({
   const referenceProps = interactions.getReferenceProps({ ref: triggerRef, ...trigger.props });
 
   // Close on press, so the tooltip never sits over a menu or popover the same
-  // trigger opens. `move: false` keeps it closed until the pointer re-enters.
+  // trigger opens. With `move` off it stays closed until the pointer re-enters.
   const handlePointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     (
       referenceProps.onPointerDown as ((event: ReactPointerEvent<HTMLElement>) => void) | undefined
@@ -267,6 +275,7 @@ export const Tooltip = ({
       return;
     }
 
+    setOpensOnMove(false);
     setOpen(false, "reference-press");
   };
 

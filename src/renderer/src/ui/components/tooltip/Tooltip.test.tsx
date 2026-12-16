@@ -131,6 +131,36 @@ describe("Tooltip", () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
   });
 
+  it("stays dismissed when the pointer is nudged after Escape", async () => {
+    const { trigger } = renderComponent();
+    await userEvent.hover(trigger);
+    await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument());
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+
+    fireEvent.mouseMove(trigger);
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  // As one mounted under the pointer is, which sees no enter.
+  it("opens when the pointer moves on a trigger it never saw entered", async () => {
+    const { trigger } = renderComponent();
+
+    fireEvent.mouseMove(trigger);
+    await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument());
+  });
+
+  it("stays closed when the pointer moves after pressing a trigger it never saw entered", async () => {
+    const { trigger } = renderComponent();
+
+    fireEvent.pointerDown(trigger);
+    fireEvent.mouseMove(trigger);
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
   it("gives string content the tooltip's own padding and type styles", async () => {
     const { trigger } = renderComponent();
     await userEvent.hover(trigger);
