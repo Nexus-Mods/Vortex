@@ -29,6 +29,7 @@ import { Image } from "@/ui/components/image/Image";
 import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { Typography } from "@/ui/components/typography/Typography";
 import { nxmMod } from "@/ui/icon-paths";
+import { formatCount } from "@/ui/utils/format_count/formatCount";
 import { formatShortCount } from "@/ui/utils/format_short_count/formatShortCount";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import Debouncer from "@/util/Debouncer";
@@ -55,8 +56,8 @@ export interface ICollectionTileProps {
 }
 
 const Stat = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<"div"> & { icon: IIconSource }>(
-  ({ children, icon, ...props }, ref) => (
-    <div {...props} className="flex items-center gap-x-1" ref={ref}>
+  ({ children, className, icon, ...props }, ref) => (
+    <div {...props} className={joinClasses(["flex items-center gap-x-1", className])} ref={ref}>
       <Icon {...getIconProps(icon)} className="text-neutral-subdued" size="sm" />
 
       <Typography appearance="moderate" typographyType="body-sm">
@@ -74,7 +75,7 @@ export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTi
   onViewPage,
   className,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const revision = collection.latestPublishedRevision;
 
   const [isHovered, setIsHovered] = useState(false);
@@ -180,7 +181,7 @@ export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTi
           <div className="flex items-center gap-x-5 border-t border-stroke-weak pt-1.5">
             <Tooltip
               content={t("Endorsements: {{total}}", {
-                total: numeral(collection.endorsements).format("0,0"),
+                total: formatCount({ count: collection.endorsements, language: i18n.language }),
               })}
             >
               <Stat

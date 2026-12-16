@@ -29,13 +29,15 @@ vi.mock("@/extensions/nexus_integration/membership", () => ({
   HOVER_REFRESH_FLOOR: 5 * 60 * 1000,
 }));
 // Fills in `{{…}}`, which the shared stub leaves alone, so the tooltip shows the count.
+const { t, i18n } = vi.hoisted(() => ({
+  t: (key: string, options?: Record<string, string>) =>
+    key.replace(/{{(\w+)}}/g, (_, name: string) => options?.[name] ?? ""),
+  i18n: { language: "en" },
+}));
+
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useTranslation: () => {
-    const t = (key: string, options?: Record<string, string>) =>
-      key.replace(/{{(\w+)}}/g, (_, name: string) => options?.[name] ?? "");
-    return Object.assign([t, undefined, true], { t, i18n: undefined, ready: true });
-  },
+  useTranslation: () => Object.assign([t, undefined, true], { t, i18n, ready: true }),
 }));
 
 // --- Helpers ---
