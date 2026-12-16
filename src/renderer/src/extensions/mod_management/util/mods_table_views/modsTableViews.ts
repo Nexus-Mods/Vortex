@@ -480,7 +480,6 @@ export const sharedMods = (
   return { rows, collections: Array.from(collections.values()).sort((a, b) => a.localeCompare(b)) };
 };
 
-/** The groups to filter, and what by. */
 /** A group's mods that other groups of the same grouping have too, and those groups. */
 export interface IModsInOtherGroups {
   /** The group's mods that are in another group as well. */
@@ -521,6 +520,7 @@ export const modsInOtherGroups = (
   return { rows, groups: Array.from(names.values()).sort((a, b) => a.localeCompare(b)) };
 };
 
+/** The groups to filter, and what by. */
 export interface IFilterGroupsOptions {
   /** The table's groups for the filtered mods; undefined for a flat list. */
   groups: IModGroup[] | undefined;

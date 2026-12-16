@@ -154,7 +154,6 @@ describe("sortFields and groupFields", () => {
       "",
       [],
     ]);
-    expect(column.groupValueLabel).toBeUndefined();
   });
 
   it("groups by what the column's isGroupable function gives", () => {
@@ -188,6 +187,22 @@ describe("sortFields and groupFields", () => {
 
     expect(["a", "b"].map((key) => column.groupValueLabel(key))).toEqual(["a", "b"]);
     expect(vi.mocked(log)).toHaveBeenCalledTimes(1);
+  });
+
+  it("translates a group's name, from its groupName or else its key", () => {
+    const translate = ((key: string) => `t:${key}`) as unknown as TFunction;
+    const source = { values: new RegisteredValues(t), mods: () => ({}), t: translate };
+    const plain = groupFields({
+      ...source,
+      attribute: attribute({ isGroupable: true, calc: byExtra }),
+    });
+    const named = groupFields({
+      ...source,
+      attribute: attribute({ isGroupable: true, calc: byExtra, groupName: () => "Named" }),
+    });
+
+    expect(plain.groupValueLabel("Texture")).toBe("t:Texture");
+    expect(named.groupValueLabel("Texture")).toBe("t:Named");
   });
 
   it("names a group by the column's groupName, given the value itself", () => {

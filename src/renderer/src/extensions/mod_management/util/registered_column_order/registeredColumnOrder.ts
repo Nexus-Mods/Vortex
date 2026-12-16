@@ -158,27 +158,31 @@ export const groupFields = ({
     return key;
   };
 
+  /** A group's name, by `groupName` or else its key, before translating as the legacy table does. */
+  const nameOf = (key: string): string => {
+    if (!groupName) {
+      return key;
+    }
+    try {
+      const label: unknown = groupName(byKey.get(key) ?? key);
+      return typeof label === "string" ? label : key;
+    } catch (err) {
+      if (!nameFailed) {
+        nameFailed = true;
+        log("error", "failed to name an attribute's group", {
+          attribute: attribute.id,
+          error: getErrorMessageOrDefault(err),
+        });
+      }
+      return key;
+    }
+  };
+
   return {
     groupBy: ({ mod }) => {
       const value = valueOf(mod);
       return Array.isArray(value) ? value.map(keyOf) : keyOf(value);
     },
-    groupValueLabel:
-      groupName &&
-      ((key) => {
-        try {
-          const label: unknown = groupName(byKey.get(key) ?? key);
-          return typeof label === "string" ? label : key;
-        } catch (err) {
-          if (!nameFailed) {
-            nameFailed = true;
-            log("error", "failed to name an attribute's group", {
-              attribute: attribute.id,
-              error: getErrorMessageOrDefault(err),
-            });
-          }
-          return key;
-        }
-      }),
+    groupValueLabel: (key) => t(nameOf(key)),
   };
 };
