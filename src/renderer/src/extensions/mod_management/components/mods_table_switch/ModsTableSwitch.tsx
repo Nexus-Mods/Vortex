@@ -72,12 +72,14 @@ import { useModsTableView } from "../../hooks/use_mods_table_view/useModsTableVi
 import {
   RegisteredModsInputsProvider,
   useRegisteredModsColumns,
+  useRegisteredValuesRevision,
 } from "../../hooks/use_registered_mods_columns/useRegisteredModsColumns.hook";
 import { useRemoveMods } from "../../hooks/use_remove_mods/useRemoveMods.hook";
 import type { IModWithState } from "../../types/IModProps";
 import { filterMods, isFilteringMods } from "../../util/mods_table_filters/modsTableFilters";
 import {
   allModRows,
+  BY_NAME,
   filterGroups,
   type IModGroup,
   type IModRow,
@@ -525,15 +527,27 @@ export const ModsTableSwitch = ({
     columnIds,
   });
 
-  const groupTracking = useToolbarAnalytics(modsTableGroupToolbar(grouping));
-
   const { visibleColumns, toggles, groupable } = useModsTableColumns(allColumns, isColumnShown);
+
+  // A sort or grouping by a column gone or hidden, as with another game, falls back unsaved.
+  const shownSort = visibleColumns.some(({ id, sort: by }) => id === sort.columnId && !!by)
+    ? sort
+    : BY_NAME;
+  const shownGrouping = groupable.some(({ id }) => id === grouping) ? grouping : "none";
+
+  const groupTracking = useToolbarAnalytics(modsTableGroupToolbar(shownGrouping));
+
+  const isOrderedByRegistered = registered.columns.some(
+    ({ id }) => id === shownSort.columnId || id === shownGrouping,
+  );
+  const valuesRevision = useRegisteredValuesRevision(registered.textChanges, isOrderedByRegistered);
 
   const filteredMods = useMemo(
     () => filterMods({ mods: tableMods, filters, isEnabled, categories, memberships }),
     [categories, filters, isEnabled, memberships, tableMods],
   );
   const [rowCache] = useState(makeModRowCache);
+  // oxlint-disable react/exhaustive-deps -- anew as sorted or grouped-by values change
   const rowFor = useCallback(
     (mod: IModWithState) =>
       rowCache(mod, {
@@ -541,8 +555,9 @@ export const ModsTableSwitch = ({
         changing: changing.has(mod.id),
         alternatives: alternatives[mod.id],
       }),
-    [alternatives, changing, isEnabled, rowCache],
+    [alternatives, changing, isEnabled, rowCache, valuesRevision],
   );
+  // oxlint-enable react/exhaustive-deps
   const rowActionsLookup = useMemo(() => ({ actionsFor: rowActionsFor }), [rowActionsFor]);
   const allRows = useMemo(() => allModRows(tableMods, rowFor), [tableMods, rowFor]);
   useEffect(() => rowCache.forget(tableMods), [rowCache, tableMods]);
@@ -556,10 +571,17 @@ export const ModsTableSwitch = ({
     setSelected(new Set([...selected].filter((id) => !tableMods[id] || !!filteredMods[id])));
   }
 
-  const allGroups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t, rowFor);
+  const allGroups = useModsTableGroups(
+    filteredMods,
+    shownGrouping,
+    groupable,
+    memberships,
+    t,
+    rowFor,
+  );
   const groups = useMemo(
-    () => filterGroups({ groups: allGroups, grouping, filters }),
-    [allGroups, filters, grouping],
+    () => filterGroups({ groups: allGroups, grouping: shownGrouping, filters }),
+    [allGroups, filters, shownGrouping],
   );
 
   const { search, setSearch, changeSearch, isSearching, shownRows, shownGroups } =
@@ -591,7 +613,7 @@ export const ModsTableSwitch = ({
         <ModsTableGroupBy
           columns={groupable}
           disabled={groupingLocked}
-          grouping={grouping}
+          grouping={shownGrouping}
           onChange={setGrouping}
         />
 
@@ -725,7 +747,7 @@ export const ModsTableSwitch = ({
     },
     groupTracking,
     onMenuOpen: analytics.onMenuOpen,
-    sort,
+    sort: shownSort,
     onSortChange: setSort,
     collapsed,
     onCollapsedChange: setCollapsed,

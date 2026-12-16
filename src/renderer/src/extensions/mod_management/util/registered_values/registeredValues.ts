@@ -1,7 +1,7 @@
 import { getErrorMessageOrDefault, isPromiseLike } from "@vortex/shared";
 
 import type { ITableAttribute } from "@/types/ITableAttribute";
-import type { TFunction } from "@/util/i18n";
+import { getCurrentLanguage, type TFunction } from "@/util/i18n";
 import { log } from "@/util/log";
 
 import type { IModWithState } from "../../types/IModProps";
@@ -26,6 +26,20 @@ interface IEntry extends IRegisteredValue {
   /** The attribute's generation it was worked out in, which `invalidate` moves on. */
   generation: number;
 }
+
+/** A `calc` value as text, a date in the user's language; none for one that has no text to show. */
+export const valueText = (value: unknown): string | undefined => {
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  if (value instanceof Date) {
+    return value.toLocaleString(getCurrentLanguage());
+  }
+  if (Array.isArray(value)) {
+    return value.map(valueText).filter(Boolean).join(", ");
+  }
+  return undefined;
+};
 
 /** Logs an extension's failure for a cell, as the legacy table does, and carries on. */
 export const logAttributeFailure = (

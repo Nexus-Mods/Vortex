@@ -781,3 +781,21 @@ describe("useRegisteredModsColumns", () => {
     });
   });
 });
+
+describe("useRegisteredModsColumns sorting and grouping", () => {
+  beforeEach(() => {
+    registered.attributes = [];
+  });
+
+  it("gives a column its attribute's sort and grouping", () => {
+    registered.attributes = [
+      attribute({ isSortable: true, isGroupable: true, calc: (mod) => mod.attributes?.extra }),
+    ];
+
+    const [column] = renderRegistered().columns;
+
+    expect(column.sort).toBeInstanceOf(Function);
+    expect(column.isBlank).toBeInstanceOf(Function);
+    expect(column.groupBy(row({ attributes: { extra: "Meshes" } }))).toBe("Meshes");
+  });
+});

@@ -196,6 +196,32 @@ describe("groupMods by a column", () => {
     ]);
   });
 
+  it("puts a mod with several values in each of their groups, and one with none in no value", () => {
+    const content = {
+      id: "content",
+      header: "Content",
+      groupBy: ({ mod }: { mod: IModWithState }) =>
+        (mod.attributes?.content as string[] | undefined) ?? [],
+    };
+    const groups = groupMods(
+      {
+        a: mod("a", "Alpha", { attributes: { name: "Alpha", content: ["Meshes", "Textures"] } }),
+        b: mod("b", "Beta", { attributes: { name: "Beta", content: ["Textures", "Textures"] } }),
+        c: mod("c", "Gamma", { attributes: { name: "Gamma", content: [] } }),
+      },
+      "content",
+      t,
+      {},
+      content,
+    );
+
+    expect(groups.map(({ id, rows }) => [id, rows.map((row) => row.name)])).toEqual([
+      ["no-content", ["Gamma"]],
+      ["content:Meshes", ["Alpha"]],
+      ["content:Textures", ["Alpha", "Beta"]],
+    ]);
+  });
+
   it("leaves the mods ungrouped without the column it names", () => {
     expect(groupMods(CATEGORISED, "category", t, {})).toBeUndefined();
     expect(groupMods(CATEGORISED, "none", t, {}, category)).toBeUndefined();

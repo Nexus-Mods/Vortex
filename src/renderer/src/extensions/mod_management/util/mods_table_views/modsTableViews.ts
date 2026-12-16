@@ -94,8 +94,8 @@ export type ModsTableGrouping = string;
 export interface IModsTableGroupingColumn {
   id: string;
   header: string;
-  /** The value a row is grouped under, which keys its group; "" for none. */
-  groupBy: (row: IModRow) => string;
+  /** The values a row is grouped under, each keying a group; "" or [] for none. */
+  groupBy: (row: IModRow) => string | readonly string[];
   /** Values whose groups come first, in this order; the rest follow by name. */
   groupOrder?: readonly string[];
   /** The name a value's group shows, for values that are ids; the value itself, without one. */
@@ -372,7 +372,7 @@ const groupByAuthor = (
 
 /**
  * The mods with no value for the column first, then the mods by its values: those in its
- * `groupOrder` in that order, then the rest by name.
+ * `groupOrder` in that order, then the rest by name. A mod with several values is in each.
  */
 const groupByColumn = (
   mods: { [id: string]: IModWithState },
@@ -384,14 +384,17 @@ const groupByColumn = (
   const none: IModRow[] = [];
 
   installedMods(mods, rowFor).forEach((row) => {
-    const value = column.groupBy(row).trim();
+    const values = ([] as string[])
+      .concat(column.groupBy(row))
+      .map((value) => value.trim())
+      .filter(Boolean);
 
-    if (!value) {
+    if (!values.length) {
       none.push(row);
       return;
     }
 
-    addRow(byValue, value, row);
+    new Set(values).forEach((value) => addRow(byValue, value, row));
   });
 
   const order = column.groupOrder ?? [];

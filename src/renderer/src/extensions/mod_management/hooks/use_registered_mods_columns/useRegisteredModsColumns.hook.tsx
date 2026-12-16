@@ -20,7 +20,7 @@ import type { IState } from "@/types/IState";
 import type { ICustomProps, ITableAttribute } from "@/types/ITableAttribute";
 import { Icon } from "@/ui/components/icon/Icon";
 import { LegacyTitled } from "@/ui/components/tooltip/legacy_title_tooltips/LegacyTitleTooltips";
-import { getCurrentLanguage, preT, type TFunction } from "@/util/i18n";
+import { preT, type TFunction } from "@/util/i18n";
 import { activeGameId } from "@/util/selectors";
 
 import { ValueText } from "../../components/value_text/ValueText";
@@ -30,30 +30,18 @@ import {
   releaseExternalData,
 } from "../../util/external_data_listeners/externalDataListeners";
 import type { IModRow } from "../../util/mods_table_views/modsTableViews";
+import { groupFields, sortFields } from "../../util/registered_column_order/registeredColumnOrder";
 import {
   logAttributeFailure,
   type ModsById,
   RegisteredValues,
+  valueText,
 } from "../../util/registered_values/registeredValues";
 import { isShownAsRegistered } from "../../util/shown_as_registered/shownAsRegistered";
 import {
   DEFAULT_POSITION,
   type IModsTableColumn,
 } from "../use_mods_table_columns/useModsTableColumns.hook";
-
-/** A `calc` value as text, a date in the user's language; none for one that has no text to show. */
-export const valueText = (value: unknown): string | undefined => {
-  if (typeof value === "string" || typeof value === "number") {
-    return String(value);
-  }
-  if (value instanceof Date) {
-    return value.toLocaleString(getCurrentLanguage());
-  }
-  if (Array.isArray(value)) {
-    return value.map(valueText).filter(Boolean).join(", ");
-  }
-  return undefined;
-};
 
 /** A `calc` value as the legacy table's cell shows one, with true as a tick. */
 export const valueCell = (value: unknown, header: string): ReactNode => {
@@ -135,6 +123,16 @@ export const useRegisteredValues = (
   useSyncExternalStore(values.subscribe, values.revision);
   return mods.map((mod) => values.get(attribute, mod, all).value);
 };
+
+const NOT_LISTENING = () => () => undefined;
+const NO_REVISION = () => 0;
+
+/** Counts the values' changes while `listening`, for a sort or grouping by them to follow. */
+export const useRegisteredValuesRevision = (values: RegisteredValues, listening: boolean) =>
+  useSyncExternalStore(
+    listening ? values.subscribe : NOT_LISTENING,
+    listening ? values.revision : NO_REVISION,
+  );
 
 /** A cell's `calc` value, as {@link useRegisteredValue} works it out. */
 const RegisteredValue = ({ attribute, mod, header, values }: IRegisteredValueProps) =>
@@ -383,6 +381,8 @@ export const useRegisteredModsColumns = (
           isToggleable: canUserToggle(attribute),
           // Always one, so a column the user can't toggle takes its place too, not the front.
           position: attribute.position ?? DEFAULT_POSITION,
+          ...sortFields(attribute, values),
+          ...groupFields(attribute, values, t),
           // The value as text, as the legacy table's filter matches it; drawn or not.
           searchText:
             attribute.calc === undefined
