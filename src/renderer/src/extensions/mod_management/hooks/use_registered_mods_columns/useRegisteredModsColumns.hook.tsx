@@ -149,13 +149,18 @@ export const useRegisteredValuesRevision = (
     delivered.current = values.revisionOf(ids);
     return (onChange: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const unsubscribe = values.subscribe(() => {
+      const schedule = () => {
         timer ??= setTimeout(() => {
           timer = undefined;
           delivered.current = values.revisionOf(ids);
           onChange();
         }, REORDER_DELAY_MS);
-      });
+      };
+      const unsubscribe = values.subscribe(schedule);
+      // Values may have changed between the render and the subscription, unheard.
+      if (values.revisionOf(ids) !== delivered.current) {
+        schedule();
+      }
       return () => {
         clearTimeout(timer);
         unsubscribe();

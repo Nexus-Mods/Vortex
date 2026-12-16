@@ -164,14 +164,30 @@ describe("sortFields and groupFields", () => {
     expect(column.groupBy(rowsWith(2)[0])).toBe("games:2");
   });
 
-  it("leaves a mod ungrouped when the column's isGroupable function fails", () => {
+  it("leaves mods ungrouped when the column's isGroupable function fails, logging it once", () => {
+    vi.mocked(log).mockClear();
     const column = only({
       isGroupable: () => {
         throw new Error("broken");
       },
     });
 
-    expect(column.groupBy(row())).toBe("");
+    expect(rowsWith(1, 2, 3).map((each) => column.groupBy(each))).toEqual(["", "", ""]);
+    expect(vi.mocked(log)).toHaveBeenCalledTimes(1);
+  });
+
+  it("names groups by their keys when the column's groupName fails, logging it once", () => {
+    vi.mocked(log).mockClear();
+    const column = only({
+      isGroupable: true,
+      calc: byExtra,
+      groupName: () => {
+        throw new Error("broken");
+      },
+    });
+
+    expect(["a", "b"].map((key) => column.groupValueLabel(key))).toEqual(["a", "b"]);
+    expect(vi.mocked(log)).toHaveBeenCalledTimes(1);
   });
 
   it("names a group by the column's groupName, given the value itself", () => {

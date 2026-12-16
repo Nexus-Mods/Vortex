@@ -1,5 +1,5 @@
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import React, { type ReactNode } from "react";
+import React, { type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -829,6 +829,23 @@ describe("useRegisteredValuesRevision", () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(result.current).toBe(3);
     expect(renders).toBe(before + 1);
+    vi.useRealTimers();
+  });
+
+  it("catches up on changes between its render and its subscription", () => {
+    vi.useFakeTimers();
+    const values = new RegisteredValues(((key: string) => key) as unknown as TFunction);
+    const { result } = renderHook(() => {
+      const revision = useRegisteredValuesRevision(values, ["sorted"]);
+      // Before the commit subscribes, as a promise settling on mount would.
+      useState(() => values.invalidate("sorted"));
+      return revision;
+    });
+    expect(result.current).toBe(0);
+
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(result.current).toBe(1);
     vi.useRealTimers();
   });
 

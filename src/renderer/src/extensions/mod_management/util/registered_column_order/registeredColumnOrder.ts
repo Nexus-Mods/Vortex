@@ -131,6 +131,10 @@ export const groupFields = ({
     return {};
   }
 
+  // Only the first failure of each is logged, as a regroup asks again for every mod.
+  let groupFailed = false;
+  let nameFailed = false;
+
   const valueOf = (mod: IModWithState): unknown => {
     if (typeof isGroupable !== "function") {
       return values.get(attribute, mod, mods()).value;
@@ -138,7 +142,10 @@ export const groupFields = ({
     try {
       return isGroupable(mod, t);
     } catch (err) {
-      logAttributeFailure("failed to group by attribute", attribute, mod, err);
+      if (!groupFailed) {
+        groupFailed = true;
+        logAttributeFailure("failed to group by attribute", attribute, mod, err);
+      }
       return undefined;
     }
   };
@@ -163,10 +170,13 @@ export const groupFields = ({
           const label: unknown = groupName(byKey.get(key) ?? key);
           return typeof label === "string" ? label : key;
         } catch (err) {
-          log("error", "failed to name an attribute's group", {
-            attribute: attribute.id,
-            error: getErrorMessageOrDefault(err),
-          });
+          if (!nameFailed) {
+            nameFailed = true;
+            log("error", "failed to name an attribute's group", {
+              attribute: attribute.id,
+              error: getErrorMessageOrDefault(err),
+            });
+          }
           return key;
         }
       }),
