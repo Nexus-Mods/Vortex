@@ -383,4 +383,17 @@ describe("addDiscoveredTool", () => {
     });
     expect(result).toBe(input);
   });
+
+  it("treats an extension tool saved before the built-in flag existed as built-in when edited", () => {
+    const input = makeSettings({
+      gameId1: makeGame({ tools: { toolId1: makeDiscoveredTool({ custom: false }) } }),
+    });
+    const edited = settingsReducer.reducers.ADD_DISCOVERED_TOOL(input, {
+      gameId: "gameId1",
+      toolId: "toolId1",
+      result: makeDiscoveredTool({ custom: true, path: "edited path" }),
+      manual: true,
+    });
+    expect(edited.discovered.gameId1.tools.toolId1.builtIn).toBe(true);
+  });
 });

@@ -120,7 +120,8 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
     if (!payload.manual && _.isEqual(_.omit(old, ["builtIn"]), payload.result)) {
       return state;
     }
-    const builtIn = payload.result.custom !== true || old.builtIn === true;
+    // custom: false also covers records saved before the builtIn flag existed
+    const builtIn = payload.result.custom !== true || old.builtIn === true || old.custom === false;
 
     return {
       ...state,
