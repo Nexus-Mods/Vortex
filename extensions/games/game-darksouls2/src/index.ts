@@ -1,6 +1,6 @@
 import path from "path";
 
-import { log, util, VortexGameId } from "@nexusmods/vortex-api";
+import { GameStoreId, log, util, VortexGameId } from "@nexusmods/vortex-api";
 import type { types } from "@nexusmods/vortex-api";
 
 import {
@@ -67,14 +67,16 @@ class DarkSouls2 implements types.IGame {
   }
 
   public queryPath() {
-    return util.GameStoreHelper.findByAppId(["236430", "335300"], "steam").then((game) => {
-      if (game.appid === "335300") {
-        this.details = {
-          steamAppId: game.appid,
-        };
-      }
-      return game.gamePath;
-    });
+    return util.GameStoreHelper.findByAppId(["236430", "335300"], GameStoreId.Steam).then(
+      (game) => {
+        if (game.appid === "335300") {
+          this.details = {
+            steamAppId: game.appid,
+          };
+        }
+        return game.gamePath;
+      },
+    );
   }
 
   /**

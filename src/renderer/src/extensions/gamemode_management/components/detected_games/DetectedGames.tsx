@@ -1,3 +1,4 @@
+import type { GameStoreId } from "@vortex/shared";
 import React, { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
@@ -30,7 +31,7 @@ interface IDetectedGamesProps {
   games: IGameStored[];
   count: string;
   /** The store each game was detected on, by internal id, for its tile to name. */
-  detectedStores?: Record<string, string>;
+  detectedStores?: Record<string, GameStoreId>;
   /** Internal ids of the caller's favourite games; they lead every sort. */
   favourites?: string[];
   filtering: boolean;
