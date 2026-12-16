@@ -6,8 +6,9 @@ import { type ICollection } from "@nexusmods/nexus-api";
  */
 import numeral from "numeral";
 import React, {
+  type ComponentPropsWithoutRef,
   type ComponentType,
-  type PropsWithChildren,
+  forwardRef,
   useCallback,
   useEffect,
   useState,
@@ -53,14 +54,16 @@ export interface ICollectionTileProps {
   className?: string;
 }
 
-const Stat = ({ children, icon }: PropsWithChildren<{ icon: IIconSource }>) => (
-  <div className="flex items-center gap-x-1">
-    <Icon {...getIconProps(icon)} className="text-neutral-subdued" size="sm" />
+const Stat = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<"div"> & { icon: IIconSource }>(
+  ({ children, icon, ...props }, ref) => (
+    <div {...props} className="flex items-center gap-x-1" ref={ref}>
+      <Icon {...getIconProps(icon)} className="text-neutral-subdued" size="sm" />
 
-    <Typography appearance="moderate" typographyType="body-sm">
-      {children}
-    </Typography>
-  </div>
+      <Typography appearance="moderate" typographyType="body-sm">
+        {children}
+      </Typography>
+    </div>
+  ),
 );
 
 export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTileProps>> = ({
@@ -180,11 +183,12 @@ export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTi
                 total: numeral(collection.endorsements).format("0,0"),
               })}
             >
-              <div data-testid="collection-tile-endorsements">
-                <Stat icon={{ name: "thumb_up", filled: true }}>
-                  {formatShortCount(collection.endorsements)}
-                </Stat>
-              </div>
+              <Stat
+                data-testid="collection-tile-endorsements"
+                icon={{ name: "thumb_up", filled: true }}
+              >
+                {formatShortCount(collection.endorsements)}
+              </Stat>
             </Tooltip>
 
             <Stat icon={{ name: "hard_drive", filled: true }}>
