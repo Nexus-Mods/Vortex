@@ -5,6 +5,11 @@ Project and coding documentation. To set up and build Vortex, start with
 [CODESTYLE.md](../CODESTYLE.md). Agents should also read
 [AGENTS.md](../AGENTS.md).
 
+## AuraForge
+
+- [auraforge-status.md](auraforge-status.md) - What works in the fork, how to run guarded development checks and what still needs live acceptance.
+- [auraforge-phase-3.md](auraforge-phase-3.md) - How the desktop redesign is sequenced, which interactions to preserve and how to review each milestone.
+
 ## Start here
 
 - [repo-layout.md](repo-layout.md) - Where everything lives, and where to start for a given change

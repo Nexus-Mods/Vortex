@@ -5,6 +5,7 @@ import {
   getErrorMessageOrDefault,
   unknownToError,
   VortexError,
+  VortexGameId,
 } from "@vortex/shared";
 import * as _ from "lodash";
 import type { RuleType } from "modmeta-db";
@@ -13,6 +14,8 @@ import { startActivity, stopActivity } from "../../actions/session";
 import type { IDialogResult } from "../../types/IDialog";
 import type { IExtensionApi } from "../../types/IExtensionContext";
 import type { IModTable, IProfile, IState } from "../../types/IState";
+import getVortexPath from "../../util/getVortexPath";
+import { capture, finish, linkOperation, unlinkOperation, verifyRemoval, type RecoveryBatch } from "../history_management/recoveryStore";
 import { getApplication } from "../../util/application";
 import {
   DataInvalid,
@@ -29,7 +32,7 @@ import { showError } from "../../util/message";
 import { downloadPathForGame } from "../../util/selectors";
 import { knownGames } from "../../util/selectors";
 import { getSafe } from "../../util/storeHelper";
-import { batchDispatch, makeQueue, truthy } from "../../util/util";
+import { makeQueue, truthy } from "../../util/util";
 import { emitModRemoved } from "../analytics/mixpanel/modChangeAnalytics";
 import type { IDownload } from "../download_management/types/IDownload";
 import getDownloadGames from "../download_management/util/getDownloadGames";
@@ -822,20 +825,6 @@ export function onRemoveMods(
 
   const profileId = state.settings.profiles.lastActiveProfile[gameId];
 
-  // is it even a plausible scenario that there is no profile active?
-  if (profileId !== undefined) {
-    // Disable automatic deployment if it's active, a deployment
-    //  event will occur once the mods have been successfully removed
-    //  anyway.
-    setModsEnabled(api, profileId, modIds, false, {
-      installed: options?.incomplete,
-      allowAutoDeploy: false,
-      willBeReplaced: options?.willBeReplaced,
-      // this disable is a mechanical step of removal; the removal itself is tracked separately.
-      skipStateChangeEvent: true,
-    });
-  }
-
   // undeploy mods, otherwise we'd leave orphaned links in the game directory
   const installationPath = installPathForGame(state, gameId);
 
@@ -853,67 +842,80 @@ export function onRemoveMods(
 
   store.dispatch(startActivity("mods", `removing_${modIds[0]}`));
 
-  api
-    .emitAndAwait(
-      "will-remove-mods",
-      gameId,
-      removeMods.map((mod) => mod.id),
-      options,
-    )
+  let backup: RecoveryBatch | undefined;
+  const recoveryRoot = path.join(getVortexPath("userData"), "Recovery");
+  const prepare = async () => {
+    const installed = removeMods.filter(mod => mod.state === "installed" && mod.installationPath);
+    if (!options?.incomplete && installed.length > 0) {
+      const profiles = Object.values(state.persistent.profiles ?? {}).filter(p => p.gameId === gameId);
+      backup = await capture(recoveryRoot, installationPath, VortexGameId(gameId),
+        installed.map(mod => ({
+          mod,
+          enabledIn: profiles.filter(p => p.modState?.[mod.id]?.enabled).map(p => p.id),
+        })), !!options?.willBeReplaced);
+      if (options?.expectedRecoveryDigest && backup.items[0]?.digest !== options.expectedRecoveryDigest) {
+        throw new Error("The current files changed before rollback. Nothing was removed.");
+      }
+      const current = api.getState();
+      if (installPathForGame(current, gameId) !== installationPath ||
+          installed.some(mod => current.persistent.mods[gameId]?.[mod.id] !== mods[mod.id])) {
+        throw new Error("Mod or staging settings changed during backup. Try again.");
+      }
+    }
+    if (backup) linkOperation(gameId, backup.items.map(item => item.mod.id), backup.id);
+    // is it even a plausible scenario that there is no profile active?
+    if (profileId !== undefined) {
+      // Disable automatic deployment if it's active, a deployment
+      //  event will occur once the mods have been successfully removed
+      //  anyway.
+      setModsEnabled(api, profileId, modIds, false, {
+        installed: options?.incomplete,
+        allowAutoDeploy: false,
+        willBeReplaced: options?.willBeReplaced,
+        // this disable is a mechanical step of removal; the removal itself is tracked separately.
+        skipStateChangeEvent: true,
+      });
+    }
+    await api.emitAndAwait("will-remove-mods", gameId, removeMods.map(mod => mod.id), options);
+  };
+
+  return prepare()
     .then(() => undeployMods(api, activators, gameId, removeMods))
-    .then(() => {
-      let completedCount = 0;
-      const totalCount = removeMods.length;
-      let batched = [];
-      return Promise.all(
-        removeMods.map(async (mod: IMod) => {
-          const forwardOptions = { ...(options || {}), modData: { ...mod } };
-          try {
-            await api.emitAndAwait("will-remove-mod", gameId, mod.id, forwardOptions);
-            if (truthy(mod) && truthy(mod.installationPath)) {
-              const fullModPath = path.join(installationPath, mod.installationPath);
-              log("debug", "removing files for mod", {
-                game: gameId,
-                mod: mod.id,
-              });
-              await fs.removeAsync(fullModPath).catch((err) => {
-                if (err.code !== "ENOENT") {
-                  throw err;
-                }
-              });
-            }
-            await api.emitAndAwait("did-remove-mod", gameId, mod.id, forwardOptions);
-
-            // Tell the deployment flow this removal is expected, so the
-            // next external-changes scan auto-resolves the now-srcdeleted
-            // manifest entries instead of surfacing a confusing dialog.
-            installManager.markRecentRemoval(mod.installationPath);
-
-            batched.push(removeMod(gameId, mod.id));
-            if (batched.length >= 10 || completedCount + 1 === totalCount) {
-              batchDispatch(store, batched);
-              batched = [];
-            }
-
-            emitModRemoved(
-              api,
-              mod,
-              options?.reason ?? "user_manual",
-              options?.willBeReplaced ?? false,
-            );
-
-            // Update progress after successful removal
-            completedCount++;
-            options?.progressCB?.(completedCount, totalCount, modName(mod));
-          } catch (error) {
-            log("error", "Failed to remove mod", {
-              game: gameId,
-              mod: mod.id,
-              error: getErrorMessageOrDefault(error),
-            });
-          }
-        }),
-      );
+    .then(async () => {
+      let completed = 0;
+      for (const mod of removeMods) {
+        const forwardOptions = { ...(options || {}), modData: { ...mod } };
+        await api.emitAndAwait("will-remove-mod", gameId, mod.id, forwardOptions);
+        if (mod.installationPath) {
+          if (backup) await verifyRemoval(backup, mod, installationPath);
+          await fs.removeAsync(path.join(installationPath, mod.installationPath)).catch((err) => {
+            if (err.code !== "ENOENT") throw err;
+          });
+        }
+        await api.emitAndAwait("did-remove-mod", gameId, mod.id, forwardOptions);
+        installManager.markRecentRemoval(mod.installationPath);
+        store.dispatch(removeMod(gameId, mod.id));
+        emitModRemoved(api, mod, options?.reason ?? "user_manual", options?.willBeReplaced ?? false);
+        options?.progressCB?.(++completed, removeMods.length, modName(mod));
+      }
+    })
+    .then(async () => {
+      if (backup) {
+        unlinkOperation(backup.id);
+        await finish(recoveryRoot, backup.id, true);
+        options?.recoveryReady?.(backup.id);
+        api.ext.addToHistory?.("mods", {
+          type: "recovery-batch", gameId,
+          data: { recoveryId: backup.id, name: backup.items.map(item => modName(item.mod)).join(", "),
+            replacement: backup.replacement },
+        });
+      }
+    }, async (error: unknown) => {
+      if (backup) {
+        unlinkOperation(backup.id);
+        await finish(recoveryRoot, backup.id, false);
+      }
+      throw error;
     })
     .then(() => {
       if (callback !== undefined) {
@@ -939,6 +941,7 @@ export function onRemoveMods(
       }
     })
     .finally(() => {
+      if (backup && typeof window !== "undefined") window.dispatchEvent(new Event("auraforge-recovery"));
       log("debug", "done removing mods", { game: gameId, mods: modIds });
       store.dispatch(stopActivity("mods", `removing_${modIds[0]}`));
       return api.emitAndAwait("did-remove-mods", gameId, removeMods);

@@ -1,6 +1,6 @@
 {
   "$schema": "https://github.com/electron-userland/electron-builder/raw/refs/tags/v24.13.3/packages/app-builder-lib/scheme.json",
-  "appId": "com.nexusmods.vortex",
+  "appId": "io.auraforge.manager",
   "includeSubNodeModules": false,
   "directories": {
     "buildResources": "./nsis",
@@ -8,32 +8,8 @@
     "output": "../../../dist"
   },
   "win": {
-    "target": "nsis",
-    "icon": "nsis/icon.ico",
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "Nexus-Mods",
-        "repo": "Vortex",
-        "private": false
-      }
-    ],
-    "publisherName": ["Black Tree Gaming Limited", "Black Tree Gaming Ltd"],
-    "signingHashAlgorithms": ["sha256"],
-    "rfc3161TimeStampServer": "http://timestamp.comodoca.com/rfc3161",
-    "timeStampServer": "http://timestamp.comodoca.com"
-  },
-  "nsis": {
-    "perMachine": true,
-    "runAfterFinish": true,
-    "menuCategory": false,
-    "oneClick": false,
-    "allowToChangeInstallationDirectory": true,
-    "uninstallDisplayName": "${productName}",
-    "include": "./nsis/installer.nsh",
-    "artifactName": "vortex-setup-${version}.${ext}",
-    "installerIcon": "nsis/icon.ico",
-    "installerHeaderIcon": "nsis/icon.ico"
+    "target": "dir",
+    "publish": null
   },
   "linux": {
     "target": ["zip"],
@@ -41,8 +17,7 @@
     "category": "Network;Development;Game;",
     "synopsis": "Mod Manager",
     "description": "The elegant, powerful, and open-source mod manager from Nexus Mods.",
-    "maintainer": "Black Tree Gaming Ltd. <support@nexusmods.com> (https://www.nexusmods.com/)",
-    "mimeTypes": ["x-scheme-handler/nxm"]
+    "maintainer": "Black Tree Gaming Ltd. <support@nexusmods.com> (https://www.nexusmods.com/)"
   },
   "extraResources": [
     "./temp/VC_redist.x64.exe",
@@ -80,5 +55,6 @@
     "duckdb-extensions"
   ],
   "buildDependenciesFromSource": false,
-  "npmRebuild": false
+  "npmRebuild": false,
+  "productName": "AuraForge"
 }

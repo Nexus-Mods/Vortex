@@ -1,16 +1,7 @@
-import LazyComponent from "../../controls/LazyComponent";
 import type { IExtensionContext } from "../../types/IExtensionContext";
-import {} from "./SettingsVortex";
 
-function init(context: IExtensionContext): boolean {
-  context.registerSettings(
-    "Vortex",
-    LazyComponent(() => require("./SettingsVortex")),
-    undefined,
-    undefined,
-    50,
-  );
-
+function init(_context: IExtensionContext): boolean {
+  // Portable storage has no per-user or shared mode.
   return true;
 }
 

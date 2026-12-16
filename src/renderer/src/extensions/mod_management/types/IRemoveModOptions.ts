@@ -2,6 +2,8 @@ import type { ModChangeReason } from "../../analytics/mixpanel/MixpanelEvents";
 import type { IMod } from "./IMod";
 
 export interface IRemoveModOptions {
+  recoveryReady?: (id: string) => void;
+  expectedRecoveryDigest?: string;
   // if true will not raise any notifications/toasts
   silent?: boolean;
 

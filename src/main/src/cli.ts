@@ -154,7 +154,7 @@ function collect(value: string, prev: string[]): string[] {
 }
 
 function getStartupSettingsPath(): string {
-  return path.join(getVortexPath("appData"), app.name, "startup.json");
+  return path.join(getVortexPath("userData"), "startup.json");
 }
 
 export function getStartupSettings(): IParameters {
@@ -202,7 +202,7 @@ export function parseCommandline(argv: string[], electronIsShitHack: boolean): I
   }
 
   const commandLine = program
-    .command("Vortex")
+    .command("AuraForge")
     .version(version)
     .option(
       "-d, --download <url>",
@@ -231,11 +231,6 @@ export function parseCommandline(argv: string[], electronIsShitHack: boolean): I
       assign,
     )
     .option("--del <path>", "Remove a value in state", collect)
-    .option(
-      "--user-data <path>",
-      "Starts Vortex with a custom directory for the user data. " +
-        "Only use if you know what you're doing.",
-    )
     .option("--start-minimized", "Starts Vortex in the task bar")
     .option("--game <game id>", "Starts Vortex with a different game enabled")
     .option(
@@ -249,11 +244,6 @@ export function parseCommandline(argv: string[], electronIsShitHack: boolean): I
       "--merge <path>",
       "Merge a state backup. Unlike restore, the content of the specified " +
         "state file will be merged into the existing state.",
-    )
-    .option(
-      "--shared",
-      "Used in conjunction with set, get or del, this will access the database" +
-        "in the shared location instead of the per-user one",
     )
     .option(
       "--max-memory <size in MB>",

@@ -1,4 +1,4 @@
-import { mkdirSync, statSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { readFile, writeFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -23,7 +23,6 @@ import { app, dialog, ipcMain, protocol, shell } from "electron";
 import contextMenu from "electron-context-menu";
 import isAdmin from "is-admin";
 import * as _ from "lodash";
-import permissions from "permissions";
 import * as semver from "semver";
 import uuidpkg from "uuid";
 const { v4: uuidv4 } = uuidpkg;
@@ -40,7 +39,7 @@ import { validateFiles } from "./fileValidation";
 import { getVortexPath, setVortexPath } from "./getVortexPath";
 import { shutdownHashWorker } from "./hash/host";
 import { betterIpcMain } from "./ipc";
-import { log, setupLogging, changeLogPath } from "./logging";
+import { log, setupLogging } from "./logging";
 import MainWindow from "./MainWindow";
 import { ReloadBudget } from "./reloadBudget";
 import SplashScreen from "./SplashScreen";
@@ -288,18 +287,7 @@ class Application {
     });
 
     const onReady = () => {
-      const vortexPath = process.env.NODE_ENV === "development" ? "vortex_devel" : "vortex";
-
-      // if userData specified, use it
-      let userData =
-        args.userData ??
-        // (only on windows) use ProgramData from environment
-        (args.shared && process.platform === "win32" && process.env.ProgramData !== undefined
-          ? path.join(process.env.ProgramData, "vortex")
-          : // this allows the development build to access data from the
-            // production version and vice versa
-            path.resolve(app.getPath("userData"), "..", vortexPath));
-      userData = path.join(userData, currentStatePath);
+      const userData = path.join(this.mBasePath, currentStatePath);
 
       // handle nxm:// internally
       protocol.registerHttpProtocol("nxm", (request) => {
@@ -893,29 +881,6 @@ class Application {
     return budget.allow();
   }
 
-  private multiUserPath() {
-    if (process.platform === "win32" && process.env.ProgramData !== undefined) {
-      const muPath = path.join(process.env.ProgramData, "vortex");
-      try {
-        mkdirSync(muPath, { recursive: true });
-      } catch (err) {
-        const code = getErrorCode(err);
-        // not sure why this would happen, ensureDir isn't supposed to report a problem if
-        // the directory exists, but there was a single report of EEXIST in this place.
-        // Probably a bug related to the filesystem used in C:\ProgramData, we had similar
-        // problems with OneDrive paths
-        if (code !== "EEXIST") {
-          throw err;
-        }
-      }
-
-      return muPath;
-    } else {
-      log("error", "Multi-User mode not implemented outside windows");
-      return app.getPath("userData");
-    }
-  }
-
   /**
    * Set up persistence system for the main process.
    * In the new architecture, main process only handles persistence - renderer owns the Redux store.
@@ -949,120 +914,12 @@ class Application {
     try {
       this.mLevelPersistors.push(levelPersistor);
 
-      // 2. Read user settings to check multi-user mode
-      const baseSubPersistor = new SubPersistor(levelPersistor, "user");
-      let multiUser = false;
-      try {
-        const multiUserStr = await baseSubPersistor.getItem(["multiUser"]);
-        multiUser = multiUserStr ? Boolean(JSON.parse(multiUserStr)) : false;
-      } catch {
-        multiUser = false;
-      }
-
-      // 2b. If the per-user DB says multiUser is enabled, verify against
-      //     the shared DB before committing to shared mode.
-      //
-      //     The multiUser flag is read from the per-user DB at startup but
-      //     written to whichever DB is active.  When the user toggles back
-      //     to "per-user" while running in shared mode, only the shared DB
-      //     receives the update.  We peek at the shared DB here — before
-      //     any side-effects — so we can honour that change immediately
-      //     without needing a second restart.
-      //
-      //     If the shared DB doesn't have the key yet (first launch in
-      //     shared mode), we seed it with `true` so the settings UI
-      //     dropdown renders the correct value after hydration.
-      let seedMultiUser = false;
-      if (multiUser) {
-        const sharedPath = this.multiUserPath();
-        const sharedStatePath = path.join(sharedPath, currentStatePath);
-        try {
-          const tempPersistor = await LevelPersist.create(sharedStatePath, undefined, false);
-          try {
-            const sharedSub = new SubPersistor(tempPersistor, "user");
-            const val = await sharedSub.getItem(["multiUser"]);
-            if (!JSON.parse(val)) {
-              // User toggled back to per-user while in shared mode
-              log("info", "shared database has multiUser disabled, reverting to per-user");
-              multiUser = false;
-              await baseSubPersistor.setItem(["multiUser"], JSON.stringify(false));
-              // Remove the stale flag from the shared DB so it doesn't
-              // block future switches back to shared mode
-              await sharedSub.removeItem(["multiUser"]);
-            }
-          } catch (err: unknown) {
-            // Key not found — first launch in shared mode.
-            // We'll seed the value after the shared DB is set up as the
-            // active persistor so hydration picks it up.
-            if (unknownToError(err).name === "NotFoundError") {
-              seedMultiUser = true;
-            }
-          } finally {
-            // Always close the temporary connection — the main code path
-            // will create its own LevelPersist if we stay in shared mode
-            await tempPersistor.close();
-          }
-        } catch {
-          // Shared DB doesn't exist yet — will be created below
-          seedMultiUser = true;
-        }
-      }
-
-      // 3. Determine data path
-      let dataPath = app.getPath("userData");
-      if (this.mArgs.userData !== undefined) {
-        dataPath = this.mArgs.userData;
-      } else if (multiUser) {
-        dataPath = this.multiUserPath();
-      }
-      setVortexPath("userData", dataPath);
-      this.mBasePath = dataPath;
-
-      let created = false;
-      try {
-        statSync(dataPath);
-      } catch {
-        mkdirSync(dataPath, { recursive: true });
-        created = true;
-      }
-      if (multiUser && created) {
-        permissions
-          .allow(dataPath, "group", "rwx")
-          .catch((err) => log("error", `failed to set permissions on ${dataPath}`, err));
-      }
-      mkdirSync(path.join(dataPath, "temp"), { recursive: true });
-
-      log("info", `using ${dataPath} as the storage directory`);
-
-      // 4. If multi-user or custom userData, create new LevelPersist for actual data path
-      let finalPersistor = levelPersistor;
-      if (multiUser || this.mArgs.userData !== undefined) {
-        log("info", "all further logging will happen in", path.join(dataPath, "vortex.log"));
-        changeLogPath(dataPath);
-        log("info", "--------------------------");
-        log("info", "Vortex Version", app.getVersion());
-
-        const newLevelPersistor = await LevelPersist.create(
-          path.join(dataPath, currentStatePath),
-          undefined,
-          repair ?? false,
-        );
-        this.mLevelPersistors.push(newLevelPersistor);
-        finalPersistor = newLevelPersistor;
-
-        // Seed the multiUser flag into the shared DB so the settings
-        // dropdown renders correctly after hydration
-        if (seedMultiUser) {
-          const sharedSub = new SubPersistor(newLevelPersistor, "user");
-          await sharedSub.setItem(["multiUser"], JSON.stringify(true));
-        }
-      }
-
+      // Portable mode always uses the adjacent database, even after importing old settings.
       // 5. Restore or merge state backup if requested
       if (this.mArgs.restore !== undefined) {
-        await this.importBackup(finalPersistor, this.mArgs.restore, true);
+        await this.importBackup(levelPersistor, this.mArgs.restore, true);
       } else if (this.mArgs.merge !== undefined) {
-        await this.importBackup(finalPersistor, this.mArgs.merge, false);
+        await this.importBackup(levelPersistor, this.mArgs.merge, false);
       }
 
       // 5b. Self-heal keys clobbered into non-UTF-8 bytes (LAZ-788). Such keys
@@ -1070,7 +927,7 @@ class Application {
       // the state-corruption dialog on every launch. Do this before hydration so
       // the renderer never sees them. Best-effort — never block startup on it.
       try {
-        await healInvalidKeys(finalPersistor);
+        await healInvalidKeys(levelPersistor);
       } catch (err) {
         log("warn", "state heal failed", {
           error: getErrorMessageOrDefault(err),
@@ -1079,7 +936,7 @@ class Application {
 
       // 6. Initialize the IPC-based persistence system
       log("debug", "initializing main persistence system");
-      initMainPersistence(finalPersistor);
+      initMainPersistence(levelPersistor);
 
       // 6. Register core hives - these will be loaded for hydration
       await Promise.all([

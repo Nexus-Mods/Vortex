@@ -5,8 +5,10 @@ import { rolldown } from "rolldown";
 
 import { createConfig, mainOutputDirectory } from "../../rolldown.base.mjs";
 
+import { buildPortable } from "./build-portable.mjs";
+
 const INPUT = path.resolve(import.meta.dirname, "src", "main.ts");
-const OUTPUT = path.join(mainOutputDirectory, "main.cjs");
+const OUTPUT = path.join(mainOutputDirectory, "application.cjs");
 
 const config = createConfig(INPUT, OUTPUT, "cjs", [], (id) => {
   if (id.startsWith(".")) return false;
@@ -17,6 +19,8 @@ const config = createConfig(INPUT, OUTPUT, "cjs", [], (id) => {
 
 const bundle = await rolldown(config);
 await bundle.write(config.output);
+await bundle.close();
+await buildPortable(true);
 
 // Each worker_thread bundles to a standalone CJS entry next to main.cjs, spawned
 // by its host. They share one external policy: bundle relative/local sources,
@@ -36,6 +40,7 @@ async function bundleWorker(inputRelPath, outputName) {
   );
   const bundle = await rolldown(config);
   await bundle.write(config.output);
+  await bundle.close();
 }
 
 // bsdiff patch worker (src/main/src/bsdiff/host.ts). hdiffz.wasm is copied

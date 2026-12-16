@@ -3,6 +3,7 @@ export interface IHistoryEvent {
   data: any;
   gameId: string;
   reverted?: boolean;
+  expired?: boolean;
   id?: string;
   timestamp?: number;
 }

@@ -17,7 +17,6 @@ import { Picker } from "@/ui/components/picker/Picker";
 import { Typography } from "@/ui/components/typography/Typography";
 import { relaunch } from "@/util/commandLine";
 import { log } from "@/util/log";
-import { getPreloadApi } from "@/util/preloadAccess";
 import { useReduceMotion } from "@/util/reduceMotion";
 
 import { displayBcp47, isValidBcp47 } from "../../bcp47";
@@ -30,8 +29,6 @@ import {
   setAutoDeployment,
   setAutoEnable,
   setAutoInstall,
-  setAutoStart,
-  setStartMinimized,
 } from "./actions/automation";
 import {
   setAlwaysCompactHeaders,
@@ -91,8 +88,6 @@ export function SettingsInterfaceForm(props: IFormProps) {
   const autoDeployment = useSelector((state: IState) => state.settings.automation.deploy);
   const autoInstall = useSelector((state: IState) => state.settings.automation.install);
   const autoEnable = useSelector((state: IState) => state.settings.automation.enable);
-  const autoStart = useSelector((state: IState) => state.settings.automation.start);
-  const startMinimized = useSelector((state: IState) => state.settings.automation.minimized);
   const customTitlebar = useSelector((state: IState) => state.settings.window.customTitlebar);
   const useModernLayout = useSelector((state: IState) => state.settings.window.useModernLayout);
   const suppressedNotifications = useSelector(
@@ -177,35 +172,6 @@ export function SettingsInterfaceForm(props: IFormProps) {
     }
   };
 
-  const toggleAutoStart = () => {
-    const startOnBoot = !autoStart === true;
-    dispatch(setAutoStart(startOnBoot));
-    if (!startOnBoot) {
-      // We only want to allow the user to start Vortex minimized
-      //  if auto start is enabled - easier this way and less chances
-      //  for users to forget about this setting and start sending
-      //  bug reports.
-      dispatch(setStartMinimized(false));
-    }
-    const preloadApi = getPreloadApi();
-    preloadApi.app.setLoginItemSettings({
-      openAtLogin: startOnBoot,
-      path: process.execPath, // Yes this is currently needed - thanks Electron
-      args: startOnBoot ? (startMinimized ? ["--start-minimized"] : []) : [],
-    });
-  };
-
-  const toggleMinimized = () => {
-    const isMinimized = !startMinimized === true;
-    dispatch(setStartMinimized(isMinimized));
-    const preloadApi = getPreloadApi();
-    preloadApi.app.setLoginItemSettings({
-      openAtLogin: autoStart,
-      path: process.execPath, // Yes this is currently needed - thanks Electron
-      args: isMinimized ? ["--start-minimized"] : [],
-    });
-  };
-
   const needRestartNotification = needRestart ? (
     <div className="flex items-center gap-x-4 rounded-lg border border-info-weak bg-info-950 p-3">
       <Typography brand="neutral-translucent" className="grow">
@@ -219,12 +185,6 @@ export function SettingsInterfaceForm(props: IFormProps) {
   ) : null;
 
   const numSuppressed = Object.values(suppressedNotifications).filter((val) => val === true).length;
-
-  const startMinimizedToggle = autoStart ? (
-    <Toggle checked={startMinimized} onToggle={toggleMinimized}>
-      {t("Start Vortex in the background (Minimized)")}
-    </Toggle>
-  ) : null;
 
   return (
     <form>
@@ -425,12 +385,6 @@ export function SettingsInterfaceForm(props: IFormProps) {
           <Toggle checked={autoEnable} onToggle={(enabled) => dispatch(setAutoEnable(enabled))}>
             {t("Enable Mods when installed (in current profile)")}
           </Toggle>
-
-          <Toggle checked={autoStart} onToggle={toggleAutoStart}>
-            {t("Run Vortex when my computer starts")}
-          </Toggle>
-
-          {startMinimizedToggle}
         </div>
       </FormGroup>
 

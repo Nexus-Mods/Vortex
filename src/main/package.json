@@ -6,6 +6,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "commonjs",
+  "productName": "AuraForge",
   "main": "build/main.cjs",
   "scripts": {
     "start": "pnpm electron .",
@@ -75,6 +76,8 @@
         "cache": true,
         "outputs": [
           "{projectRoot}/build/main.cjs",
+          "{projectRoot}/build/application.cjs",
+          "{projectRoot}/build/application.cjs.map",
           "{projectRoot}/build/main.cjs.map",
           "{projectRoot}/build/bsdiff-worker.cjs",
           "{projectRoot}/build/bsdiff-worker.cjs.map",

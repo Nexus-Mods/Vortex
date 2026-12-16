@@ -31,7 +31,6 @@ import type {
   JumpListCategory,
   OpenDialogOptions,
   SaveDialogOptions,
-  Settings,
   TraceConfig,
   TraceCategoriesAndOptions,
   WebContents,
@@ -106,35 +105,6 @@ export function init(fs: FileSystem) {
   betterIpcMain.handle("example:ping", () => "pong", { includeArgs: true });
 
   // ============================================================================
-  // Helper functions
-  // ============================================================================
-
-  /**
-   * Returns the executable path and arguments for protocol client registration.
-   *
-   * Matching Vortex 1.x, the handler is registered without a --user-data
-   * argument, so the registry entry is identical regardless of which userdata
-   * directory the running instance was launched with. When a nxm:// link fires
-   * while Vortex is already running, the secondary launch forwards its argv to
-   * the running instance via the single-instance lock (see Application.ts
-   * "second-instance"), so the active profile handles the link rather than
-   * anything baked into the registry. udPath is accepted but intentionally
-   * unused; the surrounding IPC plumbing still carries it.
-   */
-  function selfCL(_udPath: string | undefined): [string, string[]] {
-    // The "-d" flag is required so that when Windows appends the NXM URL to the command line,
-    // it becomes "-d nxm://..." which commander parses as "--download nxm://..."
-    if (process.env.NODE_ENV === "development" && process.argv[1]) {
-      // Use absolute path for the app entry point - process.argv[1] may be relative (e.g. ".")
-      // and would fail when launched from a different working directory (e.g. C:\WINDOWS\system32)
-      const appPath = path.resolve(process.argv[1]);
-      return [process.execPath, [appPath, "-d"]];
-    } else {
-      return [process.execPath, ["-d"]];
-    }
-  }
-
-  // ============================================================================
   // Dialog handlers
   // ============================================================================
 
@@ -174,29 +144,10 @@ export function init(fs: FileSystem) {
   // App protocol client handlers
   // ============================================================================
 
-  betterIpcMain.handle(
-    "app:setProtocolClient",
-    (_event: IpcMainInvokeEvent, protocol: string, udPath: string | undefined) => {
-      const [execPath, args] = selfCL(udPath);
-      app.setAsDefaultProtocolClient(protocol, execPath, args);
-    },
-  );
-
-  betterIpcMain.handle(
-    "app:isProtocolClient",
-    (_event: IpcMainInvokeEvent, protocol: string, udPath: string | undefined) => {
-      const [execPath, args] = selfCL(udPath);
-      return app.isDefaultProtocolClient(protocol, execPath, args);
-    },
-  );
-
-  betterIpcMain.handle(
-    "app:removeProtocolClient",
-    (_event: IpcMainInvokeEvent, protocol: string, udPath: string | undefined) => {
-      const [execPath, args] = selfCL(udPath);
-      app.removeAsDefaultProtocolClient(protocol, execPath, args);
-    },
-  );
+  // Portable builds never claim or remove another manager's protocol associations.
+  betterIpcMain.handle("app:setProtocolClient", () => undefined);
+  betterIpcMain.handle("app:isProtocolClient", () => false);
+  betterIpcMain.handle("app:removeProtocolClient", () => undefined);
 
   betterIpcMain.handle("app:exit", (_event, exitCode) => {
     app.exit(exitCode);
@@ -576,12 +527,7 @@ export function init(fs: FileSystem) {
   // Login item settings
   // ============================================================================
 
-  betterIpcMain.handle(
-    "app:setLoginItemSettings",
-    (_event: IpcMainInvokeEvent, settings: Settings) => {
-      app.setLoginItemSettings(settings);
-    },
-  );
+  betterIpcMain.handle("app:setLoginItemSettings", () => undefined);
 
   betterIpcMain.handle("app:getLoginItemSettings", () => {
     return app.getLoginItemSettings();

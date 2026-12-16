@@ -45,6 +45,8 @@ import Debouncer from "../../util/Debouncer";
 import * as fs from "../../util/fs";
 import getNormalizeFunc from "../../util/getNormalizeFunc";
 import getVortexPath from "../../util/getVortexPath";
+import { checkpoint } from "../history_management/deploymentCheckpoint";
+import { recordDeployment } from "../history_management/deploymentActions";
 import onceCB from "../../util/onceCB";
 import {
   activeGameId,
@@ -925,6 +927,9 @@ function genUpdateModDeployment(installManager: InstallManager) {
             const failures = reportRecordedFailures(api, game.id);
             api.store.dispatch(setDeploymentNecessary(game.id, failures.length > 0));
 
+            if (failures.length === 0) {
+              recordDeployment(api, gameId, checkpoint(profile, state.persistent.mods[gameId] ?? {}, newDeployment));
+            }
             emitModsDeployed(api, {
               gameId,
               deploymentMethod: activator.name,

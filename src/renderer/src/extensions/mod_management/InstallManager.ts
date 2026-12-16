@@ -74,6 +74,8 @@ import {
   dismissNotification,
 } from "../../actions/notifications";
 import { log } from "../../logging";
+import getVortexPath from "../../util/getVortexPath";
+import { bindReplacement, linkOperation, unlinkOperation } from "../history_management/recoveryStore";
 import type { ICollectionModInstallInfo } from "../../types/collections/ICollectionInstallSession";
 import type { ICheckbox, IDialogResult } from "../../types/IDialog";
 import type { IExtensionApi, ThunkStore } from "../../types/IExtensionContext";
@@ -1386,6 +1388,7 @@ class InstallManager {
           let existingMod: IMod;
           // Set when the user chose to replace existingMod rather than install next to it.
           let replacedExisting = false;
+          let recoveryId: string | undefined;
           let installingFileId: number;
           // How the user resolved a name conflict (variant vs replace), if one arose; read at
           // startInstallCB to classify the install for analytics.
@@ -1784,7 +1787,7 @@ class InstallManager {
                                 resolve();
                               }
                             },
-                            { willBeReplaced: true, reason: "version_update" },
+                            { willBeReplaced: true, reason: "version_update", recoveryReady: (id: string) => { recoveryId = id; linkOperation(installGameId, [existingMod.id], id); } },
                           );
                         });
                       }
@@ -1953,7 +1956,7 @@ class InstallManager {
                   }
                   return filterModInfo(fullInfo, destinationPath);
                 })
-                .then((modInfo) => {
+                .then(async (modInfo) => {
                   const state = api.getState();
                   const existingKeys = Object.keys(
                     state.persistent.mods[installGameId]?.[modId]?.attributes || {},
@@ -1978,6 +1981,17 @@ class InstallManager {
                   if (replacedExisting && sourceModId == null) {
                     repointOwnCollectionPins(api, VortexGameId(installGameId), existingMod, modId);
                   }
+                  if (recoveryId && replacedExisting) {
+                    try {
+                      const fresh = api.getState();
+                      await bindReplacement(path.join(getVortexPath("userData"), "Recovery"), recoveryId,
+                        installPathForGame(fresh, installGameId), fresh.persistent.mods[installGameId][modId]);
+                      if (typeof window !== "undefined") window.dispatchEvent(new Event("auraforge-recovery"));
+                    } catch (error) {
+                      api.showErrorNotification("Update installed, but automatic rollback is unavailable", error, { allowReport: false });
+                    }
+                  }
+                  if (recoveryId) unlinkOperation(recoveryId);
                   this.setModSize(api, modId, installGameId);
                   promiseCallback?.(null, modId);
                   api.events.emit(
@@ -1991,6 +2005,7 @@ class InstallManager {
                   return null;
                 })
                 .catch((err) => {
+                  if (recoveryId) unlinkOperation(recoveryId);
                   // TODO: make this nicer. especially: The first check doesn't recognize UserCanceled
                   //   exceptions from extensions, hence we have to do the string check (last one)
                   const errObj = unknownToError(err);

@@ -5,7 +5,8 @@ import { getErrorCode, unknownToError } from "@vortex/shared";
 import type { IExtensionApi } from "../../../types/IExtensionContext";
 import type { IHistoryEvent, IHistoryStack, Revertability } from "../../history_management/types";
 import { activeGameId, activeProfile } from "../../profile_management/selectors";
-import { setPluginEnabled } from "../actions/loadOrder";
+import { reorderOnly, sameOrder } from "../../history_management/timeline";
+import { setPluginEnabled, updatePluginOrder } from "../actions/loadOrder";
 import type { IPluginLoadOrderEntry } from "../types/IPluginLoadOrderEntry";
 import type { IStateWithGamebryo } from "../types/IStateWithGamebryo";
 import { isGhosted, unghost } from "./ghost";
@@ -19,6 +20,12 @@ interface IEventType {
     possible: (evt: IHistoryEvent) => boolean;
     do: (evt: IHistoryEvent) => Promise<void>;
   };
+}
+
+function orderedNames(entries: Record<string, IPluginLoadOrderEntry>) {
+  const rows = Object.entries(entries ?? {});
+  if (rows.some(([, item]) => !Number.isInteger(item.loadOrder) || item.loadOrder < 0)) return [];
+  return rows.sort((a, b) => a[1].loadOrder - b[1].loadOrder).map(([id, item]) => item.name ?? id);
 }
 
 class PluginHistory implements IHistoryStack {
@@ -52,7 +59,7 @@ class PluginHistory implements IHistoryStack {
           possible: (evt) => {
             const state: IStateWithGamebryo = this.mApi.getState();
             const profile = activeProfile(state);
-            if (profile.id !== evt.data.profileId) {
+            if (profile?.id !== evt.data.profileId) {
               return false;
             }
             return state.loadOrder[evt.data.id]?.enabled === true;
@@ -84,7 +91,7 @@ class PluginHistory implements IHistoryStack {
           possible: (evt) => {
             const state: IStateWithGamebryo = this.mApi.getState();
             const profile = activeProfile(state);
-            if (profile.id !== evt.data.profileId) {
+            if (profile?.id !== evt.data.profileId) {
               return false;
             }
             return state.loadOrder[evt.data.id]?.enabled === false;
@@ -116,7 +123,7 @@ class PluginHistory implements IHistoryStack {
           possible: (evt) => {
             const state: IStateWithGamebryo = this.mApi.getState();
             const profile = activeProfile(state);
-            if (profile.id !== evt.data.profileId) {
+            if (profile?.id !== evt.data.profileId) {
               return false;
             }
             const plugin = state.session.plugins.pluginList[evt.data.id];
@@ -179,7 +186,25 @@ class PluginHistory implements IHistoryStack {
         },
       },
       "plugins-sorted": {
-        describe: (evt) => api.translate("Plugins were sorted"),
+        describe: (evt) => evt.data.profileName
+          ? api.translate("Load order changed ({{profileName}})", { replace: evt.data })
+          : api.translate("Plugins were sorted"),
+        revert: {
+          describe: () => api.translate("Restore previous order"),
+          possible: (evt) => {
+            const state = api.getState();
+            return !evt.expired && !!evt.data.profileId && activeProfile(state)?.id === evt.data.profileId
+              && activeGameId(state) === evt.gameId
+              && sameOrder(evt.data.after, orderedNames(state.loadOrder))
+              && Array.isArray(evt.data.before) && reorderOnly(evt.data.before, evt.data.after);
+          },
+          do: async (evt) => {
+            api.store.dispatch(updatePluginOrder(evt.data.before, false, false));
+            if (!sameOrder(evt.data.before, orderedNames(api.getState().loadOrder))) {
+              throw new Error("The requested plugin order could not be restored.");
+            }
+          },
+        },
       },
     };
   }
@@ -191,6 +216,7 @@ class PluginHistory implements IHistoryStack {
       [pluginId: string]: IPluginLoadOrderEntry;
     }
 
+    let lastProfile = activeProfile(this.mApi.getState())?.id;
     this.mApi.onStateChange(["loadOrder"], (prev: IPluginMap, current: IPluginMap) => {
       const allIds = Array.from(
         new Set<string>([].concat(Object.keys(prev), Object.keys(current))),
@@ -200,7 +226,17 @@ class PluginHistory implements IHistoryStack {
       const gameMode = activeGameId(state);
       const profile = activeProfile(state);
 
-      if (profile !== undefined) {
+      const sameProfile = profile?.id === lastProfile;
+      lastProfile = profile?.id;
+      if (profile !== undefined && sameProfile) {
+        const before = orderedNames(prev);
+        const after = orderedNames(current);
+        if (reorderOnly(before, after)) {
+          addToHistory("plugins", {
+            type: "plugins-sorted", gameId: gameMode,
+            data: { before, after, profileId: profile.id, profileName: profile.name },
+          });
+        }
         allIds.forEach((id) => {
           if (prev[id]?.enabled !== undefined && prev[id]?.enabled !== current[id]?.enabled) {
             const plugin = state.session.plugins.pluginList?.[id];
@@ -227,16 +263,6 @@ class PluginHistory implements IHistoryStack {
       }
     });
 
-    this.mApi.events.on("autosort-plugins", () => {
-      const state: IStateWithGamebryo = this.mApi.getState();
-      const gameMode = activeGameId(state);
-
-      addToHistory("plugins", {
-        type: "plugins-sorted",
-        gameId: gameMode,
-        data: {},
-      });
-    });
   }
 
   public get size() {

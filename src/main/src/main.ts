@@ -34,23 +34,11 @@ import {
   HTTP_HEADER_SIZE,
   redactArgvForLog,
 } from "@vortex/shared";
+import { NativePathResolver } from "@vortex/shared/filesystem";
 import { app, crashReporter, dialog } from "electron";
 import i18next from "i18next";
 import * as sourceMapSupport from "source-map-support";
 import winapi from "winapi-bindings";
-
-// E2E test isolation: redirect userData and appData to temp directories so
-// parallel test workers share no data and don't conflict with the real install.
-if (process.env.VORTEX_E2E === "1") {
-  if (process.env.ELECTRON_USERDATA) {
-    app.setPath("userData", process.env.ELECTRON_USERDATA);
-  }
-  if (process.env.ELECTRON_APPDATA) {
-    app.setPath("appData", process.env.ELECTRON_APPDATA);
-  }
-}
-
-import { NativePathResolver } from "@vortex/shared/filesystem";
 
 import Application from "./Application";
 import { parseCommandline } from "./cli";
@@ -82,37 +70,17 @@ import { UploadManager } from "./uploading/manager";
 process.env["UV_THREADPOOL_SIZE"] = (os.cpus().length * 2).toString();
 
 const earlyErrHandler = (error: Error) => {
-  // Show the dialog first — dialog.showErrorBox is synchronous in Electron
-  // and blocks until the user dismisses it, giving the report time to send.
-  if ("stack" in error && typeof error.stack === "string" && error.stack.includes("[as dlopen]")) {
-    dialog.showErrorBox(
-      "Vortex failed to start up",
-      `An unexpected error occurred while Vortex was initialising:\n\n${error.message}\n\n` +
-        "This is often caused by a bad installation of the app, " +
-        "a security app interfering with Vortex " +
-        "or a problem with the Microsoft Visual C++ Redistributable installed on your PC. " +
-        "To solve this issue please try the following:\n\n" +
-        "- Wait a moment and try starting Vortex again\n" +
-        "- Reinstall Vortex from the Nexus Mods website\n" +
-        "- Install the latest Microsoft Visual C++ Redistributable (find it using a search engine)\n" +
-        "- Disable anti-virus or other security apps that might interfere and install Vortex again\n\n" +
-        "If the issue persists, please create a thread in our support forum for further assistance.",
-    );
-  } else {
-    dialog.showErrorBox(
-      "Unhandled error",
-      "Vortex failed to start up. This is usually caused by foreign software (e.g. Anti Virus) " +
-        "interfering.\n\n" +
-        error.stack,
-    );
-  }
+  dialog.showErrorBox(
+    "AuraForge could not start",
+    error.stack ?? error.message,
+  );
 
   // Send the crash report after the dialog is dismissed, then exit.
   // reportCrash creates its own short-lived provider so it works before
   // the main telemetry provider is initialized.
   reportCrash("EarlyCrash", errorToReportableError(error))
     .catch(() => {
-      /* best-effort — if this fails we still exit */
+      /* best-effort â€” if this fails we still exit */
     })
     .finally(() => {
       app.exit(1);
@@ -180,7 +148,7 @@ const handleError = (error: Error) => {
   }
 
   // Use terminateAsync instead of terminate here because this handler is
-  // registered on process 'uncaughtException' — throwing UserCanceled
+  // registered on process 'uncaughtException' â€” throwing UserCanceled
   // from terminate() would be a double-fault that kills the process
   // before the dialog/report can run.
   void terminateAsync(error);
@@ -276,7 +244,7 @@ async function main(): Promise<void> {
 
   // Start Crashpad as early as possible so even startup crashes produce a
   // dump; sendPendingNativeCrashReport picks it up on the next start. Must
-  // run before the sweeps below — they read the crashDumps path.
+  // run before the sweeps below â€” they read the crashDumps path.
   const dumpsPath = path.join(app.getPath("userData"), "temp", "dumps");
   try {
     mkdirSync(dumpsPath, { recursive: true });
@@ -286,7 +254,7 @@ async function main(): Promise<void> {
   app.setPath("crashDumps", dumpsPath);
   crashReporter.start({ uploadToServer: false });
 
-  // Reports left by previous sessions, sent as early as possible — this
+  // Reports left by previous sessions, sent as early as possible â€” this
   // startup may crash before getting any further. Not awaited so
   // they don't delay startup.
   void sendPendingCrashReport();
@@ -315,7 +283,7 @@ async function main(): Promise<void> {
   process.on("unhandledRejection", handleError);
 
   const downloadManager = new DownloadManager({ concurrency: 1 });
-  const uploadManager = new UploadManager({ userAgent: `Vortex/${app.getVersion()}` });
+  const uploadManager = new UploadManager({ userAgent: `AuraForge/${app.getVersion()}` });
 
   // The registry holds exactly one resolver for the universal `native`
   // scheme. Path providers are owned by the app, never by the registry.
@@ -334,7 +302,7 @@ async function main(): Promise<void> {
   StylesheetCompiler.init();
 
   if (process.env.VORTEX_E2E === "1") {
-    // Skip single-instance lock in e2e tests — each test worker runs its
+    // Skip single-instance lock in e2e tests â€” each test worker runs its
     // own Electron instance with an isolated user data directory.
   } else if (!app.requestSingleInstanceLock()) {
     app.disableHardwareAcceleration();
@@ -358,6 +326,7 @@ async function main(): Promise<void> {
 
   if (
     process.env.NODE_ENV === "development" &&
+    (process.env.AURAFORGE_DEVTOOLS === "1" || process.env.VORTEX_E2E === "1") &&
     !app.commandLine.hasSwitch("remote-debugging-port")
   ) {
     // In e2e mode, use port 0 (OS-assigned random port) to avoid conflicts

@@ -8,7 +8,7 @@ import { log } from "./logging";
  */
 export async function installDevelExtensions(): Promise<void> {
   if (process.env.NODE_ENV !== "development") return;
-  if (process.env.VORTEX_E2E === "1") return;
+  if (process.env.AURAFORGE_DEVTOOLS !== "1" || process.env.VORTEX_E2E === "1") return;
 
   const { installExtension, REACT_DEVELOPER_TOOLS, REDUX_DEVTOOLS } =
     await import("electron-extension-installer");

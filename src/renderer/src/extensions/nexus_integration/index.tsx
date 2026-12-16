@@ -33,7 +33,6 @@ import type { IDialogResult } from "@/actions/notifications";
 import { showDialog } from "@/actions/notifications";
 import FlexLayout from "@/controls/FlexLayout";
 import Image from "@/controls/Image";
-import LazyComponent from "@/controls/LazyComponent";
 import { setCategoriesFetching } from "@/extensions/category_management/actions/categoriesSession";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
@@ -69,7 +68,6 @@ import {
 import { MainContext } from "@/views/MainWindow";
 
 import { setNewestVersion } from "./actions/persistent";
-import { setAssociatedWithNXMURLs } from "./actions/settings";
 import {
   genCollectionIdAttribute,
   genEndorsedAttribute,
@@ -125,7 +123,6 @@ import FreeUserDLDialog from "./views/FreeUserDLDialog";
 import GoPremiumDashlet from "./views/GoPremiumDashlet";
 import LoginDialog from "./views/LoginDialog";
 import LoginIcon from "./views/LoginIcon";
-import {} from "./views/Settings";
 
 let nexus: NexusT;
 // built in init() so the protocol handlers can be registered there, and shared with the once()
@@ -963,49 +960,6 @@ function extendAPI(api: IExtensionApi, nexus: NexusT): INexusAPIExtension {
 }
 
 function once(api: IExtensionApi, callbacks: Array<(nexus: NexusT) => void>) {
-  const registerFunc = async (def?: boolean) => {
-    if (def === undefined) {
-      api.store.dispatch(setAssociatedWithNXMURLs(true));
-    }
-
-    // main entry point for nxm protocol links to be handled
-    // registerProtocol resolves to `true` only when Vortex was not already the
-    // default handler and we just registered it — only then do we want to
-    // notify the user about the change.
-    const didRegister: boolean = await api.registerProtocol(
-      "nxm",
-      def !== false,
-      nxmProtocol.handleLink,
-    );
-    if (didRegister) {
-      api.sendNotification({
-        type: "info",
-        message: "Vortex will now handle Nexus Download links",
-        actions: [
-          {
-            title: "More",
-            action: () => {
-              api.showDialog(
-                "info",
-                "Download link handling",
-                {
-                  text:
-                    'Only one application can be set up to handle Nexus "Mod Manager Download" ' +
-                    "links, Vortex is now registered to do that.\n\n" +
-                    "To use a different application for these links, please go to " +
-                    'Settings->Downloads, disable the "Handle Nexus Links" option, then go to ' +
-                    "the application you do want to handle the links and enable the corresponding " +
-                    "option there.",
-                },
-                [{ label: "Close" }],
-              );
-            },
-          },
-        ],
-      });
-    }
-  };
-
   {
     // limit lifetime of state
     const state = api.getState();
@@ -1093,7 +1047,8 @@ function once(api: IExtensionApi, callbacks: Array<(nexus: NexusT) => void>) {
       }
     }
 
-    registerFunc(getSafe(state, ["settings", "nexus", "associateNXM"], undefined));
+    // Internal links remain available without claiming the Windows association.
+    void api.registerProtocol("nxm", false, nxmProtocol.handleLink);
 
     api.registerRepositoryLookup("nexus", true, makeRepositoryLookup(api, nexus));
 
@@ -1147,10 +1102,6 @@ function once(api: IExtensionApi, callbacks: Array<(nexus: NexusT) => void>) {
   api.onAsync("start-download-update", eh.onDownloadUpdate(api, nexus));
   api.onAsync("get-mod-files", eh.onGetModFiles(api, nexus));
 
-  api.onStateChange(
-    ["settings", "nexus", "associateNXM"],
-    eh.onChangeNXMAssociation(registerFunc, api),
-  );
   api.onStateChange(["confidential", "account", "nexus", "APIKey"], eh.onAPIKeyChanged(api, nexus));
   api.onStateChange(
     ["confidential", "account", "nexus", "OAuthCredentials"],
@@ -1518,11 +1469,6 @@ function init(context: IExtensionContext): boolean {
 
   // this makes it so the download manager can use nxm urls as download urls
   context.registerDownloadProtocol("nxm", nxmProtocol.resolve);
-
-  context.registerSettings(
-    "Download",
-    LazyComponent(() => require("./views/Settings")),
-  );
 
   const onCancelLogin = () => onCancelLoginImpl(context.api);
 

@@ -115,3 +115,6 @@ test-results/
 
 .nx/cache
 .nx/workspace-data
+
+# Private portable profile, migration inventories and local tooling
+/AuraForgeData/

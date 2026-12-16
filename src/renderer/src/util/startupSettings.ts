@@ -4,14 +4,12 @@ import { getErrorCode, getErrorMessageOrDefault } from "@vortex/shared";
 import type { IParameters } from "@vortex/shared/cli";
 
 import { log } from "../logging";
-import { getApplication } from "./application";
 import Debouncer from "./Debouncer";
 import * as fs from "./fs";
 import { writeFileAtomic } from "./fsAtomic";
 import getVortexPath from "./getVortexPath";
 
-const startupPath = () =>
-  path.join(getVortexPath("appData"), getApplication().name, "startup.json");
+const startupPath = () => path.join(getVortexPath("userData"), "startup.json");
 
 const settings: IParameters = {};
 
