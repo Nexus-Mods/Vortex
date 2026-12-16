@@ -13,7 +13,7 @@
   "operations": [
     { "kind": "BACKUP", "reason": "BAx", "destinationPath": "/fixture-root/game/Data/SkyUI" },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",
@@ -24,7 +24,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

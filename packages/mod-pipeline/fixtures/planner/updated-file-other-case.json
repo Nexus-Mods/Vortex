@@ -52,7 +52,7 @@
   },
   "expected": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DBA",
       "file": {
         "source": "NEXUS",
@@ -63,7 +63,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "DBA",
       "file": {
         "source": "NEXUS",

@@ -14,6 +14,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   return { ...actual, default: { ...actual, rm, open, copyFile }, rm, open, copyFile };
 });
 
+import { makeNodeFileError } from "@/test-utils/builders";
 import { startJournal } from "@/test-utils/journal";
 import { makeRestoreOperation } from "@/test-utils/operationBuilders";
 import { makeTempDir } from "@/test-utils/tempDir";
@@ -24,7 +25,7 @@ import { journalStorageAt, journalStorageKeeping } from "./journalStorage";
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) =>
   bytes === undefined ? undefined : new TextDecoder().decode(bytes);
-const busy = () => Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+const busy = () => makeNodeFileError();
 
 describe("journalStorageAt", () => {
   let journalFile: string;

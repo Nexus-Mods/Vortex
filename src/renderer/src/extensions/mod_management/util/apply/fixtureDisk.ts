@@ -75,17 +75,62 @@ export async function snapshotOf(fs: FileSystem): Promise<FixtureDisk> {
   return folders.length > 0 ? { files, folders } : { files };
 }
 
+/** A fixture's disk, with the paths under `otherDrive` on a second drive. */
+export class FixtureFS extends InMemoryFS {
+  constructor(
+    store: InMemoryStore,
+    readonly otherDrive?: string,
+  ) {
+    super(store);
+  }
+
+  override async stat(
+    path: QualifiedPath,
+    options?: { parseSymLink: boolean },
+  ): Promise<StatResult> {
+    const status = await super.stat(path, options);
+    const { otherDrive } = this;
+    return status.exists &&
+      otherDrive !== undefined &&
+      (path.path === otherDrive || path.path.startsWith(`${otherDrive}/`))
+      ? { ...status, deviceId: status.deviceId + 1n }
+      : status;
+  }
+}
+
+/** The fixture hash of the file at a path: the hash of the staged file with its content. */
+export const stagedContentHasher =
+  (fs: FileSystem, staged: Record<string, string>) =>
+  async (filePath: string): Promise<string> => {
+    const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+    const content = decode(await fs.readFile(qualified(filePath)));
+    for (const [fileHash, stagedPath] of Object.entries(staged)) {
+      if (decode(await fs.readFile(qualified(stagedPath))) === content) {
+        return fileHash;
+      }
+    }
+    return "unstaged-content";
+  };
+
 type Guard = <T>(call: () => Promise<T>) => Promise<T>;
 
 type EnumerateOptions = NonNullable<Parameters<FileSystem["enumerateDirectory"]>[1]>;
 
-/** InMemoryFS with every call Apply makes passed through `guarded`. */
-class KillableFS extends InMemoryFS {
+/** A fixture's disk with every call Apply makes passed through `guarded`. */
+class KillableFS extends FixtureFS {
   readonly #guarded: Guard;
 
-  constructor(store: InMemoryStore, guarded: Guard) {
-    super(store);
+  constructor(store: InMemoryStore, otherDrive: string | undefined, guarded: Guard) {
+    super(store, otherDrive);
     this.#guarded = guarded;
+  }
+
+  override copy(
+    source: QualifiedPath,
+    target: QualifiedPath,
+    options?: { overwrite: boolean },
+  ): Promise<void> {
+    return this.#guarded(() => super.copy(source, target, options));
   }
 
   override stat(path: QualifiedPath, options?: { parseSymLink: boolean }): Promise<StatResult> {
@@ -146,7 +191,7 @@ class KillableFS extends InMemoryFS {
 
 /** Every file and journal call after the first `calls` fails, as in a killed process. */
 export function killAfter(calls: number): {
-  fs: (store: InMemoryStore) => FileSystem;
+  fs: (store: InMemoryStore, otherDrive?: string) => FileSystem;
   journal: (journal: JournalStorage) => JournalStorage;
   callsUsed: () => number;
 } {
@@ -158,7 +203,7 @@ export function killAfter(calls: number): {
     return call();
   };
   return {
-    fs: (store) => new KillableFS(store, guarded),
+    fs: (store, otherDrive) => new KillableFS(store, otherDrive, guarded),
     journal: (journal) => ({
       read: () => guarded(() => journal.read()),
       create: (contents) => guarded(() => journal.create(contents)),

@@ -1,5 +1,5 @@
 {
-  "name": "a run rolls back past an UNLINK whose folder is gone since the scan",
+  "name": "a run rolls back past a REMOVE whose folder is gone since the scan",
   "disk": {
     "files": { "/fixture-root/staging/SkyUI/SKSE/Plugins/SkyUI.dll": "SkyUI dll" },
     "folders": ["/fixture-root/game/Data"]
@@ -10,7 +10,7 @@
   },
   "operations": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "DAx",
       "file": {
         "source": "NEXUS",
@@ -21,7 +21,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

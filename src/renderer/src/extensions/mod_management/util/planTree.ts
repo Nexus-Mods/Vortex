@@ -117,9 +117,9 @@ const folderNode = (path: string): IFolderNode => ({
 export function countByOperation(destinations: readonly PlannedDestination[]): PlanOperationCounts {
   const counts: PlanOperationCounts = {
     [OperationKind.Backup]: 0,
-    [OperationKind.Link]: 0,
+    [OperationKind.Add]: 0,
     [OperationKind.Restore]: 0,
-    [OperationKind.Unlink]: 0,
+    [OperationKind.Remove]: 0,
   };
   for (const { operations } of destinations) {
     for (const { kind } of operations) {

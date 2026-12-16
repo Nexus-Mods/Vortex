@@ -1,5 +1,5 @@
 {
-  "name": "a new file is linked at an empty destination",
+  "name": "a new file is added at an empty destination",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -26,7 +26,7 @@
   },
   "expected": [
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

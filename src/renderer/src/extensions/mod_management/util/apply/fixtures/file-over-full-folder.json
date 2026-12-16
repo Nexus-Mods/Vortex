@@ -1,5 +1,5 @@
 {
-  "name": "a LINK over a folder with something in it rolls the run back",
+  "name": "an ADD over a folder with something in it rolls the run back",
   "disk": {
     "files": {
       "/fixture-root/game/Data/SkyUI/notes.txt": "my notes",
@@ -9,7 +9,7 @@
   "staged": { "skyui-file-hash": "/fixture-root/staging/SkyUIFile/SkyUI" },
   "operations": [
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",

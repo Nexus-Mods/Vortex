@@ -1,5 +1,5 @@
 import {
-  FileSourceKind,
+  isGeneratedFile,
   KeptReason,
   OperationKind,
   parentFolders,
@@ -15,15 +15,16 @@ import { entryIdOf } from "../diskScan";
 import {
   continueJournal,
   createJournal,
+  headerDetailsOf,
   JournalEntrySchema,
   JournalPhase,
   JournalReadStatus,
   readJournal,
   type Journal,
   type JournalEntry,
+  type JournalHeaderDetails,
   type JournalStorage,
   type JournalWriter,
-  type ManifestSaveDetails,
   type RemovedFolder,
 } from "./journal";
 
@@ -42,26 +43,27 @@ export interface RunOptions {
   fs: FileSystem;
   journal: JournalStorage;
   /**
-   * records what the run deployed, once every step ran and before its journal ends, with the
-   * manifest update its journal holds; a resumed run calls it again, so it is safe to repeat
+   * records what the run deployed, once every step ran and before its journal ends, with what its
+   * journal header holds; a resumed run calls it again, so it is safe to repeat
    */
   recordDeployment?: (
     entries: readonly JournalEntry[],
-    manifestSaveDetails: ManifestSaveDetails | undefined,
+    headerDetails: JournalHeaderDetails,
   ) => Promise<void>;
   /**
-   * the tag the run gives the folders a LINK makes; without it they are untagged and no folder the
+   * the tag the run gives the folders an ADD makes; without it they are untagged and no folder the
    * run empties is removed
    */
   folderTag?: FolderTag;
   /** called as each step of the phase completes, with how many of its steps are done */
   onProgress?: (done: number, total: number, phase: JournalPhase) => void;
+  /** a file's content hash, which tells a copy the run made apart */
+  hashOf: (filePath: string) => Promise<string>;
 }
 
-export interface ApplyOptions extends RunOptions {
+/** The header details are kept in the run's journal, for recordDeployment. */
+export interface ApplyOptions extends RunOptions, JournalHeaderDetails {
   stagedFiles: StagedFiles;
-  /** kept in its journal, for recordDeployment */
-  manifestSaveDetails?: ManifestSaveDetails;
   /**
    * where a BACKUP moves the game's original at `destinationPath` and a RESTORE finds it: absolute
    * and on the destination's drive
@@ -87,9 +89,10 @@ export const ApplyStatus = {
 export const RefusalReason = {
   JournalExists: "journal-exists",
   JournalUnavailable: "journal-unavailable",
-  GeneratedFile: "generated-file",
   NoStagedFile: "no-staged-file",
   InvalidPath: "invalid-path",
+  /** a staged file's or a destination's drive couldn't be read, so whether to copy isn't known */
+  DriveUnknown: "drive-unknown",
 } as const;
 export type RefusalReason = (typeof RefusalReason)[keyof typeof RefusalReason];
 
@@ -181,14 +184,19 @@ async function existingFolderAt(fs: FileSystem, folder: QualifiedPath): Promise<
     : existingFolderAt(fs, folder.parent());
 }
 
-/** Fails when `to` is taken or on another drive. */
-async function moveOnDrive(fs: FileSystem, from: string, to: string): Promise<void> {
+/** Whether the file at `from` is on another drive than the folder `to` goes in. */
+async function isOnAnotherDrive(fs: FileSystem, from: string, to: string): Promise<boolean> {
   const [source, targetFolder] = await Promise.all([
     statusAt(fs, from),
     existingFolderAt(fs, qualified(to).parent()),
   ]);
+  return source.exists && targetFolder.exists && source.deviceId !== targetFolder.deviceId;
+}
+
+/** Fails when `to` is taken or on another drive. */
+async function moveOnDrive(fs: FileSystem, from: string, to: string): Promise<void> {
   // FileSystem.move copies across drives, which a kill can leave half done
-  if (source.exists && targetFolder.exists && source.deviceId !== targetFolder.deviceId) {
+  if (await isOnAnotherDrive(fs, from, to)) {
     throw new VortexError(`${to} is on another drive than ${from}`, {
       kind: "os:generic",
       originalCode: "EXDEV",
@@ -251,9 +259,10 @@ const refused = (reason: RefusalReason, details: Partial<RefusedResult> = {}): R
 interface Run {
   fs: FileSystem;
   folderTag: FolderTag | undefined;
-  manifestSaveDetails: ManifestSaveDetails | undefined;
+  headerDetails: JournalHeaderDetails;
   recordDeployment: RunOptions["recordDeployment"];
   onProgress: RunOptions["onProgress"];
+  hashOf: RunOptions["hashOf"];
   writer: JournalWriter;
   entries: readonly JournalEntry[];
   phase: JournalPhase;
@@ -269,8 +278,8 @@ interface Run {
   removedFolders: RemovedFolder[];
 }
 
-/** Whether the LINK at `index` may have removed an empty folder at its destination. */
-const linkRemovedAFolder = (run: Run, index: number) =>
+/** Whether the ADD at `index` may have removed an empty folder at its destination. */
+const addMayHaveRemovedFolder = (run: Run, index: number) =>
   run.removedFolders.some((folder) => "index" in folder && folder.index === index);
 
 function addFolder(folders: Map<number, string[]>, index: number, path: string): void {
@@ -285,18 +294,34 @@ const foldersByEntry = (folders: readonly { index: number; path: string }[]) => 
   return byEntry;
 };
 
+/**
+ * An entry's `copy` mark: set for a generated file whose staged copy is on another drive than its
+ * destination. A mod file can't be, as hardlink deployment needs staging on the game's drive.
+ */
+async function copyMarkOf(
+  fs: FileSystem,
+  file: FileSource,
+  stagedPath: string | undefined,
+): Promise<Pick<JournalEntry, "copy"> | RefusedResult> {
+  if (stagedPath === undefined || !isGeneratedFile(file)) {
+    return {};
+  }
+  try {
+    return (await isOnAnotherDrive(fs, stagedPath, file.destinationPath)) ? { copy: true } : {};
+  } catch (cause) {
+    return refused(RefusalReason.DriveUnknown, { path: file.destinationPath, cause });
+  }
+}
+
 /** The journal's entries for a plan, resolved once so recovery doesn't depend on current state. */
-function entriesFor(
+async function entriesFor(
   operations: readonly Operation[],
-  { stagedFiles, backupPathOf, keptPathOf }: ApplyOptions,
+  { fs, stagedFiles, backupPathOf, keptPathOf }: ApplyOptions,
   runId: string,
-): JournalEntry[] | RefusedResult {
+): Promise<JournalEntry[] | RefusedResult> {
   const entries: JournalEntry[] = [];
   for (const operation of operations) {
     const destinationPath = destinationOf(operation);
-    if ("file" in operation && operation.file.source === FileSourceKind.VortexGenerated) {
-      return refused(RefusalReason.GeneratedFile, { path: destinationPath });
-    }
     switch (operation.kind) {
       case OperationKind.Backup:
         entries.push(
@@ -308,21 +333,32 @@ function entriesFor(
       case OperationKind.Restore:
         entries.push({ operation, backupPath: backupPathOf(destinationPath) });
         break;
-      case OperationKind.Link: {
+      case OperationKind.Add: {
         const stagedPath = stagedFiles.pathOf(operation.file);
         if (stagedPath === undefined) {
           return refused(RefusalReason.NoStagedFile, { path: destinationPath });
         }
-        entries.push({ operation, stagedPath });
+        const copyMark = await copyMarkOf(fs, operation.file, stagedPath);
+        if ("status" in copyMark) {
+          return copyMark;
+        }
+        entries.push({ operation, stagedPath, ...copyMark });
         break;
       }
-      case OperationKind.Unlink:
+      case OperationKind.Remove: {
+        const stagedPath = stagedFiles.pathOf(operation.file);
+        const copyMark = await copyMarkOf(fs, operation.file, stagedPath);
+        if ("status" in copyMark) {
+          return copyMark;
+        }
         entries.push({
           operation,
-          stagedPath: stagedFiles.pathOf(operation.file),
+          stagedPath,
           keptPath: keptPathOf(destinationPath, runId, entries.length),
+          ...copyMark,
         });
         break;
+      }
       default: {
         const exhausted: never = operation;
         return exhausted;
@@ -395,25 +431,60 @@ async function setAside(
   run.kept.add(index);
 }
 
-/** Whether the file a destination holds, by its id, is the staged file. */
-const isStagedFile = async (
-  fs: FileSystem,
+/**
+ * Whether the destination holds the entry's staged file: the file itself, by its id, or for an
+ * entry that copies, a file with its content.
+ */
+async function holdsStagedFile(
+  run: Run,
+  entry: JournalEntry,
   destinationId: string | undefined,
-  stagedPath: string | undefined,
-) =>
-  destinationId !== undefined &&
-  stagedPath !== undefined &&
-  destinationId === (await idAt(fs, stagedPath));
+): Promise<boolean> {
+  const { fs, hashOf } = run;
+  const { operation, stagedPath } = entry;
+  if (destinationId === undefined || stagedPath === undefined || !("file" in operation)) {
+    return false;
+  }
+  if (entry.copy !== true) {
+    return destinationId === (await idAt(fs, stagedPath));
+  }
+  const destinationPath = destinationOf(operation);
+  const destination = await statusAt(fs, destinationPath);
+  if (!destination.exists || !destination.isFile) {
+    return false;
+  }
+  return (await hashOf(destinationPath)) === operation.file.fileHash;
+}
 
-/** Settles a LINK that couldn't link straight away, from what was at its destination. */
-async function linkFromDisk(
+/** Where an entry's copy waits until it moves into place, next to the destination. */
+const copyPathOf = (destinationPath: string) => `${destinationPath}.vortex_copy`;
+
+/** Puts the staged file at its destination: a hardlink, or a copy moved into place. */
+async function placeStagedFile(
+  fs: FileSystem,
+  entry: JournalEntry,
+  stagedPath: string,
+  destinationPath: string,
+): Promise<void> {
+  if (entry.copy !== true) {
+    await fs.createLink(qualified(stagedPath), qualified(destinationPath), "hardlink");
+    return;
+  }
+  const copyPath = copyPathOf(destinationPath);
+  await fs.copy(qualified(stagedPath), qualified(copyPath), { overwrite: true });
+  await moveOnDrive(fs, copyPath, destinationPath);
+}
+
+/** Settles an ADD that couldn't place its file straight away, from what was at its destination. */
+async function addFromDisk(
   run: Run,
   index: number,
-  destinationPath: string,
+  entry: JournalEntry,
   stagedPath: string,
   destinationId: string | undefined,
 ): Promise<void> {
   const { fs } = run;
+  const destinationPath = destinationOf(entry.operation);
   if (destinationId !== undefined) {
     await run.writer.recordRemovedFolder({ index });
     run.removedFolders.push({ index });
@@ -423,7 +494,7 @@ async function linkFromDisk(
     }
   }
   await createParents(run, index, destinationPath);
-  await fs.createLink(qualified(stagedPath), qualified(destinationPath), "hardlink");
+  await placeStagedFile(fs, entry, stagedPath, destinationPath);
 }
 
 /** Runs one entry, checking the disk first, so it is safe to repeat. */
@@ -449,9 +520,9 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
       await moveInto(run, index, destinationPath, backupPathIn(entry));
       return;
     }
-    case OperationKind.Unlink: {
+    case OperationKind.Remove: {
       const destinationId = await idAt(fs, destinationPath);
-      if (await isStagedFile(fs, destinationId, stagedPath)) {
+      if (await holdsStagedFile(run, entry, destinationId)) {
         await markChanging(run, index);
         await fs.delete(qualified(destinationPath));
         return;
@@ -467,21 +538,21 @@ async function applyEntry(run: Run, index: number, entry: JournalEntry): Promise
       }
       return;
     }
-    case OperationKind.Link: {
+    case OperationKind.Add: {
       if (stagedPath === undefined) {
-        throw new Error(`no staged file to link at ${destinationPath}`);
+        throw new Error(`no staged file to add at ${destinationPath}`);
       }
       const destinationId = await idAt(fs, destinationPath);
-      if (!(await isStagedFile(fs, destinationId, stagedPath))) {
+      if (!(await holdsStagedFile(run, entry, destinationId))) {
         await markChanging(run, index);
         try {
-          await fs.createLink(qualified(stagedPath), qualified(destinationPath), "hardlink");
+          await placeStagedFile(fs, entry, stagedPath, destinationPath);
         } catch {
           // a taken destination or a missing folder; a real failure recurs
-          await linkFromDisk(run, index, destinationPath, stagedPath, destinationId);
+          await addFromDisk(run, index, entry, stagedPath, destinationId);
         }
       }
-      // also when the link is already there, for a run killed before its folders were tagged
+      // also when the file is already there, for a run killed before its folders were tagged
       const { folderTag } = run;
       if (folderTag !== undefined) {
         for (const folder of run.createdFolders.get(index) ?? []) {
@@ -503,17 +574,22 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
   const { operation, stagedPath } = entry;
   const destinationPath = destinationOf(operation);
   switch (operation.kind) {
-    case OperationKind.Link: {
+    case OperationKind.Add: {
+      // a copy a kill left before it moved into place
+      const copyPath = copyPathOf(destinationPath);
+      if (entry.copy === true && (await idAt(fs, copyPath)) !== undefined) {
+        await fs.delete(qualified(copyPath));
+      }
       const destinationId = await idAt(fs, destinationPath);
       if (destinationId === undefined) {
         return;
       }
-      if (await isStagedFile(fs, destinationId, stagedPath)) {
+      if (await holdsStagedFile(run, entry, destinationId)) {
         await fs.delete(qualified(destinationPath));
       } else if (
         run.done.has(index) &&
-        // a folder this LINK removed, put back by an undo a kill cut short
-        !linkRemovedAFolder(run, index)
+        // a folder this ADD removed, put back by an undo a kill cut short
+        !addMayHaveRemovedFolder(run, index)
       ) {
         throw new Error(`something else is at ${destinationPath}`);
       }
@@ -529,12 +605,12 @@ async function undoEntry(run: Run, index: number, entry: JournalEntry): Promise<
       }
       return;
     }
-    case OperationKind.Unlink: {
+    case OperationKind.Remove: {
       const keptPath = keptPathIn(entry);
       if ((await idAt(fs, keptPath)) !== undefined) {
         await moveOnDrive(fs, keptPath, destinationPath);
       } else if (stagedPath !== undefined && (await idAt(fs, destinationPath)) === undefined) {
-        await fs.createLink(qualified(stagedPath), qualified(destinationPath), "hardlink");
+        await placeStagedFile(fs, entry, stagedPath, destinationPath);
       }
       return;
     }
@@ -565,7 +641,7 @@ async function undoFolders(run: Run, index: number, entry: JournalEntry): Promis
       await removeFolderIfEmpty(run.fs, folder, run.folderTag);
     }
   }
-  if (linkRemovedAFolder(run, index)) {
+  if (addMayHaveRemovedFolder(run, index)) {
     const folder = destinationOf(entry.operation);
     if ((await idAt(run.fs, folder)) === undefined) {
       await run.fs.createDirectory(qualified(folder));
@@ -591,7 +667,7 @@ const warnFolderStays = (message: string, folder: string, err: unknown) =>
   log("warn", message, { folder, error: getErrorMessageOrDefault(err) });
 
 /**
- * Removes the tagged folders the run's UNLINKs and BACKUPs left holding only their tag, deepest
+ * Removes the tagged folders the run's REMOVEs and BACKUPs left holding only their tag, deepest
  * first, recording each first. A folder whose listing or removal fails stays, tagged where it can
  * be, with the folders above it; a failure to record ends the run unfinished.
  */
@@ -609,7 +685,7 @@ async function removeEmptiedTaggedFolders(run: Run): Promise<void> {
   };
   for (const { operation } of run.entries) {
     const destinationPath = destinationOf(operation);
-    if (operation.kind === OperationKind.Unlink || operation.kind === OperationKind.Backup) {
+    if (operation.kind === OperationKind.Remove || operation.kind === OperationKind.Backup) {
       for (const folder of parentFolders(destinationPath)) {
         if (foldersAboveRemovedFiles.has(folder)) {
           break;
@@ -617,7 +693,7 @@ async function removeEmptiedTaggedFolders(run: Run): Promise<void> {
         foldersAboveRemovedFiles.add(folder);
       }
     } else {
-      // a LINK or RESTORE leaves a file there
+      // an ADD or RESTORE leaves a file there
       keepFoldersAbove(destinationPath);
     }
   }
@@ -740,16 +816,16 @@ const STEP_BATCH = 64;
 
 /**
  * The entries not done, in batches of up to {@link STEP_BATCH} that run at once. A batch holds one
- * operation kind and the kinds keep their order. Only an UNLINK batch takes several entries in one
+ * operation kind and the kinds keep their order. Only a REMOVE batch takes several entries in one
  * folder, as Windows creates several files in one folder at once far slower than one at a time.
  */
 function* batchesOf(run: Run): Generator<number[]> {
   const pending = [...run.entries.keys()].filter((index) => !run.done.has(index));
   const kindOf = (index: number) => run.entries[index].operation.kind;
-  // a batch takes the next entry of each of its lanes: an UNLINK is a lane of its own
+  // a batch takes the next entry of each of its lanes: a REMOVE is a lane of its own
   const laneOf = (index: number) => {
     const [folder = ""] = parentFolders(destinationOf(run.entries[index].operation));
-    return kindOf(index) === OperationKind.Unlink ? index : pathKeyOf(folder);
+    return kindOf(index) === OperationKind.Remove ? index : pathKeyOf(folder);
   };
   for (let start = 0; start < pending.length; ) {
     let end = start + 1;
@@ -797,7 +873,7 @@ async function runForward(run: Run): Promise<ApplyResult> {
     run.onProgress?.(run.done.size, run.entries.length, JournalPhase.Applying);
   }
   try {
-    await run.recordDeployment?.(run.entries, run.manifestSaveDetails);
+    await run.recordDeployment?.(run.entries, run.headerDetails);
     await removeEmptiedTaggedFolders(run);
     await run.writer.finish();
     return { status: ApplyStatus.Applied, kept: keptFiles(run) };
@@ -807,15 +883,16 @@ async function runForward(run: Run): Promise<ApplyResult> {
 }
 
 const runOf = (
-  { fs, recordDeployment, folderTag, onProgress }: RunOptions,
+  { fs, recordDeployment, folderTag, onProgress, hashOf }: RunOptions,
   writer: JournalWriter,
   journal: Omit<Journal, "runId">,
 ): Run => ({
   fs,
   folderTag,
-  manifestSaveDetails: journal.manifestSaveDetails,
+  headerDetails: headerDetailsOf(journal),
   recordDeployment,
   onProgress,
+  hashOf,
   writer,
   entries: journal.entries,
   phase: journal.phase,
@@ -833,6 +910,24 @@ async function closingAfter<T>(writer: JournalWriter, work: () => Promise<T>): P
     return await work();
   } finally {
     await writer.close().catch(() => undefined);
+  }
+}
+
+/** The run's new journal, or why it can't have one. */
+async function openJournal(
+  journal: JournalStorage,
+  entries: readonly JournalEntry[],
+  runId: string,
+  headerDetails: JournalHeaderDetails,
+): Promise<JournalWriter | RefusedResult> {
+  try {
+    // another run can create its journal between the read in apply and this one
+    return (
+      (await createJournal(journal, entries, runId, headerDetails)) ??
+      refused(RefusalReason.JournalExists)
+    );
+  } catch (cause) {
+    return refused(RefusalReason.JournalUnavailable, { cause });
   }
 }
 
@@ -855,21 +950,14 @@ export async function apply(
   }
 
   const runId = crypto.randomUUID();
-  const entries = entriesFor(operations, options, runId);
+  const entries = await entriesFor(operations, options, runId);
   if (!Array.isArray(entries)) {
     return entries;
   }
-
-  const headerDetails = { manifestSaveDetails: options.manifestSaveDetails };
-  let writer: JournalWriter | undefined;
-  try {
-    writer = await createJournal(options.journal, entries, runId, headerDetails);
-  } catch (cause) {
-    return refused(RefusalReason.JournalUnavailable, { cause });
-  }
-  // another run can create its journal between the read above and this one
-  if (writer === undefined) {
-    return refused(RefusalReason.JournalExists);
+  const headerDetails = headerDetailsOf(options);
+  const writer = await openJournal(options.journal, entries, runId, headerDetails);
+  if ("status" in writer) {
+    return writer;
   }
   const run = runOf(options, writer, {
     ...headerDetails,

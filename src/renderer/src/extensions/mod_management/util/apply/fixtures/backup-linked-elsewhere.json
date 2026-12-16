@@ -15,7 +15,7 @@
       "setAside": "linked-elsewhere"
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "DxA",
       "file": {
         "source": "NEXUS",

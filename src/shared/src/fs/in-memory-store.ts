@@ -16,6 +16,8 @@ export type FileNode = NodeBase & {
 export type DirNode = NodeBase & {
   readonly type: "dir";
   children: Map<string, Node>;
+  /** each attached child's name in this folder, by its key; a hardlink's differs from its node's */
+  names?: Map<string, string>;
 };
 
 export type SymlinkNode = NodeBase & {
@@ -190,6 +192,7 @@ export class InMemoryStore {
     }
 
     parent.children.set(key, node);
+    (parent.names ??= new Map()).set(key, path.basename);
     return { ok: true, parent };
   }
 
@@ -225,6 +228,7 @@ export class InMemoryStore {
     }
 
     lookup.parent.children.delete(lookup.key);
+    lookup.parent.names?.delete(lookup.key);
     return { ok: true, node: lookup.node };
   }
 
@@ -266,6 +270,7 @@ export class InMemoryStore {
     }
 
     lookup.parent.children.delete(lookup.key);
+    lookup.parent.names?.delete(lookup.key);
     return { ok: true, node };
   }
 

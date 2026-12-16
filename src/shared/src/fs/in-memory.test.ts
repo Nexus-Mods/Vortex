@@ -735,6 +735,25 @@ describe("InMemoryFS.createLink", () => {
     );
   });
 
+  it("lists a hardlink under its own name", async () => {
+    const builder = new Builder();
+    builder.file(QualifiedPath.fromNative("/staging/content-hash"), { type: "text", data: "one" });
+    builder.dir(QualifiedPath.fromNative("/game"));
+    const fs = builder.build();
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/staging/content-hash"),
+      QualifiedPath.fromNative("/game/Plugins.txt"),
+      "hardlink",
+    );
+
+    const listed: string[] = [];
+    for await (const entry of await fs.enumerateDirectory(QualifiedPath.fromNative("/game"))) {
+      listed.push(entry.basename);
+    }
+    expect(listed).toEqual(["Plugins.txt"]);
+  });
+
   it("counts a file's hardlinks in its status", async () => {
     const original = QualifiedPath.fromNative("/original/data.txt");
     const linked = QualifiedPath.fromNative("/other/data.txt");

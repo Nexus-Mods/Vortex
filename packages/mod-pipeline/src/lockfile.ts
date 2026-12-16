@@ -44,6 +44,9 @@ export type GeneratedFileSource = Extract<
   { source: typeof FileSourceKind.VortexGenerated }
 >;
 
+export const isGeneratedFile = (file: FileSource | undefined): file is GeneratedFileSource =>
+  file?.source === FileSourceKind.VortexGenerated;
+
 /** The folder of `folderSource` with the file name of `nameSource`. */
 const inFolderOf = (folderSource: string, nameSource: string) =>
   QualifiedPath.fromNative(folderSource)
@@ -52,7 +55,7 @@ const inFolderOf = (folderSource: string, nameSource: string) =>
 
 /**
  * A lockfile's files: one per destination key, in destination order. The later file wins under its
- * own file name, as a deployment links it, in the folder's first spelling, which is the case the
+ * own file name, as a deployment adds it, in the folder's first spelling, which is the case the
  * disk keeps.
  */
 export function lockfileFiles(files: Iterable<FileSource>): FileSource[] {
@@ -96,13 +99,25 @@ const fileFields = {
 
 export const FileEntrySchema: z.ZodType<FileEntry> = z.object(fileFields);
 
+const generatedFileSourceSchema = z.object({
+  source: z.literal(FileSourceKind.VortexGenerated),
+  ...fileFields,
+});
+
+// typecheck fails when the schema and its type drift apart
+type _GeneratedFileSourceMatches = Assert<
+  MutuallyAssignable<z.infer<typeof generatedFileSourceSchema>, GeneratedFileSource>
+>;
+
+export const GeneratedFileSourceSchema: z.ZodType<GeneratedFileSource> = generatedFileSourceSchema;
+
 const fileSourceSchema = z.discriminatedUnion("source", [
   z.object({
     source: z.literal(FileSourceKind.Nexus),
     nexusFileId: z.string().transform(NexusFileId),
     ...fileFields,
   }),
-  z.object({ source: z.literal(FileSourceKind.VortexGenerated), ...fileFields }),
+  generatedFileSourceSchema,
   z.object({ source: z.literal(FileSourceKind.UserGenerated), ...fileFields }),
 ]);
 

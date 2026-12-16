@@ -1,0 +1,33 @@
+{
+  "name": "removes a copy, matched by content",
+  "disk": {
+    "files": {
+      "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt": "*SkyUI_SE.esp",
+      "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+    }
+  },
+  "staged": { "plugins-txt-hash": "/fixture-root/staging/__vortex_generated/plugins-txt-hash" },
+  "otherDrive": "/fixture-root/localAppData",
+  "operations": [
+    {
+      "kind": "REMOVE",
+      "reason": "AAx",
+      "file": {
+        "source": "VORTEX_GENERATED",
+        "fileHash": "plugins-txt-hash",
+        "hashType": "md5",
+        "destinationPath": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt"
+      }
+    }
+  ],
+  "expected": {
+    "status": "applied",
+    "kept": [],
+    "disk": {
+      "files": {
+        "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+      },
+      "folders": ["/fixture-root/localAppData/Skyrim Special Edition"]
+    }
+  }
+}

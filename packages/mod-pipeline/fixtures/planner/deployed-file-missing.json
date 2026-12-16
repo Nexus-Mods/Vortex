@@ -1,5 +1,5 @@
 {
-  "name": "a deployed file missing from disk is linked again",
+  "name": "a deployed file missing from disk is added again",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -45,7 +45,7 @@
   },
   "expected": [
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xAA",
       "file": {
         "source": "NEXUS",

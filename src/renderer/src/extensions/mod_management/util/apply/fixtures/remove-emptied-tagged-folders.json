@@ -11,7 +11,7 @@
   "staged": { "skyui-swf-hash": "/fixture-root/staging/SkyUI/Interface/skyui.swf" },
   "operations": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "AAx",
       "file": {
         "source": "NEXUS",

@@ -1,5 +1,6 @@
 import * as path from "path";
 
+import { VortexGameId } from "@vortex/shared";
 import PromiseBB from "bluebird";
 import type { TFunction } from "i18next";
 import type { IniFile } from "vortex-parse-ini";
@@ -15,15 +16,19 @@ import { disableErrorReport } from "../../util/errorHandling";
 import * as fs from "../../util/fs";
 import getVortexPath from "../../util/getVortexPath";
 import { installPathForGame } from "../../util/selectors";
-import { getSafe } from "../../util/storeHelper";
-import { objDiff, setdefault } from "../../util/util";
+import { objDiff } from "../../util/util";
+import { discoveryByGame } from "../gamemode_management/selectors";
 import type { IDiscoveryResult } from "../gamemode_management/types/IDiscoveryResult";
-import { INI_TWEAKS_PATH } from "../mod_management/InstallManager";
 import type { IMod } from "../mod_management/types/IMod";
 import type { IModWithState } from "../mod_management/types/IModProps";
+import type { GeneratedFilesApplyCoordinator } from "../mod_management/util/GeneratedFilesApplyCoordinator";
+import { sharedGeneratedFilesApplyCoordinator } from "../mod_management/util/generatedFilesApplyWriter";
+import { filesOnDisk, type IGeneratedFile } from "../mod_management/util/lockfileContributions";
+import { doSortMods } from "../mod_management/util/sort";
 import { NEXUS_DOMAIN } from "../nexus_integration/constants";
 import { activeGameId } from "../profile_management/selectors";
 import { iniFiles, iniFormat } from "./gameSupport";
+import { applyDelta, enabledTweaksOf, renderInis } from "./iniRender";
 import renderINITweaks from "./TweakList";
 
 function ensureIniBackups(
@@ -62,25 +67,6 @@ function genIniFormat(format: string) {
     default:
       throw new Error("unsupported ini format: " + format);
   }
-}
-
-function applyDelta(data: any, delta: any) {
-  if (typeof delta !== "object" || delta === null) {
-    return;
-  }
-
-  Object.keys(delta).forEach((key) => {
-    if (key[0] === "-") {
-      delete data[key.slice(1)];
-    } else if (key[0] === "+") {
-      data[key.slice(1)] = delta[key];
-    } else {
-      if (data[key] === undefined) {
-        data[key] = {};
-      }
-      applyDelta(data[key], delta[key]);
-    }
-  });
 }
 
 /**
@@ -152,15 +138,6 @@ function discoverSettingsChanges(
   }).then(() => undefined);
 }
 
-function getBaseFile(input: string): string {
-  const match = input.match(/.*\[([^\]]*)\]\.ini/);
-  if (match !== undefined && match.length >= 2) {
-    return match[1] + ".ini";
-  } else {
-    return input;
-  }
-}
-
 type ApplySettings = (fileName: string, parser: IniFile<any>) => PromiseBB<void>;
 
 function bakeSettings(
@@ -182,40 +159,18 @@ function bakeSettings(
     return PromiseBB.resolve();
   }
 
-  const enabledTweaks: { [baseFile: string]: string[] } = {};
-
   const baseFiles = iniFiles(gameMode, discovery)
     // got an error report that I can only explain by baseFiles containing undefined
     // but I don't see how that could happen.
     .filter((name) => name !== undefined);
-  const baseFileNames = baseFiles.map((name) => path.basename(name).toLowerCase());
   const parser = new IniParser(iniFormatter);
 
   // get a list of all tweaks we need to apply
-  return PromiseBB.each(mods, (mod) => {
-    if (mod.installationPath === undefined) {
-      return PromiseBB.resolve();
-    }
-    const tweaksPath = path.join(modsPath, mod.installationPath, INI_TWEAKS_PATH);
-    const modTweaks = getSafe(mod, ["enabledINITweaks"], []).map((name) => name.toLowerCase());
-    return fs
-      .readdirAsync(tweaksPath)
-      .then((files) => {
-        files
-          .map((file) => file.toLowerCase())
-          .filter((file) => baseFileNames.indexOf(file) !== -1 || modTweaks.indexOf(file) !== -1)
-          .forEach((file) => {
-            setdefault(enabledTweaks, getBaseFile(file), []).push(path.join(tweaksPath, file));
-          });
-        return PromiseBB.resolve();
-      })
-      .catch((err) => PromiseBB.resolve(undefined));
-  })
-    .then(() =>
+  return PromiseBB.resolve(enabledTweaksOf(modsPath, mods, baseFiles))
+    .then((tweaksOf) =>
       PromiseBB.mapSeries(baseFiles, (iniFileName) => {
         // starting with the .base file for each ini, re-bake the file by applying
         // the ini tweaks
-        const baseName = path.basename(iniFileName).toLowerCase();
         // ensure the original ini and directory up to it exists
         return fs
           .ensureFileAsync(iniFileName)
@@ -253,7 +208,7 @@ function bakeSettings(
           )
           .then(() => parser.read(iniFileName + ".baked"))
           .then((ini) =>
-            PromiseBB.each(enabledTweaks[baseName] || [], (tweak) =>
+            PromiseBB.each(tweaksOf(iniFileName), (tweak) =>
               parser.read(tweak).then((patchIni) => {
                 ini.data = deepMerge(ini.data, patchIni.data);
               }),
@@ -276,6 +231,47 @@ function bakeSettings(
       }),
     )
     .then(() => undefined);
+}
+
+/** Names the inis' part of a game's generated files. */
+const GAME_SETTINGS_FILES = "game settings files";
+
+/** Whether the game's last purge removed every deployed file. */
+const isPurged = (state: IState, gameId: string) =>
+  state.persistent.deployment.purged?.[gameId] === true;
+
+/**
+ * Renders the profile's inis from `mods`' tweaks and the settings, or a purged game's bases alone,
+ * and hands them to Apply to write.
+ */
+async function renderForApply(
+  api: IExtensionApi,
+  coordinator: GeneratedFilesApplyCoordinator,
+  profile: IProfile,
+  mods: IMod[],
+): Promise<void> {
+  const state = api.getState();
+  const discovery = discoveryByGame(state, profile.gameId);
+  if (discovery?.path === undefined) {
+    return;
+  }
+  const purged = isPurged(state, profile.gameId);
+  const files = iniFiles(profile.gameId, discovery);
+  const rendered = await renderInis({
+    iniFiles: files,
+    tweaksOf: purged
+      ? () => []
+      : await enabledTweaksOf(installPathForGame(state, profile.gameId), mods, files),
+    applySettings: purged
+      ? undefined
+      : async (iniFileName, settings) => {
+          await api.emitAndAwait("apply-settings", profile, iniFileName, settings);
+        },
+  });
+  coordinator.write(VortexGameId(profile.gameId), {
+    contributor: GAME_SETTINGS_FILES,
+    files: rendered,
+  });
 }
 
 function purgeChanges(t: TFunction, gameMode: string, discovery: IDiscoveryResult) {
@@ -362,8 +358,35 @@ function main(context: IExtensionContext) {
 
   context.registerTest("controlled-folder-access", "startup", () => testProtectedFolderAccess());
 
+  const coordinator = sharedGeneratedFilesApplyCoordinator(context.api);
+  const writesThroughApply = (gameId: string) =>
+    coordinator.writesThroughApply(VortexGameId(gameId));
+
+  context.optional.registerLockfileContribution(
+    (_state: IState, gameMode: VortexGameId) => iniFormat(gameMode) !== undefined,
+    async (state: IState, gameMode: VortexGameId): Promise<IGeneratedFile[]> => {
+      const discovery = discoveryByGame(state, gameMode);
+      return (
+        coordinator.partOf(gameMode, GAME_SETTINGS_FILES) ??
+        (discovery?.path === undefined ? [] : filesOnDisk(iniFiles(gameMode, discovery)))
+      );
+    },
+  );
+
   context.once(() => {
     let deactivated: boolean = false;
+
+    const reportBakeFailure = (err: any) => {
+      const nonReportable = [362, 1359, "EBUSY"];
+      const allowReport = !(
+        err.stack.includes("not enough space on the disk") ||
+        err.stack.includes("The cloud operation was unsuccessful") ||
+        nonReportable.includes(err.systemCode) ||
+        nonReportable.includes(err.errno) ||
+        nonReportable.includes(err.code)
+      );
+      context.api.showErrorNotification("Failed to bake settings files", err, { allowReport });
+    };
 
     context.api.events.on("gamemode-activated", (gameMode: string) => {
       const state: IState = context.api.store.getState();
@@ -430,32 +453,41 @@ function main(context: IExtensionContext) {
             .then(() => undefined),
         );
 
-      return discoverSettingsChanges(context.api, profile.gameId, discovery)
-        .then(() =>
-          bakeSettings(
-            context.api.translate,
-            profile.gameId,
-            discovery,
-            mods,
-            state,
-            onApplySettings,
-          ),
-        )
+      const baked = writesThroughApply(profile.gameId)
+        ? PromiseBB.resolve(renderForApply(context.api, coordinator, profile, mods))
+        : discoverSettingsChanges(context.api, profile.gameId, discovery).then(() =>
+            bakeSettings(
+              context.api.translate,
+              profile.gameId,
+              discovery,
+              mods,
+              state,
+              onApplySettings,
+            ),
+          );
+      return baked
         .catch(UserCanceled, () => {
           // nop
           log("info", "user canceled baking game settings");
         })
-        .catch((err) => {
-          const nonReportable = [362, 1359, "EBUSY"];
-          const allowReport = !(
-            err.stack.includes("not enough space on the disk") ||
-            err.stack.includes("The cloud operation was unsuccessful") ||
-            nonReportable.includes(err.systemCode) ||
-            nonReportable.includes(err.errno) ||
-            nonReportable.includes(err.code)
-          );
-          context.api.showErrorNotification("Failed to bake settings files", err, { allowReport });
-        });
+        .catch(reportBakeFailure);
+    });
+
+    // also after a cancelled or partial purge, which leaves mods deployed
+    context.api.onAsync("did-purge", async (profileId: string) => {
+      const state = context.api.getState();
+      const profile = state.persistent.profiles[profileId];
+      if (deactivated || profile === undefined || !writesThroughApply(profile.gameId)) {
+        return;
+      }
+      try {
+        const mods = isPurged(state, profile.gameId)
+          ? []
+          : await doSortMods(context.api, profile, state.persistent.mods[profile.gameId] ?? {});
+        await renderForApply(context.api, coordinator, profile, mods);
+      } catch (err) {
+        reportBakeFailure(err);
+      }
     });
 
     context.api.events.on("purge-mods", () => {
@@ -464,6 +496,9 @@ function main(context: IExtensionContext) {
       }
       const state: IState = context.api.store.getState();
       const gameMode = activeGameId(state);
+      if (writesThroughApply(gameMode)) {
+        return;
+      }
       const discovery: IDiscoveryResult = state.settings.gameMode.discovered[gameMode];
       discoverSettingsChanges(context.api, gameMode, discovery)
         .then(() => purgeChanges(context.api.translate, gameMode, discovery))

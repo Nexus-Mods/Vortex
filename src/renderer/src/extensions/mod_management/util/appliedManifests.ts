@@ -61,7 +61,7 @@ export async function readManifestFiles(
 
 /**
  * `before` without the entries at a destination an operation names or in `cleared`, plus an entry
- * per LINK, as today's deployment writes it.
+ * per ADD, as today's deployment writes it.
  */
 export async function manifestFilesAfter(
   api: IExtensionApi,
@@ -93,11 +93,11 @@ export async function manifestFilesAfter(
   const game = getGame(gameMode);
   const modByFolder = installedModsByFolder(state, gameMode);
   const staging = QualifiedPath.fromNative(stagingPath);
-  const linkedPaths = operations.flatMap(({ operation, stagedPath }) =>
-    operation.kind === OperationKind.Link && stagedPath !== undefined ? [stagedPath] : [],
+  const addedPaths = operations.flatMap(({ operation, stagedPath }) =>
+    operation.kind === OperationKind.Add && stagedPath !== undefined ? [stagedPath] : [],
   );
-  const linked = await mapWithConcurrency(
-    linkedPaths,
+  const added = await mapWithConcurrency(
+    addedPaths,
     async (stagedPath): Promise<ManifestEntry> => {
       const stagedFile = QualifiedPath.fromNative(stagedPath);
       const [modFolder, ...relSegments] = stagedFile.relativeTo(staging).split("/");
@@ -119,7 +119,7 @@ export async function manifestFilesAfter(
     },
     STAT_CONCURRENCY,
   );
-  return manifestFilesOf([...kept, ...linked]);
+  return manifestFilesOf([...kept, ...added]);
 }
 
 /**
@@ -171,9 +171,10 @@ export const recordDeploymentSavingManifests =
     fs: FileSystem,
     onSaved: (savedManifestFiles: ManifestFiles) => void = () => undefined,
   ): NonNullable<RunOptions["recordDeployment"]> =>
-  async (entries, manifestSaveDetails) => {
+  async (entries, { manifestSaveDetails }) => {
+    // a run that isn't a deployment, such as one writing only generated files, saves none
     if (manifestSaveDetails === undefined) {
-      throw new Error("the run's journal doesn't say how to save its manifests");
+      return;
     }
     onSaved(
       await saveAppliedManifests(

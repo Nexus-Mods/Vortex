@@ -1,4 +1,10 @@
-import { AbsolutePathSchema, OperationSchema, type Operation } from "@nexusmods/mod-pipeline";
+import {
+  AbsolutePathSchema,
+  GeneratedFileSourceSchema,
+  OperationSchema,
+  type GeneratedFileSource,
+  type Operation,
+} from "@nexusmods/mod-pipeline";
 import { VortexDeploymentMethodId } from "@vortex/shared";
 import { z } from "zod";
 
@@ -29,8 +35,13 @@ export interface JournalEntry {
   stagedPath?: string;
   /** where a BACKUP moves the game's original and a RESTORE finds it; resolved when the run starts */
   backupPath?: string;
-  /** where an UNLINK or a BACKUP sets its file aside; resolved when the run starts */
+  /** where a REMOVE or a BACKUP sets its file aside; resolved when the run starts */
   keptPath?: string;
+  /**
+   * the staged file is on another drive than the destination, so an ADD copies it and the copy is
+   * told apart by its content; resolved when the run starts
+   */
+  copy?: true;
 }
 
 export const JournalPhase = {
@@ -48,12 +59,20 @@ const manifestSaveDetailsSchema = z.object({
  * What saving a run's manifests needs besides its entries: the deployment method they record, and
  * the destinations whose entries the plan drops.
  */
-export type ManifestSaveDetails = z.infer<typeof manifestSaveDetailsSchema>;
+type ManifestSaveDetails = z.infer<typeof manifestSaveDetailsSchema>;
 
 /** What a run's journal header holds besides its id and entries. */
 export interface JournalHeaderDetails {
   manifestSaveDetails?: ManifestSaveDetails;
+  /** every generated file the run's plan declared, added or already on disk */
+  generatedFiles?: readonly GeneratedFileSource[];
 }
+
+/** The header details */
+export const headerDetailsOf = ({
+  manifestSaveDetails,
+  generatedFiles,
+}: JournalHeaderDetails): JournalHeaderDetails => ({ manifestSaveDetails, generatedFiles });
 
 /** A run as its journal records it. */
 export interface Journal extends JournalHeaderDetails {
@@ -73,7 +92,7 @@ export interface Journal extends JournalHeaderDetails {
 }
 
 /**
- * A folder a run may have removed: an empty one at a LINK's destination, named by the LINK's
+ * A folder a run may have removed: an empty one at an ADD's destination, named by the ADD's
  * entry, or one that held only its tag once the run's steps emptied it, named by its path.
  */
 export type RemovedFolder = { index: number } | { path: string };
@@ -106,7 +125,7 @@ export interface JournalWriter {
   finish(): Promise<void>;
 }
 
-const JOURNAL_VERSION = 2;
+const JOURNAL_VERSION = 3;
 const NEWLINE = 0x0a;
 
 const LineType = {
@@ -127,6 +146,7 @@ const headerSchema = z.object({
   runId: z.string(),
   count: positionSchema,
   manifestSaveDetails: manifestSaveDetailsSchema.optional(),
+  generatedFiles: z.array(GeneratedFileSourceSchema).optional(),
 });
 
 const entrySchema = z.object({
@@ -134,6 +154,7 @@ const entrySchema = z.object({
   stagedPath: AbsolutePathSchema.optional(),
   backupPath: AbsolutePathSchema.optional(),
   keptPath: AbsolutePathSchema.optional(),
+  copy: z.literal(true).optional(),
 });
 
 // typecheck fails when the schema and its type drift apart
@@ -230,7 +251,7 @@ function parseJournal(text: string): Journal | undefined {
   }
   return {
     runId: header.runId,
-    manifestSaveDetails: header.manifestSaveDetails,
+    ...headerDetailsOf(header),
     entries,
     phase,
     changing,

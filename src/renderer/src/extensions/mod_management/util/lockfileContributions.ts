@@ -1,10 +1,23 @@
-import { FileSourceKind, HashType, type GeneratedFileSource } from "@nexusmods/mod-pipeline";
-import { getErrorMessageOrDefault } from "@vortex/shared";
+import { readFile } from "node:fs/promises";
+
+import {
+  FileSourceKind,
+  HashType,
+  pathKeyOf,
+  type GeneratedFileSource,
+} from "@nexusmods/mod-pipeline";
+import {
+  getErrorCode,
+  getErrorMessageOrDefault,
+  type VortexGameId,
+  type VortexProfileId,
+} from "@vortex/shared";
 
 import { log } from "../../../logging";
 import type { IRegisteredExtension } from "../../../types/extensions";
 import type { IState } from "../../../types/IState";
 import { checksum } from "../../../util/checksum";
+import { withFileRetry } from "../../../util/fileRetry";
 import { toPortablePath } from "./resolverInput";
 
 /** A file a module or game extension writes during a deployment. */
@@ -15,14 +28,38 @@ export interface IGeneratedFile {
   content: Uint8Array;
 }
 
+/** The generated files as the lockfile lists them, and the bytes a run writes at each. */
+export interface GeneratedFiles {
+  files: GeneratedFileSource[];
+  /** by destination path key */
+  contents: ReadonlyMap<string, Uint8Array>;
+}
+
+/** The files as they are on disk, for a contribution with no render yet; one not there is left out. */
+export async function filesOnDisk(destinationPaths: readonly string[]): Promise<IGeneratedFile[]> {
+  const files = await Promise.all(
+    destinationPaths.map(async (destinationPath): Promise<IGeneratedFile | undefined> => {
+      try {
+        return { destinationPath, content: await withFileRetry(() => readFile(destinationPath)) };
+      } catch (err) {
+        if (getErrorCode(err) === "ENOENT") {
+          return undefined;
+        }
+        throw err;
+      }
+    }),
+  );
+  return files.filter((file) => file !== undefined);
+}
+
 /** Whether a contribution handles a game, by Vortex's game id. */
-export type LockfileContributionCondition = (state: IState, gameMode: string) => boolean;
+export type LockfileContributionCondition = (state: IState, gameMode: VortexGameId) => boolean;
 
 /** Declares the files a module or game extension generates for a game's deployment. */
 export type LockfileContribution = (
   state: IState,
-  gameMode: string,
-  profileId: string,
+  gameMode: VortexGameId,
+  profileId: VortexProfileId,
 ) => Promise<IGeneratedFile[]>;
 
 interface IRegisteredContribution {
@@ -55,9 +92,9 @@ export class LockfileContributions {
   /** Files the game's contributions declare; a failing one is skipped, a shared path rejects. */
   public async generatedFiles(
     state: IState,
-    gameMode: string,
-    profileId: string,
-  ): Promise<GeneratedFileSource[]> {
+    gameMode: VortexGameId,
+    profileId: VortexProfileId,
+  ): Promise<GeneratedFiles> {
     const declared = await Promise.all(
       this.#contributions.map(async ({ contributor, condition, generate }) => {
         try {
@@ -76,21 +113,25 @@ export class LockfileContributions {
       }),
     );
     const contributorByDestination = new Map<string, string>();
-    return declared.flatMap(({ contributor, files }) =>
-      files.map(({ destinationPath, content }) => {
+    const files: GeneratedFileSource[] = [];
+    const contents = new Map<string, Uint8Array>();
+    for (const { contributor, files: declaredFiles } of declared) {
+      for (const { destinationPath, content } of declaredFiles) {
         const portablePath = toPortablePath(destinationPath);
         const declaredBy = contributorByDestination.get(portablePath);
         if (declaredBy !== undefined) {
           throw new Error(`${portablePath} is declared by both ${declaredBy} and ${contributor}`);
         }
         contributorByDestination.set(portablePath, contributor);
-        return {
+        files.push({
           source: FileSourceKind.VortexGenerated,
           destinationPath: portablePath,
           fileHash: checksum(Buffer.from(content)),
           hashType: HashType.Md5,
-        };
-      }),
-    );
+        });
+        contents.set(pathKeyOf(portablePath), content);
+      }
+    }
+    return { files, contents };
   }
 }

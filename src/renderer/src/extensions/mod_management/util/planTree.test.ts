@@ -80,8 +80,8 @@ describe("planTree", () => {
         fileCount: 2,
         operationCounts: {
           [OperationKind.Backup]: 0,
-          [OperationKind.Link]: 2,
-          [OperationKind.Unlink]: 0,
+          [OperationKind.Add]: 2,
+          [OperationKind.Remove]: 0,
         },
         files: [{ destinationPath: `${DATA}/SkyUI_SE.esp` }],
         folders: [
@@ -171,7 +171,7 @@ describe("planTree", () => {
 
 describe("filterPlan", () => {
   test.each<[string, Partial<IPlanFilter>, string[]]>([
-    ["an operation", { operationKinds: new Set([OperationKind.Link]) }, ["config.txt"]],
+    ["an operation", { operationKinds: new Set([OperationKind.Add]) }, ["config.txt"]],
     [
       "a state",
       { states: new Set([DestinationState.DeployedUnhashed]) },

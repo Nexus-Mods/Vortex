@@ -1,5 +1,5 @@
 {
-  "name": "one plan unlinks, then links, each in destination order, and keeps unchanged files",
+  "name": "one plan removes, then adds, each in destination order, and keeps unchanged files",
   "current": {
     "version": 1,
     "gameId": 1704,
@@ -109,7 +109,7 @@
   },
   "expected": [
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "AAx",
       "file": {
         "source": "NEXUS",
@@ -120,7 +120,7 @@
       }
     },
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "AAx",
       "file": {
         "source": "NEXUS",
@@ -131,7 +131,7 @@
       }
     },
     {
-      "kind": "UNLINK",
+      "kind": "REMOVE",
       "reason": "BBA",
       "file": {
         "source": "NEXUS",
@@ -142,7 +142,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "xxA",
       "file": {
         "source": "NEXUS",
@@ -153,7 +153,7 @@
       }
     },
     {
-      "kind": "LINK",
+      "kind": "ADD",
       "reason": "BBA",
       "file": {
         "source": "NEXUS",

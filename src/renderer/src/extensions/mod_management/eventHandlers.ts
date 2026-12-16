@@ -79,6 +79,7 @@ import {
 } from "./util/deploymentMethods";
 import {
   isDeployingThroughApply,
+  isGameDeployingThroughApply,
   PLANNED_GAME,
   settleLeftoverDeployment,
 } from "./util/DeployOrchestrator";
@@ -867,11 +868,8 @@ export function onRemoveMods(
           skipStateChangeEvent: true,
         })
       : Promise.resolve();
-  const activator = getCurrentActivator(state, gameId, false);
   const removesThroughApply =
-    profileId !== undefined &&
-    activator !== undefined &&
-    isDeployingThroughApply(VortexGameId(gameId), VortexDeploymentMethodId(activator.id));
+    profileId !== undefined && isGameDeployingThroughApply(state, VortexGameId(gameId));
 
   // undeploy mods, otherwise we'd leave orphaned links in the game directory
   const installationPath = installPathForGame(state, gameId);

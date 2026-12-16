@@ -1,0 +1,40 @@
+{
+  "name": "rollback removes a copy",
+  "disk": {
+    "files": {
+      "/fixture-root/game/Data/SkyUI_SE.esp/readme.txt": "someone's notes",
+      "/fixture-root/staging/SkyUI/SkyUI_SE.esp": "SkyUI esp v1",
+      "/fixture-root/staging/__vortex_generated/plugins-txt-hash": "*SkyUI_SE.esp"
+    },
+    "folders": ["/fixture-root/localAppData/Skyrim Special Edition"]
+  },
+  "staged": {
+    "skyui-esp-v1-hash": "/fixture-root/staging/SkyUI/SkyUI_SE.esp",
+    "plugins-txt-hash": "/fixture-root/staging/__vortex_generated/plugins-txt-hash"
+  },
+  "otherDrive": "/fixture-root/localAppData",
+  "operations": [
+    {
+      "kind": "ADD",
+      "reason": "xxA",
+      "file": {
+        "source": "VORTEX_GENERATED",
+        "fileHash": "plugins-txt-hash",
+        "hashType": "md5",
+        "destinationPath": "/fixture-root/localAppData/Skyrim Special Edition/plugins.txt"
+      }
+    },
+    {
+      "kind": "ADD",
+      "reason": "xxA",
+      "file": {
+        "source": "NEXUS",
+        "nexusFileId": "7318624307791",
+        "fileHash": "skyui-esp-v1-hash",
+        "hashType": "md5",
+        "destinationPath": "/fixture-root/game/Data/SkyUI_SE.esp"
+      }
+    }
+  ],
+  "expected": { "status": "rolled-back", "failedAt": 1 }
+}
