@@ -69,6 +69,22 @@ describe("Tooltip", () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
   });
 
+  // A quick click on a menu trigger: the hover's open was already on its way.
+  it("stays closed when pressed before its hover delay runs out", async () => {
+    render(
+      <Tooltip content="Deploys every enabled mod" delay={{ open: 50 }}>
+        <button type="button">Deploy</button>
+      </Tooltip>,
+    );
+    const trigger = screen.getByRole("button", { name: "Deploy" });
+
+    fireEvent.mouseEnter(trigger);
+    fireEvent.pointerDown(trigger);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
   it("stays open through a press with closeOnPress off", async () => {
     const { trigger } = renderComponent({ closeOnPress: false });
     await userEvent.hover(trigger);
@@ -302,6 +318,27 @@ describe("Tooltip on a Headless UI trigger", () => {
     fireEvent.pointerDown(trigger);
     act(() => trigger.focus());
     await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("stays down when it is disabled before its focus check runs, then re-enabled", async () => {
+    const view = (disabled: boolean) => (
+      <Tooltip closeOnPress={false} content="Enable mod" delay={0} disabled={disabled}>
+        <Switch aria-label="SkyUI" />
+      </Tooltip>
+    );
+    const { rerender } = render(view(false));
+    const trigger = screen.getByRole("checkbox", { name: "SkyUI" });
+    const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+    // Keyboard focus by hand, as userEvent.tab() only resolves after the check's frame.
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    act(() => trigger.focus());
+    rerender(view(true));
+    await nextFrame();
+    rerender(view(false));
+
+    await nextFrame();
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });

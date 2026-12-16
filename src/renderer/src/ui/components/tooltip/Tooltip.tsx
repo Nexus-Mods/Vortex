@@ -169,6 +169,17 @@ export const Tooltip = ({
 
   useEffect(() => cancelFocusCheck, []);
 
+  // Guarded despite the types, so an absent or empty body gives a bare trigger.
+  const body = customContent ?? content;
+  const canOpen = !disabled && Boolean(body);
+
+  // A check left pending across this would open it anyway, and unplaced, as wasDisabled says.
+  useLayoutEffect(() => {
+    if (!canOpen) {
+      cancelFocusCheck();
+    }
+  }, [canOpen]);
+
   // Headless UI refocuses its own trigger when its panel closes and the browser calls that
   // :focus-visible, so only its data-focus — React Aria's modality tracking — means keyboard.
   // It's set by a render after the focus event, hence the wait of a frame before reading it.
@@ -271,10 +282,7 @@ export const Tooltip = ({
   const trigger = children as ReactElement<Record<string, unknown>> & { ref?: Ref<unknown> };
   const triggerRef = useMergeRefs([refs.setReference, referenceRef, trigger.ref]);
 
-  // Guarded despite the types, so an absent or empty body gives a bare trigger.
-  const body = customContent ?? content;
-
-  if (disabled || !isValidElement(children) || !body) {
+  if (!canOpen || !isValidElement(children)) {
     // Kept as the reference so a tooltip re-enabled mid-close has somewhere to be placed.
     // cloneElement is the only way to put a ref on a caller's element before React 19.
     return isValidElement(children) ? cloneElement(trigger, { ref: triggerRef }) : children;
@@ -294,7 +302,8 @@ export const Tooltip = ({
     }
 
     setOpensOnMove(false);
-    setOpen(false, "reference-press");
+    // Through Floating UI, so a hover open still waiting out its delay is dropped too.
+    context.onOpenChange(false, event.nativeEvent, "reference-press");
   };
 
   return (
