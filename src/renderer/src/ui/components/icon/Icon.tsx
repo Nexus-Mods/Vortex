@@ -4,10 +4,12 @@ import React, {
   type HTMLAttributes,
   type ReactElement,
   type SVGAttributes,
+  useRef,
 } from "react";
 
 import { joinClasses } from "@/ui/utils/joinClasses";
 
+import { useSymbolChange } from "./use_symbol_change/useSymbolChange.hook";
 import { getIconProps, isIconSource } from "./utils/icon_props/iconProps.util";
 
 /** A Material Symbol's name. A name the font doesn't have fails the typecheck. */
@@ -68,6 +70,10 @@ export type ISymbolIconProps = IIconBaseProps &
     grade?: -25 | 0 | 200;
     /** The font's optical size axis, 20 to 48; follows `size` unless drawn for another size. */
     opticalSize?: number;
+    /** Turns it clockwise, in degrees, such as a chevron that points down once open. */
+    rotation?: number;
+    /** `false` changes its symbol, fill and rotation at once, unanimated. Default `true`. */
+    animated?: boolean;
   };
 
 export type IIconProps = IPathIconProps | ISymbolIconProps;
@@ -91,6 +97,25 @@ const PathIcon = ({
   </svg>
 );
 
+/** The font axes a symbol is drawn with, as `font-variation-settings`; unset for none. */
+const fontVariation = ({
+  filled,
+  grade,
+  opticalSize,
+}: Pick<ISymbolIconProps, "filled" | "grade" | "opticalSize">) => {
+  const axes = [
+    filled !== undefined && `"FILL" ${filled ? 1 : 0}`,
+    grade !== undefined && `"GRAD" ${grade}`,
+    opticalSize !== undefined && `"opsz" ${opticalSize}`,
+  ].filter(Boolean);
+
+  if (!axes.length) {
+    return undefined;
+  }
+
+  return axes.join(", ");
+};
+
 const SymbolIcon = ({
   name,
   size = "md",
@@ -100,28 +125,21 @@ const SymbolIcon = ({
   weight,
   grade,
   opticalSize,
+  rotation,
+  animated = true,
   style,
   ...props
 }: Omit<ISymbolIconProps, "path">) => {
-  const axes: string[] = [];
-
-  if (filled !== undefined) {
-    axes.push(`"FILL" ${filled ? 1 : 0}`);
-  }
-
-  if (grade !== undefined) {
-    axes.push(`"GRAD" ${grade}`);
-  }
-
-  if (opticalSize !== undefined) {
-    axes.push(`"opsz" ${opticalSize}`);
-  }
-
   const isLabelled = !!title || !!props["aria-label"];
+  const variation = fontVariation({ filled, grade, opticalSize });
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useSymbolChange({ ref, symbol: { name, variation, rotation }, animated });
 
   const axesStyle: CSSProperties = {
     ...(weight !== undefined && { fontWeight: weight }),
-    ...(axes.length > 0 && { fontVariationSettings: axes.join(", ") }),
+    ...(!!variation && { fontVariationSettings: variation }),
+    ...(rotation !== undefined && { rotate: `${rotation}deg` }),
   };
 
   return (
@@ -135,6 +153,7 @@ const SymbolIcon = ({
         className,
       ])}
       data-symbol={name}
+      ref={ref}
       role={isLabelled ? "img" : undefined}
       style={{ ...axesStyle, ...style }}
       {...props}
@@ -147,6 +166,7 @@ const isSymbol = (props: IIconProps): props is ISymbolIconProps => props.name !=
 /**
  * An icon, from either of the two things Vortex draws them from: `name` picks a Material
  * Symbol, drawn from the font, and `path` takes an SVG path, for what the font doesn't have.
+ * A symbol blurs into a new `name`, fades into a new fill and turns to a new `rotation`.
  */
 export const Icon = (props: IIconProps) =>
   isSymbol(props) ? <SymbolIcon {...props} /> : <PathIcon {...props} />;
@@ -158,7 +178,7 @@ export const Icon = (props: IIconProps) =>
  */
 export type IIconSource =
   | SymbolName
-  | Pick<ISymbolIconProps, "name" | "filled" | "weight" | "grade" | "opticalSize">
+  | Pick<ISymbolIconProps, "name" | "filled" | "weight" | "grade" | "opticalSize" | "rotation">
   | { path: string };
 
 /** What a component's `icon` prop takes: a source for `Icon` to draw, or an element as is. */

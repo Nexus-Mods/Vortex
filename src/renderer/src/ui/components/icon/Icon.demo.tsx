@@ -3,13 +3,14 @@
  * Demonstrates the Icon component sizes and accessibility features
  */
 
-import React from "react";
+import React, { useState } from "react";
 
+import { Button } from "@/ui/components/button/Button";
 import { Image } from "@/ui/components/image/Image";
 import { Typography } from "@/ui/components/typography/Typography";
 import { nxmCollection, nxmDiscord, nxmMod, nxmModOutline, nxmVortex } from "@/ui/icon-paths";
 
-import { Icon } from "./Icon";
+import { Icon, type IIconSize, type ISymbolIconProps } from "./Icon";
 
 const symbols = [
   { name: "person", label: "Account" },
@@ -27,6 +28,112 @@ const nxmIcons = [
   { path: nxmCollection, label: "nxmCollection" },
   { path: nxmDiscord, label: "nxmDiscord" },
 ];
+
+/** A swap from the app: how its icon is drawn off, then on. */
+interface IChangeExample {
+  /** What it's called. */
+  label: string;
+  /** Where the app shows it. */
+  where: string;
+  /** The icon while off. */
+  off: Pick<ISymbolIconProps, "name" | "filled" | "rotation">;
+  /** The icon while on. */
+  on: Pick<ISymbolIconProps, "name" | "filled" | "rotation">;
+}
+
+const symbolChanges: IChangeExample[] = [
+  {
+    label: "Pin",
+    where: "Pins in menus",
+    off: { name: "keep_off" },
+    on: { name: "keep", filled: true },
+  },
+  {
+    label: "Copy",
+    where: "Message box: copy, then a tick",
+    off: { name: "content_copy" },
+    on: { name: "check" },
+  },
+  {
+    label: "Search",
+    where: "Toolbar search opening and closing",
+    off: { name: "search" },
+    on: { name: "close" },
+  },
+  {
+    label: "Hide",
+    where: "Health Check entry actions",
+    off: { name: "visibility" },
+    on: { name: "visibility_off" },
+  },
+  {
+    label: "Collapse sidebar",
+    where: "Header",
+    off: { name: "left_panel_close" },
+    on: { name: "left_panel_open" },
+  },
+  {
+    label: "Folder",
+    where: "File tree",
+    off: { name: "folder" },
+    on: { name: "folder_open" },
+  },
+  {
+    label: "Fill",
+    where: "The same symbol, outline to filled: a fill fade, no blur",
+    off: { name: "star" },
+    on: { name: "star", filled: true },
+  },
+  {
+    label: "Expand",
+    where: "Table group rows, file tree, Category list",
+    off: { name: "chevron_right", rotation: 0 },
+    on: { name: "chevron_right", rotation: 90 },
+  },
+  {
+    label: "Show more",
+    where: "Prose spoilers, message box details, Health Check sections",
+    off: { name: "keyboard_arrow_down", rotation: 0 },
+    on: { name: "keyboard_arrow_down", rotation: 180 },
+  },
+  {
+    label: "Sort direction",
+    where: "Table header",
+    off: { name: "arrow_upward", rotation: 0 },
+    on: { name: "arrow_upward", rotation: 180 },
+  },
+];
+
+/** The sizes a change is shown at: `sm` is most of the app's, `md` the design mock-up's. */
+const changeSizes: IIconSize[] = ["sm", "md", "lg"];
+
+/** One swap at each size, plus unanimated, all toggled together. */
+const SymbolChangeRow = ({ label, where, off, on }: IChangeExample) => {
+  const [isOn, setIsOn] = useState(false);
+  const symbol = isOn ? on : off;
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,4rem)_auto] items-center gap-4 rounded-sm bg-surface-mid px-4 py-2">
+      <div>
+        <Typography typographyType="body-sm">{label}</Typography>
+
+        <Typography appearance="subdued" typographyType="body-xs">
+          {where}
+        </Typography>
+      </div>
+
+      {changeSizes.map((size) => (
+        <Icon className="justify-self-center" key={size} size={size} {...symbol} />
+      ))}
+
+      <Icon animated={false} className="justify-self-center" size="sm" {...symbol} />
+
+      <Button appearance="moderate" brand="neutral" size="sm" onClick={() => setIsOn(!isOn)}>
+        Toggle
+      </Button>
+    </div>
+  );
+};
 
 const imageSizes = ["size-4", "size-5", "size-6", "size-8", "size-12"] as const;
 
@@ -149,6 +256,53 @@ export const IconDemo = () => (
               {size}
             </Typography>
           </div>
+        ))}
+      </div>
+    </div>
+
+    <div className="space-y-4">
+      <Typography as="h3" typographyType="heading-xs">
+        Changes
+      </Typography>
+
+      <Typography appearance="subdued" typographyType="body-sm">
+        {`A new `}
+
+        <span className="font-semibold">name</span>
+
+        {` blurs in as the old symbol blurs away, a new `}
+
+        <span className="font-semibold">filled</span>
+
+        {` fades in, and a new `}
+
+        <span className="font-semibold">rotation</span>
+
+        {` turns. `}
+
+        <span className="font-semibold">{`animated={false}`}</span>
+
+        {` changes at once. Toggle a row to see it at sm, md and lg, then unanimated at sm.`}
+      </Typography>
+
+      <div className="space-y-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,4rem)_auto] gap-4 px-4">
+          <span />
+
+          {[...changeSizes, "sm, instant"].map((heading) => (
+            <Typography
+              appearance="subdued"
+              className="text-center"
+              key={heading}
+              typographyType="body-xs"
+            >
+              {heading}
+            </Typography>
+          ))}
+        </div>
+
+        {symbolChanges.map((change) => (
+          <SymbolChangeRow key={change.label} {...change} />
         ))}
       </div>
     </div>

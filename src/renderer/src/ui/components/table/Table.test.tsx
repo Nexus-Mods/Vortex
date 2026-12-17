@@ -247,10 +247,10 @@ describe("Table sorted by a column", () => {
     );
 
     const [nameHeader, sizeHeader] = screen.getAllByRole("columnheader");
-    const arrow = () => nameHeader.querySelector("[data-symbol]")?.getAttribute("data-symbol");
+    const arrow = () => nameHeader.querySelector<HTMLElement>("[data-symbol]")?.style.rotate;
 
     expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
-    expect(arrow()).toBe("arrow_upward");
+    expect(arrow()).toBe("0deg");
     expect(sizeHeader).not.toHaveAttribute("aria-sort");
     expect(within(sizeHeader).queryByRole("button")).toBeNull();
     expect(names()).toEqual(["Alpha", "Beta"]);
@@ -258,7 +258,7 @@ describe("Table sorted by a column", () => {
     await userEvent.click(within(nameHeader).getByRole("button", { name: "Name" }));
 
     expect(nameHeader).toHaveAttribute("aria-sort", "descending");
-    expect(arrow()).toBe("arrow_downward");
+    expect(arrow()).toBe("180deg");
     expect(names()).toEqual(["Beta", "Alpha"]);
   });
 
