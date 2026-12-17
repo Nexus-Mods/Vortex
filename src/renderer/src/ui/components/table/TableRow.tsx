@@ -15,6 +15,8 @@ interface ITableRowProps<T, G extends ITableGroup<T>> {
   columns: Array<ITableColumn<T, G>>;
   /** Its place among the table's rows, under the head. */
   index: number;
+  /** Whether it's muted: faded, all but its sticky end cell. */
+  isMuted?: boolean;
   /** Its item's id, which its `data-testid` is made from and the selection holds. */
   rowId: string;
   /** Its key among the table's rows: a row in two groups has one for each. */
@@ -103,6 +105,7 @@ const TableRowView = <T, G extends ITableGroup<T>>({
   className,
   columns,
   index,
+  isMuted,
   level,
   row,
   rowId,
@@ -122,6 +125,7 @@ const TableRowView = <T, G extends ITableGroup<T>>({
     aria-selected={checked}
     className={joinClasses(["nxm-table-row", className])}
     data-index={index}
+    data-muted={isMuted ? "" : undefined}
     data-testid={`table-row-${rowId}`}
     selected={checked ?? false}
     role="row"

@@ -100,6 +100,7 @@ export const ModList = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const pagedCount = pagesLoaded * MODS_PER_PAGE;
   const cards = useRef(new Map<number, HTMLElement>()).current;
+  const cardRefs = useRef(new Map<number, (card: HTMLElement | null) => void>()).current;
   const loadMoreRef = useRef<HTMLButtonElement>(null);
   const activeIndex = mods.findIndex((mod) => mod.id === activeModId);
   const tabStop = activeIndex >= 0 ? activeIndex : 0;
@@ -126,6 +127,30 @@ export const ModList = ({
       focusOpenMod: () => cards.get(tabStop)?.focus(),
     }),
     [cards, tabStop],
+  );
+
+  /** Each card's ref: one per place in the list, kept, so a memoised card isn't re-rendered. */
+  const cardRef = (index: number) => {
+    const existing = cardRefs.get(index);
+    if (existing) {
+      return existing;
+    }
+
+    const register = (card: HTMLElement | null) => {
+      if (card) {
+        cards.set(index, card);
+        return;
+      }
+
+      cards.delete(index);
+    };
+    cardRefs.set(index, register);
+    return register;
+  };
+
+  const selectByPointer = useCallback(
+    (mod: ModSummary) => onSelectMod(mod.id, "pointer"),
+    [onSelectMod],
   );
 
   const onKeyDown = useModListKeyboard({
@@ -218,16 +243,9 @@ export const ModList = ({
                 <ModCard
                   isActive={mods[index].id === activeModId}
                   mod={mods[index]}
-                  ref={(card) => {
-                    if (card) {
-                      cards.set(index, card);
-                      return;
-                    }
-
-                    cards.delete(index);
-                  }}
+                  ref={cardRef(index)}
                   tabIndex={index === tabStop ? 0 : -1}
-                  onSelect={() => onSelectMod(mods[index].id, "pointer")}
+                  onSelect={selectByPointer}
                 />
               </div>
             ))}

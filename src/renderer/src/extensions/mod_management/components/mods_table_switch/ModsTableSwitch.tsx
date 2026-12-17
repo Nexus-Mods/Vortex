@@ -718,6 +718,8 @@ export const ModsTableSwitch = ({
     onColumnWidthsChange: setColumnWidths,
     getRowId: ({ mod }: IModRow) => mod.id,
     getRowClassName: (row: IModRow) => registered.rowClassName(row, isColumnShown),
+    isRowMuted: ({ mod, enabled }: IModRow) =>
+      mod.state === "downloaded" || (mod.state === "installed" && !enabled),
     label: t("modsTable::label"),
     selectable: true,
     getRowLabel: ({ name }: IModRow) => name,

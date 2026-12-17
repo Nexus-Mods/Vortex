@@ -142,6 +142,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   onColumnWidthsChange,
   className,
   getRowClassName,
+  isRowMuted,
   selectable = false,
   getRowLabel,
   selectedIds,
@@ -509,6 +510,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
         className={getRowClassName?.(item.row)}
         columns={columns}
         index={index}
+        isMuted={isRowMuted?.(item.row)}
         level={item.level}
         row={item.row}
         rowId={rowId}

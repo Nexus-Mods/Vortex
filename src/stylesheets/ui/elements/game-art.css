@@ -37,7 +37,7 @@
 /* For a translucent page's part that shows the game art through it: blurred, and saturated
    back up so its colour holds through the blur. */
 @utility game-art-backdrop {
-    backdrop-filter: blur(var(--blur-2xl)) saturate(1.75);
+    backdrop-filter: blur(var(--blur-2xl)) saturate(2);
 }
 
 /* Fades an image behind a page's content out from its top right corner, for a picture spilling
