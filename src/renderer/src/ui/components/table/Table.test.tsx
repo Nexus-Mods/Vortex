@@ -1198,12 +1198,19 @@ describe("Table with resizable columns", () => {
     vi.restoreAllMocks();
   });
 
-  it("gives a resizable column's header a handle, from its width", () => {
-    renderResizable();
+  it("gives a resizable column's header a handle, down to 60px or its own least", () => {
+    renderResizable({ columns: [{ ...COLUMNS[0], minWidth: 280 }, COLUMNS[1]] });
 
     const [nameHeader, sizeHeader] = screen.getAllByRole("columnheader");
+    expect(within(nameHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "280");
+    expect(within(sizeHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "60");
+  });
+
+  it("gives no handle to a column that can't be resized", () => {
+    renderResizable();
+
+    const [nameHeader] = screen.getAllByRole("columnheader");
     expect(within(nameHeader).queryByRole("separator")).toBeNull();
-    expect(within(sizeHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "80");
   });
 
   it("gives no handles, and no gap, to a table that doesn't resize its columns", () => {
@@ -1230,7 +1237,7 @@ describe("Table with resizable columns", () => {
     expect(onColumnWidthsChange.mock.calls).toEqual([
       [{ size: 136 }],
       [{ size: 104 }],
-      [{ size: undefined }],
+      [{ size: 60 }],
       [{ size: 1000 }],
       [{ size: undefined }],
     ]);
@@ -1273,16 +1280,30 @@ describe("Table with resizable columns", () => {
     expect(tracks()).toBe(kept);
   });
 
-  it("never drags a column below its width, and keeps nothing when it's dragged back to it", () => {
+  it("drags a column narrower than its width, but never below 60px", () => {
     const onColumnWidthsChange = renderResizable();
     const handle = screen.getByRole("separator");
 
     fireEvent.pointerDown(handle, { button: 0, clientX: 100 });
     fireEvent.pointerMove(handle, { clientX: 0 });
 
-    expect(tracks()).toContain("80px");
+    expect(tracks()).toContain("60px");
 
     fireEvent.pointerUp(handle, { clientX: 0 });
+
+    expect(onColumnWidthsChange.mock.calls).toEqual([[{ size: 60 }]]);
+  });
+
+  it("keeps nothing when a column is dragged back to its width", () => {
+    const onColumnWidthsChange = renderResizable();
+    const handle = screen.getByRole("separator");
+
+    fireEvent.pointerDown(handle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(handle, { clientX: 60 });
+
+    expect(tracks()).toContain("80px");
+
+    fireEvent.pointerUp(handle, { clientX: 60 });
 
     expect(onColumnWidthsChange).toHaveBeenCalledWith({ size: undefined });
   });

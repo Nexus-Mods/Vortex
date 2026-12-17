@@ -101,7 +101,7 @@ export const TableHeader = <T, G extends ITableGroup<T>>({
             {resizable && (
               <TableColumnResizer
                 header={column.header}
-                minWidth={minColumnWidth(column) ?? 0}
+                minWidth={minColumnWidth(column)}
                 onDrag={(width) => onColumnDrag?.(column.id, width)}
                 onResize={(width) => onColumnResize?.(column.id, width)}
               />

@@ -6,21 +6,17 @@ export const DEFAULT_COLUMN_WIDTH: TableColumnWidth = "minmax(280px, 1fr)";
 /** How far an arrow key resizes a column, in px. */
 export const RESIZE_STEP = 16;
 
-type SizedColumn = Pick<ITableColumn<unknown>, "width">;
+/** How narrow a column can be resized to, unless it sets its own `minWidth`. */
+export const MIN_COLUMN_WIDTH = 60;
 
-/**
- * The least a column can be resized to: its width when that's `Npx`, or the least of a
- * `minmax(Npx, …)`. Unset for any other width, whose least can't be read in px.
- */
-export const minColumnWidth = (column: SizedColumn): number | undefined => {
-  const width = column.width ?? DEFAULT_COLUMN_WIDTH;
-  const px = /^(\d+(?:\.\d+)?)px$/.exec(width) ?? /^minmax\((\d+(?:\.\d+)?)px,/.exec(width);
-  return px ? Number(px[1]) : undefined;
-};
+type SizedColumn = Pick<ITableColumn<unknown>, "width" | "minWidth">;
 
-/** Whether the user can resize a column: any whose least is known, unless it says not. */
-export const isResizable = (column: Pick<ITableColumn<unknown>, "resizable" | "width">): boolean =>
-  column.resizable !== false && minColumnWidth(column) !== undefined;
+/** The least a column can be resized to: its own `minWidth`, or {@link MIN_COLUMN_WIDTH}. */
+export const minColumnWidth = (column: SizedColumn): number => column.minWidth ?? MIN_COLUMN_WIDTH;
+
+/** Whether the user can resize a column: any, unless it says not. */
+export const isResizable = (column: Pick<ITableColumn<unknown>, "resizable">): boolean =>
+  column.resizable !== false;
 
 /** Whether a column shares what's left of the table's width with any others that do. */
 export const sharesSpace = (column: SizedColumn): boolean =>
@@ -35,7 +31,7 @@ export const columnTrack = (column: SizedColumn, width?: number): string => {
     return column.width ?? DEFAULT_COLUMN_WIDTH;
   }
 
-  return `${Math.max(width, minColumnWidth(column) ?? 0)}px`;
+  return `${Math.max(width, minColumnWidth(column))}px`;
 };
 
 /**
@@ -60,13 +56,17 @@ export const columnTracks = (
   return [...tracks.slice(0, gapAt), "minmax(0, 1fr)", ...tracks.slice(gapAt)];
 };
 
+/** A fixed column's own width in px; unset for one whose width isn't a single `Npx`. */
+const ownWidth = (column: SizedColumn): number | undefined => {
+  const px = /^(\d+(?:\.\d+)?)px$/.exec(column.width ?? "");
+  return px ? Number(px[1]) : undefined;
+};
+
 /**
  * A width a column was resized to, worth keeping, no narrower than its least. A fixed column
- * keeps none at its least, which is its own width; one that shares what's left keeps it, as
- * its own would fill the table instead.
+ * keeps none at its own width, so a later change to that width still reaches it.
  */
 export const keptWidth = (column: SizedColumn, width: number): number | undefined => {
-  const least = minColumnWidth(column) ?? 0;
-  const rounded = Math.max(Math.round(width), least);
-  return rounded > least || sharesSpace(column) ? rounded : undefined;
+  const rounded = Math.max(Math.round(width), minColumnWidth(column));
+  return rounded === ownWidth(column) ? undefined : rounded;
 };

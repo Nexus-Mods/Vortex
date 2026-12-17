@@ -1466,6 +1466,17 @@ describe("ModsTableSwitch", () => {
       expect(nameHeader()).toHaveAttribute("aria-sort", "descending");
     });
 
+    it("lets Name be resized no narrower than 280px, and Version no narrower than 60px", () => {
+      renderSwitch({ a: mod("a", "Alpha", true) });
+      const handleOf = (name: string) =>
+        within(
+          screen.getAllByRole("columnheader").find((header) => header.textContent === name)!,
+        ).getByRole("separator");
+
+      expect(handleOf("modsTable::columns::name")).toHaveAttribute("aria-valuemin", "280");
+      expect(handleOf("modsTable::columns::version")).toHaveAttribute("aria-valuemin", "60");
+    });
+
     describe("group by", () => {
       const CATEGORISED = {
         a: mod("a", "Alpha", true, { attributes: { name: "Alpha", author: "Ada" } }),

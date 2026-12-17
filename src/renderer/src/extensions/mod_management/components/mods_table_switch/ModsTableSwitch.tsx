@@ -351,6 +351,8 @@ export const ModsTableSwitch = ({
       {
         id: "name",
         header: t("modsTable::columns::name"),
+        // Room for the row's checkbox and a group's collapse button beside the name.
+        minWidth: 280,
         sort: (a, b) => a.name.localeCompare(b.name),
         searchText: ({ name }) => name,
         cell: ({ mod, name }) => (
