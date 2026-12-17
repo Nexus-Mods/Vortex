@@ -8,6 +8,7 @@ import type { ModSummary } from "@/extensions/nexus_integration/queries/mod_sear
 import type { IState } from "@/types/IState";
 import { Icon } from "@/ui/components/icon/Icon";
 import { AdultAwareImage } from "@/ui/components/image/AdultAwareImage";
+import { useIsAdultBlurred } from "@/ui/components/image/useIsAdultBlurred.hook";
 import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { Typography } from "@/ui/components/typography/Typography";
 import { joinClasses } from "@/ui/utils/joinClasses";
@@ -39,6 +40,7 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
     const isDated = !Number.isNaN(updatedTime);
     const updated = useRelativeTime(isDated ? updatedTime : undefined, t);
     const { status } = useModStatus(mod);
+    const glow = useIsAdultBlurred(mod.adult) ? mod.blurred_thumbnail_url : mod.thumbnail_url;
     const language = useSelector((state: IState) => state.settings.interface.language);
     const updatedAt =
       isDated &&
@@ -51,9 +53,9 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
         aria-pressed={isActive}
         ref={ref}
         className={joinClasses([
-          "flex flex-col gap-y-3 overflow-hidden rounded-sm p-2 text-left transition-colors @md:flex-row @md:items-start @md:gap-x-4 @md:pr-4",
+          "relative isolate flex flex-col gap-y-3 overflow-hidden rounded-sm p-2 text-left transition-colors @md:flex-row @md:items-start @md:gap-x-4 @md:pr-4",
           isActive
-            ? "bg-surface-translucent-mid inset-ring inset-ring-stroke-weak backdrop-blur-[6.25rem] backdrop-saturate-150 focus-visible:outline-none!"
+            ? "bg-[color-mix(in_oklab,var(--color-surface-translucent-low),var(--color-surface-translucent-mid))] inset-ring inset-ring-stroke-weak backdrop-blur-[6.25rem] backdrop-saturate-200 focus-visible:outline-none!"
             : "hover:bg-surface-translucent-low hover:backdrop-blur-[6.25rem]",
         ])}
         data-testid={`mod-card-${mod.id}`}
@@ -61,6 +63,15 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
         type="button"
         onClick={onSelect}
       >
+        {isActive && !!glow && (
+          <img
+            alt=""
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[55%] w-full [mask-image:linear-gradient(to_bottom,#000,transparent)] object-cover opacity-48 blur-2xl brightness-125 saturate-200 @md:inset-x-auto @md:inset-y-0 @md:left-0 @md:h-full @md:w-[45%] @md:max-w-70 @md:[mask-image:linear-gradient(to_right,#000,transparent)]"
+            src={glow}
+          />
+        )}
+
         <AdultAwareImage
           alt=""
           blurredSrc={mod.blurred_thumbnail_url}
@@ -70,17 +81,11 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
           src={mod.thumbnail_url}
         >
           {!!status && <ModStatusBadge status={status} />}
-
-          {isActive && <span className="absolute inset-0 z-5 bg-translucent-dark-300" />}
         </AdultAwareImage>
 
         <span className="flex min-w-0 flex-1 flex-col gap-y-3 self-stretch pt-0.5">
           <span className="flex flex-col gap-y-1">
-            <Typography
-              appearance={isActive ? "strong" : "moderate"}
-              as="span"
-              className="block truncate font-medium"
-            >
+            <Typography as="span" className="block truncate font-medium">
               {mod.name}
             </Typography>
 
