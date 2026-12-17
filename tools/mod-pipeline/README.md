@@ -39,6 +39,14 @@ copy of each is kept under `<root>/work/journals`; a run that didn't end leaves
 its journal in place, and that one comes last. The file's header lists the mods,
 the options and the warnings to expect.
 
+### Layout
+
+`fake-skyrimse.mjs` runs the commands listed in `commands.mjs`: `setup/` builds and
+changes the setup, `proofs/` holds the proofs, `inspect/` reads what runs left.
+The mods, profiles and game files are data in `scenarios/skyrimse-edge-cases.mjs`;
+`lib/` has the shared parts (the CDP session, starting and killing Vortex, the
+functions run in its renderer, snapshots, journals, checks).
+
 ### Terminal screen
 
 `tui.mjs` shows whether the setup and its Vortex are there, runs the commands
