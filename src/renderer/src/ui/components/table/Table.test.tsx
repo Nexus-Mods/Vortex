@@ -1324,6 +1324,26 @@ describe("Table with resizable columns", () => {
     expect(onColumnWidthsChange.mock.calls).toEqual([[{ name: 500, size: 140 }]]);
   });
 
+  it("holds nothing while a column is narrower, so the one that shares what's left takes it", () => {
+    drawWidths({ name: 500 });
+    const onColumnWidthsChange = renderResizable({ columns: COLUMNS });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 150 });
+
+    expect(tracks()).toContain("500px 170px");
+
+    fireEvent.pointerMove(sizeHandle, { clientX: 90 });
+
+    expect(tracks()).toContain("minmax(280px, 1fr) 110px");
+
+    fireEvent.pointerUp(sizeHandle, { clientX: 90 });
+    fireEvent.keyDown(sizeHandle, { key: "ArrowLeft" });
+
+    expect(onColumnWidthsChange.mock.calls).toEqual([[{ size: 110 }], [{ size: 104 }]]);
+  });
+
   it("holds nothing whose header can't be measured", () => {
     drawWidths({ name: 0 });
     const onColumnWidthsChange = renderResizable({ columns: COLUMNS });

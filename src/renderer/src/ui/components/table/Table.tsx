@@ -49,6 +49,12 @@ const ROW_HEIGHT = 40;
 const GROUP_ROW_HEIGHT = 48;
 const GROUP_ROW_GAP = 4;
 
+/** A resized column's drawn width, and the widths of the columns it holds if it widens. */
+interface ResizeStart {
+  from: number;
+  held: { [columnId: string]: number };
+}
+
 const isSelectAll = (event: KeyboardEvent) =>
   // On macOS, Ctrl+A moves to the line's start; select-all is Cmd+A.
   (process.platform === "darwin" ? event.metaKey : event.ctrlKey) &&
@@ -332,17 +338,20 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   const savedTemplate = template(columnWidths ?? {});
 
   /**
-   * The columns that share what's left, at the width they're drawn at, to hold them there while
-   * another is resized, so it pushes the columns after it along rather than taking their room.
-   * One whose header can't be measured isn't held.
+   * Where a resize starts: the resized column's drawn width, and the columns that share what's
+   * left at theirs, held there while it's wider so it pushes the columns after it along rather
+   * than taking their room. While it's narrower none is held, so they take what it frees. One
+   * whose header can't be measured isn't held.
    */
-  const sharedWidths = (resizedId: string) => {
+  const resizeStart = (resizedId: string): ResizeStart => {
     const headers = [
       ...(tableRef.current?.querySelectorAll<HTMLElement>(".nxm-table-header [data-column-id]") ??
         []),
     ];
+    const drawnWidth = (columnId: string) =>
+      headers.find((header) => header.dataset.columnId === columnId)?.getBoundingClientRect().width;
 
-    return Object.fromEntries(
+    const held = Object.fromEntries(
       columns.flatMap((column) => {
         if (
           column.id === resizedId ||
@@ -353,21 +362,24 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           return [];
         }
 
-        const drawn = headers
-          .find((header) => header.dataset.columnId === column.id)
-          ?.getBoundingClientRect().width;
+        const drawn = drawnWidth(column.id);
         const width = drawn ? keptWidth(column, drawn) : undefined;
         return width === undefined ? [] : [[column.id, width]];
       }),
     );
+
+    return { from: drawnWidth(resizedId) ?? 0, held };
   };
+
+  /** The columns a resize to `width` holds: those at its start if it's wider, else none. */
+  const heldBy = ({ from, held }: ResizeStart, width: number) => (width > from ? held : {});
 
   // Whether the Escape now held down cleared the selection, so its repeats are the table's too.
   const escapeClearedRef = useRef(false);
 
-  // A drag's widths, with the columns it holds; drawn straight onto the grid as it goes, so the
-  // rows don't render for every move, and kept in one change once it's let go of.
-  const dragWidthsRef = useRef<{ [columnId: string]: number }>(undefined);
+  // Where a drag started; its widths are drawn straight onto the grid as it goes, so the rows
+  // don't render for every move, and kept in one change once it's let go of.
+  const dragStartRef = useRef<ResizeStart>(undefined);
 
   // What the row handlers below read, kept current so the handlers stay the same between
   // renders and an unchanged row isn't drawn again.
@@ -557,21 +569,19 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           onColumnDrag={(columnId, width) => {
             const element = tableRef.current;
             if (width === undefined) {
-              dragWidthsRef.current = undefined;
+              dragStartRef.current = undefined;
               if (element) {
                 element.style.gridTemplateColumns = savedTemplate;
               }
               return;
             }
 
-            dragWidthsRef.current = {
-              ...(dragWidthsRef.current ?? sharedWidths(columnId)),
-              [columnId]: width,
-            };
+            dragStartRef.current ??= resizeStart(columnId);
             if (element) {
               element.style.gridTemplateColumns = template({
                 ...columnWidths,
-                ...dragWidthsRef.current,
+                ...heldBy(dragStartRef.current, width),
+                [columnId]: width,
               });
             }
           }}
@@ -586,9 +596,10 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
                 onColumnWidthsChange({ [columnId]: undefined });
                 return;
               }
-              const { [columnId]: _dragged, ...held } =
-                dragWidthsRef.current ?? sharedWidths(columnId);
-              onColumnWidthsChange({ ...held, [columnId]: keptWidth(column, width) });
+              onColumnWidthsChange({
+                ...heldBy(dragStartRef.current ?? resizeStart(columnId), width),
+                [columnId]: keptWidth(column, width),
+              });
             })
           }
           onSort={toggleSort}
