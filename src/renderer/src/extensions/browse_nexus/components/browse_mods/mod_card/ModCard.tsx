@@ -15,6 +15,7 @@ import { joinClasses } from "@/ui/utils/joinClasses";
 import { useRelativeTime } from "@/util/useRelativeTime";
 
 import { useModStatus } from "../../../hooks/use_mod_status/useModStatus.hook";
+import { useFittingLines } from "./use_fitting_lines/useFittingLines.hook";
 
 interface IModCardProps {
   /** The mod it shows. */
@@ -40,6 +41,7 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
     const isDated = !Number.isNaN(updatedTime);
     const updated = useRelativeTime(isDated ? updatedTime : undefined, t);
     const { status } = useModStatus(mod);
+    const columnRef = useFittingLines(4);
     const glow = useIsAdultBlurred(mod.adult) ? mod.blurred_thumbnail_url : mod.thumbnail_url;
     const language = useSelector((state: IState) => state.settings.interface.language);
     const updatedAt =
@@ -83,8 +85,11 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
           {!!status && <ModStatusBadge status={status} />}
         </AdultAwareImage>
 
-        <span className="flex min-w-0 flex-1 flex-col gap-y-3 self-stretch pt-0.5">
-          <span className="flex flex-col gap-y-1">
+        <span
+          className="flex min-w-0 flex-1 flex-col gap-y-3 self-stretch pt-0.5 @md:[contain:size]"
+          ref={columnRef}
+        >
+          <span className="flex min-h-0 flex-col gap-y-1 overflow-hidden">
             <Typography as="span" className="block truncate font-medium">
               {mod.name}
             </Typography>
@@ -92,7 +97,8 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
             <Typography
               appearance={isActive ? "moderate" : "subdued"}
               as="span"
-              className="block leading-5"
+              className="block leading-5 @md:line-clamp-(--fitting-lines)"
+              data-fitting-text
               typographyType="body-sm"
             >
               {mod.summary}
@@ -102,7 +108,8 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
           <Typography
             appearance="subdued"
             as="span"
-            className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+            className="mt-auto flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1"
+            data-fitting-end
             typographyType="body-sm"
           >
             <span className="min-w-0 truncate">
