@@ -92,6 +92,8 @@ export type ITableProps<T, G extends ITableGroup<T> = ITableGroup<T>> = {
   className?: string;
   /** Classes for an item's row, beside its own; unset or `undefined`, none. */
   getRowClassName?: (row: T) => string | undefined;
+  /** Whether an item's row is muted, as one that's off: faded, all but its sticky end cell. */
+  isRowMuted?: (row: T) => boolean;
   /** Lets rows be selected, each from a checkbox at its start, every row from the header's. */
   selectable?: boolean;
   /** A row's name, for its checkbox. */
