@@ -17,7 +17,7 @@ import {
   type Lockfile,
   type PlannedDestination,
 } from "@nexusmods/mod-pipeline";
-import type { PlannerOperationCounts } from "@vortex/nexus-api-v3";
+import { PlannerStage, type PlannerOperationCounts } from "@vortex/nexus-api-v3";
 import { getErrorMessageOrDefault, type VortexGameId, type VortexProfileId } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 import { sortedIndexBy } from "lodash";
@@ -63,10 +63,45 @@ const elapsedMsSince = (startedAt: Temporal.Instant) =>
   Temporal.Now.instant().since(startedAt).total("milliseconds");
 
 /** What `run` returns, and how long it took. */
-async function timed<T>(run: () => Promise<T>): Promise<{ result: T; ms: number }> {
+export async function timed<T>(run: () => Promise<T>): Promise<{ result: T; ms: number }> {
   const startedAt = Temporal.Now.instant();
   const result = await run();
   return { result, ms: elapsedMsSince(startedAt) };
+}
+
+/** The stage a plan run got to, the first of its stages to fail, and how long each one took. */
+export class PlanRunStages {
+  #reached: PlannerStage;
+  #failed: PlannerStage | undefined;
+  readonly #msByStage = new Map<PlannerStage, number>();
+
+  public constructor(first: PlannerStage) {
+    this.#reached = first;
+  }
+
+  /** The stage that failed first, or else the last one started. */
+  public get stage(): PlannerStage {
+    return this.#failed ?? this.#reached;
+  }
+
+  /** How long `stage` took; null when it didn't run. */
+  public msOf(stage: PlannerStage): number | null {
+    return this.#msByStage.get(stage) ?? null;
+  }
+
+  /** Runs `work` as `stage`, timing it; the stage fails the run when it fails first. */
+  public async run<T>(stage: PlannerStage, work: () => T | Promise<T>): Promise<T> {
+    this.#reached = stage;
+    const startedAt = Temporal.Now.instant();
+    try {
+      return await work();
+    } catch (err) {
+      this.#failed ??= stage;
+      throw err;
+    } finally {
+      this.#msByStage.set(stage, elapsedMsSince(startedAt));
+    }
+  }
 }
 
 const fingerprintKeyOf = (fingerprint: StagedFileFingerprint) =>
@@ -181,8 +216,9 @@ function withoutModFilesAt(
 
 /**
  * Resolves the profile's lockfile while it scans the game's mod paths and the destinations
- * `previous` lists. Generated files stay out: their content follows the deployment, so their own
- * run writes them afterwards. A mod file where `previous` holds a generated file stays out too.
+ * `previous` lists, each as its own stage of the run. Generated files stay out: their content
+ * follows the deployment, so their own run writes them afterwards. A mod file where `previous`
+ * holds a generated file stays out too.
  */
 export async function resolveAndScan(
   api: IExtensionApi,
@@ -190,21 +226,33 @@ export async function resolveAndScan(
   profileId: VortexProfileId,
   previous: Lockfile,
   hashFile: HashStagedFile,
+  stages: PlanRunStages,
 ): Promise<{
   current: StagedLockfile;
-  resolveMs: number;
+  /** the mods it resolved */
+  mods: number;
+  /** why the store's install record couldn't be read, when it couldn't */
+  storeScanFailure: string | null;
   diskScan: DiskScan;
   scanMs: number;
 }> {
   const [resolved, scanned] = await Promise.all([
-    timed(async () => {
-      const { input, stagedFilesFor } = await gatherResolverInput(api, profileId, hashFile);
+    stages.run(PlannerStage.Resolve, async () => {
+      const { input, stagedFilesFor, storeScanFailure } = await gatherResolverInput(
+        api,
+        profileId,
+        hashFile,
+      );
       const lockfile = withoutModFilesAt(resolve(input), generatedFilesOf(previous));
-      return { current: { lockfile, stagedFiles: stagedFilesFor(lockfile.files) } };
+      return {
+        current: { lockfile, stagedFiles: stagedFilesFor(lockfile.files) },
+        mods: input.mods.length,
+        storeScanFailure,
+      };
     }),
-    scanDeployedDestinations(api, gameMode, previous),
+    stages.run(PlannerStage.Scan, () => scanDeployedDestinations(api, gameMode, previous)),
   ]);
-  return { ...resolved.result, resolveMs: resolved.ms, ...scanned };
+  return { ...resolved, ...scanned };
 }
 
 export const generatedFilesOf = (lockfile: Lockfile): GeneratedFileSource[] =>

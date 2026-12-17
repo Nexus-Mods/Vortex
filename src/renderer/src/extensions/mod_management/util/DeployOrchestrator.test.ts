@@ -1,8 +1,15 @@
 import { mkdir, rm } from "node:fs/promises";
 import * as path from "node:path";
 
-import { DestinationState, OperationKind, type PlannedDestination } from "@nexusmods/mod-pipeline";
 import {
+  DestinationState,
+  GameStore,
+  OperationKind,
+  type PlannedDestination,
+} from "@nexusmods/mod-pipeline";
+import { PlannerComparison, PlannerPlanning, PlannerStage } from "@vortex/nexus-api-v3";
+import {
+  GameId,
   VortexDeploymentMethodId,
   VortexGameId,
   VortexModId,
@@ -41,7 +48,7 @@ import type { IDeployedGameHarness } from "../../../test-utils/harnessTypes";
 import { newJournal, unreadableJournal } from "../../../test-utils/journal";
 import { makeNexusFileSource } from "../../../test-utils/lockfileBuilders";
 import { writeInto } from "../../../test-utils/tempDir";
-import { emitPlannerPlanEvent } from "../../analytics/utils/plannerPlanEvent";
+import { emitPlannerPlanEvent, plannerPlanPayload } from "../../analytics/utils/plannerPlanEvent";
 import { addDeploymentFailures } from "../actions/session";
 import type { IMod } from "../types/IMod";
 import { ApplyStatus } from "./apply/apply";
@@ -93,7 +100,10 @@ test("a deployment's plan leaves out the files contributions declare", async () 
     ),
   );
 
-  const planned = await orchestrator.plan(VortexProfileId(game.profileId));
+  const planned = await orchestrator.plan(
+    VortexProfileId(game.profileId),
+    BESIDE_TODAYS_DEPLOYMENT,
+  );
 
   expect(planned?.current.lockfile.files).toEqual([]);
 });
@@ -126,6 +136,12 @@ test("a contribution from an extension without a name is named after its path", 
 
 const MOD_ID = VortexModId("mod");
 const OTHER_MOD_ID = VortexModId("other-mod");
+
+/** How the tests' deployments are planned: beside today's deployment, by hardlink. */
+const BESIDE_TODAYS_DEPLOYMENT = {
+  planning: PlannerPlanning.BesideDeployment,
+  deploymentMethod: VortexDeploymentMethodId("hardlink_activator"),
+};
 
 /**
  * A game with one staged mod, mod.esp, enabled and on disk when `enabled`, and `otherMods` staged
@@ -181,7 +197,8 @@ async function makeGameWithStagedMod(enabled: boolean, otherMods: IMod[] = []) {
   const writeDeployed = (text: string) =>
     disk.fs.writeFile(QualifiedPath.fromNative(deployedPath), new TextEncoder().encode(text));
   /** Plans a profile's deployment, the game's active one by default. */
-  const plan = (profileId = activeProfileId) => orchestrator.plan(profileId);
+  const plan = (profileId = activeProfileId) =>
+    orchestrator.plan(profileId, BESIDE_TODAYS_DEPLOYMENT);
   /** Finishes a planned deployment as today's deploy does. */
   const finish = async (planned: PlannedDeployment | undefined) => {
     if (planned !== undefined) {
@@ -441,21 +458,36 @@ test("a staged file is hashed again once it changes", async () => {
   expect(hashStagedFile).toHaveBeenCalledTimes(2);
 });
 
+/** The game, figures and report of the first plan run reported. */
+const sentReport = () => {
+  const [, gameId, figuresOf, report] = vi.mocked(emitPlannerPlanEvent).mock.calls[0];
+  return { gameId, figures: figuresOf(), report };
+};
+
 test("a plan run reports its figures for its game, without paths", async () => {
   const { game, deployedPath, deploy } = await makeGameWithStagedMod(true);
   vi.mocked(emitPlannerPlanEvent).mockClear();
 
   await deploy();
 
-  const [, gameId, figuresOf] = vi.mocked(emitPlannerPlanEvent).mock.calls[0];
+  const { gameId, figures, report } = sentReport();
   expect(gameId).toBe(game.gameId);
-  const figures = figuresOf();
+  expect(report).toMatchObject({
+    stage: PlannerStage.Compare,
+    failed: false,
+    run: { planning: PlannerPlanning.BesideDeployment, deployment_method: "hardlink_activator" },
+  });
   expect(figures).toMatchObject({
+    // makeResolvableGame's store, whose install carries no ids
+    store: "epic",
+    first_run: true,
+    mods: 1,
     lockfile_files: 1,
     generated_files: 0,
     disk_entries: 1,
     scan_roots: 1,
     operations: { backup: 1, link: 1, unlink: 0 },
+    comparison: PlannerComparison.Compared,
   });
   expect(figures.resolve_ms).toBeDefined();
   const sent = JSON.stringify(figures);
@@ -466,9 +498,6 @@ test("a plan run reports its figures for its game, without paths", async () => {
 /** The logged results of a comparison with a deployment's manifests, as text. */
 const comparisonsLogged = (message: string) => loggedCalls(message).map((call) => String(call[2]));
 
-/** The figures the hook's first report would send. */
-const sentFigures = () => vi.mocked(emitPlannerPlanEvent).mock.calls[0][2]();
-
 test("a plan run finds no mismatch with a deployment that wrote the lockfile's files", async () => {
   const { game, mod, deploy } = await makeGameWithStagedMod(true);
   await saveModManifest(game, mod);
@@ -476,7 +505,7 @@ test("a plan run finds no mismatch with a deployment that wrote the lockfile's f
 
   await deploy();
 
-  expect(sentFigures().manifest_diff).toMatchObject({ verdict: "pass" });
+  expect(sentReport().figures.manifest_diff).toMatchObject({ verdict: "pass" });
 });
 
 test("a plan run logs its mismatches with a deployment as counts, without paths", async () => {
@@ -488,7 +517,7 @@ test("a plan run logs its mismatches with a deployment as counts, without paths"
   await deploy();
 
   const lackingOne = { verdict: "fail", counts: { [ReasonCode.MissingFromDeploy]: 1 } };
-  expect(sentFigures()).toMatchObject({
+  expect(sentReport().figures).toMatchObject({
     manifest_diff: lackingOne,
     manifest_entry_diff: lackingOne,
   });
@@ -518,21 +547,54 @@ test("a dev build's plan run is kept as its game's last plan, with the destinati
   ]);
 });
 
-test("a failed plan run reports the kind of its error", async () => {
+test("a game discovered from no store plans with an unidentified install", async () => {
   const { game, plan } = await makeGameWithStagedMod(true);
   vi.mocked(emitPlannerPlanEvent).mockClear();
-  // the resolver needs the store the game was discovered from
   game.setState((draft) => {
     delete draft.settings.gameMode.discovered[game.gameId].store;
   });
 
   const planned = await plan();
 
+  expect(planned?.current.lockfile.install).toEqual({ store: GameStore.Unknown });
+  expect(planned?.report?.figures).toMatchObject({ store: null, store_scan_failure: null });
+});
+
+test("a failed plan run reports the stage that failed with its error", async () => {
+  const { game, plan } = await makeGameWithStagedMod(true);
+  vi.mocked(emitPlannerPlanEvent).mockClear();
+  game.setState((draft) => {
+    delete draft.settings.gameMode.discovered[game.gameId].path;
+  });
+
+  const planned = await plan();
+
   expect(planned).toBeUndefined();
-  const figures = vi.mocked(emitPlannerPlanEvent).mock.calls[0][2]();
-  expect(figures.resolve_ms).toBeUndefined();
+  const { figures, report } = sentReport();
+  expect(report).toMatchObject({
+    stage: PlannerStage.Seed,
+    failed: true,
+    error: { data: { kind: "planner:game-not-discovered" } },
+  });
   expect(figures.operations).toBeUndefined();
-  expect(figures.error_kind).toBeDefined();
+});
+
+test("a comparison that can't be made is reported as failed, after the deployment", async () => {
+  const { game, plan, finish } = await makeGameWithStagedMod(true);
+  const planned = await plan();
+  vi.mocked(emitPlannerPlanEvent).mockClear();
+  game.setState((draft) => {
+    delete draft.settings.gameMode.discovered[game.gameId].path;
+  });
+
+  await finish(planned);
+
+  const { figures, report } = sentReport();
+  expect(report).toMatchObject({ stage: PlannerStage.Compare, failed: true });
+  expect(figures).toMatchObject({
+    comparison: PlannerComparison.Failed,
+    operations: { backup: 1, link: 1, unlink: 0 },
+  });
 });
 
 test("a purge plan removes the files a deployment through Apply added", async () => {
@@ -593,7 +655,10 @@ test("a later session plans nothing after a deployment Apply ran", async () => {
 
   // a new orchestrator knows no deployed lockfile, as after a restart
   const laterSession = new DeployOrchestrator(game.api, hashFile, new LockfileContributions());
-  const planned = await laterSession.plan(VortexProfileId(game.profileId));
+  const planned = await laterSession.plan(
+    VortexProfileId(game.profileId),
+    BESIDE_TODAYS_DEPLOYMENT,
+  );
 
   expect(operationsOf(planned?.plan)).toEqual([]);
 });
@@ -648,5 +713,12 @@ test("a deployment Apply ran reports its plan run once, with no comparison with 
   await applyDeploy(await newJournal());
 
   expect(emitPlannerPlanEvent).toHaveBeenCalledTimes(1);
-  expect(sentFigures().manifest_diff).toBeNull();
+  const { figures, report } = sentReport();
+  expect(plannerPlanPayload(GameId(1704), report, figures)).toMatchObject({
+    stage: PlannerStage.Apply,
+    failure_stage: null,
+    apply_status: ApplyStatus.Applied,
+    comparison: PlannerComparison.Skipped,
+    manifest_diff: null,
+  });
 });

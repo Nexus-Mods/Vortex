@@ -11,6 +11,7 @@ import {
   type FileEntry,
 } from "./lockfile";
 import { AbsolutePathSchema, folderKeyOf, INVALID_RELATIVE_PATH, pathKeyOf } from "./pathKey";
+import { PlanError, PlanErrorCode } from "./planError";
 import type { Assert, MutuallyAssignable } from "./typeChecks";
 import { z } from "./zodJitless";
 
@@ -251,7 +252,7 @@ function destinationStateOf(
 function filesByKey(files: readonly FileSource[]): Map<string, FileSource> {
   const fileByKey = new Map(files.map((file) => [pathKeyOf(file.destinationPath), file]));
   if (fileByKey.size !== files.length) {
-    throw new Error("a lockfile lists a destination twice");
+    throw new PlanError(PlanErrorCode.DuplicateDestination, "a lockfile lists a destination twice");
   }
   return fileByKey;
 }
@@ -266,13 +267,19 @@ function checkInputs(destinations: ReadonlyArray<[string, LockfileFilesAt]>, dis
         !INVALID_RELATIVE_PATH.test(destinationKey.slice(prefix.length)),
     );
     if (!covered) {
-      throw new Error(`${destinationPathOf(files)} is not a valid path under a scanned folder`);
+      throw new PlanError(
+        PlanErrorCode.InvalidScannedPath,
+        `${destinationPathOf(files)} is not a valid path under a scanned folder`,
+      );
     }
   }
   disk.entries.forEach((entry, index) => {
     const before = disk.entries[index - 1];
     if (before !== undefined && before.path >= entry.path) {
-      throw new Error(`the disk scan is not sorted by path at ${entry.path}`);
+      throw new PlanError(
+        PlanErrorCode.UnsortedScan,
+        `the disk scan is not sorted by path at ${entry.path}`,
+      );
     }
   });
 }
@@ -312,10 +319,16 @@ function checkFolders(
       const folderKey = pathKeyOf(folder);
       currentFolderKeys.add(folderKey);
       if (currentByKey.has(folderKey)) {
-        throw new Error(`${destinationPath} is inside ${folder}, another destination`);
+        throw new PlanError(
+          PlanErrorCode.DestinationInsideDestination,
+          `${destinationPath} is inside ${folder}, another destination`,
+        );
       }
       if (leftOnDisk.has(folderKey)) {
-        throw new Error(`${folder} is a file or link on disk where a folder is needed`);
+        throw new PlanError(
+          PlanErrorCode.FileWhereFolderNeeded,
+          `${folder} is a file or link on disk where a folder is needed`,
+        );
       }
     }
   }
@@ -326,7 +339,7 @@ function checkFolders(
       }
       checkedFolders.add(folder);
       if (currentByKey.has(pathKeyOf(folder))) {
-        throw new Error(`${folder} is a folder on disk`);
+        throw new PlanError(PlanErrorCode.FolderWhereFileNeeded, `${folder} is a folder on disk`);
       }
     }
   }
@@ -349,14 +362,20 @@ function operationOf(
       };
     case OperationKind.Add:
       if (files.current === undefined) {
-        throw new Error(`no current file to add at ${destinationPathOf(files)}`);
+        throw new PlanError(
+          PlanErrorCode.NoCurrentFile,
+          `no current file to add at ${destinationPathOf(files)}`,
+        );
       }
       return { kind, file: files.current, reason };
     case OperationKind.Remove: {
       // a generated file's destination can hold a file no lockfile lists
       const file = files.previous ?? (isGeneratedFile(files.current) ? files.current : undefined);
       if (file === undefined) {
-        throw new Error(`no previous file to remove at ${destinationPathOf(files)}`);
+        throw new PlanError(
+          PlanErrorCode.NoPreviousFile,
+          `no previous file to remove at ${destinationPathOf(files)}`,
+        );
       }
       return { kind, file, reason };
     }
@@ -386,7 +405,10 @@ export function planDestinations(
   { backupPathOf }: PlanOptions,
 ): PlannedDestination[] {
   if (previous !== undefined && previous.gameId !== current.gameId) {
-    throw new Error(`the lockfiles are for games ${previous.gameId} and ${current.gameId}`);
+    throw new PlanError(
+      PlanErrorCode.GameMismatch,
+      `the lockfiles are for games ${previous.gameId} and ${current.gameId}`,
+    );
   }
   const currentByKey = filesByKey(current.files);
   // a previous generated file is planned only where the current lockfile lists a generated file

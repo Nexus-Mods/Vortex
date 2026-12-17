@@ -63,6 +63,7 @@ import {
   KEPT_BESIDE_SUFFIX,
   progressBarFor,
   settleLeftoverDeployment,
+  THROUGH_APPLY,
 } from "./DeployOrchestrator";
 import { GeneratedFilesWriteStatus } from "./generatedFilesWrite";
 import { lastPlanOf, PlanRun } from "./lastPlans";
@@ -283,7 +284,7 @@ async function makeGameWithUndeployedMod({
   };
   /** Plans the profile's deployment without applying it. */
   const planDeployment = async () => {
-    const planned = await orchestrator.plan(VortexProfileId(game.profileId));
+    const planned = await orchestrator.plan(VortexProfileId(game.profileId), THROUGH_APPLY);
     if (planned === undefined) {
       throw new Error("the deployment couldn't be planned");
     }
@@ -548,11 +549,11 @@ test("a deployment's plan counts the generated files its lockfile carries, and s
   const { writeGeneratedFilesWith, planDeployment } = await makeGameWithUndeployedMod({
     declared: { pluginsTxt: "*mod.esp" },
   });
-  const scanRootsBeforeTheWrite = (await planDeployment()).figures?.scan_roots;
+  const scanRootsBeforeTheWrite = (await planDeployment()).report?.figures.scan_roots;
 
   await writeGeneratedFilesWith(await newJournal());
 
-  expect((await planDeployment()).figures).toMatchObject({
+  expect((await planDeployment()).report?.figures).toMatchObject({
     lockfile_files: 2,
     generated_files: 1,
     scan_roots: scanRootsBeforeTheWrite,

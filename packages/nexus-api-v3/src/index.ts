@@ -28,5 +28,6 @@ export type {
   SteamSharedDepot,
   StoreGameVersionPayload,
 } from "./eventTypes";
+export { PlannerComparison, PlannerPlanning, PlannerRunKind, PlannerStage } from "./eventTypes";
 export { uploadHeadersFor, type UploadHeaders } from "./uploadHeaders";
 export type { Middleware as NexusV3Middleware } from "openapi-fetch";

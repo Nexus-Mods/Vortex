@@ -533,41 +533,42 @@ function applyErrorToSpan(
   title: string,
   error: Error,
   attributes?: Record<string, string | number | boolean>,
-): void {
+): string | undefined {
   span.setAttribute("error.title", title);
-  recordErrorOnSpan(span, error, getApplication().version, globalContext, attributes);
+  return recordErrorOnSpan(span, error, getApplication().version, globalContext, attributes);
 }
 
 /**
  * Record an error on the currently active span, or create a new root span
  * if none exists. The RingBufferSpanProcessor will detect the ERROR status
- * and export the trace automatically.
+ * and export the trace automatically. Returns the span's fingerprint, or
+ * undefined for an environmental or user-cancelled error, which gets no span.
  */
 export function recordErrorSpan(
   title: string,
   error: Error,
   attributes?: Record<string, string | number | boolean>,
-): void {
+): string | undefined {
   if (isEnvironmentalError(error) || parseError(error).data.kind === "user-canceled") {
-    return;
+    return undefined;
   }
   const activeSpan = trace.getSpan(context.active());
 
   if (activeSpan !== undefined) {
-    applyErrorToSpan(activeSpan, title, error, attributes);
-  } else {
-    // No active span — create a new root span for this orphan error
-    const tracer = trace.getTracer("vortex.errors");
-    tracer.startActiveSpan(
-      "error.report",
-      { attributes: { "error.title": title, ...attributes } },
-      ROOT_CONTEXT,
-      (span) => {
-        applyErrorToSpan(span, title, error, attributes);
-        span.end();
-      },
-    );
+    return applyErrorToSpan(activeSpan, title, error, attributes);
   }
+  // No active span — create a new root span for this orphan error
+  const tracer = trace.getTracer("vortex.errors");
+  return tracer.startActiveSpan(
+    "error.report",
+    { attributes: { "error.title": title, ...attributes } },
+    ROOT_CONTEXT,
+    (span) => {
+      const fingerprint = applyErrorToSpan(span, title, error, attributes);
+      span.end();
+      return fingerprint;
+    },
+  );
 }
 
 // Hashes of render errors already reported via reportRenderError. React error

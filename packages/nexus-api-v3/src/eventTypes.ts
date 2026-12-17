@@ -94,12 +94,50 @@ export type EventManualInstaller = {
 
 export type EventPlannerPlan = {
   type: "planner_plan";
-  version: 1;
+  version: 2;
 
   payload: PlannerPlanPayload;
 };
 
-/** contracts/telemetry/planner_plan/v1.schema.json; null is a figure the run did not measure. */
+/** The steps of a plan run, in the order a deployment runs them. */
+export const PlannerStage = {
+  Seed: "seed",
+  Resolve: "resolve",
+  Scan: "scan",
+  Plan: "plan",
+  Apply: "apply",
+  Compare: "compare",
+} as const;
+export type PlannerStage = (typeof PlannerStage)[keyof typeof PlannerStage];
+
+/** Whether a run's lockfile was compared with the manifests its deployment saved. */
+export const PlannerComparison = {
+  Compared: "compared",
+  Failed: "failed",
+  /** a run through Apply, or one that failed before its comparison */
+  Skipped: "skipped",
+} as const;
+export type PlannerComparison = (typeof PlannerComparison)[keyof typeof PlannerComparison];
+
+/** What a plan run plans. */
+export const PlannerRunKind = {
+  Deployment: "deployment",
+  Purge: "purge",
+} as const;
+export type PlannerRunKind = (typeof PlannerRunKind)[keyof typeof PlannerRunKind];
+
+/** How a run's plan reaches the disk. */
+export const PlannerPlanning = {
+  ThroughApply: "through_apply",
+  /** today's deployment changes the disk; the plan is only measured */
+  BesideDeployment: "beside_deployment",
+} as const;
+export type PlannerPlanning = (typeof PlannerPlanning)[keyof typeof PlannerPlanning];
+
+/**
+ * contracts/telemetry/planner_plan/v2.schema.json, a superset of v1; null is a figure the run did
+ * not measure.
+ */
 export type PlannerPlanPayload = {
   game_id: string;
   mods: number | null;
@@ -119,7 +157,31 @@ export type PlannerPlanPayload = {
    * type; an entry with another time counts as missing on both sides
    */
   manifest_entry_diff: ManifestDiff | null;
+  /** the kind of the run's failure */
   error_kind: string | null;
+
+  /** shared with this run's OpenTelemetry error span */
+  plan_id: string;
+  run: PlannerRunKind;
+  planning: PlannerPlanning;
+  deployment_method: string;
+  /** where the run got to; the failing stage when it failed */
+  stage: PlannerStage;
+  failure_stage: PlannerStage | null;
+  /** the planner's own code for a plan it couldn't make */
+  failure_code: string | null;
+  /** the fingerprint the failure's OpenTelemetry span carries */
+  error_fingerprint: string | null;
+  /** how Apply ended, for a run through Apply that reached it */
+  apply_status: string | null;
+  /** the store the game was discovered from */
+  store: string | null;
+  /** why the store's install record couldn't be read, when it couldn't */
+  store_scan_failure: string | null;
+  seed_ms: number | null;
+  apply_ms: number | null;
+  compare_ms: number | null;
+  comparison: PlannerComparison;
 };
 
 /** The operations a plan would perform, by kind. */

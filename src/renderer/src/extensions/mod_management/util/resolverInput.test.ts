@@ -31,7 +31,7 @@ vi.mock("../../analytics/utils/storeGameVersionEvent", async (importOriginal) =>
   const { makeSteamInstallRecord } = await import("../../../test-utils/builders.js");
   return {
     ...(await importOriginal<typeof StoreGameVersionEvent>()),
-    scanInstall: () => Promise.resolve(makeSteamInstallRecord()),
+    scanInstall: vi.fn(() => Promise.resolve(makeSteamInstallRecord())),
   };
 });
 
@@ -51,6 +51,7 @@ import { makeAddOperation, makeRemoveOperation } from "../../../test-utils/opera
 import { writeInto } from "../../../test-utils/tempDir";
 import { checksum } from "../../../util/checksum";
 import getNormalizeFunc from "../../../util/getNormalizeFunc";
+import { scanInstall } from "../../analytics/utils/storeGameVersionEvent";
 import { getGame } from "../../gamemode_management/util/getGame";
 import { getModType } from "../../gamemode_management/util/modTypeExtensions";
 import hardlinkInit from "../../hardlink_activator";
@@ -405,6 +406,57 @@ test("the lockfile identifies a Steam install by its app, build and depot manife
     appId: 489830,
     buildId: 15218373,
     depots: [{ depotId: 489833, manifestId: "1914580699073641964" }],
+  });
+});
+
+const resolverInputOf = (game: IDeployedGameHarness, profileId = VortexProfileId(game.profileId)) =>
+  gatherResolverInput(game.api, profileId, hashFile, noArchiveFiles);
+
+test.each([
+  ["no store recorded", undefined],
+  ["a store without lockfile ids", "origin"],
+])("an install with %s is unidentified", async (_, store) => {
+  const game = await makeResolvableGame();
+  game.setState((draft) => {
+    draft.settings.gameMode.discovered[game.gameId].store = store;
+  });
+
+  const { input, storeScanFailure } = await resolverInputOf(game);
+
+  expect(input.install).toEqual({ store: GameStore.Unknown });
+  expect(storeScanFailure).toBeNull();
+});
+
+test("an install whose store record can't be read is unidentified, with the reason", async () => {
+  const game = await makeResolvableGame();
+  vi.mocked(scanInstall).mockResolvedValueOnce({
+    storeId: "steam",
+    install: null,
+    failureReason: "store-entry-not-found",
+  });
+
+  const { input, storeScanFailure } = await resolverInputOf(game);
+
+  expect(input.install).toEqual({ store: GameStore.Unknown });
+  expect(storeScanFailure).toBe("store-entry-not-found");
+});
+
+test("resolving an undiscovered game fails as such", async () => {
+  const game = await makeResolvableGame();
+  game.setState((draft) => {
+    delete draft.settings.gameMode.discovered[game.gameId].path;
+  });
+
+  await expect(resolverInputOf(game)).rejects.toMatchObject({
+    data: { kind: "planner:game-not-discovered" },
+  });
+});
+
+test("resolving a missing profile fails as such", async () => {
+  const game = await makeResolvableGame();
+
+  await expect(resolverInputOf(game, VortexProfileId("missing"))).rejects.toMatchObject({
+    data: { kind: "planner:no-profile" },
   });
 });
 
