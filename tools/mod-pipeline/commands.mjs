@@ -2,6 +2,7 @@
 
 import { journal } from "./inspect/journal.mjs";
 import { manifests } from "./proofs/manifests.mjs";
+import { perf } from "./proofs/perf.mjs";
 import { resume } from "./proofs/resume.mjs";
 import { rollback } from "./proofs/rollback.mjs";
 import { setup } from "./setup/setup.mjs";
@@ -47,6 +48,12 @@ export const COMMANDS = [
     group: CommandGroup.Proofs,
     run: resume,
     actions: [{ key: "k", label: "prove a killed run recovers", options: [] }],
+  },
+  {
+    name: "perf",
+    group: CommandGroup.Proofs,
+    run: perf,
+    actions: [{ key: "e", label: "measure performance over 5 round trips", options: [] }],
   },
   { name: "journal", group: CommandGroup.Inspect, run: journal, actions: [] },
 ];

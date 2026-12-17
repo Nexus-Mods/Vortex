@@ -81,3 +81,6 @@ export async function endReport(failure) {
 
 /** Whether this run writes a report. */
 export const hasReport = () => current !== undefined;
+
+/** The path of a file kept beside the report, ending in `extension`; undefined without a report. */
+export const besideReport = (extension) => current?.file.replace(/\.md$/, extension);
