@@ -1466,16 +1466,18 @@ describe("ModsTableSwitch", () => {
       expect(nameHeader()).toHaveAttribute("aria-sort", "descending");
     });
 
-    it("lets Name and Version be resized only as narrow as their content needs, others to 60px", () => {
+    it("lets Name and Version shrink only as far as their content needs, others to 60px", () => {
       renderSwitch({ a: mod("a", "Alpha", true) });
-      const handleOf = (name: string) =>
+      const handleOf = (columnId: string) =>
         within(
-          screen.getAllByRole("columnheader").find((header) => header.textContent === name)!,
+          screen
+            .getAllByRole("columnheader")
+            .find((header) => header.dataset.columnId === columnId)!,
         ).getByRole("separator");
 
-      expect(handleOf("modsTable::columns::name")).toHaveAttribute("aria-valuemin", "280");
-      expect(handleOf("modsTable::columns::version")).toHaveAttribute("aria-valuemin", "110");
-      expect(handleOf("modsTable::columns::installTime")).toHaveAttribute("aria-valuemin", "60");
+      expect(handleOf("name")).toHaveAttribute("aria-valuemin", "280");
+      expect(handleOf("version")).toHaveAttribute("aria-valuemin", "110");
+      expect(handleOf("installTime")).toHaveAttribute("aria-valuemin", "60");
     });
 
     describe("group by", () => {
