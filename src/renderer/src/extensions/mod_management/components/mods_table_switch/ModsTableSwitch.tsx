@@ -455,6 +455,8 @@ export const ModsTableSwitch = ({
         id: "version",
         header: t("modsTable::columns::version"),
         width: "160px",
+        // Measured: 3 letters of the versions dropdown, then the changelog and update buttons.
+        minWidth: 110,
         isToggleable: true,
         position: 40,
         searchText: ({ mod, alternatives: versions }) => modVersionText(mod, versions, t),

@@ -1466,7 +1466,7 @@ describe("ModsTableSwitch", () => {
       expect(nameHeader()).toHaveAttribute("aria-sort", "descending");
     });
 
-    it("lets Name be resized no narrower than 280px, and Version no narrower than 60px", () => {
+    it("lets Name and Version be resized only as narrow as their content needs, others to 60px", () => {
       renderSwitch({ a: mod("a", "Alpha", true) });
       const handleOf = (name: string) =>
         within(
@@ -1474,7 +1474,8 @@ describe("ModsTableSwitch", () => {
         ).getByRole("separator");
 
       expect(handleOf("modsTable::columns::name")).toHaveAttribute("aria-valuemin", "280");
-      expect(handleOf("modsTable::columns::version")).toHaveAttribute("aria-valuemin", "60");
+      expect(handleOf("modsTable::columns::version")).toHaveAttribute("aria-valuemin", "110");
+      expect(handleOf("modsTable::columns::installTime")).toHaveAttribute("aria-valuemin", "60");
     });
 
     describe("group by", () => {
