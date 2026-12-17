@@ -19,8 +19,18 @@ Run these drill-downs, in order, on every error group above the investigation fl
 
 Rank native crashes by sessions, grouped by faulting module and exception code.
 
-- Crash pings carry no install ID and cover the full install base (anonymous code when diagnostic opt-in is off), so count sessions and compare them against the doubled Mixpanel baseline ([`triage.md`](../_shared/triage.md#counting-and-consent-adjustments)).
-- Compare a module and code against the prior 28 days before calling a crash new. Never group by raw memory offset, which shifts with every Windows update.
+- Crash pings cover the full install base (only an anonymous code is sent when diagnostic opt-in is off). Starting in `2.12.0-beta.2`, consented reports also include an install ID, but unconsented ones do not, so keep counting sessions against the doubled Mixpanel baseline ([`triage.md`](../_shared/triage.md#counting-and-consent-adjustments)).
+- Compare a module and exception code against the prior 28 days before calling a crash new. Never group by raw memory offset in Windows modules, which shifts with every Windows update.
+- Main-process dumps before `2.12.0-beta.1` were often unreadable. A crash whose faulting module first appears on `2.12.0+` may still be inherited; check whether the code it touches changed before calling it a regression.
+
+### Crash context
+
+Starting in `2.12.0-beta.2`, crash reports include the renderer's error context (game, mod count, deployment method), and consented reports also include a stack scan and install ID. For every crash group above the investigation floor:
+
+- **Game and setup breakdown:** Compare the group's game and mod-count shares against the overall baseline. A game or size band well above its baseline share points to a specific cause; one that tracks the baseline is general.
+- **Startup timing:** A previous-session crash without error context almost always happened at startup, before the renderer had set any context.
+- **Stack leads:** If a native addon or third-party DLL shows up across stacks in a group, pass its recurring frames and module symbol ID to the code investigation.
+- **Install spread:** Use the install ID on consented reports to distinguish a crash loop on a few machines from a crash hitting many installs once.
 
 ---
 

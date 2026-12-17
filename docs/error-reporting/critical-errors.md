@@ -75,6 +75,52 @@ real return addresses. It is not part of the fingerprint. Without consent both k
 are dropped and only the faulting module is sent; see
 [telemetry-otel.md](telemetry-otel.md#strict-mode-no-consent--deny-by-default).
 
+## Renderer context on crash reports
+
+Main-process crash reports include the renderer's error context (`context.gamemode`,
+`context.mod_count`, `context.deployment_method`, and the rest of `globalContext`)
+and, with user consent, the install ID (`instanceId`, exported as `service.state.id`).
+Because a native crash takes the renderer's in-memory state down with it, the main
+process mirrors this context and persists a snapshot to `<userData>/crashcontext.json`
+(`src/main/src/telemetry/crashContext.ts`, fed by `syncErrorContextToMain()` in
+`src/renderer/src/util/errorHandling.ts`).
+
+```
+renderer setErrorContext()
+  └─ syncErrorContextToMain()          telemetry:set-error-context IPC
+       └─ setRendererErrorContext()    main keeps an in-memory copy
+            ├─ getRendererErrorContext()   live reports: process gone, main terminate
+            └─ crashcontext.json           debounced write (1s after last change)
+                 └─ next start: errorContextForDump()   previous-session native dumps
+```
+
+- **Live reports:** When `reportCrash()` is called without an explicit context
+  (`ChildProcessGone`, `RenderProcessGone`, and main-process `terminate`), it falls
+  back to the main process's in-memory copy.
+- **Previous-session dumps:** `<userData>/crashcontext.json` stores the session
+  start time, latest error context, install ID, and analytics consent. On startup,
+  `loadPreviousCrashContext()` reads and caches it once before
+  `beginCrashContextSession()` overwrites the file for the new session. A dump
+  receives that context only if its write time is at or after the snapshot's
+  `startedAt` timestamp.
+- **Dumps without context:** Only the most recent session's snapshot is kept, so a
+  dump is reported without error context when it:
+    - predates the previous session (e.g. still queued past the five-per-startup cap);
+    - was recovered from a stale `.sending` claim, which overwrote its original write
+      time; or
+    - came from a session that crashed before the renderer set any context (typically
+      a startup crash).
+- **Early startup identity and consent:** Before persistence loads,
+  `restoreTelemetryIdentity()` seeds the install ID and analytics choice from the
+  previous snapshot so early crash reports carry `service.state.id` and use the
+  user's last known consent. Consent enforcement still lives in
+  `CONSENTED_RESOURCE_ATTRIBUTES` (`src/shared/src/telemetry/sanitizer.ts`), so
+  unconsented reports remain anonymous.
+- **Single-instance ownership and durability:** Only the primary running instance
+  (holding the single-instance lock) writes `crashcontext.json`; second instances
+  and `--report` subprocesses never touch it. Writes go to a `.tmp` file and rename
+  into place so a crash mid-write does not corrupt the previous snapshot.
+
 ## Error Reporting State (Main)
 
 `errorReportingDisabled` flag in `src/main/src/errorReporting.ts`. Set by `disableErrorReporting()` when the user confirms "Ignore". Suppresses the "Report and Quit" button in future dialogs within the same session.

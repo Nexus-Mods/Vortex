@@ -16,7 +16,8 @@
 - `src/main/src/errorReporting.ts` - `reportCrash()` — short-lived OTel provider for crash spans
 - `src/main/src/telemetry/RingBufferSpanProcessor.ts` - Circular buffer; auto-exports on ERROR status
 - `src/main/src/telemetry/setup.ts` - `createMainTelemetryProvider`, OTLP exporter config
-- `src/main/src/telemetry/ipcHandler.ts` - Renderer→main span IPC bridge; analytics opt-in watcher
+- `src/main/src/telemetry/ipcHandler.ts` - Renderer→main span IPC bridge; error context mirror; analytics opt-in watcher
+- `src/main/src/telemetry/crashContext.ts` - Renderer error context and install ID for crash reports, persisted across crashes in `crashcontext.json`
 - `src/shared/src/telemetry/spans.ts` - `recordErrorOnSpan` shared utility
 - `src/shared/src/errors.ts` - `computeErrorFingerprint` for deduplication
 
