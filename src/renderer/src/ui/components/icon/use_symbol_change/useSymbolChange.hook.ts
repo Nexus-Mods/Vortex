@@ -75,10 +75,14 @@ const animateLook = ({ target, from, to, options }: IAnimateLook) =>
   [
     { keep: (property: string) => MOVES.has(property), easing: SETTLE },
     { keep: (property: string) => !MOVES.has(property), easing: "ease" },
-  ]
-    .map(({ keep, easing }) => ({ keyframes: [pick(from, keep), pick(to, keep)], easing }))
-    .filter(({ keyframes }) => !!Object.keys(keyframes[1]).length)
-    .map(({ keyframes, easing }) => target.animate(keyframes, { ...options, easing }));
+  ].flatMap(({ keep, easing }) => {
+    const end = pick(to, keep);
+    if (!Object.keys(end).length) {
+      return [];
+    }
+
+    return [target.animate([pick(from, keep), end], { ...options, easing })];
+  });
 
 /** A symbol's fill and rotation, as keyframe values. */
 interface IAxes {
