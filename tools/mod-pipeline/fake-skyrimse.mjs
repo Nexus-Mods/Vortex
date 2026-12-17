@@ -5,11 +5,12 @@
  * and game files are in scenarios/skyrimse-edge-cases.mjs.
  *
  * Usage:
- *   node tools/mod-pipeline/fake-skyrimse.mjs [setup] [--root dir] [--port 9222] [--files N] [--mod id] [--pipeline on|off] [--reset] [--no-launch]
+ *   node tools/mod-pipeline/fake-skyrimse.mjs [setup] [--root dir] [--port 9222] [--files N] [--mods N] [--mod id] [--pipeline on|off] [--reset] [--no-launch]
  *   node tools/mod-pipeline/fake-skyrimse.mjs tamper [--root dir]
  *   node tools/mod-pipeline/fake-skyrimse.mjs rollback [--root dir] [--port 9222] [--profile id] [--fail-at path] [--call name]
  *   node tools/mod-pipeline/fake-skyrimse.mjs manifests [--root dir] [--port 9222]
  *   node tools/mod-pipeline/fake-skyrimse.mjs resume [--root dir] [--port 9222]
+ *   node tools/mod-pipeline/fake-skyrimse.mjs perf [--root dir] [--port 9222] [--runs 5] [--baseline file] [--margin 20]
  *   node tools/mod-pipeline/fake-skyrimse.mjs journal [--root dir]
  *
  * setup deletes what an earlier run made, so every run starts fresh. It then builds <root>/game,
@@ -19,6 +20,8 @@
  *   --root       where everything goes (default: <temp>/vortex-fake-skyrimse); game and staging
  *                share it, so hardlink deployment works
  *   --files N    also stage a "bulk" mod of N files, for timing
+ *   --mods N     also stage N small mods for runs at scale, in pairs that share a file, the second
+ *                of each pair loading after the first
  *   --mod id     stage only this mod, by its id in the scenario
  *   --pipeline   on or off (default: off): the vortex-mod-pipeline flag, whatever Unleash says, so a
  *                deploy from the UI runs through Apply or today's deployment; Vortex keeps it in
@@ -51,6 +54,17 @@
  * handle; once its journal marks a step done the tool kills Vortex and starts it again. The run
  * must be gone from its journal, reported as finished, and have left the same files, folders and
  * manifests.
+ *
+ * perf measures deployments through Apply, on a Vortex that setup started (with --mods for runs at
+ * scale) and with "Edge cases" deployed. After one round trip to warm up, it applies "Other" and
+ * "Edge cases" again --runs times, and takes each planner stage's time from the renderer's
+ * performance timeline (measures named planner:<stage>), the renderer's heap and script time, and
+ * the CPU time and peak working set of each kind of Vortex process, from Chromium's process info and
+ * a sample every second. The figures go beside the report as JSON.
+ *   --runs       how many round trips to measure (default: 5)
+ *   --baseline   the JSON of an earlier perf run; a stage fails when its fastest run is more than
+ *                --margin percent (default: 20) above the baseline's median and its median above
+ *                the baseline's slowest run
  *
  * Each proof writes a markdown report to <root>/work/reports: every check with its problems, and
  * the snapshots it compares against. A snapshot is a line per entry under <root>, sorted by path:

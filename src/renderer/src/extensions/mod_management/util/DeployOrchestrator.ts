@@ -77,7 +77,7 @@ import {
   scanDeployedDestinations,
   scanGeneratedDestinations,
   seededLockfile,
-  timed,
+  timedStage,
   withGeneratedFiles,
   type DeploymentPlan,
   type StagedLockfile,
@@ -693,7 +693,7 @@ export class DeployOrchestrator {
     deploymentMethod: VortexDeploymentMethodId,
   ): Promise<{ result: ApplyResult; savedManifestFiles?: ManifestFiles }> {
     let savedManifestFiles: ManifestFiles | undefined;
-    const { result, ms: applyMs } = await timed(() =>
+    const { result, ms: applyMs } = await timedStage(PlannerStage.Apply, () =>
       apply(operationsInApplyOrder(plan.destinations), {
         ...run,
         hashOf: this.#hashContent,
@@ -851,7 +851,7 @@ export class DeployOrchestrator {
     if (deploymentFailures(this.#api, gameMode).length === 0) {
       this.#previousLockfiles.set(gameMode, currentWithGeneratedFiles);
     }
-    const { result: compared, ms: compareMs } = await timed(() =>
+    const { result: compared, ms: compareMs } = await timedStage(PlannerStage.Compare, () =>
       compareWithManifests(this.#api, gameMode, current.lockfile, () =>
         manifestFilesAfter(
           this.#api,

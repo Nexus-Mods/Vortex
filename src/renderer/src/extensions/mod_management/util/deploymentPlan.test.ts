@@ -1,7 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { PlannerStage } from "@vortex/nexus-api-v3";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { makeDiskEntry, makeDiskScan } from "../../../test-utils/lockfileBuilders";
-import { entryIndexAt } from "./deploymentPlan";
+import { entryIndexAt, PlanRunStages, timed, timedStage } from "./deploymentPlan";
 
 describe("entryIndexAt", () => {
   const scan = makeDiskScan({
@@ -45,5 +46,40 @@ describe("entryIndexAt", () => {
 
   test("finds nothing at a path the scan has no entry at", () => {
     expect(entryIndexAt(scan, "/fixture-root/appdata/missing.txt")).toBeUndefined();
+  });
+});
+
+describe("stage measures", () => {
+  const plannerMeasures = () =>
+    performance
+      .getEntriesByType("measure")
+      .filter(({ name }) => name.startsWith("planner:"))
+      .map(({ name }) => name);
+
+  beforeEach(() => {
+    performance.clearMeasures();
+  });
+
+  test("a plan run's stage is marked on the performance timeline", async () => {
+    await new PlanRunStages(PlannerStage.Seed).run(PlannerStage.Plan, () => "planned");
+    expect(plannerMeasures()).toEqual(["planner:plan"]);
+  });
+
+  test("a stage that fails is marked too", async () => {
+    const stages = new PlanRunStages(PlannerStage.Seed);
+    await expect(
+      stages.run(PlannerStage.Scan, () => Promise.reject(new Error("scan failed"))),
+    ).rejects.toThrow("scan failed");
+    expect(plannerMeasures()).toEqual(["planner:scan"]);
+  });
+
+  test("work timed as a stage is marked as that stage", async () => {
+    await timedStage(PlannerStage.Apply, () => Promise.resolve("applied"));
+    expect(plannerMeasures()).toEqual(["planner:apply"]);
+  });
+
+  test("work timed without a stage is not marked", async () => {
+    await timed(() => Promise.resolve("scanned"));
+    expect(plannerMeasures()).toEqual([]);
   });
 });

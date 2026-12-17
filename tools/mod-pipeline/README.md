@@ -20,6 +20,7 @@ node tools/mod-pipeline/fake-skyrimse.mjs tamper
 node tools/mod-pipeline/fake-skyrimse.mjs rollback
 node tools/mod-pipeline/fake-skyrimse.mjs manifests
 node tools/mod-pipeline/fake-skyrimse.mjs resume
+node tools/mod-pipeline/fake-skyrimse.mjs perf
 node tools/mod-pipeline/fake-skyrimse.mjs journal
 ```
 
@@ -34,6 +35,12 @@ staging folders are as they were. `manifests` runs Apply to another profile and
 back, then checks that the files and folders it left and the manifests it saved
 are the ones today's deployment did. `resume` holds an Apply run about halfway,
 kills Vortex, starts it again and checks that it finished the run at startup.
+`perf` applies the two profiles in turn (`--runs` round trips, default 5, after
+one to warm up) and writes each planner stage's median, fastest and slowest
+time, the renderer's heap and the CPU and memory of Vortex's processes beside
+its report as JSON; `--baseline` with an earlier run's JSON fails a stage that
+got slower beyond `--margin` percent (default 20) and its spread. Set up with
+`--mods 10000` for a run at scale.
 `journal` prints the journal of the latest
 Apply run that `rollback` or `manifests` started: how the run ended, and each
 operation with how far it got. Apply removes its journal when a run ends, so a
