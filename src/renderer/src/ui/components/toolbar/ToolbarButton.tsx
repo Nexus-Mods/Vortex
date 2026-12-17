@@ -69,6 +69,8 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, IToolbarButtonProps>(
 
     return (
       <Tooltip
+        // A press does nothing while it's off, so the reason stays up.
+        closeOnPress={!disabledReason}
         disabled={(showLabel && !disabledReason) || tooltipDisabled}
         placement={placement}
         {...tooltipProps}

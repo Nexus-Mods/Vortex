@@ -787,6 +787,80 @@ describe("ModsTableSwitch", () => {
       expect(onSetModsEnabled).toHaveBeenCalledWith(["a"], false);
     });
 
+    // The change never settles, so each switch keeps the state it was pressed to.
+    const renderUnsettled = (mods: { [id: string]: IModWithState }) =>
+      render(
+        <Provider store={makeModsTableStore()}>
+          <ModsTableSwitch
+            legacy={<div />}
+            mods={mods}
+            onSetModsEnabled={vi.fn(() => new Promise<void>(() => {}))}
+          />
+        </Provider>,
+      );
+
+    it("says what a mod's switch will do, and updates once it's pressed", async () => {
+      renderUnsettled({ a: mod("a", "Alpha", true) });
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      await hoverRow(row);
+      const modSwitch = within(row).getByRole("checkbox", {
+        name: "modsTable::rowActions::enabled",
+      });
+      await userEvent.hover(modSwitch);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableMod",
+      );
+
+      await userEvent.click(modSwitch);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("modsTable::rowActions::enableMod");
+    });
+
+    // Pointing at the row first swaps its resting switch for the toolbar's, under the pointer.
+    it("says what a mod's switch will do when pointed at before its row", async () => {
+      renderUnsettled({ a: mod("a", "Alpha", true) });
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      const name = { name: "modsTable::rowActions::enabled" };
+      await userEvent.hover(within(row).getByRole("checkbox", name));
+      fireEvent.mouseMove(within(row).getByRole("checkbox", name));
+
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableMod",
+      );
+    });
+
+    it("says what a group's switch will do, and updates once it's pressed", async () => {
+      renderUnsettled({
+        b: mod("b", "Beta", true),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+      });
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableGroup",
+      );
+
+      await userEvent.click(groupSwitch("Xenon"));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("modsTable::rowActions::enableGroup");
+    });
+
+    it("offers to enable all of a group whose mods are only part on", async () => {
+      renderSwitch({
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+      });
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::enableGroup",
+      );
+    });
+
     it("installs a mod only downloaded from the button in its switch's place", async () => {
       renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) }, [], {
         downloads: { a: { state: "finished" } },
@@ -817,6 +891,36 @@ describe("ModsTableSwitch", () => {
       await userEvent.hover(button.parentElement!);
 
       expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+    });
+
+    // Pressing Install closes its tooltip; the switch that replaces it once installed still opens.
+    it("says what a mod's switch will do once it's installed under the pointer", async () => {
+      const store = makeModsTableStore({
+        downloads: { a: { state: "finished" } },
+        mods: { a: {} },
+      });
+      const view = (mods: { [id: string]: IModWithState }) => (
+        <Provider store={store}>
+          <ModsTableSwitch legacy={<div />} mods={mods} onSetModsEnabled={vi.fn()} />
+        </Provider>
+      );
+      const { rerender } = render(view({ a: mod("a", "Alpha", false, { state: "downloaded" }) }));
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      await hoverRow(row);
+      // A bare press, as a mouse's: a click's focus would reopen the tooltip, which a mouse's doesn't.
+      fireEvent.pointerDown(
+        within(row).getByRole("button", { name: "modsTable::rowActions::installMod" }),
+      );
+
+      rerender(view({ a: mod("a", "Alpha", false, { state: "installed" }) }));
+      fireEvent.mouseMove(
+        within(row).getByRole("checkbox", { name: "modsTable::rowActions::enabled" }),
+      );
+
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::enableMod",
+      );
     });
 
     const installButton = (row: HTMLElement) =>
@@ -993,6 +1097,19 @@ describe("ModsTableSwitch", () => {
       expect(
         within(screen.getByRole("dialog")).getByText("modsTable::disableShared::shared"),
       ).toBeInTheDocument();
+    });
+
+    it("closes a group switch's tooltip once it asks about shared mods", async () => {
+      renderSwitch(sharedMods());
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+
+      await userEvent.click(groupSwitch("Xenon"));
+
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     });
 
     it("keeps the shared mods on, if asked to", async () => {
