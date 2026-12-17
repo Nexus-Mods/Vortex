@@ -3,11 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { IDialogContent, IDialogResult } from "../../types/IDialog";
 import type { IExtensionApi } from "../../types/IExtensionContext";
-import { addCollectionAction, removeCollectionAction } from "./collectionCreate";
+import {
+  addCollectionAction,
+  removeCollectionAction,
+  removeCollectionCondition,
+} from "./collectionCreate";
 
 const GAME = VortexGameId("game");
 
-// "alpha" is named, "nameless" has no attributes; "mine" is a workshop collection holding "alpha".
+// "alpha" is named, "nameless" has no attributes; "mine" is a workshop collection holding "alpha"
+// and "gone", which has no mod entry.
 const MODS = {
   alpha: { id: "alpha", type: "", attributes: { name: "Alpha", version: "1.0" } },
   nameless: { id: "nameless", type: "" },
@@ -15,7 +20,10 @@ const MODS = {
     id: "mine",
     type: "collection",
     attributes: { name: "Mine", editable: true },
-    rules: [{ type: "requires", reference: { id: "alpha" } }],
+    rules: [
+      { type: "requires", reference: { id: "alpha" } },
+      { type: "requires", reference: { id: "gone" } },
+    ],
   },
 };
 
@@ -51,5 +59,22 @@ describe("removeCollectionAction", () => {
     await removeCollectionAction(api, ["alpha", "download-only"]);
 
     expect(showDialog.mock.calls[0][2].message).toBe("Alpha");
+  });
+
+  it("does nothing when Remove is pressed with no collection chosen", async () => {
+    const { api, showDialog } = makeApi();
+    showDialog.mockResolvedValueOnce({ action: "Remove", input: {} });
+
+    await removeCollectionAction(api, ["alpha"]);
+
+    expect(api.store.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe("removeCollectionCondition", () => {
+  it("isn't offered for a row that has no mod entry", () => {
+    const { api } = makeApi();
+
+    expect(removeCollectionCondition(api, ["gone"])).toBe(false);
   });
 });

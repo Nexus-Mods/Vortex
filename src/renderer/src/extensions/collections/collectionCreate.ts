@@ -117,7 +117,7 @@ export function removeCollectionCondition(api: IExtensionApi, instanceIds: strin
   return (
     workshopCollectionRules(mods).find((ruleSet) => {
       // only offer the option if there is at least one mod assigned to a collection
-      return instanceIds.find((modId) => ruleSet.has(modId)) !== undefined;
+      return instanceIds.find((modId) => !!mods[modId] && ruleSet.has(modId)) !== undefined;
     }) !== undefined
   );
 }
@@ -244,6 +244,9 @@ export function removeCollectionAction(api: IExtensionApi, instanceIdsIn: string
     .then((result: IDialogResult) => {
       if (result.action === "Remove") {
         const collectionId = Object.keys(result.input).find((target) => result.input[target]);
+        if (mods[collectionId] === undefined) {
+          return;
+        }
         const rules = mods[collectionId].rules ?? [];
 
         batchDispatch(
