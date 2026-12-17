@@ -1,5 +1,7 @@
+import { GameStoreId } from "@vortex/shared";
+
 export const APP_MANIFEST = "appxmanifest.xml";
-export const STORE_ID: string = "xbox";
+export const STORE_ID: GameStoreId = GameStoreId.Xbox;
 export const STORE_NAME: string = "Xbox";
 // unwritable game directories => many games aren't actually moddable
 export const STORE_PRIORITY: number = 105;

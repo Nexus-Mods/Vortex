@@ -1,7 +1,7 @@
 import * as path from "node:path";
 
 import { parse as parseKV, type KVBlock } from "@nexusmods/steam-kv-parser";
-import { parseError } from "@vortex/shared";
+import { GameStoreId, parseError } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 import { parse, type VDFObject, type VDFValue } from "simple-vdf";
 import * as winapi from "winapi-bindings";
@@ -27,7 +27,7 @@ export type {
 const asBlock = (value: VDFValue | undefined): VDFObject | undefined =>
   typeof value === "object" ? value : undefined;
 
-const STORE_ID = "steam";
+const STORE_ID = GameStoreId.Steam;
 const STORE_NAME = "Steam";
 const STEAM_EXEC = process.platform === "win32" ? "Steam.exe" : "steam.sh";
 const STORE_PRIORITY = 40;
@@ -49,7 +49,7 @@ export interface ISteamEntry extends IGameStoreEntry {
  * @class Steam
  */
 class Steam implements IGameStore {
-  public id: string = STORE_ID;
+  public id: GameStoreId = STORE_ID;
   public name: string = STORE_NAME;
   public priority: number = STORE_PRIORITY;
 

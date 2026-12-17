@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import * as queryParser from "querystring";
 
-import { parseError } from "@vortex/shared";
+import { GameStoreId, parseError } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 import * as winapi from "winapi-bindings";
 import { parseStringPromise } from "xml2js";
@@ -11,7 +11,7 @@ import { GameEntryNotFound } from "@/types/IGameStore";
 import type { IGameStore, IGameStoreSnapshot } from "@/types/IGameStore";
 import type { IGameStoreEntry } from "@/types/IGameStoreEntry";
 
-const STORE_ID = "origin";
+const STORE_ID = GameStoreId.Origin;
 const STORE_NAME = "Origin";
 const STORE_PRIORITY = 50;
 const MANIFEST_EXT = "mfst";
@@ -41,7 +41,7 @@ export class MissingXMLElementError extends Error {
 export declare type ManifestType = "DiPManifest" | "default";
 
 export class OriginLauncher implements IGameStore {
-  public id: string = STORE_ID;
+  public id: GameStoreId = STORE_ID;
   public name: string = STORE_NAME;
   public priority: number = STORE_PRIORITY;
 
