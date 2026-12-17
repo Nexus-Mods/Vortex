@@ -166,6 +166,7 @@ import { relaunch } from "./util/commandLine";
 import { ProcessCanceled, UserCanceled } from "./util/CustomErrors";
 import { recordErrorSpan, setOutdated, terminate, toError } from "./util/errorHandling";
 import {} from "./util/extensionRequire";
+import { exposeFlagsDevHandle, readFlagOverrides } from "./util/flagOverrides";
 import { setTFunction } from "./util/fs";
 import GlobalNotifications from "./util/GlobalNotifications";
 import { init as getI18n, changeLanguage, fallbackTFunc, type TFunction } from "./util/i18n";
@@ -501,7 +502,11 @@ async function initGlobals(): Promise<void> {
   // Initialize application data asynchronously from main process cache
   // This replaces synchronous IPC calls that were in the preload script
   await ApplicationData.init();
-  FlagService.init();
+  if (process.env.NODE_ENV === "development") {
+    exposeFlagsDevHandle(FlagService.init(await readFlagOverrides()));
+  } else {
+    FlagService.init();
+  }
   readStartupSettings();
 }
 
