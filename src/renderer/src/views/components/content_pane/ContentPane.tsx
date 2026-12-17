@@ -20,7 +20,7 @@ export const ModernContentPane: FC<React.PropsWithChildren<unknown>> = () => {
     <div
       className={joinClasses([
         "mr-3 mb-3 grow overflow-hidden rounded-lg",
-        isTranslucent ? "bg-surface-translucent-low" : "bg-surface-low",
+        isTranslucent ? "bg-white/3" : "bg-surface-low",
       ])}
       data-testid="content-pane"
     >
