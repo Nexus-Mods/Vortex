@@ -2,7 +2,7 @@ import type * as Redux from "redux";
 
 import * as actions from "../../actions";
 import type { IMod } from "../../extensions/mod_management/types/IMod";
-import renderModName from "../../extensions/mod_management/util/modName";
+import renderModName, { type INameOptions } from "../../extensions/mod_management/util/modName";
 import type { IDialogResult } from "../../types/IDialog";
 import type { IExtensionApi } from "../../types/IExtensionContext";
 import { ProcessCanceled, UserCanceled } from "../../util/CustomErrors";
@@ -117,9 +117,14 @@ export function removeCollectionCondition(api: IExtensionApi, instanceIds: strin
   return (
     workshopCollectionRules(mods).find((ruleSet) => {
       // only offer the option if there is at least one mod assigned to a collection
-      return instanceIds.find((modId) => ruleSet.has(modId)) !== undefined;
+      return instanceIds.find((modId) => !!mods[modId] && ruleSet.has(modId)) !== undefined;
     }) !== undefined
   );
+}
+
+// a mod without attributes has no name, so show its id instead
+function nameOrId(mods: { [modId: string]: IMod }, modId: string, options?: INameOptions): string {
+  return renderModName(mods[modId], options) ?? modId;
 }
 
 export function alreadyIncluded(rules, modId): boolean {
@@ -152,8 +157,8 @@ export function addCollectionAction(api: IExtensionApi, instanceIdsIn: string[])
   const sortAlphabetically = (modIds: string[]) => {
     const temp = [...modIds];
     temp.sort((a, b) => {
-      const modA = renderModName(mods[a]).toLowerCase();
-      const modB = renderModName(mods[b]).toLowerCase();
+      const modA = nameOrId(mods, a).toLowerCase();
+      const modB = nameOrId(mods, b).toLowerCase();
       return modA.localeCompare(modB);
     });
     return temp;
@@ -165,11 +170,11 @@ export function addCollectionAction(api: IExtensionApi, instanceIdsIn: string[])
       {
         text: "Choose which collection you want the selected mods to be added",
         message: sortAlphabetically(filtered)
-          .map((modId) => renderModName(mods[modId], { version: true, variant: true }))
+          .map((modId) => nameOrId(mods, modId, { version: true, variant: true }))
           .join("\n"),
         choices: sortAlphabetically(collections).map((modId, idx) => ({
           id: modId,
-          text: renderModName(mods[modId]),
+          text: nameOrId(mods, modId),
           value: idx === 0,
         })),
       },
@@ -203,10 +208,13 @@ export function addCollectionAction(api: IExtensionApi, instanceIdsIn: string[])
     });
 }
 
-export function removeCollectionAction(api: IExtensionApi, instanceIds: string[]) {
+export function removeCollectionAction(api: IExtensionApi, instanceIdsIn: string[]) {
   const state = api.getState();
   const gameId = selectors.activeGameId(state);
   const mods = state.persistent.mods[gameId];
+
+  // a row that's only downloaded has no mod entry
+  const instanceIds = instanceIdsIn.filter((modId) => mods[modId] !== undefined);
   const collections = Object.keys(mods).filter((collectionId) => {
     if (mods[collectionId].type !== MOD_TYPE || mods[collectionId].attributes?.editable !== true) {
       return false;
@@ -224,10 +232,10 @@ export function removeCollectionAction(api: IExtensionApi, instanceIds: string[]
       "Remove Mods from Collection",
       {
         text: "Please select the (modifiable) collection to remove the mods from",
-        message: instanceIds.map((modId) => renderModName(mods[modId])).join("\n"),
+        message: instanceIds.map((modId) => nameOrId(mods, modId)).join("\n"),
         choices: collections.map((modId, idx) => ({
           id: modId,
-          text: renderModName(mods[modId]),
+          text: nameOrId(mods, modId),
           value: idx === 0,
         })),
       },
@@ -236,6 +244,9 @@ export function removeCollectionAction(api: IExtensionApi, instanceIds: string[]
     .then((result: IDialogResult) => {
       if (result.action === "Remove") {
         const collectionId = Object.keys(result.input).find((target) => result.input[target]);
+        if (mods[collectionId] === undefined) {
+          return;
+        }
         const rules = mods[collectionId].rules ?? [];
 
         batchDispatch(
