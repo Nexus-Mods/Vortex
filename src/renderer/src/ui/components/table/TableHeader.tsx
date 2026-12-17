@@ -91,7 +91,8 @@ export const TableHeader = <T, G extends ITableGroup<T>>({
                 {!!direction && (
                   <Icon
                     className="nxm-table-sort-icon"
-                    name={direction === "ascending" ? "arrow_upward" : "arrow_downward"}
+                    name="arrow_upward"
+                    rotation={direction === "ascending" ? 0 : 180}
                     size="none"
                   />
                 )}
