@@ -72,6 +72,12 @@ describe("removeCollectionAction", () => {
 });
 
 describe("removeCollectionCondition", () => {
+  it("is offered for a mod in a workshop collection", () => {
+    const { api } = makeApi();
+
+    expect(removeCollectionCondition(api, ["alpha", "gone"])).toBe(true);
+  });
+
   it("isn't offered for a row that has no mod entry", () => {
     const { api } = makeApi();
 
