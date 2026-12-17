@@ -134,7 +134,12 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
       return row;
     }
 
-    return <Tooltip content={action.tooltip}>{row}</Tooltip>;
+    // A disabled row's press does nothing, so its tooltip is still the answer.
+    return (
+      <Tooltip closeOnPress={!disabled} content={action.tooltip}>
+        {row}
+      </Tooltip>
+    );
   },
 );
 

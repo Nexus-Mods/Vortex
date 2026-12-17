@@ -219,10 +219,10 @@ describe("ModCategoryMenu", () => {
       const row = screen.getByTestId(`${ROW}${MAX_CATEGORIES + 1}`);
 
       await userEvent.hover(row);
-      expect(await screen.findByRole("tooltip")).toBeInTheDocument();
-
       await userEvent.click(row);
+
       expect(row).toHaveAttribute("aria-disabled", "true");
+      expect(await screen.findByRole("tooltip")).toBeInTheDocument();
       expect(onChange).not.toHaveBeenCalled();
     });
 
