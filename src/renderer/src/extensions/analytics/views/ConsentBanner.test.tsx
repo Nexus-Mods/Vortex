@@ -5,7 +5,7 @@ import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
 
 import { setAnalytics } from "../actions/analytics.action";
-import { HELP_ARTICLE } from "../constants";
+import { HELP_ARTICLE, PRIVACY_POLICY } from "../constants";
 import { ConsentBanner } from "./ConsentBanner";
 
 /** Only what the banner reads and writes: the install's answer, and somewhere to dispatch. */
@@ -65,6 +65,17 @@ describe("ConsentBanner", () => {
     await userEvent.click(screen.getByTestId("analytics-consent-more"));
 
     expect(openUrl).toHaveBeenCalledWith(HELP_ARTICLE);
+    expect(store.dispatch).not.toHaveBeenCalled();
+  });
+
+  it("opens the privacy policy, without answering", async () => {
+    const openUrl = vi.fn();
+    window.api = { ...window.api, shell: { ...window.api?.shell, openUrl } } as typeof window.api;
+    const store = renderBanner(undefined);
+
+    await userEvent.click(screen.getByTestId("analytics-consent-privacy"));
+
+    expect(openUrl).toHaveBeenCalledWith(PRIVACY_POLICY);
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 });

@@ -8,7 +8,7 @@ import { Typography } from "@/ui/components/typography/Typography";
 import { TypographyLink } from "@/ui/components/typography/TypographyLink";
 
 import { setAnalytics } from "../actions/analytics.action";
-import { HELP_ARTICLE } from "../constants";
+import { HELP_ARTICLE, PRIVACY_POLICY } from "../constants";
 
 const isUnanswered = (state: IState): boolean => state.settings.analytics?.enabled === undefined;
 
@@ -25,6 +25,7 @@ export const ConsentBanner: FC = () => {
   const accept = useCallback(() => dispatch(setAnalytics(true)), [dispatch]);
   const decline = useCallback(() => dispatch(setAnalytics(false)), [dispatch]);
   const openHelp = useCallback(() => window.api.shell.openUrl(HELP_ARTICLE), []);
+  const openPrivacyPolicy = useCallback(() => window.api.shell.openUrl(PRIVACY_POLICY), []);
 
   if (!unanswered) {
     return null;
@@ -40,6 +41,14 @@ export const ConsentBanner: FC = () => {
         {t("Help improve Vortex by sharing anonymous usage data?")}{" "}
         <TypographyLink brand="info" data-testid="analytics-consent-more" onClick={openHelp}>
           {t("What we collect")}
+        </TypographyLink>
+        {" | "}
+        <TypographyLink
+          brand="info"
+          data-testid="analytics-consent-privacy"
+          onClick={openPrivacyPolicy}
+        >
+          {t("Privacy Policy")}
         </TypographyLink>
       </Typography>
 
