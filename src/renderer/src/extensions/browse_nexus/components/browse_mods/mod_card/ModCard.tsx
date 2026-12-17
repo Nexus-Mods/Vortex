@@ -1,5 +1,5 @@
 import numeral from "numeral";
-import React, { forwardRef } from "react";
+import React, { forwardRef, memo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
@@ -25,17 +25,18 @@ interface IModCardProps {
   /** Its place in the list's Tab order: 0 for the one Tab stop, the selected card, else -1. */
   tabIndex: number;
   /** Shows the mod in the details pane. */
-  onSelect: () => void;
+  onSelect: (mod: ModSummary) => void;
 }
 
 /**
  * A mod in the list, as the button that opens it in the details pane: pressed while it's open.
  * Its layout is spans, as a button's content has to be. Below `@md` the text drops under the
  * picture, as beside it the text would be too narrow to read. The pressed card has no focus ring,
- * as its pressed look already shows focus; any other card keeps one.
+ * as its pressed look already shows focus; any other card keeps one. Memoised, as the list
+ * re-renders on every resize while it re-measures its cards.
  */
-export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
-  ({ mod, isActive, tabIndex, onSelect }, ref) => {
+export const ModCard = memo(
+  forwardRef<HTMLButtonElement, IModCardProps>(({ mod, isActive, tabIndex, onSelect }, ref) => {
     const { t } = useTranslation();
     const updatedTime = Date.parse(mod.updated_at);
     const isDated = !Number.isNaN(updatedTime);
@@ -63,7 +64,7 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
         data-testid={`mod-card-${mod.id}`}
         tabIndex={tabIndex}
         type="button"
-        onClick={onSelect}
+        onClick={() => onSelect(mod)}
       >
         {isActive && !!glow && (
           <img
@@ -151,7 +152,7 @@ export const ModCard = forwardRef<HTMLButtonElement, IModCardProps>(
         </span>
       </button>
     );
-  },
+  }),
 );
 
 ModCard.displayName = "ModCard";
