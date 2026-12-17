@@ -42,6 +42,11 @@ describe("columnTrack", () => {
     expect(columnTrack({}, 400)).toBe("400px");
   });
 
+  it("keeps a column kept at least a width sharing what's left above it", () => {
+    expect(columnTrack({}, { atLeast: 500 })).toBe("minmax(500px, 1fr)");
+    expect(columnTrack({ minWidth: 280 }, { atLeast: 100 })).toBe("minmax(280px, 1fr)");
+  });
+
   it("never goes below the column's least", () => {
     expect(columnTrack({ width: "160px" }, 40)).toBe("60px");
     expect(columnTrack({ width: "160px", minWidth: 100 }, 80)).toBe("100px");

@@ -22,16 +22,23 @@ export const isResizable = (column: Pick<ITableColumn<unknown>, "resizable">): b
 export const sharesSpace = (column: SizedColumn): boolean =>
   (column.width ?? DEFAULT_COLUMN_WIDTH).includes("fr");
 
+/** A width a column is resized to: exactly so many px, or at least so many, sharing what's left. */
+export type ResizedWidth = number | { atLeast: number };
+
 /**
- * A column's grid track: its own, or exactly the width it was resized to, which a column that
- * shared what's left then stops doing.
+ * A column's grid track: its own, or the width it was resized to, which a column that shared
+ * what's left then stops doing unless it's only kept at least that.
  */
-export const columnTrack = (column: SizedColumn, width?: number): string => {
+export const columnTrack = (column: SizedColumn, width?: ResizedWidth): string => {
   if (width === undefined) {
     return column.width ?? DEFAULT_COLUMN_WIDTH;
   }
 
-  return `${Math.max(width, minColumnWidth(column))}px`;
+  if (typeof width === "number") {
+    return `${Math.max(width, minColumnWidth(column))}px`;
+  }
+
+  return `minmax(${Math.max(width.atLeast, minColumnWidth(column))}px, 1fr)`;
 };
 
 /**
@@ -40,7 +47,7 @@ export const columnTrack = (column: SizedColumn, width?: number): string => {
  */
 export const columnTracks = (
   columns: Array<Pick<ITableColumn<unknown>, "width" | "resizable" | "sticky"> & { id: string }>,
-  widthOf: (columnId: string) => number | undefined,
+  widthOf: (columnId: string) => ResizedWidth | undefined,
   resizes: boolean,
 ): string[] => {
   const tracks = columns.map((column) =>

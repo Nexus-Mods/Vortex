@@ -1344,6 +1344,45 @@ describe("Table with resizable columns", () => {
     expect(onColumnWidthsChange.mock.calls).toEqual([[{ size: 110 }], [{ size: 104 }]]);
   });
 
+  it("keeps one that shares what's left at least its saved width while a column is narrower", () => {
+    drawWidths({ name: 500, size: 170 });
+    const onColumnWidthsChange = renderResizable({
+      columns: COLUMNS,
+      columnWidths: { name: 500, size: 170 },
+    });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 80 });
+
+    expect(tracks()).toContain("minmax(500px, 1fr) 150px");
+
+    fireEvent.pointerUp(sizeHandle, { clientX: 80 });
+
+    expect(onColumnWidthsChange.mock.calls).toStrictEqual([[{ size: 150 }]]);
+  });
+
+  it("lets one that shares what's left do so again once a narrower column frees more than it overflowed", () => {
+    const widths = { name: 500, size: 170 };
+    drawWidths(widths);
+    const onColumnWidthsChange = renderResizable({
+      columns: COLUMNS,
+      columnWidths: { name: 500, size: 170 },
+    });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 20 });
+    widths.name = 530;
+    fireEvent.pointerUp(sizeHandle, { clientX: 20 });
+    fireEvent.keyDown(sizeHandle, { key: "ArrowLeft" });
+
+    expect(onColumnWidthsChange.mock.calls).toStrictEqual([
+      [{ name: undefined, size: 90 }],
+      [{ name: undefined, size: 154 }],
+    ]);
+  });
+
   it("holds nothing whose header can't be measured", () => {
     drawWidths({ name: 0 });
     const onColumnWidthsChange = renderResizable({ columns: COLUMNS });
