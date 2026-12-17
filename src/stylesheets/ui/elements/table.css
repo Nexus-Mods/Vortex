@@ -189,9 +189,11 @@
         color: var(--color-translucent-subdued);
     }
 
-    /* A header that doesn't sort, in line with its column's content, and free to run past a
-       narrow column into the gap beside it rather than truncate. */
+    /* A header that doesn't sort, in line with its column's content, cut off in a narrow one. */
     .nxm-table-header-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
     }
 

@@ -210,11 +210,20 @@ const CustomCell = memo(({ attribute, mod, t, detail = false }: ICustomCellProps
   } catch (err) {
     logAttributeFailure("failed to render attribute", attribute, first, err);
   }
+  if (control === null) {
+    return null;
+  }
   // Legacy controls name themselves with a title, shown in the tooltip around the table.
-  return control === null ? null : (
+  const titled = (
     <LegacyTitled>
       <ExtensionGate id={`extension-${first.id}-${attribute.id}`}>{control}</ExtensionGate>
     </LegacyTitled>
+  );
+  // In a table cell, clipped at its edge, as an extension's own content doesn't truncate.
+  return detail ? (
+    titled
+  ) : (
+    <div className="flex min-w-0 items-center overflow-hidden">{titled}</div>
   );
 });
 
