@@ -129,6 +129,9 @@ const propertiesOpen = (state: IState) => state.settings.mods?.propertiesOpen ==
 /** The Properties panel's width, its rule down its left included; the toolbar reaches over it. */
 const PROPERTIES_WIDTH = "26.5rem" as const;
 
+/** Name's floor, dragged or not: room for the row's checkbox and a group's collapse button. */
+const NAME_MIN_WIDTH = 280;
+
 /**
  * A menu's actions with those about managing what's known about the mods (Assign category,
  * Properties) in a section of their own, ahead of its maintenance; at the end if there's none.
@@ -351,8 +354,8 @@ export const ModsTableSwitch = ({
       {
         id: "name",
         header: t("modsTable::columns::name"),
-        // Room for the row's checkbox and a group's collapse button beside the name.
-        minWidth: 280,
+        width: `minmax(${NAME_MIN_WIDTH}px, 1fr)`,
+        minWidth: NAME_MIN_WIDTH,
         sort: (a, b) => a.name.localeCompare(b.name),
         searchText: ({ name }) => name,
         cell: ({ mod, name }) => (
