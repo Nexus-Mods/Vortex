@@ -1,4 +1,9 @@
-import { applyProfileExpectingApplied, connectToApplyHandle } from "../lib/apply.mjs";
+import {
+  applyProfileExpectingApplied,
+  connectToApplyHandle,
+  isPipelineFlagOn,
+  PIPELINE_FLAG,
+} from "../lib/apply.mjs";
 import { check, endProof } from "../lib/checks.mjs";
 import { addFoldedToReport } from "../lib/report.mjs";
 import {
@@ -18,6 +23,12 @@ import { PROFILE_EDGE_CASES, PROFILE_OTHER } from "../scenarios/skyrimse-edge-ca
 export async function manifests(context) {
   const session = await connectToApplyHandle(context);
   try {
+    if (await isPipelineFlagOn(session)) {
+      throw new Error(
+        `the ${PIPELINE_FLAG} flag is on, so a deploy from the UI ran through Apply rather than ` +
+          "today's deployment; set up with --pipeline off and deploy again",
+      );
+    }
     const fromTodaysDeploy = await manifestSnapshot(context);
     const entriesFromTodaysDeploy = deployedEntriesIn(await takeSnapshot(context));
     await addFoldedToReport(

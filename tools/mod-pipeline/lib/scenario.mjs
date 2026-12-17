@@ -16,6 +16,7 @@ import {
   settingsFolders,
   STORE,
 } from "../scenarios/skyrimse-edge-cases.mjs";
+import { setPipelineFlag } from "./apply.mjs";
 import { waitFor } from "./cdp.mjs";
 import { isSetUp, MARKER } from "./context.mjs";
 import { activeProfile, findStore, registerSetup } from "./renderer.mjs";
@@ -139,9 +140,14 @@ export async function buildFolders(
   await mkdir(path.join(appDataPath, "@vortex", "main"), { recursive: true });
 }
 
-/** Registers the game, mods and profiles with the Vortex behind `session` and activates the first. */
-export async function registerWith(session, { gamePath, stagingPath }, mods) {
+/**
+ * Registers the game, mods and profiles with the Vortex behind `session` and activates the first,
+ * the pipeline flag set as `isPipelineOn` says.
+ */
+export async function registerWith(session, { gamePath, stagingPath }, mods, { isPipelineOn }) {
   const instanceId = await waitFor("Vortex to finish starting", () => session.evaluate(findStore));
+  // before the profile's activation deploys it
+  await setPipelineFlag(session, isPipelineOn);
   await write(
     path.join(stagingPath, STAGING_TAG),
     JSON.stringify({ instance: instanceId, game: GAME_ID }),

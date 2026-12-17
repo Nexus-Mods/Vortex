@@ -1,3 +1,4 @@
+import { PIPELINE_FLAG } from "../lib/apply.mjs";
 import { connect } from "../lib/cdp.mjs";
 import {
   buildFolders,
@@ -10,12 +11,13 @@ import {
 import { launchVortex } from "../lib/vortex.mjs";
 
 /**
- * Deletes what an earlier run made, so every run starts fresh, builds the setup, starts dev Vortex
- * and registers the game, the mods and the profiles with it. `--reset` only deletes; `--no-launch`
- * only builds the folders.
+ * Deletes what an earlier run made, so every run starts fresh, builds the setup, starts dev Vortex,
+ * registers the game, the mods and the profiles with it and sets the pipeline flag as `--pipeline`
+ * says. `--reset` only deletes; `--no-launch` only builds the folders.
  */
 export async function setup(context) {
   const { root, port } = context;
+  const pipeline = context.choice("pipeline", ["off", "on"]);
   checkSettingsFolders();
   if (context.flag("reset")) {
     await deleteLastSetup(context);
@@ -35,7 +37,7 @@ export async function setup(context) {
   launchVortex(context);
   const session = await connect(port);
   try {
-    await registerWith(session, context, mods);
+    await registerWith(session, context, mods, { isPipelineOn: pipeline === "on" });
   } catch (err) {
     console.error(`setup failed; Vortex may still be running on debug port ${port}`);
     throw err;
@@ -43,6 +45,7 @@ export async function setup(context) {
     session.close();
   }
   console.log(
-    `Vortex manages it with ${mods.length} mods; debug port ${port}. Deploy from the UI.`,
+    `Vortex manages it with ${mods.length} mods and the ${PIPELINE_FLAG} flag ${pipeline}; ` +
+      `debug port ${port}. Deploy from the UI.`,
   );
 }

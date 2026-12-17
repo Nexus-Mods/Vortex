@@ -110,3 +110,11 @@ export function applyThroughDevHandle(request) {
 export function planThroughDevHandle(profileId) {
   return window.__vortexApplyDevHandle.plan(profileId);
 }
+
+export function overrideFlagThroughDevHandle({ name, on }) {
+  return window.__vortexFlagsDevHandle.overrideFlag(name, on);
+}
+
+export function isFlagOnThroughDevHandle(name) {
+  return window.__vortexFlagsDevHandle.isFlagOn(name);
+}

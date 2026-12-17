@@ -21,6 +21,11 @@ export type SubscribeCallback = (flags: ReadonlyMap<KnownFlagName, FeatureFlag>)
  * re-initialization is possible (useful in tests).
  */
 export class FlagService {
+  /** the flags main pushed last */
+  #pushed: ReadonlyMap<KnownFlagName, FeatureFlag> = new Map();
+  /** whether each overridden flag is on, whatever main pushes */
+  readonly #overrides: Map<KnownFlagName, boolean>;
+  /** the pushed flags with the overrides applied: the flags served */
   #flags: ReadonlyMap<KnownFlagName, FeatureFlag> = new Map();
   #evalCounts: EvalCounts = {};
   #bucketStart: number;
@@ -34,39 +39,89 @@ export class FlagService {
 
   static #instance: FlagService | undefined = undefined;
 
-  private constructor() {
+  private constructor(overrides: Iterable<[KnownFlagName, boolean]>) {
     this.#bucketStart = Date.now();
+    this.#overrides = new Map(overrides);
+    this.#flags = this.#withOverrides();
 
     this.#unsubscribeIpc = window.api.featureFlags.onSynchronize((updated) => {
       const prev = this.#flags;
-      this.#flags = new Map(updated.map((f) => [f.name, f]));
-
-      for (const cb of this.#subscribers) {
-        cb(this.#flags);
-      }
-
-      for (const [name, subs] of this.#flagSubscribers) {
-        const prevFlag = prev.get(name);
-        const nextFlag = this.#flags.get(name);
-        // by value: IPC structured-clones the payload, so object identity
-        // never survives a push
-        if (dequal(prevFlag, nextFlag)) continue;
-        for (const cb of subs) {
-          cb(prevFlag, nextFlag);
-        }
-      }
+      this.#pushed = new Map(updated.map((f) => [f.name, f]));
+      this.#flags = this.#withOverrides();
+      this.#notify(prev);
     });
 
     this.#intervalId = setInterval(() => this.#flush(), METRICS_INTERVAL_MS);
   }
 
-  /** Initialize the singleton. Throws if already initialized without a prior destroy(). */
-  static init(): FlagService {
+  /** The pushed flags with the overrides applied. */
+  #withOverrides(): ReadonlyMap<KnownFlagName, FeatureFlag> {
+    const served = new Map(this.#pushed);
+    for (const [name, on] of this.#overrides) {
+      if (!on) {
+        served.delete(name);
+      } else if (!served.has(name)) {
+        served.set(name, { name });
+      }
+    }
+    return served;
+  }
+
+  /** Tells the subscribers the flags served, and each flag's subscribers when it changed. */
+  #notify(prev: ReadonlyMap<KnownFlagName, FeatureFlag>): void {
+    for (const cb of this.#subscribers) {
+      cb(this.#flags);
+    }
+
+    for (const [name, subs] of this.#flagSubscribers) {
+      const prevFlag = prev.get(name);
+      const nextFlag = this.#flags.get(name);
+      // by value: IPC structured-clones the payload, so object identity
+      // never survives a push
+      if (dequal(prevFlag, nextFlag)) continue;
+      for (const cb of subs) {
+        cb(prevFlag, nextFlag);
+      }
+    }
+  }
+
+  /** Whether each overridden flag is on, whatever main pushes. */
+  get overrides(): ReadonlyMap<KnownFlagName, boolean> {
+    return this.#overrides;
+  }
+
+  /**
+   * Turns a flag on or off whatever main pushes, until cleared with undefined; for dev tools. A
+   * flag turned on keeps the variant main pushed for it. Returns whether the overrides changed.
+   */
+  overrideFlag(name: KnownFlagName, on: boolean | undefined): boolean {
+    if (this.#overrides.get(name) === on) {
+      return false;
+    }
+    if (on === undefined) {
+      this.#overrides.delete(name);
+    } else {
+      this.#overrides.set(name, on);
+    }
+    const next = this.#withOverrides();
+    if (!dequal(this.#flags, next)) {
+      const prev = this.#flags;
+      this.#flags = next;
+      this.#notify(prev);
+    }
+    return true;
+  }
+
+  /**
+   * Initialize the singleton, with flag overrides to start with. Throws if already initialized
+   * without a prior destroy().
+   */
+  static init(overrides: Iterable<[KnownFlagName, boolean]> = []): FlagService {
     if (this.#instance !== undefined) {
       throw new Error("FlagService is already initialized!");
     }
 
-    this.#instance = new FlagService();
+    this.#instance = new FlagService(overrides);
     return this.#instance;
   }
 

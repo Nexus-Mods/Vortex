@@ -25,6 +25,14 @@ export function contextFrom(options) {
     const index = options.indexOf(`--${name}`);
     return index >= 0 && options[index + 1] !== undefined ? options[index + 1] : fallback;
   };
+  /** An option that takes one of `choices`; the first is its default. */
+  const choice = (name, choices) => {
+    const value = option(name, choices[0]);
+    if (!choices.includes(value)) {
+      throw new Error(`--${name} is one of ${choices.join(", ")}`);
+    }
+    return value;
+  };
 
   // game and staging share the root, so hardlink deployment works
   const root = path.resolve(option("root", path.join(os.tmpdir(), "vortex-fake-skyrimse")));
@@ -35,6 +43,7 @@ export function contextFrom(options) {
   return {
     flag,
     option,
+    choice,
     root,
     port: Number(option("port", "9222")),
     gamePath,

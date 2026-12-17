@@ -26,6 +26,9 @@ type FlagVariantSchemas = typeof flagVariantSchemas;
 export type KnownFlagName = keyof FlagVariantSchemas;
 export const knownFlagNames: ReadonlySet<string> = new Set(Object.keys(flagVariantSchemas));
 
+/** Whether `name` is a flag this build knows. */
+export const isKnownFlagName = (name: string): name is KnownFlagName => knownFlagNames.has(name);
+
 type FlagVariantUnion<TVariants extends Record<string, z.ZodType>> = keyof TVariants extends never
   ? never
   : {

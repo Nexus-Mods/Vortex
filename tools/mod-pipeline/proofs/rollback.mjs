@@ -26,13 +26,10 @@ export async function rollback(context) {
   const { gamePath, journalFile, keptFolder } = context;
   const profileId = context.option("profile", PROFILE_OTHER);
   const fault = {
-    call: context.option("call", "createLink"),
+    // only a call Apply makes, as a fault that matches no call lets the plan apply for real
+    call: context.choice("call", FAULT_CALLS),
     path: path.join(gamePath, context.option("fail-at", path.join("Data", "other", "only.txt"))),
   };
-  // a fault that matches no call lets the plan apply for real
-  if (!FAULT_CALLS.includes(fault.call)) {
-    throw new Error(`--call is one of ${FAULT_CALLS.join(", ")}`);
-  }
 
   const session = await connectToApplyHandle(context);
   try {

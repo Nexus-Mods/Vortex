@@ -1,4 +1,4 @@
-import type { FeatureFlag } from "@vortex/shared/flags";
+import type { FeatureFlag, KnownFlagName } from "@vortex/shared/flags";
 import type { FeatureFlagsApi } from "@vortex/shared/preload";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +11,7 @@ const mockIpcUnsubscribe = vi.fn<() => void>();
 const mockReportMetrics = vi.fn<FeatureFlagsApi["reportMetrics"]>();
 
 function push(flags: FeatureFlag[]) {
-  const callback = mockOnSynchronize.mock.calls[0][0];
+  const callback = mockOnSynchronize.mock.lastCall[0];
   callback(flags);
 }
 
@@ -316,5 +316,83 @@ describe("metrics", () => {
     // Interval was cleared, so no second call
     vi.advanceTimersByTime(METRICS_INTERVAL_MS);
     expect(mockReportMetrics).toHaveBeenCalledOnce();
+  });
+});
+
+// -- overrideFlag ------------------------------------------------------------
+
+describe("overrideFlag", () => {
+  it("turns on a flag no push enabled", () => {
+    FlagService.instance.overrideFlag("vortex-mod-pipeline", true);
+    expect(FlagService.instance.getFlag("vortex-mod-pipeline")).toEqual({
+      name: "vortex-mod-pipeline",
+    });
+  });
+
+  it("keeps a pushed flag's variant when turned on", () => {
+    const flag: FeatureFlag = { name: "vortex-test-flag", variant: { name: "variant-1", data: 1 } };
+    push([flag]);
+    FlagService.instance.overrideFlag("vortex-test-flag", true);
+    expect(FlagService.instance.getFlag("vortex-test-flag")).toEqual(flag);
+  });
+
+  it("turns off a flag a push enabled", () => {
+    push([{ name: "vortex-mod-pipeline" }]);
+    FlagService.instance.overrideFlag("vortex-mod-pipeline", false);
+    expect(FlagService.instance.getFlag("vortex-mod-pipeline")).toBeUndefined();
+  });
+
+  it("holds across later pushes", () => {
+    FlagService.instance.overrideFlag("vortex-mod-pipeline", true);
+    push([{ name: "vortex-test-flag" }]);
+    expect(FlagService.instance.getFlag("vortex-mod-pipeline")).toBeDefined();
+    expect(FlagService.instance.getFlag("vortex-test-flag")).toBeDefined();
+  });
+
+  it("gives the pushed flag back once cleared", () => {
+    push([{ name: "vortex-mod-pipeline" }]);
+    FlagService.instance.overrideFlag("vortex-mod-pipeline", false);
+    FlagService.instance.overrideFlag("vortex-mod-pipeline", undefined);
+    expect(FlagService.instance.getFlag("vortex-mod-pipeline")).toEqual({
+      name: "vortex-mod-pipeline",
+    });
+  });
+
+  it("tells the flag's subscribers when it changes the flag", () => {
+    const callback = vi.fn();
+    FlagService.instance.subscribeToFlag("vortex-mod-pipeline", callback);
+    FlagService.instance.overrideFlag("vortex-mod-pipeline", true);
+    expect(callback).toHaveBeenLastCalledWith(undefined, { name: "vortex-mod-pipeline" });
+  });
+
+  it("leaves the subscribers alone when it changes no flag", () => {
+    const callback = vi.fn();
+    FlagService.instance.subscribe(callback);
+    FlagService.instance.overrideFlag("vortex-mod-pipeline", false);
+    expect(callback).toHaveBeenCalledOnce();
+  });
+
+  it("says whether it changed the overrides", () => {
+    expect(FlagService.instance.overrideFlag("vortex-mod-pipeline", false)).toBe(true);
+    expect(FlagService.instance.overrideFlag("vortex-mod-pipeline", false)).toBe(false);
+    expect(FlagService.instance.overrides).toEqual(new Map([["vortex-mod-pipeline", false]]));
+  });
+});
+
+describe("init with overrides", () => {
+  const startWith = (overrides: Array<[KnownFlagName, boolean]>) => {
+    FlagService.instance.destroy();
+    FlagService.init(overrides);
+  };
+
+  it("serves the overrides before the first push", () => {
+    startWith([["vortex-mod-pipeline", true]]);
+    expect(FlagService.instance.flags.has("vortex-mod-pipeline")).toBe(true);
+  });
+
+  it("holds the overrides across pushes", () => {
+    startWith([["vortex-mod-pipeline", false]]);
+    push([{ name: "vortex-mod-pipeline" }]);
+    expect(FlagService.instance.getFlag("vortex-mod-pipeline")).toBeUndefined();
   });
 });

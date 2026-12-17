@@ -24,7 +24,10 @@ node tools/mod-pipeline/fake-skyrimse.mjs journal
 ```
 
 The first deletes what an earlier run made, sets everything up and starts
-Vortex; deploy from the UI. `--reset` only deletes. `tamper`
+Vortex; deploy from the UI. `--pipeline on` turns the `vortex-mod-pipeline`
+flag on in that Vortex, so a deploy from the UI runs through Apply; it is off by
+default, whatever Unleash says, and holds when Vortex starts again. `--reset`
+only deletes. `tamper`
 changes deployed files behind Vortex's back. `rollback` runs a profile's plan
 through Apply with one disk call made to fail, then checks that the game and
 staging folders are as they were. `manifests` runs Apply to another profile and

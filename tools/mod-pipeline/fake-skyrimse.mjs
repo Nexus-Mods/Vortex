@@ -5,7 +5,7 @@
  * and game files are in scenarios/skyrimse-edge-cases.mjs.
  *
  * Usage:
- *   node tools/mod-pipeline/fake-skyrimse.mjs [setup] [--root dir] [--port 9222] [--files N] [--mod id] [--reset] [--no-launch]
+ *   node tools/mod-pipeline/fake-skyrimse.mjs [setup] [--root dir] [--port 9222] [--files N] [--mod id] [--pipeline on|off] [--reset] [--no-launch]
  *   node tools/mod-pipeline/fake-skyrimse.mjs tamper [--root dir]
  *   node tools/mod-pipeline/fake-skyrimse.mjs rollback [--root dir] [--port 9222] [--profile id] [--fail-at path] [--call name]
  *   node tools/mod-pipeline/fake-skyrimse.mjs manifests [--root dir] [--port 9222]
@@ -20,6 +20,9 @@
  *                share it, so hardlink deployment works
  *   --files N    also stage a "bulk" mod of N files, for timing
  *   --mod id     stage only this mod, by its id in the scenario
+ *   --pipeline   on or off (default: off): the vortex-mod-pipeline flag, whatever Unleash says, so a
+ *                deploy from the UI runs through Apply or today's deployment; Vortex keeps it in
+ *                the setup's user data, so it holds when Vortex starts again
  *   --reset      only delete what an earlier run made; nothing is built or started
  *   --no-launch  only build the folders
  *
@@ -36,10 +39,10 @@
  *   --call       the disk call that fails: createLink, delete or move (default: createLink)
  *
  * manifests proves an Apply deployment leaves the files and saves the manifests today's deployment
- * does, on a Vortex that setup started and whose "Edge cases" profile today's deployment deployed
- * last. It keeps both, runs Apply to "Other" and back, and compares every file and folder in the
- * game and staging folders (content, link count, and file id where files are hardlinked) and every
- * manifest entry.
+ * does, on a Vortex that setup started with --pipeline off and whose "Edge cases" profile today's
+ * deployment deployed last; it refuses to run with the flag on. It keeps both, runs Apply to
+ * "Other" and back, and compares every file and folder in the game and staging folders (content,
+ * link count, and file id where files are hardlinked) and every manifest entry.
  *
  * resume proves a run killed part-way is finished at the next start, on a Vortex that setup started
  * and with "Edge cases" deployed. It keeps the files and manifests a finished Apply run to "Other"

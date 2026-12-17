@@ -4,7 +4,23 @@ import * as path from "node:path";
 
 import { connect } from "./cdp.mjs";
 import { fileNameStampOf } from "./context.mjs";
-import { applyThroughDevHandle, hasApplyDevHandle } from "./renderer.mjs";
+import {
+  applyThroughDevHandle,
+  hasApplyDevHandle,
+  isFlagOnThroughDevHandle,
+  overrideFlagThroughDevHandle,
+} from "./renderer.mjs";
+
+/** The feature flag that sends Skyrim SE's deployments from the UI through Apply. */
+export const PIPELINE_FLAG = "vortex-mod-pipeline";
+
+/** Turns the pipeline flag on or off in the Vortex behind `session`, kept in its user data. */
+export const setPipelineFlag = (session, on) =>
+  session.evaluate(overrideFlagThroughDevHandle, { name: PIPELINE_FLAG, on });
+
+/** Whether the pipeline flag is on in the Vortex behind `session`. */
+export const isPipelineFlagOn = (session) =>
+  session.evaluate(isFlagOnThroughDevHandle, PIPELINE_FLAG);
 
 /** A session on a running Vortex that has the Apply dev handle. */
 export async function connectToApplyHandle({ port }) {
