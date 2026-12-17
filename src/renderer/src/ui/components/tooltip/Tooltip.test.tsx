@@ -294,6 +294,8 @@ describe("Tooltip", () => {
 });
 
 describe("Tooltip on a Headless UI trigger", () => {
+  const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
   const renderSwitch = () => {
     render(
       <Tooltip closeOnPress={false} content="Enable mod" delay={0}>
@@ -317,7 +319,7 @@ describe("Tooltip on a Headless UI trigger", () => {
 
     fireEvent.pointerDown(trigger);
     act(() => trigger.focus());
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextFrame();
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
@@ -329,7 +331,6 @@ describe("Tooltip on a Headless UI trigger", () => {
     );
     const { rerender } = render(view(false));
     const trigger = screen.getByRole("checkbox", { name: "SkyUI" });
-    const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
 
     // Keyboard focus by hand, as userEvent.tab() only resolves after the check's frame.
     fireEvent.keyDown(document.body, { key: "Tab" });

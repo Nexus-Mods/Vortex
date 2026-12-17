@@ -918,7 +918,9 @@ describe("ModsTableSwitch", () => {
         within(row).getByRole("checkbox", { name: "modsTable::rowActions::enabled" }),
       );
 
-      expect(await screen.findByText("modsTable::rowActions::enableMod")).toBeInTheDocument();
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::enableMod",
+      );
     });
 
     const installButton = (row: HTMLElement) =>
