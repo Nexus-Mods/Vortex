@@ -29,9 +29,8 @@ changes deployed files behind Vortex's back. `rollback` runs a profile's plan
 through Apply with one disk call made to fail, then checks that the game and
 staging folders are as they were. `manifests` runs Apply to another profile and
 back, then checks that the files and folders it left and the manifests it saved
-are the ones today's deployment did. `resume` kills Vortex part-way through an
-Apply run, starts it again and checks that it finished the run at startup; it
-needs a setup with `--files 5000`, so the run lasts long enough to kill.
+are the ones today's deployment did. `resume` holds an Apply run about halfway,
+kills Vortex, starts it again and checks that it finished the run at startup.
 `journal` prints the journal of the latest
 Apply run that `rollback` or `manifests` started: how the run ended, and each
 operation with how far it got. Apply removes its journal when a run ends, so a
@@ -57,7 +56,7 @@ functions run in its renderer, snapshots, journals, checks).
 
 `tui.mjs` shows whether the setup and its Vortex are there, runs the commands
 above on a key press and shows their checks and what they print; `b` sets up
-with 5,000 bulk files for `k`, which runs `resume`. `j` shows the
+with 5,000 bulk files, for runs at scale. `j` shows the
 journals, and `o` there opens one in VS Code. Its dependencies come with the
 workspace's `pnpm install`:
 

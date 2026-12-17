@@ -42,12 +42,12 @@
  * manifest entry.
  *
  * resume proves a run killed part-way is finished at the next start, on a Vortex that setup started
- * with --files (a few thousand, so a run lasts long enough to kill) and with "Edge cases" deployed.
- * It keeps the files and manifests a finished Apply run to "Other" leaves and deploys "Edge cases"
- * again. A second run to "Other" then uses the journal Vortex settles at startup
- * (<root>/userData/skyrimse/apply), and once that journal marks a step done the tool kills Vortex
- * and starts it again. The run must be gone from its journal, reported as finished, and have left
- * the same files, folders and manifests.
+ * and with "Edge cases" deployed. It keeps the files and manifests a finished Apply run to "Other"
+ * leaves and deploys "Edge cases" again. A second run to "Other" then uses the journal Vortex
+ * settles at startup (<root>/userData/skyrimse/apply) and is held about halfway, through the dev
+ * handle; once its journal marks a step done the tool kills Vortex and starts it again. The run
+ * must be gone from its journal, reported as finished, and have left the same files, folders and
+ * manifests.
  *
  * Each proof writes a markdown report to <root>/work/reports: every check with its problems, and
  * the snapshots it compares against. A snapshot is a line per entry under <root>, sorted by path:

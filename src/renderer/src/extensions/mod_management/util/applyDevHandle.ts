@@ -9,6 +9,7 @@ import { ChaosFS, QualifiedPath, type FileSystem } from "@vortex/shared/filesyst
 import type { IExtensionApi } from "../../../types/IExtensionContext";
 import { gameIdOfProfile } from "../../profile_management/selectors";
 import { ApplyStatus, type ApplyResult, type FailedStep } from "./apply/apply";
+import type { JournalStorage } from "./apply/journal";
 import { getCurrentActivator } from "./deploymentMethods";
 import { operationsInApplyOrder, type DeploymentPlan } from "./deploymentPlan";
 import { keptPathOfFolder, THROUGH_APPLY, type DeployOrchestrator } from "./DeployOrchestrator";
@@ -36,6 +37,11 @@ interface DevApplyRequest {
   /** absolute and native; where a copy of the run's journal stays once the run ends */
   journalCopyFile?: string;
   fault?: DevFault;
+  /**
+   * The run stops for good once it has appended this many journal lines, so a tool can kill
+   * Vortex part-way through it; the call then never returns.
+   */
+  holdAfterJournalLines?: number;
 }
 
 /** A step that failed, as a tool sees it. */
@@ -99,6 +105,18 @@ function diskWith(fault: DevFault | undefined): FileSystem {
   ]);
 }
 
+/** `storage`, whose appends after the first `lines` never finish, which stops the run there. */
+function journalStorageHeldAfter(storage: JournalStorage, lines: number): JournalStorage {
+  let appended = 0;
+  return {
+    ...storage,
+    append: (contents) => {
+      appended += 1;
+      return appended > lines ? new Promise<void>(() => undefined) : storage.append(contents);
+    },
+  };
+}
+
 function devOutcomeOf(operations: DevOperation[], result: ApplyResult): DevApplyOutcome {
   const outcome: DevApplyOutcome = { operations, status: result.status, keptPaths: [] };
   switch (result.status) {
@@ -136,7 +154,14 @@ export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrc
       const planned = await orchestrator.plan(VortexProfileId(profileId), THROUGH_APPLY);
       return planned === undefined ? undefined : devOperationsOf(planned.plan);
     },
-    apply: async ({ profileId: rawProfileId, journalFile, keptFolder, journalCopyFile, fault }) => {
+    apply: async ({
+      profileId: rawProfileId,
+      journalFile,
+      keptFolder,
+      journalCopyFile,
+      fault,
+      holdAfterJournalLines,
+    }) => {
       const profileId = VortexProfileId(rawProfileId);
       const state = api.getState();
       const gameId = gameIdOfProfile(state, profileId);
@@ -149,14 +174,18 @@ export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrc
       if (planned === undefined) {
         return undefined;
       }
+      const journal =
+        journalCopyFile === undefined
+          ? journalStorageAt(journalFile)
+          : journalStorageKeeping(journalFile, journalCopyFile);
       const { result } = await orchestrator.apply(
         planned,
         {
           fs: diskWith(fault),
           journal:
-            journalCopyFile === undefined
-              ? journalStorageAt(journalFile)
-              : journalStorageKeeping(journalFile, journalCopyFile),
+            holdAfterJournalLines === undefined
+              ? journal
+              : journalStorageHeldAfter(journal, holdAfterJournalLines),
           keptPathOf: keptPathOfFolder(keptFolder),
         },
         VortexDeploymentMethodId(activatorId),

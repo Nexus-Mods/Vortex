@@ -9,7 +9,7 @@ import {
 import { connect, waitFor } from "../lib/cdp.mjs";
 import { check, endProof } from "../lib/checks.mjs";
 import { journalProgress } from "../lib/journal.mjs";
-import { findStore, notificationMessages } from "../lib/renderer.mjs";
+import { findStore, notificationMessages, planThroughDevHandle } from "../lib/renderer.mjs";
 import { addFoldedToReport } from "../lib/report.mjs";
 import {
   deployedEntriesIn,
@@ -23,8 +23,8 @@ import { PROFILE_EDGE_CASES, PROFILE_OTHER } from "../scenarios/skyrimse-edge-ca
 
 /**
  * Proves a run killed part-way is finished at the next start: keeps the files and manifests a
- * finished Apply run to "Other" leaves, kills a second run to "Other" once its journal marks a step
- * done, starts Vortex again and compares.
+ * finished Apply run to "Other" leaves, stops a second run to "Other" about halfway and kills
+ * Vortex, starts it again and compares.
  */
 export async function resume(context) {
   const { port, gameJournalFile, gameKeptFolder } = context;
@@ -46,10 +46,13 @@ export async function resume(context) {
     );
     await check(`Apply deploys "${PROFILE_EDGE_CASES}" again`, () => applyTo(PROFILE_EDGE_CASES));
     await check(`a run to "${PROFILE_OTHER}" is killed part-way`, async () => {
-      // the run's outcome when it ends, undefined once Vortex is killed
+      const operations = await session.evaluate(planThroughDevHandle, PROFILE_OTHER);
+      // the run's outcome should it end, undefined once Vortex is killed
       const run = applyProfile(session, context, {
         profileId: PROFILE_OTHER,
         storage: { journalFile: gameJournalFile, keptFolder: gameKeptFolder },
+        // each operation appends a line as it starts and one once done: about half the run
+        holdAfterJournalLines: operations.length,
       }).catch(() => undefined);
       let runEnded = false;
       void run.finally(() => {
@@ -73,11 +76,8 @@ export async function resume(context) {
         await killVortex(port);
       }
       if (runState === "ended" || !existsSync(gameJournalFile)) {
-        throw new Error(
-          "the run finished before it could be killed; set up with --files 5000 (b in the terminal screen)",
-        );
+        throw new Error("the run ended before it was killed");
       }
-      // all steps done but the journal kept: killed while saving the manifests
       progressAtKill = await journalProgress(context, gameJournalFile);
       console.log(`killed after ${progressAtKill.done} of ${progressAtKill.count} steps`);
     });

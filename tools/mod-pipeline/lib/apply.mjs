@@ -19,9 +19,14 @@ export async function connectToApplyHandle({ port }) {
 /**
  * Runs a profile's plan through Apply on the Vortex behind `session`, and gives the outcome. The
  * run keeps its journal and set-aside files under <root>/work and a copy of its journal once it
- * ends, unless `storage` names a journal file and kept folder of its own, which get no copy.
+ * ends, unless `storage` names a journal file and kept folder of its own, which get no copy. With
+ * `holdAfterJournalLines` the run stops for good after that many journal lines and never returns.
  */
-export async function applyProfile(session, context, { profileId, fault, storage }) {
+export async function applyProfile(
+  session,
+  context,
+  { profileId, fault, storage, holdAfterJournalLines },
+) {
   const { journalFile, keptFolder, journalsFolder } = context;
   const outcome = await session.evaluate(applyThroughDevHandle, {
     profileId,
@@ -34,6 +39,7 @@ export async function applyProfile(session, context, { profileId, fault, storage
       ),
     }),
     fault,
+    holdAfterJournalLines,
   });
   if (outcome === undefined) {
     throw new Error(`Vortex couldn't plan profile "${profileId}"; see its log`);
