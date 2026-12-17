@@ -4,6 +4,7 @@ import {
   isPipelineFlagOn,
   PIPELINE_FLAG,
 } from "../lib/apply.mjs";
+import { checkAudit } from "../lib/audit.mjs";
 import { check, endProof } from "../lib/checks.mjs";
 import { addFoldedToReport } from "../lib/report.mjs";
 import {
@@ -56,6 +57,7 @@ export async function manifests(context) {
     await check("its files and folders are the ones today's deployment left", () =>
       differencesBetween(entriesFromTodaysDeploy, entriesFromApply),
     );
+    await checkAudit(context, { isVortexRunning: true });
     await endProof(
       `manifests proven: Apply left the ${describeSnapshot(context, entriesFromApply)} and saved ` +
         `the ${fromApply.size} manifest entries today's deployment did`,

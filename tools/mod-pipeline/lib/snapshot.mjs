@@ -8,6 +8,8 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import * as path from "node:path";
 import { diff } from "node:util";
 
+import { isManifestFile } from "./vortexNames.mjs";
+
 /** The folders a snapshot holds, each with the name a report gives it. */
 const snapshotFolders = ({ gamePath, stagingPath }) => [
   [gamePath, "game folder"],
@@ -19,6 +21,12 @@ const withSlashes = (relPath) => relPath.split(path.sep).join("/");
 
 /** A path relative to the setup's root, with forward slashes. */
 const relPathOf = (root, entryPath) => withSlashes(path.relative(root, entryPath));
+
+/** `filePath` relative to `folder` with forward slashes, or as it is when outside the folder. */
+export function shownBelow(folder, filePath) {
+  const relPath = path.relative(folder, filePath);
+  return relPath.startsWith("..") || path.isAbsolute(relPath) ? filePath : withSlashes(relPath);
+}
 
 /**
  * Every entry under `folder` by its path relative to `root`: a folder as null, a file as its
@@ -80,7 +88,7 @@ export function describeSnapshot(context, snapshot) {
 export const deployedEntriesIn = (snapshot) =>
   new Map(
     [...snapshot]
-      .filter(([relPath]) => !path.posix.basename(relPath).startsWith("vortex.deployment."))
+      .filter(([relPath]) => !isManifestFile(path.posix.basename(relPath)))
       .map(([relPath, entry]) => [
         relPath,
         entry?.links === 1n ? { ...entry, fileId: undefined } : entry,
@@ -88,28 +96,42 @@ export const deployedEntriesIn = (snapshot) =>
   );
 
 /** The game's manifests as one entry per manifest and per file it lists, without their save time. */
-export async function manifestSnapshot({ root, gamePath, dataPath }) {
+export async function manifestSnapshot(context) {
   // the root as it appears inside JSON text
-  const rootInJson = JSON.stringify(root).slice(1, -1);
+  const rootInJson = JSON.stringify(context.root).slice(1, -1);
   const textOf = (value, keys) => JSON.stringify(value, keys).replaceAll(rootInJson, "[ROOT]");
   const entries = new Map();
-  for (const folder of [gamePath, dataPath]) {
-    const names = (await readdir(folder)).filter((name) =>
-      /^vortex\.deployment.*\.json$/.test(name),
-    );
-    for (const name of names) {
-      const { files, ...header } = JSON.parse(await readFile(path.join(folder, name), "utf8"));
-      delete header.deploymentTime;
-      entries.set(name, textOf(header));
-      for (const file of files) {
-        entries.set(
-          `${name}/${withSlashes(file.relPath)}`,
-          textOf(file, Object.keys(file).toSorted()),
-        );
-      }
+  for (const { name, manifest } of await readManifests(context)) {
+    const { files, ...header } = manifest;
+    delete header.deploymentTime;
+    entries.set(name, textOf(header));
+    for (const file of files) {
+      entries.set(
+        `${name}/${withSlashes(file.relPath)}`,
+        textOf(file, Object.keys(file).toSorted()),
+      );
     }
   }
   return entries;
+}
+
+/** The deployment manifests in the game folder and its Data folder, each by its file name. */
+export async function readManifests({ gamePath, dataPath }) {
+  const manifestFiles = (
+    await Promise.all(
+      [gamePath, dataPath].map(async (folder) =>
+        (await readdir(folder))
+          .filter((name) => isManifestFile(name) && name.endsWith(".json"))
+          .map((name) => ({ name, filePath: path.join(folder, name) })),
+      ),
+    )
+  ).flat();
+  return Promise.all(
+    manifestFiles.map(async ({ name, filePath }) => ({
+      name,
+      manifest: JSON.parse(await readFile(filePath, "utf8")),
+    })),
+  );
 }
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
