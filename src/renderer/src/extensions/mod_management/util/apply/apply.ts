@@ -13,18 +13,14 @@ import { QualifiedPath, type FileSystem, type StatResult } from "@vortex/shared/
 import { log } from "../../../../logging";
 import { entryIdOf } from "../diskScan";
 import {
-  continueJournal,
-  createJournal,
   headerDetailsOf,
   JournalEntrySchema,
   JournalPhase,
   JournalReadStatus,
-  readJournal,
   type Journal,
   type JournalEntry,
   type JournalHeaderDetails,
-  type JournalStorage,
-  type JournalWriter,
+  type JournalRun,
   type RemovedFolder,
 } from "./journal";
 
@@ -41,7 +37,7 @@ export interface FolderTag {
 
 export interface RunOptions {
   fs: FileSystem;
-  journal: JournalStorage;
+  journal: JournalRun;
   /**
    * records what the run deployed, once every step ran and before its journal ends, with what its
    * journal header holds; a resumed run calls it again, so it is safe to repeat
@@ -263,7 +259,7 @@ interface Run {
   recordDeployment: RunOptions["recordDeployment"];
   onProgress: RunOptions["onProgress"];
   hashOf: RunOptions["hashOf"];
-  writer: JournalWriter;
+  journal: JournalRun;
   entries: readonly JournalEntry[];
   phase: JournalPhase;
   /** the entries that may have changed the disk; a rollback undoes only these */
@@ -375,7 +371,7 @@ async function entriesFor(
 /** Records, once, that an entry is about to change the disk. */
 async function markChanging(run: Run, index: number): Promise<void> {
   if (!run.changing.has(index)) {
-    await run.writer.markChanging(index);
+    await run.journal.markChanging(index);
     run.changing.add(index);
   }
 }
@@ -394,7 +390,7 @@ async function createParents(run: Run, index: number, destinationPath: string): 
     return;
   }
   for (const folder of missing) {
-    await run.writer.recordFolder(index, folder);
+    await run.journal.recordFolder(index, folder);
     addFolder(run.createdFolders, index, folder);
   }
   await run.fs.createDirectory(qualified(deepest));
@@ -486,7 +482,7 @@ async function addFromDisk(
   const { fs } = run;
   const destinationPath = destinationOf(entry.operation);
   if (destinationId !== undefined) {
-    await run.writer.recordRemovedFolder({ index });
+    await run.journal.recordRemovedFolder({ index });
     run.removedFolders.push({ index });
     await removeFolderIfEmpty(fs, destinationPath);
     if ((await idAt(fs, destinationPath)) !== undefined) {
@@ -727,7 +723,7 @@ async function removeEmptiedTaggedFolders(run: Run): Promise<void> {
       continue;
     }
     if (!recordedAsRemoved.has(folder)) {
-      await run.writer.recordRemovedFolder({ path: folder });
+      await run.journal.recordRemovedFolder({ path: folder });
       run.removedFolders.push({ path: folder });
     }
     try {
@@ -774,7 +770,7 @@ async function rollBack(
   });
   try {
     if (run.phase !== JournalPhase.RollingBack) {
-      await run.writer.startRollback();
+      await run.journal.startRollback();
     }
     // before any step is undone, so a file put back has its folder
     await restoreRemovedTaggedFolders(run);
@@ -790,7 +786,7 @@ async function rollBack(
     try {
       await undoEntry(run, index, entry);
       await undoFolders(run, index, entry);
-      await run.writer.markUndone(index);
+      await run.journal.markUndone(index);
     } catch (cause) {
       return stopped({ cause, index, operation: entry.operation });
     }
@@ -804,7 +800,7 @@ async function rollBack(
     for (const folder of [...created].toSorted((lhs, rhs) => rhs.length - lhs.length)) {
       await removeFolderIfEmpty(run.fs, folder, run.folderTag);
     }
-    await run.writer.finish();
+    await run.journal.finish();
   } catch (cause) {
     return stopped({ cause });
   }
@@ -852,7 +848,7 @@ async function runBatch(run: Run, batch: readonly number[]): Promise<FailedStep 
       const entry = run.entries[index];
       try {
         await applyEntry(run, index, entry);
-        await run.writer.markDone(index, run.kept.has(index));
+        await run.journal.markDone(index, run.kept.has(index));
         run.done.add(index);
         return undefined;
       } catch (cause) {
@@ -875,7 +871,7 @@ async function runForward(run: Run): Promise<ApplyResult> {
   try {
     await run.recordDeployment?.(run.entries, run.headerDetails);
     await removeEmptiedTaggedFolders(run);
-    await run.writer.finish();
+    await run.journal.finish();
     return { status: ApplyStatus.Applied, kept: keptFiles(run) };
   } catch (cause) {
     return { status: ApplyStatus.Unfinished, cause };
@@ -883,49 +879,47 @@ async function runForward(run: Run): Promise<ApplyResult> {
 }
 
 const runOf = (
-  { fs, recordDeployment, folderTag, onProgress, hashOf }: RunOptions,
-  writer: JournalWriter,
-  journal: Omit<Journal, "runId">,
+  { fs, journal, recordDeployment, folderTag, onProgress, hashOf }: RunOptions,
+  state: Omit<Journal, "runId">,
 ): Run => ({
   fs,
   folderTag,
-  headerDetails: headerDetailsOf(journal),
+  headerDetails: headerDetailsOf(state),
   recordDeployment,
   onProgress,
   hashOf,
-  writer,
-  entries: journal.entries,
-  phase: journal.phase,
-  changing: new Set(journal.changing),
-  done: new Set(journal.done),
-  kept: new Set(journal.kept),
-  undone: journal.undone,
-  createdFolders: foldersByEntry(journal.createdFolders),
-  removedFolders: [...journal.removedFolders],
+  journal,
+  entries: state.entries,
+  phase: state.phase,
+  changing: new Set(state.changing),
+  done: new Set(state.done),
+  kept: new Set(state.kept),
+  undone: state.undone,
+  createdFolders: foldersByEntry(state.createdFolders),
+  removedFolders: [...state.removedFolders],
 });
 
 /** Always ends with the journal closed; a handle that won't close leaves the journal intact. */
-async function closingAfter<T>(writer: JournalWriter, work: () => Promise<T>): Promise<T> {
+async function closingAfter<T>(journal: JournalRun, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } finally {
-    await writer.close().catch(() => undefined);
+    await journal.close().catch(() => undefined);
   }
 }
 
-/** The run's new journal, or why it can't have one. */
-async function openJournal(
-  journal: JournalStorage,
+/** Starts the run's journal; gives why when it can't have one. */
+async function startJournal(
+  journal: JournalRun,
   entries: readonly JournalEntry[],
   runId: string,
   headerDetails: JournalHeaderDetails,
-): Promise<JournalWriter | RefusedResult> {
+): Promise<RefusedResult | undefined> {
   try {
-    // another run can create its journal between the read in apply and this one
-    return (
-      (await createJournal(journal, entries, runId, headerDetails)) ??
-      refused(RefusalReason.JournalExists)
-    );
+    // another run can start its journal between the read in apply and this one
+    return (await journal.start(entries, runId, headerDetails))
+      ? undefined
+      : refused(RefusalReason.JournalExists);
   } catch (cause) {
     return refused(RefusalReason.JournalUnavailable, { cause });
   }
@@ -937,7 +931,7 @@ export async function apply(
   options: ApplyOptions,
 ): Promise<ApplyResult> {
   try {
-    const { status } = await readJournal(options.journal);
+    const { status } = await options.journal.read();
     if (status !== JournalReadStatus.None) {
       return refused(
         status === JournalReadStatus.Found
@@ -955,11 +949,11 @@ export async function apply(
     return entries;
   }
   const headerDetails = headerDetailsOf(options);
-  const writer = await openJournal(options.journal, entries, runId, headerDetails);
-  if ("status" in writer) {
-    return writer;
+  const refusal = await startJournal(options.journal, entries, runId, headerDetails);
+  if (refusal !== undefined) {
+    return refusal;
   }
-  const run = runOf(options, writer, {
+  const run = runOf(options, {
     ...headerDetails,
     entries,
     phase: JournalPhase.Applying,
@@ -970,7 +964,7 @@ export async function apply(
     createdFolders: [],
     removedFolders: [],
   });
-  return closingAfter(writer, () => runForward(run));
+  return closingAfter(run.journal, () => runForward(run));
 }
 
 /** Runs `work` on the run a journal left. */
@@ -980,18 +974,19 @@ async function settle<R>(
 ): Promise<R | RefusedResult | NothingToDoResult> {
   let run: Run;
   try {
-    const read = await readJournal(options.journal);
+    const read = await options.journal.read();
     if (read.status === JournalReadStatus.None) {
       return { status: ApplyStatus.NothingToDo };
     }
     if (read.status === JournalReadStatus.Invalid) {
       return refused(RefusalReason.JournalUnavailable);
     }
-    run = runOf(options, await continueJournal(options.journal, read), read.journal);
+    await options.journal.resume(read);
+    run = runOf(options, read.journal);
   } catch (cause) {
     return refused(RefusalReason.JournalUnavailable, { cause });
   }
-  return closingAfter(run.writer, () => work(run));
+  return closingAfter(run.journal, () => work(run));
 }
 
 /** Settles the run a journal holds: finishes its own list, or finishes a rollback already begun. */

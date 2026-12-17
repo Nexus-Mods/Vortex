@@ -45,14 +45,14 @@ import { hashFile, makeResolvableGame } from "../../../test-utils/deployedGame";
 import { installInMemoryFS } from "../../../test-utils/fsApi";
 import { test } from "../../../test-utils/harnessTest";
 import type { IDeployedGameHarness } from "../../../test-utils/harnessTypes";
-import { newJournal, unreadableJournal } from "../../../test-utils/journal";
 import { makeNexusFileSource } from "../../../test-utils/lockfileBuilders";
 import { writeInto } from "../../../test-utils/tempDir";
 import { emitPlannerPlanEvent, plannerPlanPayload } from "../../analytics/utils/plannerPlanEvent";
 import { addDeploymentFailures } from "../actions/session";
 import type { IMod } from "../types/IMod";
 import { ApplyStatus } from "./apply/apply";
-import type { JournalStorage } from "./apply/journal";
+import type { JournalRun } from "./apply/journal";
+import { mockJournalRun, mockUnreadableJournalRun } from "./apply/mockJournalRun";
 import { clearedDestinationsOf, type DeploymentPlan } from "./deploymentPlan";
 import {
   DeployOrchestrator,
@@ -116,7 +116,7 @@ test("writing the generated files asks a contribution for the game and its activ
   );
 
   await orchestrator.writeGeneratedFiles(VortexGameId(game.gameId), {
-    journal: await newJournal(),
+    journal: mockJournalRun(),
   });
 
   expect(condition).toHaveBeenCalledWith(expect.anything(), game.gameId);
@@ -212,7 +212,7 @@ async function makeGameWithStagedMod(enabled: boolean, otherMods: IMod[] = []) {
     return planned?.plan;
   };
   /** Runs a plan through Apply on the game's disk with this journal. */
-  const applyPlanned = async (planned: PlannedDeployment | undefined, journal: JournalStorage) => {
+  const applyPlanned = async (planned: PlannedDeployment | undefined, journal: JournalRun) => {
     if (planned === undefined) {
       throw new Error("there is no plan to apply");
     }
@@ -228,11 +228,11 @@ async function makeGameWithStagedMod(enabled: boolean, otherMods: IMod[] = []) {
     return result;
   };
   /** Deploys the active profile through Apply on the game's disk: plans, then applies. */
-  const applyDeploy = async (journal: JournalStorage) => applyPlanned(await plan(), journal);
+  const applyDeploy = async (journal: JournalRun) => applyPlanned(await plan(), journal);
   /** Plans a purge of the game's deployment. */
   const planPurge = () => orchestrator.planPurge(VortexGameId(game.gameId));
   /** Purges the game through Apply on its disk: plans the purge, applies it, then finishes. */
-  const applyPurge = async (journal: JournalStorage) => {
+  const applyPurge = async (journal: JournalRun) => {
     const result = await applyPlanned(await planPurge(), journal);
     await game.emitAndAwait("did-purge", activeProfileId);
     return result;
@@ -600,7 +600,7 @@ test("a comparison that can't be made is reported as failed, after the deploymen
 test("a purge plan removes the files a deployment through Apply added", async () => {
   const { game, deployedPath, applyDeploy, planPurge } = await makeGameWithStagedMod(false);
   setModEnabled(game, MOD_ID, true);
-  await applyDeploy(await newJournal());
+  await applyDeploy(mockJournalRun());
 
   expect(operationsOf((await planPurge())?.plan)).toEqual([
     { kind: OperationKind.Remove, path: toPortablePath(deployedPath) },
@@ -611,9 +611,9 @@ test("an applied purge plan puts back the game file the deployment backed up", a
   const { disk, deployedPath, writeDeployed, applyDeploy, applyPurge } =
     await makeGameWithStagedMod(true);
   await writeDeployed("original");
-  await applyDeploy(await newJournal());
+  await applyDeploy(mockJournalRun());
 
-  const result = await applyPurge(await newJournal());
+  const result = await applyPurge(mockJournalRun());
 
   expect(result.status).toBe(ApplyStatus.Applied);
   const contents = await disk.fs.readFile(QualifiedPath.fromNative(deployedPath));
@@ -624,8 +624,8 @@ test("a deployment after a purge through Apply adds the mod again", async () => 
   const { game, deployedPath, applyDeploy, applyPurge, deploy } =
     await makeGameWithStagedMod(false);
   setModEnabled(game, MOD_ID, true);
-  await applyDeploy(await newJournal());
-  await applyPurge(await newJournal());
+  await applyDeploy(mockJournalRun());
+  await applyPurge(mockJournalRun());
 
   expect(operationsOf(await deploy())).toEqual([
     { kind: OperationKind.Add, path: toPortablePath(deployedPath) },
@@ -635,7 +635,7 @@ test("a deployment after a purge through Apply adds the mod again", async () => 
 test("a deployment after one Apply ran plans nothing", async () => {
   const { applyDeploy, deploy } = await makeGameWithStagedMod(true);
 
-  const result = await applyDeploy(await newJournal());
+  const result = await applyDeploy(mockJournalRun());
 
   expect(result.status).toBe(ApplyStatus.Applied);
   expect(operationsOf(await deploy())).toEqual([]);
@@ -644,14 +644,14 @@ test("a deployment after one Apply ran plans nothing", async () => {
 test("a deployment Apply ran saves the manifest of the files it deployed", async () => {
   const { game, applyDeploy } = await makeGameWithStagedMod(true);
 
-  await applyDeploy(await newJournal());
+  await applyDeploy(mockJournalRun());
 
   expect(await game.recordedFiles()).toEqual(["mod.esp"]);
 });
 
 test("a later session plans nothing after a deployment Apply ran", async () => {
   const { game, applyDeploy } = await makeGameWithStagedMod(true);
-  await applyDeploy(await newJournal());
+  await applyDeploy(mockJournalRun());
 
   // a new orchestrator knows no deployed lockfile, as after a restart
   const laterSession = new DeployOrchestrator(game.api, hashFile, new LockfileContributions());
@@ -667,7 +667,7 @@ test("a deployment after one Apply refused plans from the lockfile deployed befo
   const { applyDeploy, deploy } = await makeGameWithStagedMod(true);
   await deploy();
 
-  const result = await applyDeploy(await unreadableJournal());
+  const result = await applyDeploy(mockUnreadableJournalRun());
   vi.mocked(window.api).log.mockClear();
   await deploy();
 
@@ -680,7 +680,7 @@ test("a deployment after one Apply left unfinished seeds its plan from the manif
   // with no game folder on the disk, the run's manifests can't be saved
   await rm(game.dataPath, { recursive: true });
 
-  const result = await applyDeploy(await newJournal());
+  const result = await applyDeploy(mockJournalRun());
   vi.mocked(window.api).log.mockClear();
   await deploy();
 
@@ -710,7 +710,7 @@ test("a deployment Apply ran reports its plan run once, with no comparison with 
   const { applyDeploy } = await makeGameWithStagedMod(true);
   vi.mocked(emitPlannerPlanEvent).mockClear();
 
-  await applyDeploy(await newJournal());
+  await applyDeploy(mockJournalRun());
 
   expect(emitPlannerPlanEvent).toHaveBeenCalledTimes(1);
   const { figures, report } = sentReport();

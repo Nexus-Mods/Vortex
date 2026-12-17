@@ -8,7 +8,7 @@ import {
   type Status,
 } from "@vortex/shared/filesystem";
 
-import type { JournalStorage } from "./journal";
+import type { JournalRun } from "./journal";
 
 /** The folder every fixture path is in. */
 const FIXTURE_ROOT = "/fixture-root";
@@ -192,7 +192,7 @@ class KillableFS extends FixtureFS {
 /** Every file and journal call after the first `calls` fails, as in a killed process. */
 export function killAfter(calls: number): {
   fs: (store: InMemoryStore, otherDrive?: string) => FileSystem;
-  journal: (journal: JournalStorage) => JournalStorage;
+  journal: (journal: JournalRun) => JournalRun;
   callsUsed: () => number;
 } {
   let used = 0;
@@ -206,17 +206,16 @@ export function killAfter(calls: number): {
     fs: (store, otherDrive) => new KillableFS(store, otherDrive, guarded),
     journal: (journal) => ({
       read: () => guarded(() => journal.read()),
-      create: (contents) => guarded(() => journal.create(contents)),
-      write: (contents) => guarded(() => journal.write(contents)),
-      append: async (contents) => {
-        // the kill tears the line it lands on
-        if (used === calls) {
-          await journal.append(contents.subarray(0, contents.length >> 1));
-        }
-        return guarded(() => journal.append(contents));
-      },
-      remove: () => guarded(() => journal.remove()),
+      start: (entries, runId, details) => guarded(() => journal.start(entries, runId, details)),
+      resume: (read) => guarded(() => journal.resume(read)),
+      markChanging: (index) => guarded(() => journal.markChanging(index)),
+      markDone: (index, kept) => guarded(() => journal.markDone(index, kept)),
+      recordFolder: (index, folderPath) => guarded(() => journal.recordFolder(index, folderPath)),
+      recordRemovedFolder: (folder) => guarded(() => journal.recordRemovedFolder(folder)),
+      startRollback: () => guarded(() => journal.startRollback()),
+      markUndone: (index) => guarded(() => journal.markUndone(index)),
       close: () => guarded(() => journal.close()),
+      finish: () => guarded(() => journal.finish()),
     }),
     callsUsed: () => used,
   };
