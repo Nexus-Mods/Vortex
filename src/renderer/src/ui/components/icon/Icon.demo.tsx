@@ -44,7 +44,7 @@ interface IChangeExample {
 const symbolChanges: IChangeExample[] = [
   {
     label: "Pin",
-    where: "Menu pins and the Tools page",
+    where: "Pins in menus",
     off: { name: "keep_off" },
     on: { name: "keep", filled: true },
   },
@@ -65,12 +65,6 @@ const symbolChanges: IChangeExample[] = [
     where: "Health Check entry actions",
     off: { name: "visibility" },
     on: { name: "visibility_off" },
-  },
-  {
-    label: "Make primary",
-    where: "Tools page",
-    off: { name: "flash_on" },
-    on: { name: "flash_off" },
   },
   {
     label: "Collapse sidebar",

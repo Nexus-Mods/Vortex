@@ -1,11 +1,13 @@
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
 
-import { REDUCE_MOTION_ATTRIBUTE } from "@/util/reduceMotion";
+import { isReduceMotionActive } from "@/util/reduceMotion";
+
+import type { SymbolName } from "../Icon";
 
 /** What a symbol is drawn as. */
 export interface IDrawnSymbol {
   /** The symbol's name. */
-  name: string;
+  name: SymbolName;
   /** Its font axes, as `font-variation-settings`. */
   variation?: string;
   /** Its rotation, in degrees. */
@@ -26,7 +28,7 @@ interface IRunning {
   /** The new symbol sharpening in. */
   enter: Animation[];
   /** The fill fading and the rotation turning, each apart so one can change as the other runs. */
-  restyle: Partial<Record<keyof IAxes, Animation[]>>;
+  restyle: Partial<Record<keyof IRestyle, Animation[]>>;
 }
 
 interface IAnimateLook {
@@ -54,9 +56,8 @@ interface IBlurAway {
 const BLURRED: Keyframe = { opacity: 0, filter: "blur(2px)" };
 const SHARP: Keyframe = { opacity: 1, filter: "blur(0)" };
 
-/** How long a change takes, in ms: next to none while the app turns motion down. */
-const duration = () =>
-  document.documentElement.dataset[REDUCE_MOTION_ATTRIBUTE] === "true" ? 0.01 : 250;
+/** How long a change takes, in ms. */
+const DURATION = 250;
 
 /** Properties that move, eased to settle fast; the rest fade with plain `ease`. */
 const MOVES = new Set(["rotate"]);
@@ -85,14 +86,14 @@ const animateLook = ({ target, from, to, options }: IAnimateLook) =>
   });
 
 /** A symbol's fill and rotation, as keyframe values. */
-interface IAxes {
+interface IRestyle {
   /** Its fill, grade and optical size. */
   fontVariationSettings: string;
   /** Its rotation. */
   rotate: string;
 }
 
-const axesOf = ({ variation, rotation }: IDrawnSymbol): IAxes => ({
+const restyleOf = ({ variation, rotation }: IDrawnSymbol): IRestyle => ({
   fontVariationSettings: variation ?? "normal",
   rotate: `${rotation ?? 0}deg`,
 });
@@ -107,7 +108,7 @@ const shownOr = (value: string, fallback: string) => {
 };
 
 /** The fill and rotation the element shows right now, part-way through a change. */
-const shownAxes = (element: HTMLElement): IAxes => {
+const shownRestyle = (element: HTMLElement): IRestyle => {
   const style = getComputedStyle(element);
   return {
     fontVariationSettings: shownOr(style.fontVariationSettings, "normal"),
@@ -138,22 +139,78 @@ const blurAway = ({ element, symbol, from, options }: IBlurAway) => {
   return animations;
 };
 
+interface ITakeOver {
+  /** The animations running what's about to change, which are cancelled. */
+  running: Animation[];
+  /** How it shows right now; only read when something is running, as it forces a style recalc. */
+  shown: () => Keyframe;
+  /** Where to start when nothing is running. */
+  start: Keyframe;
+}
+
+/** Cancels what's running and says where the next animation starts: from what's shown, if any. */
+const takeOver = ({ running, shown, start }: ITakeOver) => {
+  const from = isActive(running) ? shown() : start;
+  running.forEach((animation) => animation.cancel());
+  return from;
+};
+
+interface IChange {
+  /** The symbol's element. */
+  element: HTMLElement;
+  /** What it was drawn as. */
+  before: IDrawnSymbol;
+  /** What it's drawn as now. */
+  now: IDrawnSymbol;
+  /** What it's running, which the change picks up from and replaces. */
+  running: IRunning;
+}
+
+/** Blurs the old symbol away over the new one, which sharpens in. */
+const rename = ({ element, before, running }: IChange) => {
+  const from = takeOver({ running: running.enter, shown: () => shownLook(element), start: SHARP });
+  const options = { duration: DURATION };
+  running.enter = animateLook({
+    target: element,
+    from: BLURRED,
+    to: SHARP,
+    options: { ...options, pseudoElement: "::before" },
+  });
+  return [...blurAway({ element, symbol: before, from, options }), ...running.enter];
+};
+
+/** Fades a new fill and turns a new rotation, each only when it changed. */
+const restyle = ({ element, before, now, running }: IChange) => {
+  const [was, next] = [restyleOf(before), restyleOf(now)];
+  const changed = (Object.keys(next) as Array<keyof IRestyle>).filter(
+    (property) => was[property] !== next[property],
+  );
+
+  return changed.flatMap((property) => {
+    const from = takeOver({
+      running: running.restyle[property] ?? [],
+      shown: () => ({ [property]: shownRestyle(element)[property] }),
+      start: { [property]: was[property] },
+    });
+    running.restyle[property] = animateLook({
+      target: element,
+      from,
+      to: { [property]: next[property] },
+      options: { duration: DURATION },
+    });
+    return running.restyle[property];
+  });
+};
+
 /**
- * Blurs a symbol into a new name as the old one blurs away over it, and fades a new fill or
- * turns a new rotation in. A change mid-way starts from what's shown, and a symbol already
- * blurring away carries on. Animates the element itself, so it never renders again.
- *
- * Changes are held at their start and played two frames after the last one: a long task, such
- * as a click that re-renders a table, leaves the next frame's time stale, which would run them
- * out unseen. Unmounted or hidden by Suspense before then, it finishes them, as left held they'd
- * stay at their start once shown again.
+ * Holds animations at their start and plays them two frames after the last were held: a long
+ * task, such as a click that re-renders a table, leaves the next frame's time stale, which would
+ * run them out unseen. Unmounted or hidden by Suspense before then, it finishes them, as left held
+ * they'd stay at their start once shown again.
  */
-export const useSymbolChange = ({ ref, symbol, animated }: IUseSymbolChangeOptions) => {
-  const lastRef = useRef(symbol);
-  const runningRef = useRef<IRunning>({ enter: [], restyle: {} });
+const useHoldTwoFrames = () => {
   const heldRef = useRef<Animation[]>([]);
   const frameRef = useRef<number>(undefined);
-  const { name, variation, rotation } = symbol;
 
   useLayoutEffect(
     () => () => {
@@ -167,51 +224,9 @@ export const useSymbolChange = ({ ref, symbol, animated }: IUseSymbolChangeOptio
     [],
   );
 
-  useLayoutEffect(() => {
-    const before = lastRef.current;
-    const now = { name, variation, rotation };
-    lastRef.current = now;
-
-    const element = ref.current;
-    const isRenamed = before.name !== name;
-    const isRestyled = before.variation !== variation || before.rotation !== rotation;
-    if (!animated || !element?.animate || (!isRenamed && !isRestyled)) {
-      return undefined;
-    }
-
-    const running = runningRef.current;
-    const options = { duration: duration() };
-    const animations: Animation[] = [];
-
-    if (isRenamed) {
-      const from = isActive(running.enter) ? shownLook(element) : SHARP;
-      running.enter.forEach((animation) => animation.cancel());
-      running.enter = animateLook({
-        target: element,
-        from: BLURRED,
-        to: SHARP,
-        options: { ...options, pseudoElement: "::before" },
-      });
-      animations.push(...blurAway({ element, symbol: before, from, options }), ...running.enter);
-    }
-
-    if (isRestyled) {
-      const [was, next] = [axesOf(before), axesOf(now)];
-      const changed = (Object.keys(next) as Array<keyof IAxes>).filter(
-        (axis) => was[axis] !== next[axis],
-      );
-      changed.forEach((axis) => {
-        const runningAxis = running.restyle[axis] ?? [];
-        const from = isActive(runningAxis) ? shownAxes(element)[axis] : was[axis];
-        runningAxis.forEach((animation) => animation.cancel());
-        running.restyle[axis] = animateLook({
-          target: element,
-          from: { [axis]: from },
-          to: { [axis]: next[axis] },
-          options,
-        });
-        animations.push(...running.restyle[axis]);
-      });
+  return useCallback((animations: Animation[]) => {
+    if (!animations.length) {
+      return;
     }
 
     animations.forEach((animation) => animation.pause());
@@ -230,7 +245,32 @@ export const useSymbolChange = ({ ref, symbol, animated }: IUseSymbolChangeOptio
         heldRef.current = [];
       });
     });
+  }, []);
+};
 
-    return undefined;
-  }, [ref, name, variation, rotation, animated]);
+/**
+ * Blurs a symbol into a new name as the old one blurs away over it, and fades a new fill or
+ * turns a new rotation in. A change mid-way starts from what's shown, and a symbol already
+ * blurring away carries on. Animates the element itself, so it never renders again. With motion
+ * turned down, every change happens at once.
+ */
+export const useSymbolChange = ({ ref, symbol, animated }: IUseSymbolChangeOptions) => {
+  const lastRef = useRef(symbol);
+  const runningRef = useRef<IRunning>({ enter: [], restyle: {} });
+  const hold = useHoldTwoFrames();
+  const { name, variation, rotation } = symbol;
+
+  useLayoutEffect(() => {
+    const before = lastRef.current;
+    const now = { name, variation, rotation };
+    lastRef.current = now;
+
+    const element = ref.current;
+    if (!animated || isReduceMotionActive() || !element?.animate) {
+      return;
+    }
+
+    const change = { element, before, now, running: runningRef.current };
+    hold([...(before.name !== name ? rename(change) : []), ...restyle(change)]);
+  }, [ref, name, variation, rotation, animated, hold]);
 };

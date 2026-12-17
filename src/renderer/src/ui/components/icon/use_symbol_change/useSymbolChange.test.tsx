@@ -157,6 +157,16 @@ describe("useSymbolChange", () => {
     ]);
   });
 
+  it("changes at once while the app turns motion down", async () => {
+    document.documentElement.dataset.reduceMotion = "true";
+    const { leaving, change } = renderChanging();
+    change({ name: "search", rotation: 90 });
+    await nextFrame();
+    delete document.documentElement.dataset.reduceMotion;
+    expect(animations).toEqual([]);
+    expect(leaving()).toEqual([]);
+  });
+
   it("changes at once when it isn't animated", async () => {
     const { leaving, change } = renderChanging({ animated: false });
     change({ name: "search", filled: true });
