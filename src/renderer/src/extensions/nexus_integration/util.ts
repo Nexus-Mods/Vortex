@@ -86,13 +86,14 @@ import {
   nexusGameId,
   nxmPageId,
 } from "./util/convertGameId";
+import { createEndorsementTracker } from "./util/endorsementTracker";
 import { endorseCollection, endorseMod } from "./util/endorseMod";
 import { FULL_REVISION_INFO, MOD_FILE_INFO } from "./util/graphQueries";
 import { nexusModPageUrl } from "./util/nexus_urls/nexusUrls";
 import type { ITokenReply } from "./util/oauth";
 import OAuth from "./util/oauth";
 import { refuseLogin, tokenProviderFor } from "./util/oauthSession";
-import { makeFileUID } from "./util/UIDs";
+import { makeFileUID, makeModUID } from "./util/UIDs";
 
 const UPDATE_CHECK_DELAY = 60 * 60 * 1000;
 
@@ -1144,6 +1145,8 @@ export function resolveGraphError(t: TFunction, isLoggedIn: boolean, err: Error)
     NOT_DOWNLOADED_MOD: "You have not downloaded this mod from Nexus Mods yet.",
     TOO_SOON_AFTER_DOWNLOAD:
       "You have to wait {{waitingTime}} after downloading before you can endorse/rate things.",
+    CHANGED_TOO_RECENTLY:
+      "You changed your endorsement of this mod a few seconds ago. Please wait 15 seconds, then try again.",
     IS_OWN_MOD: "You can't endorse your own mods.",
     IS_OWN_CONTENT: "You can't endorse your own content.",
     UNAUTHORIZED: isLoggedIn
@@ -1356,6 +1359,10 @@ function endorseModImpl(
   endorseMod(nexus, nexusGameId(game), nexusModId, version, endorsedStatus)
     .then((endorsed: string) => {
       store.dispatch(setModAttribute(gameMode, mod.id, "endorsed", endorsed));
+      createEndorsementTracker(api).trackEndorsementChanged({
+        mod_uid: makeModUID({ gameId, modId: nexusModId.toString(), fileId: "0" }),
+        status: endorsed,
+      });
     })
     .catch((err: Error | NexusError) => {
       restoreEndorsement(api, gameMode, mod.id, endorsedStatus);
