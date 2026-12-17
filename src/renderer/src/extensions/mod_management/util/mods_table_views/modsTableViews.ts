@@ -94,8 +94,8 @@ export type ModsTableGrouping = string;
 export interface IModsTableGroupingColumn {
   id: string;
   header: string;
-  /** The value a row is grouped under, which keys its group; "" for none. */
-  groupBy: (row: IModRow) => string;
+  /** The values a row is grouped under, each keying a group; "" or [] for none. */
+  groupBy: (row: IModRow) => string | readonly string[];
   /** Values whose groups come first, in this order; the rest follow by name. */
   groupOrder?: readonly string[];
   /** The name a value's group shows, for values that are ids; the value itself, without one. */
@@ -372,7 +372,7 @@ const groupByAuthor = (
 
 /**
  * The mods with no value for the column first, then the mods by its values: those in its
- * `groupOrder` in that order, then the rest by name.
+ * `groupOrder` in that order, then the rest by name. A mod with several values is in each.
  */
 const groupByColumn = (
   mods: { [id: string]: IModWithState },
@@ -384,14 +384,17 @@ const groupByColumn = (
   const none: IModRow[] = [];
 
   installedMods(mods, rowFor).forEach((row) => {
-    const value = column.groupBy(row).trim();
+    const values = ([] as string[])
+      .concat(column.groupBy(row))
+      .map((value) => value.trim())
+      .filter(Boolean);
 
-    if (!value) {
+    if (!values.length) {
       none.push(row);
       return;
     }
 
-    addRow(byValue, value, row);
+    new Set(values).forEach((value) => addRow(byValue, value, row));
   });
 
   const order = column.groupOrder ?? [];
@@ -475,6 +478,46 @@ export const sharedMods = (
   });
 
   return { rows, collections: Array.from(collections.values()).sort((a, b) => a.localeCompare(b)) };
+};
+
+/** A group's mods that other groups of the same grouping have too, and those groups. */
+export interface IModsInOtherGroups {
+  /** The group's mods that are in another group as well. */
+  rows: IModRow[];
+  /** The names of those other groups, by name. */
+  groups: string[];
+}
+
+/**
+ * The group's mods that are in other groups too, as a column with several values per mod puts
+ * them, and those groups: what disabling the group would also turn off there.
+ */
+export const modsInOtherGroups = (
+  group: IModGroup,
+  groups: readonly IModGroup[],
+): IModsInOtherGroups => {
+  const groupsByMod = new Map<string, IModGroup[]>();
+  groups
+    .filter((other) => other.id !== group.id)
+    .forEach((other) =>
+      other.rows.forEach(({ mod }) => {
+        const list = groupsByMod.get(mod.id);
+        if (list) {
+          list.push(other);
+          return;
+        }
+        groupsByMod.set(mod.id, [other]);
+      }),
+    );
+
+  const names = new Map<string, string>();
+  const rows = group.rows.filter(({ mod }) => {
+    const others = groupsByMod.get(mod.id) ?? [];
+    others.forEach((other) => names.set(other.id, other.label));
+    return !!others.length;
+  });
+
+  return { rows, groups: Array.from(names.values()).sort((a, b) => a.localeCompare(b)) };
 };
 
 /** The groups to filter, and what by. */

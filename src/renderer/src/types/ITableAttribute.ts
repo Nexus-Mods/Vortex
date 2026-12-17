@@ -127,6 +127,7 @@ export interface ITableAttribute<T = any> {
    * if this is a function it will be called with the object to determine the value to use for
    * grouping, otherwise the output of calc is used. This function must be fast, unlike calc
    * the result from this is not cached (at this time)
+   * The new Mods table calls it again only when the mods or this attribute's externalData change.
    */
   isGroupable?: boolean | ((object: T, t: TFunction) => string);
   /**
@@ -238,6 +239,7 @@ export interface ITableAttribute<T = any> {
    * custom function for sorting by this attribute. The parameters passed in (lhs and rhs) are
    * the objects to compare. Return <0 if lhs is smaller than rhs, >0 if it's bigger and
    * =0 if they are equal.
+   * The new Mods table sorts again only when the mods or this attribute's externalData change.
    */
   sortFuncRaw?: (lhs: T, rhs: T, locale: string) => number;
   /**

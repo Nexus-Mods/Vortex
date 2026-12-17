@@ -1197,6 +1197,120 @@ describe("ModsTableSwitch", () => {
         const [row] = bodyRows(screen.getByRole("grid"));
         expect(row).toHaveClass("mod-modtype-dinput");
       });
+
+      describe("sorting and grouping", () => {
+        const DEPLOY_ORDER = {
+          id: "loadOrder",
+          name: "Deploy Order",
+          placement: "table",
+          isToggleable: true,
+          isDefaultVisible: true,
+          isSortable: true,
+          calc: (row: IModWithState) => row.attributes?.order,
+          edit: {},
+        };
+
+        const ORDERED = {
+          a: mod("a", "Alpha", true, { attributes: { name: "Alpha", order: 2 } }),
+          b: mod("b", "Beta", true),
+          c: mod("c", "Gamma", true, { attributes: { name: "Gamma", order: 1 } }),
+        };
+
+        const header = (name: string) =>
+          screen.getAllByRole("columnheader").find((cell) => cell.textContent === name)!;
+        const names = () => bodyRows(screen.getByRole("grid")).map(cellText);
+
+        it("sorts by it from its header, mods without a value last either way", async () => {
+          mocks.registeredColumns = [DEPLOY_ORDER];
+          renderSwitch(ORDERED);
+
+          await userEvent.click(within(header("Deploy Order")).getByRole("button"));
+          expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
+
+          await userEvent.click(within(header("Deploy Order")).getByRole("button"));
+          expect(names()).toEqual(["Alpha", "Gamma", "Beta"]);
+        });
+
+        it("sorts by name while its sorted column is hidden, keeping its sort for after", async () => {
+          mocks.registeredColumns = [DEPLOY_ORDER];
+          renderSwitch(ORDERED);
+          const toggle = async () => {
+            await userEvent.click(
+              screen.getByRole("button", { name: "modsTable::toolbar::viewOptions" }),
+            );
+            const toggles = screen.getByRole("group", {
+              name: "modsTable::displayOptions::toggleColumns",
+            });
+            await userEvent.click(within(toggles).getByRole("button", { name: "Deploy Order" }));
+            await userEvent.keyboard("{Escape}");
+          };
+
+          await userEvent.click(within(header("Deploy Order")).getByRole("button"));
+          await toggle();
+
+          expect(screen.getAllByRole("columnheader")[0]).toHaveAttribute("aria-sort", "ascending");
+          expect(names()).toEqual(["Alpha", "Beta", "Gamma"]);
+
+          await toggle();
+
+          expect(header("Deploy Order")).toHaveAttribute("aria-sort", "ascending");
+          expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
+        });
+
+        const CONTENT = {
+          id: "content",
+          name: "Content",
+          placement: "table",
+          isToggleable: true,
+          isGroupable: true,
+          calc: (row: IModWithState) => row.attributes?.content,
+          edit: {},
+        };
+
+        // Alpha is in Meshes and Textures, Beta only in Textures.
+        const BY_CONTENT = {
+          a: mod("a", "Alpha", true, {
+            attributes: { name: "Alpha", content: ["Meshes", "Textures"] },
+          }),
+          b: mod("b", "Beta", true, { attributes: { name: "Beta", content: ["Textures"] } }),
+        };
+
+        it("groups by it, a mod with several values in each of their groups", async () => {
+          mocks.registeredColumns = [CONTENT];
+          renderSwitch(BY_CONTENT);
+
+          await groupBy("Content");
+
+          expect(bodyRows(screen.getByRole("treegrid")).map(cellText)).toEqual([
+            "Meshes1",
+            "Alpha",
+            "Textures2",
+            "Alpha",
+            "Beta",
+          ]);
+        });
+
+        it("asks before a group's switch disables mods its other groups have, keeping them if asked", async () => {
+          mocks.registeredColumns = [CONTENT];
+          const onSetModsEnabled = renderSwitch(BY_CONTENT);
+          await groupBy("Content");
+
+          await userEvent.click(
+            within(
+              screen
+                .getByRole("button", { name: "Textures" })
+                .closest('[role="row"]') as HTMLElement,
+            ).getByRole("checkbox"),
+          );
+
+          expect(onSetModsEnabled).not.toHaveBeenCalled();
+          await userEvent.click(
+            screen.getByRole("button", { name: "modsTable::disableShared::keepShared" }),
+          );
+
+          expect(onSetModsEnabled).toHaveBeenCalledWith(["b"], false);
+        });
+      });
     });
 
     it("adds a column chosen from the display options", async () => {

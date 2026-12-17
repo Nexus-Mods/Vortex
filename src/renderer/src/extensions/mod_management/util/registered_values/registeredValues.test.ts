@@ -169,4 +169,17 @@ describe("RegisteredValues", () => {
     values.get(volatile, a, before);
     expect(calc).toHaveBeenCalledTimes(2);
   });
+
+  it("counts the changes to each attribute's values apart", () => {
+    const values = new RegisteredValues(t);
+
+    values.invalidate("a");
+    values.invalidate("a");
+    values.invalidate("b");
+
+    expect(values.revisionOf(["a"])).toBe(2);
+    expect(values.revisionOf(["b"])).toBe(1);
+    expect(values.revisionOf([])).toBe(0);
+    expect(values.revision()).toBe(3);
+  });
 });

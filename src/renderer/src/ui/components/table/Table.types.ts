@@ -42,6 +42,8 @@ export interface ITableColumn<T, G extends ITableGroup<T> = ITableGroup<T>> {
   resizable?: boolean;
   /** Makes the column sortable: compares two rows for A to Z, as `Array.sort` does. */
   sort?: (a: T, b: T) => number;
+  /** Whether a row has no value, which sorts it last either way. */
+  isBlank?: (row: T) => boolean;
 }
 
 /** The column the rows are sorted by, and which way. */

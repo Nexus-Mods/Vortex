@@ -300,6 +300,25 @@ describe("Table sorted by a column", () => {
     expect(nameHeader).toHaveAttribute("aria-sort", "none");
   });
 
+  it("keeps the rows a column calls blank last, whichever way it sorts", async () => {
+    const blank: IRow = { id: "c", name: "", size: 0 };
+    render(
+      <Table
+        columns={[{ ...SORTABLE[0], isBlank: (row) => !row.name }, COLUMNS[1]]}
+        defaultSort={{ columnId: "name", direction: "ascending" }}
+        getRowId={(row) => row.id}
+        label="Files"
+        rows={[blank, ROWS[1], ROWS[0]]}
+      />,
+    );
+
+    expect(names()).toEqual(["Alpha", "Beta", ""]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Name" }));
+
+    expect(names()).toEqual(["Beta", "Alpha", ""]);
+  });
+
   it("sorts each group's rows, leaving the groups in their order", () => {
     render(
       <Table
