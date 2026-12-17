@@ -33,8 +33,12 @@ vi.mock("@/contexts", () => ({
  */
 vi.mock("@/ExtensionProvider", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useExtensionObjects: (_registerFunc: unknown, _static: unknown, group: string) =>
-    group === "mod-icons" ? objects.current : [],
+  useExtensionObjects: (
+    _apiName: unknown,
+    _registerFunc: unknown,
+    _static: unknown,
+    group: string,
+  ) => (group === "mod-icons" ? objects.current : []),
 }));
 
 const state = {

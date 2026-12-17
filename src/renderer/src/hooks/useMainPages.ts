@@ -40,5 +40,11 @@ const registerMainPage = (
 };
 
 export const useMainPages = (): IMainPage[] => {
-  return useExtensionObjects<IMainPage>(registerMainPage, undefined, undefined, true);
+  return useExtensionObjects<IMainPage>(
+    "registerMainPage",
+    registerMainPage,
+    undefined,
+    undefined,
+    true,
+  );
 };
