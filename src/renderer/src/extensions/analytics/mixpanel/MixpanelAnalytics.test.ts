@@ -7,7 +7,11 @@
  * app_ui_mode_changed reports when the user switches.
  *
  * And the consent gate: no event is queued or sent unless consent is true when
- * it fires, and the queue only covers the startup wait for login.
+ * it fires, and the queue only covers the startup window before start().
+ *
+ * And identity: logged in, events go out under the Nexus user id, as the
+ * website's do; logged out, anonymously under the install id. Every event
+ * carries install_id.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +48,8 @@ const userInfo = {
   isLifetime: false,
 } as IValidateKeyDataV2;
 
+const INSTALL_ID = "install-id";
+
 describe("MixpanelAnalytics.setGameContext", () => {
   beforeEach(() => {
     analyticsMixpanel.stop();
@@ -60,7 +66,7 @@ describe("MixpanelAnalytics.setGameContext", () => {
   });
 
   it("registers game/profile super properties when a game is active", () => {
-    analyticsMixpanel.start(userInfo, false);
+    analyticsMixpanel.start(INSTALL_ID, userInfo, false);
     mp.register.mockClear(); // start() registers the user super properties itself
 
     analyticsMixpanel.setGameContext({
@@ -76,8 +82,9 @@ describe("MixpanelAnalytics.setGameContext", () => {
 
   it("leaves game_id untouched when the numeric id is unresolved", () => {
     // Registering null would overwrite the (usually correct) game_id persisted from the last session.
-    analyticsMixpanel.start(userInfo, false);
+    analyticsMixpanel.start(INSTALL_ID, userInfo, false);
     mp.register.mockClear();
+    mp.unregister.mockClear(); // start() unregisters $user_id while setting the install identity
 
     analyticsMixpanel.setGameContext({
       gameId: null,
@@ -89,7 +96,7 @@ describe("MixpanelAnalytics.setGameContext", () => {
   });
 
   it("clears game/profile super properties when no game is active", () => {
-    analyticsMixpanel.start(userInfo, false);
+    analyticsMixpanel.start(INSTALL_ID, userInfo, false);
     mp.register.mockClear();
 
     analyticsMixpanel.setGameContext(null);
@@ -107,7 +114,7 @@ describe("AppLaunchedEvent is_legacy_ui", () => {
   });
 
   it.each([true, false])("sends is_legacy_ui=%s through to mixpanel", (isLegacyUI) => {
-    analyticsMixpanel.start(userInfo, false);
+    analyticsMixpanel.start(INSTALL_ID, userInfo, false);
 
     analyticsMixpanel.trackEvent(new AppLaunchedEvent("win32", "10.0.22000", "x64", isLegacyUI));
 
@@ -133,7 +140,7 @@ describe("AppLaunchedEvent zoom_percent", () => {
   });
 
   it("sends the zoom level this session is running at", () => {
-    analyticsMixpanel.start(userInfo, false);
+    analyticsMixpanel.start(INSTALL_ID, userInfo, false);
 
     analyticsMixpanel.trackEvent(
       new AppLaunchedEvent("win32", "10.0.22000", "x64", false, undefined, 110),
@@ -159,7 +166,7 @@ describe("AppLaunchedEvent is_hidpi", () => {
   });
 
   it.each([true, false])("sends is_hidpi=%s through to mixpanel", (isHidpi) => {
-    analyticsMixpanel.start(userInfo, false);
+    analyticsMixpanel.start(INSTALL_ID, userInfo, false);
 
     analyticsMixpanel.trackEvent(
       new AppLaunchedEvent("win32", "10.0.22000", "x64", false, undefined, 100, isHidpi),
@@ -185,7 +192,7 @@ describe("AppLaunchedEvent mods_table_view", () => {
   });
 
   it.each(["beta", "classic"] as const)("sends mods_table_view=%s through to mixpanel", (view) => {
-    analyticsMixpanel.start(userInfo, false);
+    analyticsMixpanel.start(INSTALL_ID, userInfo, false);
 
     analyticsMixpanel.trackEvent(
       new AppLaunchedEvent("win32", "10.0.22000", "x64", false, undefined, 100, false, view),
@@ -211,7 +218,7 @@ describe("AppUIModeChangedEvent", () => {
   });
 
   it.each([true, false])("reports the mode switched to (is_legacy_ui=%s)", (isLegacyUI) => {
-    analyticsMixpanel.start(userInfo, false);
+    analyticsMixpanel.start(INSTALL_ID, userInfo, false);
 
     analyticsMixpanel.trackEvent(new AppUIModeChangedEvent({ is_legacy_ui: isLegacyUI }));
 
@@ -247,7 +254,7 @@ describe("MixpanelAnalytics.trackEventOnExit", () => {
   });
 
   it("sends by beacon, skipping the batch queue", () => {
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
     tracker.trackEventOnExit(closed);
 
     expect(mp.track).toHaveBeenCalledWith(
@@ -259,7 +266,7 @@ describe("MixpanelAnalytics.trackEventOnExit", () => {
 
   it("logs the event as tracked when the browser takes the beacon", () => {
     mp.track.mockReturnValueOnce({ event: "app_closed" });
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
     tracker.trackEventOnExit(closed);
 
     expect(serviceLog).toHaveBeenCalledWith(
@@ -273,7 +280,7 @@ describe("MixpanelAnalytics.trackEventOnExit", () => {
   it("warns instead of logging it as tracked when the browser refuses the beacon", () => {
     // mixpanel.track returns false when navigator.sendBeacon does.
     mp.track.mockReturnValueOnce(false);
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
     tracker.trackEventOnExit(closed);
 
     expect(serviceLog).toHaveBeenCalledWith(
@@ -295,13 +302,13 @@ describe("MixpanelAnalytics.trackEventOnExit", () => {
   it("drops the exit event when analytics hasn't started", () => {
     // start() sends anything queued, so a queued exit event would show up here.
     tracker.trackEventOnExit(closed);
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
 
     expect(mp.track).not.toHaveBeenCalled();
   });
 
   it("drops the exit event without consent", () => {
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
     consent = false;
     tracker.trackEventOnExit(closed);
 
@@ -328,7 +335,7 @@ describe("MixpanelAnalytics consent and the startup queue", () => {
     consent = undefined;
     tracker.trackEvent(event("before_yes"));
     consent = true;
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
     tracker.trackEvent(event("app_launched"));
 
     expect(sent()).toEqual(["app_launched"]);
@@ -338,18 +345,18 @@ describe("MixpanelAnalytics consent and the startup queue", () => {
     consent = false;
     tracker.trackEvent(event("while_off"));
     consent = true;
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
     tracker.trackEvent(event("app_launched"));
 
     expect(sent()).toEqual(["app_launched"]);
   });
 
-  it("sends queued updater events once login restores, in order", () => {
+  it("sends queued updater events once tracking starts, in order", () => {
     tracker.trackEvent(event("update_check_started"));
     tracker.trackEvent(event("update_available"));
     expect(mp.track).not.toHaveBeenCalled();
 
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
 
     expect(sent()).toEqual(["update_check_started", "update_available"]);
   });
@@ -358,7 +365,7 @@ describe("MixpanelAnalytics consent and the startup queue", () => {
     for (let i = 0; i < 60; i += 1) {
       tracker.trackEvent(event(`e${i}`));
     }
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
 
     const names = sent();
     expect(names).toHaveLength(50);
@@ -366,26 +373,26 @@ describe("MixpanelAnalytics consent and the startup queue", () => {
     expect(names.at(-1)).toBe("e59");
   });
 
-  it("drops events between a logout and the next login", () => {
-    tracker.start(userInfo, false);
+  it("drops events between withdrawing consent and giving it again", () => {
+    tracker.start(INSTALL_ID, userInfo, false);
     tracker.stop();
     mp.track.mockClear();
     tracker.trackEvent(event("between_accounts"));
-    tracker.start({ ...userInfo, userId: 43 }, false);
+    tracker.start("next-install-id", userInfo, false);
 
     expect(mp.track).not.toHaveBeenCalled();
   });
 
-  it("drops the queue on stop, so nothing waiting for login is sent later", () => {
+  it("drops the queue on stop, so nothing waiting for start is sent later", () => {
     tracker.trackEvent(event("early"));
     tracker.stop();
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
 
     expect(mp.track).not.toHaveBeenCalled();
   });
 
   it("drops events fired after start once consent is withdrawn", () => {
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
     consent = false;
     tracker.trackEvent(event("after_off"));
 
@@ -399,7 +406,7 @@ describe("MixpanelAnalytics consent and the startup queue", () => {
     expect(() => tracker.trackEvent(event("early"))).not.toThrow();
 
     tracker.setConsentGetter(() => true);
-    tracker.start(userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
 
     expect(mp.track).not.toHaveBeenCalled();
   });
@@ -407,9 +414,81 @@ describe("MixpanelAnalytics consent and the startup queue", () => {
   it("drops everything when no consent getter has been set", () => {
     const bare = new MixpanelAnalytics();
     bare.trackEvent(event("before_start"));
-    bare.start(userInfo, false);
+    bare.start(INSTALL_ID, userInfo, false);
     bare.trackEvent(event("after_start"));
 
     expect(mp.track).not.toHaveBeenCalled();
+  });
+});
+
+describe("MixpanelAnalytics identity", () => {
+  let tracker: MixpanelAnalytics;
+  const installIdentity = { distinct_id: `$device:${INSTALL_ID}`, $device_id: INSTALL_ID };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tracker = new MixpanelAnalytics();
+    tracker.setConsentGetter(() => true);
+  });
+
+  it("identifies a logged-in user by their Nexus user id, as the website does", () => {
+    tracker.start(INSTALL_ID, userInfo, false);
+
+    expect(mp.identify).toHaveBeenCalledExactlyOnceWith("42");
+  });
+
+  it("tracks a logged-out user anonymously, under the install id as the device id", () => {
+    tracker.start(INSTALL_ID, undefined, false);
+    tracker.trackEvent({ eventName: "probe", properties: {} });
+
+    expect(mp.identify).not.toHaveBeenCalled();
+    expect(mp.register).toHaveBeenCalledWith(installIdentity);
+    expect(mp.register).toHaveBeenCalledWith(expect.objectContaining({ user_type: "anonymous" }));
+    expect(mp.track).toHaveBeenCalledWith("probe", {});
+  });
+
+  it("sends the install id on every event", () => {
+    tracker.start(INSTALL_ID, userInfo, false);
+
+    expect(mp.register).toHaveBeenCalledWith(expect.objectContaining({ install_id: INSTALL_ID }));
+  });
+
+  it("drops any persisted identity before setting the install id, so nothing earlier merges in", () => {
+    tracker.start(INSTALL_ID, userInfo, false);
+
+    const installRegistered = mp.register.mock.calls.findIndex(
+      ([props]) => props.$device_id === INSTALL_ID,
+    );
+    expect(mp.reset.mock.invocationCallOrder[0]).toBeLessThan(
+      mp.register.mock.invocationCallOrder[installRegistered],
+    );
+  });
+
+  it("identifies by the Nexus user id on login", () => {
+    tracker.start(INSTALL_ID, undefined, false);
+    mp.register.mockClear();
+
+    tracker.setUser({ ...userInfo, isPremium: true });
+
+    expect(mp.identify).toHaveBeenCalledExactlyOnceWith("42");
+    expect(mp.register).toHaveBeenCalledWith({ user_type: "premium" });
+  });
+
+  it("goes back to the anonymous install identity on logout", () => {
+    tracker.start(INSTALL_ID, userInfo, false);
+    mp.register.mockClear();
+
+    tracker.setUser(undefined);
+
+    expect(mp.unregister).toHaveBeenCalledWith("$user_id");
+    expect(mp.register).toHaveBeenCalledWith(installIdentity);
+    expect(mp.register).toHaveBeenCalledWith({ user_type: "anonymous" });
+  });
+
+  it("identifies no one while tracking is off", () => {
+    tracker.setUser(userInfo);
+
+    expect(mp.identify).not.toHaveBeenCalled();
+    expect(mp.register).not.toHaveBeenCalled();
   });
 });
