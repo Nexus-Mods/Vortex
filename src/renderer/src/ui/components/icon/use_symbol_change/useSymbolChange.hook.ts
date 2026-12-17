@@ -141,7 +141,8 @@ const blurAway = ({ element, symbol, from, options }: IBlurAway) => {
  *
  * Changes are held at their start and played two frames after the last one: a long task, such
  * as a click that re-renders a table, leaves the next frame's time stale, which would run them
- * out unseen.
+ * out unseen. Unmounted or hidden by Suspense before then, it finishes them, as left held they'd
+ * stay at their start once shown again.
  */
 export const useSymbolChange = ({ ref, symbol, animated }: IUseSymbolChangeOptions) => {
   const lastRef = useRef(symbol);
@@ -154,7 +155,10 @@ export const useSymbolChange = ({ ref, symbol, animated }: IUseSymbolChangeOptio
     () => () => {
       if (frameRef.current !== undefined) {
         cancelAnimationFrame(frameRef.current);
+        frameRef.current = undefined;
       }
+      heldRef.current.forEach((animation) => animation.finish());
+      heldRef.current = [];
     },
     [],
   );

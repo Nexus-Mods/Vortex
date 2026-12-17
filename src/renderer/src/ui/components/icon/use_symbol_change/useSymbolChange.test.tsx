@@ -36,7 +36,10 @@ describe("useSymbolChange", () => {
           options,
           playState: "running",
           finished,
-          finish: () => resolve(),
+          finish: () => {
+            animation.playState = "finished";
+            resolve();
+          },
           pause: () => {
             animation.playState = "paused";
           },
@@ -70,13 +73,13 @@ describe("useSymbolChange", () => {
     vi.spyOn(window, "getComputedStyle").mockReturnValue(shown as CSSStyleDeclaration);
 
   const renderChanging = (props: Partial<ISymbolIconProps> = {}) => {
-    const { container, rerender } = render(<Icon name="home" {...props} />);
+    const { container, rerender, unmount } = render(<Icon name="home" {...props} />);
     const icon = () => container.querySelector<HTMLElement>(".nxm-icon-symbol");
     const leaving = () => [...container.querySelectorAll<HTMLElement>(".nxm-icon-leaving")];
     const change = (next: Partial<ISymbolIconProps>) =>
       rerender(<Icon name="home" {...props} {...next} />);
 
-    return { icon, leaving, change };
+    return { icon, leaving, change, unmount };
   };
 
   it("doesn't animate when first drawn", async () => {
@@ -107,6 +110,13 @@ describe("useSymbolChange", () => {
     await nextFrame();
     expect(playing()).toEqual([]);
     await waitFor(() => expect(playing()).not.toEqual([]));
+  });
+
+  it("finishes a held change rather than leave it at its start", () => {
+    const { change, unmount } = renderChanging();
+    change({ name: "search" });
+    unmount();
+    expect(animations.map(({ playState }) => playState)).toEqual(animations.map(() => "finished"));
   });
 
   it("drops the replaced symbol once it has blurred away", async () => {

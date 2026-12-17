@@ -87,8 +87,8 @@ const symbolChanges: IChangeExample[] = [
   {
     label: "Fill",
     where: "The same symbol, outline to filled: a fill fade, no blur",
-    off: { name: "download" },
-    on: { name: "download", filled: true },
+    off: { name: "star" },
+    on: { name: "star", filled: true },
   },
   {
     label: "Expand",
@@ -134,7 +134,7 @@ const SymbolChangeRow = ({ label, where, off, on }: IChangeExample) => {
 
       <Icon animated={false} className="justify-self-center" size="sm" {...symbol} />
 
-      <Button size="sm" onClick={() => setIsOn(!isOn)}>
+      <Button appearance="moderate" brand="neutral" size="sm" onClick={() => setIsOn(!isOn)}>
         Toggle
       </Button>
     </div>
