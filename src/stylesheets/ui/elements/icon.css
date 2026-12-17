@@ -64,7 +64,15 @@
         }
     }
 
-    /* The symbol a new one replaced, blurring away over it. Icon.tsx animates it, then drops it. */
+    /* Lets a blur spill past the icon while its symbol changes, and blends the old symbol over the
+       new on their own, so strokes the two share keep their full strength through the fade. */
+    .nxm-icon-symbol:has(> .nxm-icon-leaving) {
+        overflow: visible;
+        isolation: isolate;
+    }
+
+    /* The symbol a new one replaced, blurring away over it. useSymbolChange animates it, then
+       drops it. */
     .nxm-icon-leaving {
         position: absolute;
         inset: 0;
@@ -72,6 +80,7 @@
         align-items: center;
         justify-content: center;
         opacity: 0;
+        mix-blend-mode: plus-lighter;
 
         &::before {
             content: attr(data-symbol);
