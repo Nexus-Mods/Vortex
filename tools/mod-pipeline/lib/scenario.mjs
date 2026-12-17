@@ -17,7 +17,7 @@ import {
   STORE,
 } from "../scenarios/skyrimse-edge-cases.mjs";
 import { waitFor } from "./cdp.mjs";
-import { MARKER } from "./context.mjs";
+import { isSetUp, MARKER } from "./context.mjs";
 import { activeProfile, findStore, registerSetup } from "./renderer.mjs";
 import { vortexAnswers } from "./vortex.mjs";
 
@@ -77,7 +77,7 @@ export async function buildSettingsFolders() {
 
 /** Deletes what an earlier run made: the root and the settings folders. */
 export async function deleteLastSetup({ root, port, userDataPath }) {
-  if (existsSync(root) && !existsSync(path.join(root, MARKER))) {
+  if (existsSync(root) && !isSetUp(root)) {
     throw new Error(`${root} was not made by this script; delete it yourself`);
   }
   if (await vortexAnswers(port)) {

@@ -10,12 +10,13 @@ import { connect, waitFor } from "../lib/cdp.mjs";
 import { check, endProof } from "../lib/checks.mjs";
 import { journalProgress } from "../lib/journal.mjs";
 import { findStore, notificationMessages } from "../lib/renderer.mjs";
+import { addFoldedToReport } from "../lib/report.mjs";
 import {
   deployedEntriesIn,
   differencesBetween,
-  folderDifferences,
   manifestSnapshot,
-  snapshotAll,
+  snapshotLines,
+  takeSnapshot,
 } from "../lib/snapshot.mjs";
 import { killVortex, launchVortex } from "../lib/vortex.mjs";
 import { PROFILE_EDGE_CASES, PROFILE_OTHER } from "../scenarios/skyrimse-edge-cases.mjs";
@@ -35,9 +36,14 @@ export async function resume(context) {
     const applyTo = (profileId) => applyProfileExpectingApplied(session, context, profileId);
     await check(`Apply deploys "${PROFILE_OTHER}"`, async () => {
       await applyTo(PROFILE_OTHER);
-      finishedRunEntries = (await snapshotAll(context)).map(deployedEntriesIn);
+      finishedRunEntries = deployedEntriesIn(await takeSnapshot(context));
       finishedRunManifests = await manifestSnapshot(context);
     });
+    await addFoldedToReport("the disk a finished run leaves", snapshotLines(finishedRunEntries));
+    await addFoldedToReport(
+      "the manifests a finished run saves",
+      snapshotLines(finishedRunManifests),
+    );
     await check(`Apply deploys "${PROFILE_EDGE_CASES}" again`, () => applyTo(PROFILE_EDGE_CASES));
     await check(`a run to "${PROFILE_OTHER}" is killed part-way`, async () => {
       // the run's outcome when it ends, undefined once Vortex is killed
@@ -95,11 +101,7 @@ export async function resume(context) {
         : [`Vortex didn't say it finished the run; it showed ${JSON.stringify(messages)}`];
     });
     await check("its files and folders are the ones a finished run leaves", async () =>
-      folderDifferences(
-        context,
-        finishedRunEntries,
-        (await snapshotAll(context)).map(deployedEntriesIn),
-      ),
+      differencesBetween(finishedRunEntries, deployedEntriesIn(await takeSnapshot(context))),
     );
     await check("its manifests are the ones a finished run saves", async () =>
       differencesBetween(finishedRunManifests, await manifestSnapshot(context)),
@@ -107,7 +109,7 @@ export async function resume(context) {
   } finally {
     restartedSession.close();
   }
-  endProof(
+  await endProof(
     `resume proven: a run killed after ${progressAtKill.done} of its ${progressAtKill.count} ` +
       "steps was finished at the next start",
   );

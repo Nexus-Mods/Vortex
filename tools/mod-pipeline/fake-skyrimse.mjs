@@ -38,7 +38,7 @@
  * manifests proves an Apply deployment leaves the files and saves the manifests today's deployment
  * does, on a Vortex that setup started and whose "Edge cases" profile today's deployment deployed
  * last. It keeps both, runs Apply to "Other" and back, and compares every file and folder in the
- * game and staging folders (content, file id, link count; a folder tag by content) and every
+ * game and staging folders (content, link count, and file id where files are hardlinked) and every
  * manifest entry.
  *
  * resume proves a run killed part-way is finished at the next start, on a Vortex that setup started
@@ -48,6 +48,13 @@
  * (<root>/userData/skyrimse/apply), and once that journal marks a step done the tool kills Vortex
  * and starts it again. The run must be gone from its journal, reported as finished, and have left
  * the same files, folders and manifests.
+ *
+ * Each proof writes a markdown report to <root>/work/reports: every check with its problems, and
+ * the snapshots it compares against. A snapshot is a line per entry under <root>, sorted by path:
+ * a folder as `game/Data/`, a file as `game/Data/x.esp  sha1:1a2b3c4d  id B  links 2  ro`, its
+ * file id as a letter given in path order, so files hardlinked to each other share one. A failed
+ * check gives the lines that differ, `-` as they were and `+` as they are. A failed proof prints
+ * the command that repeats it.
  *
  * journal prints the latest Apply run's journal: how the run ended and how far each operation got.
  * Finished runs' journals are kept under <root>/work/journals; a run that didn't end leaves its
@@ -61,8 +68,9 @@
  * backup name is taken.
  */
 
-import { COMMANDS } from "./commands.mjs";
+import { CommandGroup, COMMANDS } from "./commands.mjs";
 import { contextFrom } from "./lib/context.mjs";
+import { endReport, startReport } from "./lib/report.mjs";
 
 const args = process.argv.slice(2);
 // the command name comes first, unless it is left out for setup
@@ -74,9 +82,18 @@ if (command === undefined) {
   );
   process.exit(1);
 }
-command.run(contextFrom(args)).catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+const context = contextFrom(args);
+if (command.group === CommandGroup.Proofs) {
+  await startReport(context, command.name, args);
+}
+let failure;
+try {
+  await command.run(context);
+} catch (err) {
+  failure = err instanceof Error ? err.message : String(err);
+  console.error(failure);
   // lets what was printed and sent reach a front end before the process ends
   process.exitCode = 1;
   setTimeout(() => process.exit(1), 2000).unref();
-});
+}
+await endReport(failure);

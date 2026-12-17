@@ -39,6 +39,12 @@ copy of each is kept under `<root>/work/journals`; a run that didn't end leaves
 its journal in place, and that one comes last. The file's header lists the mods,
 the options and the warnings to expect.
 
+Each proof writes a markdown report to `<root>/work/reports`: every check with
+its problems, and the snapshots it compares against, one sorted line per file
+and folder with its content hash, its file id as a letter and its link count. A
+failed check prints the lines that differ, and a failed proof prints the command
+that repeats it.
+
 ### Layout
 
 `fake-skyrimse.mjs` runs the commands listed in `commands.mjs`: `setup/` builds and

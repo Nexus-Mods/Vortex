@@ -3,6 +3,7 @@
 import * as path from "node:path";
 
 import { connect } from "./cdp.mjs";
+import { fileNameStampOf } from "./context.mjs";
 import { applyThroughDevHandle, hasApplyDevHandle } from "./renderer.mjs";
 
 /** A session on a running Vortex that has the Apply dev handle. */
@@ -27,10 +28,9 @@ export async function applyProfile(session, context, { profileId, fault, storage
     ...(storage ?? {
       journalFile,
       keptFolder,
-      // named so the copies sort by when their run started
       journalCopyFile: path.join(
         journalsFolder,
-        `${new Date().toISOString().replaceAll(":", "-")}_${profileId}.ndjson`,
+        `${fileNameStampOf(new Date())}_${profileId}.ndjson`,
       ),
     }),
     fault,

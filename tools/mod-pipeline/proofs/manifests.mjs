@@ -1,11 +1,13 @@
 import { applyProfileExpectingApplied, connectToApplyHandle } from "../lib/apply.mjs";
 import { check, endProof } from "../lib/checks.mjs";
+import { addFoldedToReport } from "../lib/report.mjs";
 import {
   deployedEntriesIn,
+  describeSnapshot,
   differencesBetween,
-  folderDifferences,
   manifestSnapshot,
-  snapshotAll,
+  snapshotLines,
+  takeSnapshot,
 } from "../lib/snapshot.mjs";
 import { PROFILE_EDGE_CASES, PROFILE_OTHER } from "../scenarios/skyrimse-edge-cases.mjs";
 
@@ -17,7 +19,15 @@ export async function manifests(context) {
   const session = await connectToApplyHandle(context);
   try {
     const fromTodaysDeploy = await manifestSnapshot(context);
-    const entriesFromTodaysDeploy = (await snapshotAll(context)).map(deployedEntriesIn);
+    const entriesFromTodaysDeploy = deployedEntriesIn(await takeSnapshot(context));
+    await addFoldedToReport(
+      "the disk today's deployment left",
+      snapshotLines(entriesFromTodaysDeploy),
+    );
+    await addFoldedToReport(
+      "the manifests today's deployment saved",
+      snapshotLines(fromTodaysDeploy),
+    );
     const applyTo = (profileId) => applyProfileExpectingApplied(session, context, profileId);
     await check(`Apply deploys "${PROFILE_OTHER}"`, () => applyTo(PROFILE_OTHER));
     // a run that saves nothing leaves today's manifests in place, so the later checks prove nothing
@@ -28,17 +38,16 @@ export async function manifests(context) {
     });
     await check(`Apply deploys "${PROFILE_EDGE_CASES}" again`, () => applyTo(PROFILE_EDGE_CASES));
     const fromApply = await manifestSnapshot(context);
-    const entriesFromApply = (await snapshotAll(context)).map(deployedEntriesIn);
+    const entriesFromApply = deployedEntriesIn(await takeSnapshot(context));
     await check("its manifests are the ones today's deployment saved", () =>
       differencesBetween(fromTodaysDeploy, fromApply),
     );
     await check("its files and folders are the ones today's deployment left", () =>
-      folderDifferences(context, entriesFromTodaysDeploy, entriesFromApply),
+      differencesBetween(entriesFromTodaysDeploy, entriesFromApply),
     );
-    const [gameEntries] = entriesFromApply;
-    endProof(
-      `manifests proven: Apply left the ${gameEntries.size} game folder entries and saved the ` +
-        `${fromApply.size} manifest entries today's deployment did`,
+    await endProof(
+      `manifests proven: Apply left the ${describeSnapshot(context, entriesFromApply)} and saved ` +
+        `the ${fromApply.size} manifest entries today's deployment did`,
     );
   } finally {
     session.close();

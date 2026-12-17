@@ -1,7 +1,4 @@
-import { existsSync } from "node:fs";
-import * as path from "node:path";
-
-import { MARKER } from "./context.mjs";
+import { isSetUp } from "./context.mjs";
 import { keptJournals } from "./journal.mjs";
 import { vortexAnswers } from "./vortex.mjs";
 
@@ -9,7 +6,7 @@ import { vortexAnswers } from "./vortex.mjs";
 export const setupStatus = async (context) => ({
   root: context.root,
   port: context.port,
-  isSetUp: existsSync(path.join(context.root, MARKER)),
+  isSetUp: isSetUp(context.root),
   vortexAnswers: await vortexAnswers(context.port),
   journalCount: (await keptJournals(context)).length,
 });

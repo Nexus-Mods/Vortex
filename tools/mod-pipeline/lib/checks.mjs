@@ -1,44 +1,56 @@
-/** A proof's checks: printed, and sent to a front end that started the tool with a process channel. */
+/** A proof's checks: printed, added to its report, and sent to a front end. */
+
+import { tellFrontEnd } from "./frontEnd.mjs";
+import { addToReport, fenced, hasReport } from "./report.mjs";
 
 const CheckState = { Running: "running", Passed: "passed", Failed: "failed" };
 
-/** Sends a check's state to a front end that started this script with a process channel. */
-const tellFrontEnd = (name, state, problems = []) =>
-  new Promise((resolve) => {
-    if (process.send === undefined) {
-      resolve();
-    } else {
-      process.send({ type: "check", name, state, problems }, () => resolve());
-    }
-  });
+/** How many of a check's problems are printed; its report and the front end get them all. */
+const PRINTED_PROBLEMS = 40;
+
+const tellCheck = (name, state, problems = []) =>
+  tellFrontEnd({ type: "check", name, state, problems });
+
+/** Prints a check's outcome, adds it to the report and tells the front end. */
+async function reportCheck(name, problems) {
+  const passed = problems.length === 0;
+  const mark = passed ? "✓" : "✗";
+  console.log(`${mark} ${name}`);
+  for (const problem of problems.slice(0, PRINTED_PROBLEMS)) {
+    console.log(`    ${problem}`);
+  }
+  if (problems.length > PRINTED_PROBLEMS) {
+    console.log(
+      `    and ${problems.length - PRINTED_PROBLEMS} more` + (hasReport() ? " in the report" : ""),
+    );
+  }
+  await addToReport(`## ${mark} ${name}` + (passed ? "" : `\n\n${fenced(problems)}`));
+  await tellCheck(name, passed ? CheckState.Passed : CheckState.Failed, problems);
+}
 
 let failedChecks = 0;
 
 /** Runs one check of a proof; problems `run` returns fail it, an error it throws ends the proof. */
 export async function check(name, run) {
-  await tellFrontEnd(name, CheckState.Running);
+  await tellCheck(name, CheckState.Running);
   let problems;
   try {
     problems = (await run()) ?? [];
   } catch (err) {
-    console.log(`✗ ${name}`);
-    await tellFrontEnd(name, CheckState.Failed, [err instanceof Error ? err.message : String(err)]);
+    await reportCheck(name, [err instanceof Error ? err.message : String(err)]);
     throw err;
   }
   if (problems.length > 0) {
     failedChecks += 1;
   }
-  console.log(`${problems.length === 0 ? "✓" : "✗"} ${name}`);
-  for (const problem of problems) {
-    console.log(`    ${problem}`);
-  }
-  await tellFrontEnd(name, problems.length === 0 ? CheckState.Passed : CheckState.Failed, problems);
+  await reportCheck(name, problems);
 }
 
 /** Ends a proof: prints what it proved, or fails when a check did. */
-export function endProof(proven) {
+export async function endProof(proven) {
   if (failedChecks > 0) {
     throw new Error(`${failedChecks} ${failedChecks === 1 ? "check" : "checks"} failed`);
   }
   console.log(proven);
+  await addToReport(proven);
 }

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,13 @@ import { GAME_ID } from "../scenarios/skyrimse-edge-cases.mjs";
 /** Marks a folder as made by this tool, so the tool may delete it. */
 export const MARKER = ".vortex-fake-skyrimse";
 
-const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+/** Whether this tool made the setup at `root`. */
+export const isSetUp = (root) => existsSync(path.join(root, MARKER));
+
+/** `date` for the start of a file name, so the files sort by when they were made. */
+export const fileNameStampOf = (date) => date.toISOString().replaceAll(":", "-");
+
+export const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 /** The Electron app dev Vortex starts from. */
 export const mainPath = path.join(repoRoot, "src", "main");
 

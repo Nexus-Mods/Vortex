@@ -6,7 +6,13 @@ import { applyProfile, connectToApplyHandle, reportOf } from "../lib/apply.mjs";
 import { check, endProof } from "../lib/checks.mjs";
 import { seedCount } from "../lib/log.mjs";
 import { planThroughDevHandle } from "../lib/renderer.mjs";
-import { describeSnapshots, folderDifferences, snapshotAll } from "../lib/snapshot.mjs";
+import { addFoldedToReport } from "../lib/report.mjs";
+import {
+  describeSnapshot,
+  differencesBetween,
+  snapshotLines,
+  takeSnapshot,
+} from "../lib/snapshot.mjs";
 import { PROFILE_OTHER } from "../scenarios/skyrimse-edge-cases.mjs";
 
 const FAULT_CALLS = ["createLink", "delete", "move"];
@@ -30,7 +36,8 @@ export async function rollback(context) {
 
   const session = await connectToApplyHandle(context);
   try {
-    const before = await snapshotAll(context);
+    const before = await takeSnapshot(context);
+    await addFoldedToReport("the disk before the run", snapshotLines(before));
     let operations;
     await check(`Apply rolls back a run of "${profileId}" whose ${fault.call} fails`, async () => {
       const outcome = await applyProfile(session, context, { profileId, fault });
@@ -53,9 +60,9 @@ export async function rollback(context) {
         : [];
     });
 
-    const after = await snapshotAll(context);
-    await check(`the ${describeSnapshots(context, after)} are as they were`, () =>
-      folderDifferences(context, before, after),
+    const after = await takeSnapshot(context);
+    await check(`the ${describeSnapshot(context, after)} are as they were`, () =>
+      differencesBetween(before, after),
     );
     await check("no journal or set-aside file is left", async () => [
       ...(existsSync(journalFile) ? [`the journal is still there: ${journalFile}`] : []),
@@ -81,5 +88,7 @@ export async function rollback(context) {
   } finally {
     session.close();
   }
-  endProof("rollback proven: the disk is as it was, nothing is left behind, the plan is the same");
+  await endProof(
+    "rollback proven: the disk is as it was, nothing is left behind, the plan is the same",
+  );
 }
