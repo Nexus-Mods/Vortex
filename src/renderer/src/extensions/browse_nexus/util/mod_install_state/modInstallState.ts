@@ -94,9 +94,10 @@ export const downloadKey = (
   return domain ? modKey(domain, Number(ids.modId)) : undefined;
 };
 
-/** The game a mod was downloaded for; the active game's where that's empty or a legacy array. */
+/** The game a mod was downloaded for, a legacy array's first; the active game's where that's empty. */
 export const modDownloadGame = (mod: IMod, gameId: VortexGameId): VortexGameId => {
-  const downloadGame: unknown = mod.attributes?.downloadGame;
+  const stored: unknown = mod.attributes?.downloadGame;
+  const [downloadGame]: unknown[] = Array.isArray(stored) ? stored : [stored];
 
   return typeof downloadGame === "string" && downloadGame !== ""
     ? VortexGameId(downloadGame)

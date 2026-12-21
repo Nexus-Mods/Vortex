@@ -344,8 +344,16 @@ describe("modInstallState with a malformed mod", () => {
     expect(stateOf({ skyui })).toEqual({ kind: "installed", mod: skyui, installedCount: 1 });
   });
 
-  it("takes a legacy array download game as the active game's", () => {
+  it("takes a legacy array download game's first game", () => {
     const skyui = mod("skyui", { downloadGame: [GAME] });
+    const fromSkyrim = mod("fromSkyrim", { downloadGame: ["skyrimse"] });
+
+    expect(stateOf({ skyui })).toEqual({ kind: "installed", mod: skyui, installedCount: 1 });
+    expect(stateOf({ fromSkyrim })).toEqual({ kind: "none" });
+  });
+
+  it("takes a legacy array with an empty first game as the active game's", () => {
+    const skyui = mod("skyui", { downloadGame: [""] });
 
     expect(stateOf({ skyui })).toEqual({ kind: "installed", mod: skyui, installedCount: 1 });
   });
