@@ -232,10 +232,6 @@
         /* A selected row's lighter tint needs its muted text a little stronger to hold AA. */
         &[data-muted][aria-selected="true"] > .nxm-table-cell:not([data-sticky="end"]) {
             opacity: 0.7;
-
-            .nxm-image {
-                opacity: 0.4;
-            }
         }
     }
 
