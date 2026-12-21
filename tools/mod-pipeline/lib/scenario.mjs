@@ -31,7 +31,27 @@ async function write(filePath, content) {
   await writeFile(filePath, content);
 }
 
-/** The mods to stage: the scenario's, a bulk mod with --files, only one with --mod. */
+/**
+ * `count` mods for runs at scale, each with a file of its own; each pair shares one more file, the
+ * second set to load after the first, so a plan has conflicts to resolve.
+ */
+function scaleMods(count) {
+  const idOf = (index) => `scale-${String(index).padStart(5, "0")}`;
+  return Array.from({ length: count }, (_, index) => {
+    const isSecond = index % 2 === 1;
+    const hasPair = isSecond || index + 1 < count;
+    const files = { [`scale/${String(index % 100).padStart(2, "0")}/mod-${index}.txt`]: null };
+    if (hasPair) {
+      files[`scale/shared/pair-${Math.floor(index / 2)}.txt`] = null;
+    }
+    return { id: idOf(index), after: isSecond ? idOf(index - 1) : undefined, files };
+  });
+}
+
+/**
+ * The mods to stage: the scenario's, a bulk mod with --files, scale mods with --mods, only one with
+ * --mod.
+ */
 export function stagedMods(context) {
   const mods = modsOf(context);
   const bulkFiles = Number(context.option("files", "0"));
@@ -42,6 +62,7 @@ export function stagedMods(context) {
     }
     mods.push({ id: "bulk", files });
   }
+  mods.push(...scaleMods(Number(context.option("mods", "0"))));
   const onlyId = context.option("mod");
   if (onlyId === undefined) {
     return mods;
@@ -184,8 +205,11 @@ export async function registerWith(session, { gamePath, stagingPath }, mods, { i
     profiles: PROFILES.map(profileOf),
   });
 
-  const result = await waitFor("the Edge cases profile to activate", () =>
-    session.evaluate(activeProfile, PROFILE_EDGE_CASES),
+  // activating deploys the profile, which takes about 10 ms a mod at scale
+  const result = await waitFor(
+    "the Edge cases profile to activate",
+    () => session.evaluate(activeProfile, PROFILE_EDGE_CASES),
+    Math.max(120_000, mods.length * 30),
   );
   if (result.dialog !== undefined) {
     throw new Error(`Vortex is showing a dialog: "${result.dialog}"; answer it in the window`);

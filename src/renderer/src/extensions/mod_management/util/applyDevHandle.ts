@@ -42,6 +42,8 @@ interface DevApplyRequest {
    * Vortex part-way through it; the call then never returns.
    */
   holdAfterJournalLines?: number;
+  /** Leaves the planned operations out of the outcome, which at scale take long to send. */
+  omitOperations?: boolean;
 }
 
 /** A step that failed, as a tool sees it. */
@@ -161,6 +163,7 @@ export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrc
       journalCopyFile,
       fault,
       holdAfterJournalLines,
+      omitOperations,
     }) => {
       const profileId = VortexProfileId(rawProfileId);
       const state = api.getState();
@@ -190,7 +193,7 @@ export function exposeApplyDevHandle(api: IExtensionApi, orchestrator: DeployOrc
         },
         VortexDeploymentMethodId(activatorId),
       );
-      return devOutcomeOf(devOperationsOf(planned.plan), result);
+      return devOutcomeOf(omitOperations === true ? [] : devOperationsOf(planned.plan), result);
     },
   };
 }

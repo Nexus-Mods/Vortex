@@ -62,11 +62,28 @@ export const backupPathOf = (destinationPath: string) => destinationPath + BACKU
 const elapsedMsSince = (startedAt: Temporal.Instant) =>
   Temporal.Now.instant().since(startedAt).total("milliseconds");
 
+/**
+ * Marks `stage`'s span from `start` on the performance timeline, where profilers and dev tools read
+ * it; gives its length in milliseconds.
+ */
+const markStage = (stage: PlannerStage, start: number) =>
+  performance.measure(`planner:${stage}`, { start, end: performance.now() }).duration;
+
 /** What `run` returns, and how long it took. */
 export async function timed<T>(run: () => Promise<T>): Promise<{ result: T; ms: number }> {
   const startedAt = Temporal.Now.instant();
   const result = await run();
   return { result, ms: elapsedMsSince(startedAt) };
+}
+
+/** What `run` returns, and how long it took, marked on the performance timeline as `stage`. */
+export async function timedStage<T>(
+  stage: PlannerStage,
+  run: () => Promise<T>,
+): Promise<{ result: T; ms: number }> {
+  const start = performance.now();
+  const result = await run();
+  return { result, ms: markStage(stage, start) };
 }
 
 /** The stage a plan run got to, the first of its stages to fail, and how long each one took. */
@@ -89,17 +106,20 @@ export class PlanRunStages {
     return this.#msByStage.get(stage) ?? null;
   }
 
-  /** Runs `work` as `stage`, timing it; the stage fails the run when it fails first. */
+  /**
+   * Runs `work` as `stage`, timing it and marking it on the performance timeline; the stage fails
+   * the run when it fails first.
+   */
   public async run<T>(stage: PlannerStage, work: () => T | Promise<T>): Promise<T> {
     this.#reached = stage;
-    const startedAt = Temporal.Now.instant();
+    const start = performance.now();
     try {
       return await work();
     } catch (err) {
       this.#failed ??= stage;
       throw err;
     } finally {
-      this.#msByStage.set(stage, elapsedMsSince(startedAt));
+      this.#msByStage.set(stage, markStage(stage, start));
     }
   }
 }

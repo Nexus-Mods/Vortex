@@ -25,7 +25,20 @@ export async function connect(port, timeoutMs) {
     },
     timeoutMs,
   );
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  return sessionOn(page.webSocketDebuggerUrl);
+}
+
+/** A session on the Vortex as a whole, for commands such as SystemInfo's. */
+export async function connectToBrowser(port) {
+  const { webSocketDebuggerUrl } = await (
+    await fetch(`http://127.0.0.1:${port}/json/version`)
+  ).json();
+  return sessionOn(webSocketDebuggerUrl);
+}
+
+/** A CDP session on the target at `webSocketDebuggerUrl`. */
+async function sessionOn(webSocketDebuggerUrl) {
+  const socket = new WebSocket(webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
     socket.addEventListener("open", resolve, { once: true });
     socket.addEventListener("error", reject, { once: true });
@@ -46,29 +59,31 @@ export async function connect(port, timeoutMs) {
     }
     pending.clear();
   });
-  /** Runs `func`, which must be self-contained, in the renderer with `arg` as JSON. */
-  const evaluate = async (func, arg) => {
+  /** Sends a CDP command to the page and gives its result. */
+  const send = async (method, params = {}) => {
     if (closed) {
       throw new Error("Vortex closed");
     }
     const id = ++lastId;
     const reply = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
-    socket.send(
-      JSON.stringify({
-        id,
-        method: "Runtime.evaluate",
-        params: {
-          expression: `(${func.toString()})(${JSON.stringify(arg ?? null)})`,
-          awaitPromise: true,
-          returnByValue: true,
-        },
-      }),
-    );
+    socket.send(JSON.stringify({ id, method, params }));
     const { result, error } = await reply;
-    if (error !== undefined || result.exceptionDetails !== undefined) {
-      throw new Error(JSON.stringify(error ?? result.exceptionDetails.exception?.description));
+    if (error !== undefined) {
+      throw new Error(JSON.stringify(error));
+    }
+    return result;
+  };
+  /** Runs `func`, which must be self-contained, in the renderer with `arg` as JSON. */
+  const evaluate = async (func, arg) => {
+    const result = await send("Runtime.evaluate", {
+      expression: `(${func.toString()})(${JSON.stringify(arg ?? null)})`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (result.exceptionDetails !== undefined) {
+      throw new Error(JSON.stringify(result.exceptionDetails.exception?.description));
     }
     return result.result.value;
   };
-  return { evaluate, close: () => socket.close() };
+  return { evaluate, send, close: () => socket.close() };
 }

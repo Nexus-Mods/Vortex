@@ -111,6 +111,16 @@ export function planThroughDevHandle(profileId) {
   return window.__vortexApplyDevHandle.plan(profileId);
 }
 
+export function takePlannerMeasures() {
+  const measures = performance
+    .getEntriesByType("measure")
+    .filter(({ name }) => name.startsWith("planner:"));
+  for (const name of new Set(measures.map((measure) => measure.name))) {
+    performance.clearMeasures(name);
+  }
+  return measures.map(({ name, duration }) => ({ name, duration }));
+}
+
 export function overrideFlagThroughDevHandle({ name, on }) {
   return window.__vortexFlagsDevHandle.overrideFlag(name, on);
 }
