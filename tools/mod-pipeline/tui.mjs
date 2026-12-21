@@ -17,20 +17,15 @@ import { fileURLToPath } from "node:url";
 import { Box, Text, render, useApp, useInput, useStdin, useStdout } from "ink";
 import { createElement as h, useEffect, useRef, useState } from "react";
 
-import { describeJournal, keptJournals, status as readStatus } from "./fake-skyrimse.mjs";
+import { ACTIONS } from "./commands.mjs";
+import { contextFrom } from "./lib/context.mjs";
+import { describeJournal, keptJournals } from "./lib/journal.mjs";
+import { setupStatus } from "./lib/status.mjs";
 
 const toolPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-skyrimse.mjs");
 const passedOptions = process.argv.slice(2);
-
-const ACTIONS = [
-  { key: "s", label: "set up fresh and start Vortex", args: ["setup"] },
-  { key: "b", label: "set up fresh with 5,000 bulk files", args: ["setup", "--files", "5000"] },
-  { key: "t", label: "tamper with the deployed files", args: ["tamper"] },
-  { key: "r", label: "prove a rollback", args: ["rollback"] },
-  { key: "m", label: "prove the manifests", args: ["manifests"] },
-  { key: "k", label: "prove a killed run recovers", args: ["resume"] },
-  { key: "x", label: "delete the setup", args: ["setup", "--reset"] },
-];
+const context = contextFrom(passedOptions);
+const readStatus = () => setupStatus(context);
 
 const STATUS_EVERY_MS = 2000;
 const LOG_LINES_KEPT = 500;
@@ -204,7 +199,7 @@ function Journals({ rows, onClose }) {
 
   useEffect(() => {
     let isCurrent = true;
-    void keptJournals().then(
+    void keptJournals(context).then(
       (found) => {
         if (isCurrent) {
           setJournalFiles(found);
@@ -223,7 +218,7 @@ function Journals({ rows, onClose }) {
       return undefined;
     }
     let isCurrent = true;
-    void describeJournal(shownFile).then(
+    void describeJournal(context, shownFile).then(
       (described) => isCurrent && setJournal(described),
       (err) => isCurrent && setJournal({ file: shownFile, error: err.message }),
     );
