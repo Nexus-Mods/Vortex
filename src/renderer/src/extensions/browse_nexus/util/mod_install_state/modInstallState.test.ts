@@ -336,3 +336,23 @@ describe("modInstallState with a malformed download", () => {
     expect(stateOf({}, { dl: gameless })).toEqual({ kind: "none" });
   });
 });
+
+describe("modInstallState with a malformed mod", () => {
+  it("takes an empty download game as the active game's", () => {
+    const skyui = mod("skyui", { downloadGame: "" });
+
+    expect(stateOf({ skyui })).toEqual({ kind: "installed", mod: skyui, installedCount: 1 });
+  });
+
+  it("takes a legacy array download game as the active game's", () => {
+    const skyui = mod("skyui", { downloadGame: [GAME] });
+
+    expect(stateOf({ skyui })).toEqual({ kind: "installed", mod: skyui, installedCount: 1 });
+  });
+
+  it("passes over a mod from elsewhere with an empty download game", () => {
+    const local = mod("local", { source: undefined, downloadGame: "" });
+
+    expect(stateOf({ local })).toEqual({ kind: "none" });
+  });
+});

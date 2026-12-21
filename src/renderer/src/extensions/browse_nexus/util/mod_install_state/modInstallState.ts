@@ -94,6 +94,15 @@ export const downloadKey = (
   return domain ? modKey(domain, Number(ids.modId)) : undefined;
 };
 
+/** The game a mod was downloaded for; the active game's where that's empty or a legacy array. */
+export const modDownloadGame = (mod: IMod, gameId: VortexGameId): VortexGameId => {
+  const downloadGame: unknown = mod.attributes?.downloadGame;
+
+  return typeof downloadGame === "string" && downloadGame !== ""
+    ? VortexGameId(downloadGame)
+    : gameId;
+};
+
 /**
  * The Nexus Mods mod an installed mod is, by its Nexus ids and the game it was downloaded for;
  * none for one from elsewhere.
@@ -103,9 +112,13 @@ export const nexusModKey = (
   gameId: VortexGameId,
   domainOf: IModInstallSources["domainOf"],
 ) => {
-  const domain = domainOf(VortexGameId(mod.attributes?.downloadGame ?? gameId));
+  if (mod.attributes?.source !== "nexus") {
+    return undefined;
+  }
 
-  if (mod.attributes?.source !== "nexus" || !domain) {
+  const domain = domainOf(modDownloadGame(mod, gameId));
+
+  if (!domain) {
     return undefined;
   }
 
