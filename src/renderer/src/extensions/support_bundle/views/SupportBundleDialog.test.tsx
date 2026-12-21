@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH } from "@vortex/shared";
 import { UserCanceled } from "@vortex/shared/errors";
 import type { ISupportBundleSendInput, ISupportBundleSendResult } from "@vortex/shared/ipc";
 import React from "react";
@@ -362,6 +363,18 @@ describe("SupportBundleDialog with upload available", () => {
     expect(message).toBeDisabled();
     expect(message).toHaveAccessibleDescription();
     expect(send).toBeDisabled();
+  });
+
+  it("stops the description at the length limit", async () => {
+    await renderUploadDialog();
+
+    const message = screen.getByTestId("support-bundle-message");
+    expect(message).toHaveAttribute("maxLength", String(SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH));
+
+    await userEvent.click(message);
+    await userEvent.paste("x".repeat(SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH + 20));
+
+    expect(message).toHaveValue("x".repeat(SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH));
   });
 
   it("gives a logged-in user no login hint", async () => {

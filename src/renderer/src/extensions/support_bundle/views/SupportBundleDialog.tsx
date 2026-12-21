@@ -1,3 +1,4 @@
+import { SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH } from "@vortex/shared";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -106,6 +107,7 @@ export const SupportBundleDialog = ({ visible, onHide }: ISupportBundleDialogPro
               fieldClassName="mt-4"
               hints={isLoggedOut ? t("dialog::loginToSend") : undefined}
               label={t("dialog::whatHappened")}
+              maxLength={SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH}
               placeholder={t("dialog::whatHappenedPlaceholder")}
               rows={4}
               value={message}

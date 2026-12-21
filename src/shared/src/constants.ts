@@ -13,3 +13,6 @@ export const FOLDER_TAG_NAME: string = "__folder_managed_by_vortex";
 export const FOLDER_TAG_NAME_HIDDEN: string = `.${FOLDER_TAG_NAME}`;
 /** The folder marker's name in early Vortex versions. */
 export const OLD_FOLDER_TAG_NAME: string = "__delete_if_empty";
+
+/** The longest description a user can send with a support bundle, in characters. */
+export const SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH: number = 300;

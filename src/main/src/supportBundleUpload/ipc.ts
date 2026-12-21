@@ -4,7 +4,7 @@
  */
 import path from "node:path";
 
-import { VortexError } from "@vortex/shared";
+import { SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH, VortexError } from "@vortex/shared";
 
 import { getVortexPath } from "../getVortexPath";
 import { betterIpcMain } from "../ipc";
@@ -40,6 +40,13 @@ export function initSupportBundleUploadIpc(): void {
         kind: "data-invalid",
         field: "message",
       });
+    }
+    // The dialog already stops typing at the limit; this catches anything that bypasses it.
+    if (input.message.length > SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH) {
+      throw new VortexError(
+        `A support bundle description can be at most ${SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH} characters`,
+        { kind: "data-invalid", field: "message" },
+      );
     }
     if (
       input.nexusUsername === "" ||

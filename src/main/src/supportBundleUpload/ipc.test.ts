@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { VortexError } from "@vortex/shared";
+import { SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH, VortexError } from "@vortex/shared";
 import type { ISupportBundleSendInput } from "@vortex/shared/ipc";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -91,6 +91,21 @@ describe("support-bundle:send", () => {
       kind: "data-invalid",
       field: "message",
     });
+  });
+
+  it("refuses a description over the length limit", async () => {
+    const message = "x".repeat(SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH + 1);
+    expect(await refusal({ ...validInput(), message })).toMatchObject({
+      kind: "data-invalid",
+      field: "message",
+    });
+  });
+
+  it("sends a description exactly at the length limit", async () => {
+    const message = "x".repeat(SUPPORT_BUNDLE_MESSAGE_MAX_LENGTH);
+    await send({ ...validInput(), message });
+
+    expect(sendMock).toHaveBeenCalledWith({ ...validInput(), message, archivePath: ARCHIVE_PATH });
   });
 
   it("refuses an empty username", async () => {
