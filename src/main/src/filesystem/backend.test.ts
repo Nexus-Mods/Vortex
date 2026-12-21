@@ -128,13 +128,21 @@ describe("NodeFileSystemBackendImpl.enumerateDirectory", () => {
 
   it("hands out the entries before one whose status can't be read, then rejects", async () => {
     await Promise.all(["a", "b", "c"].map((name) => nodeFs.writeFile(join(root, name), name)));
-    unreadablePaths.add(join(root, "b"));
+    const unreadable = join(root, "b");
+    unreadablePaths.add(unreadable);
+    // the listing order is the file system's, so the unreadable entry may come anywhere in it
+    const listedPaths = await Array.fromAsync(await backend.enumerateDirectory(root));
+    const before = listedPaths.slice(0, listedPaths.indexOf(unreadable));
     const iterator = await backend.enumerateDirectory(root, { includeStatus: true });
 
-    const first = await iterator.next();
+    const handedOut: string[] = [];
+    for (const _entry of before) {
+      const result = await iterator.next();
+      assert(result.done !== true);
+      handedOut.push(result.value[0]);
+    }
 
-    assert(first.done !== true);
-    expect(first.value[0]).toBe(join(root, "a"));
+    expect(handedOut).toEqual(before);
     await expect(iterator.next()).rejects.toThrow("permission denied");
     await iterator.return?.(undefined);
   });
