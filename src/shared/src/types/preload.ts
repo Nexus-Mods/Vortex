@@ -36,7 +36,7 @@ import type {
 } from "./ipc";
 import type { Level } from "./logging";
 import type { PersistedHive, PersistedState } from "./state";
-import type { SupportBundleSendInput, SupportBundleSendResult } from "./supportBundle";
+import type { ISupportBundleSendInput, ISupportBundleSendResult } from "./supportBundle";
 
 /** Globals exposed by the preload script to the renderer */
 export interface PreloadWindow {
@@ -117,7 +117,7 @@ export interface Api {
   gameFolderCheck: IGameFolderCheckApi;
 
   /** Support bundle upload, run in main */
-  supportBundle: SupportBundleApi;
+  supportBundle: ISupportBundleApi;
 
   /** Diagnostic APIs */
   diag: Diag;
@@ -549,12 +549,12 @@ export interface HashApi {
   compute(algorithm: HashAlgorithm, filePath: string): Promise<{ hash: string; numBytes: number }>;
 }
 
-export interface SupportBundleApi {
+export interface ISupportBundleApi {
   /** Whether this build can upload support bundles. False in stable builds. */
   isUploadAvailable(): Promise<boolean>;
 
   /** Uploads one bundle with the user's description. Rejects if the upload was not accepted. */
-  send(input: SupportBundleSendInput): Promise<SupportBundleSendResult>;
+  send(input: ISupportBundleSendInput): Promise<ISupportBundleSendResult>;
 }
 
 export interface IGameFolderCheckApi {

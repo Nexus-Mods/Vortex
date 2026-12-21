@@ -30,7 +30,7 @@ import type { IGameFolderCheckInput, GameFolderCheckResult } from "./gameFolderC
 import type { VortexGameId } from "./ids";
 import type { Level } from "./logging";
 import type { PersistedHive, PersistedState } from "./state";
-import type { SupportBundleSendInput, SupportBundleSendResult } from "./supportBundle";
+import type { ISupportBundleSendInput, ISupportBundleSendResult } from "./supportBundle";
 
 export type * from "./gameFolderCheck";
 export type * from "./supportBundle";
@@ -412,7 +412,7 @@ export interface InvokeChannels {
   // Support bundle upload: whether this build can upload at all (dev and beta builds only)
   "support-bundle:upload-available": () => Promise<boolean>;
   // Support bundle upload: send one bundle with the user's description, resolve with its report ID
-  "support-bundle:send": (input: SupportBundleSendInput) => Promise<SupportBundleSendResult>;
+  "support-bundle:send": (input: ISupportBundleSendInput) => Promise<ISupportBundleSendResult>;
 
   // Updater: the renderer polls this (pull, like downloads and uploads). With
   // `since`, the reply also lists every snapshot recorded after that sequence

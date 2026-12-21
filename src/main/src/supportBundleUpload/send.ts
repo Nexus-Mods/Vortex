@@ -4,7 +4,7 @@ import path from "node:path";
 
 import * as Sentry from "@sentry/electron/main";
 import { VortexError } from "@vortex/shared";
-import type { SupportBundleSendInput, SupportBundleSendResult } from "@vortex/shared/ipc";
+import type { ISupportBundleSendInput, ISupportBundleSendResult } from "@vortex/shared/ipc";
 
 import { log } from "../logging";
 
@@ -30,8 +30,8 @@ function createReference(): string {
  * report's reference once Sentry has accepted it.
  */
 export async function sendSupportBundle(
-  input: SupportBundleSendInput,
-): Promise<SupportBundleSendResult> {
+  input: ISupportBundleSendInput,
+): Promise<ISupportBundleSendResult> {
   const client = Sentry.getClient();
   if (client === undefined) {
     throw new VortexError("Sentry is not initialised", { kind: "unknown" });
