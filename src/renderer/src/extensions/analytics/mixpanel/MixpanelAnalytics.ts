@@ -8,12 +8,8 @@ import { analyticsServiceLog } from "../utils/analyticsLog";
 import type { MixpanelEvent } from "./MixpanelEvents";
 
 /**
- * Events fired with consent but before start() has run are held here and sent
- * when it does. The auto-updater fires that early in startup, so without this
- * its events would be lost, not merely late. The queue only covers that
- * startup window: it closes on the first start() or stop(), so nothing from
- * one consent period is ever sent in the next. Events fired without consent
- * are never queued. Bounded; oldest dropped first.
+ * Consented events fired before start() (e.g. by the auto-updater) are held and
+ * sent on start(). Closes on the first start() or stop(); oldest dropped first.
  */
 const MAX_PENDING_EVENTS = 50;
 
@@ -40,18 +36,13 @@ export class MixpanelAnalytics {
     }
   }
 
-  /** Whether tracking is running: consent was given and start() has run since. */
   public isStarted(): boolean {
     return !!this.installId && this.isInitialized;
   }
 
   /**
-   * Starts tracking under the install's analytics id, which becomes mixpanel's
-   * device id and the install_id property. The id is minted when the user
-   * consents and thrown away when they withdraw, so events from before consent
-   * or from an earlier consent period can't be linked to it. While someone is
-   * logged in they're identified by their Nexus user id, the same identity the
-   * website uses, so reports can follow one person across both.
+   * The install id is the device id. Logged-in users are identified by their
+   * Nexus user id, as on the website.
    */
   public start(installId: string, userInfo: IValidateKeyDataV2 | undefined, isProduction: boolean) {
     if (this.isInitialized) {
@@ -75,8 +66,7 @@ export class MixpanelAnalytics {
 
     this.isInitialized = true;
 
-    // Drop whatever identity mixpanel persisted, such as the device id from an
-    // earlier consent period, so nothing from before this consent is merged in.
+    // Drop any identity persisted from an earlier consent period.
     mixpanel.reset();
     this.useInstallIdentity();
 
@@ -155,11 +145,6 @@ export class MixpanelAnalytics {
     return "registered"; // free
   }
 
-  /**
-   * Follows login: identified by the Nexus user id while logged in, anonymous
-   * under the install id otherwise. Does nothing while tracking is off, so a
-   * user id is never sent without consent.
-   */
   public setUser(userInfo: IValidateKeyDataV2 | undefined) {
     if (!this.isStarted()) return;
     mixpanel.register({ user_type: this.getUserType(userInfo) });
@@ -170,11 +155,7 @@ export class MixpanelAnalytics {
     }
   }
 
-  /**
-   * Anonymous identity: the install id as the device id, and no $user_id. Set
-   * directly rather than through identify(), which would make the install id a
-   * user id and so a separate person from the Nexus account.
-   */
+  /** Not identify(): that would make the install id a separate user from the Nexus account. */
   private useInstallIdentity() {
     mixpanel.unregister("$user_id");
     mixpanel.register({ distinct_id: `$device:${this.installId}`, $device_id: this.installId });
@@ -261,15 +242,11 @@ export class MixpanelAnalytics {
 
     if (!this.isStarted()) {
       if (!this.queueOpen) {
-        // Stopped after the startup window; holding it would send it in the
-        // next consent period.
         analyticsServiceLog("mixpanel", "debug", "Event dropped (analytics not started)", {
           eventName: event.eventName,
         });
         return;
       }
-      // Consent given but start() hasn't run yet. start() sends the queue,
-      // stop() drops it.
       this.pending.push(event);
       if (this.pending.length > MAX_PENDING_EVENTS) {
         this.pending.shift();

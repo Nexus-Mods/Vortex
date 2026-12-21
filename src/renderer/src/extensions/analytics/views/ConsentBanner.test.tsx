@@ -8,7 +8,6 @@ import { setAnalytics } from "../actions/analytics.action";
 import { HELP_ARTICLE, PRIVACY_POLICY } from "../constants";
 import { ConsentBanner } from "./ConsentBanner";
 
-/** Only what the banner reads and writes: the install's answer, and somewhere to dispatch. */
 const renderBanner = (enabled: boolean | undefined) => {
   const store = {
     getState: () => ({ settings: { analytics: { enabled } } }),

@@ -12,11 +12,7 @@ import { HELP_ARTICLE, PRIVACY_POLICY } from "../constants";
 
 const isUnanswered = (state: IState): boolean => state.settings.analytics?.enabled === undefined;
 
-/**
- * Asks for analytics consent without getting in the way: a small card that
- * doesn't block the app and stays until the install has an answer. Yes and
- * No carry equal weight, so neither reads as the expected choice.
- */
+/** Non-blocking consent prompt, shown until the install has an answer. Yes and No are equal. */
 export const ConsentBanner: FC = () => {
   const { t } = useTranslation(["common"]);
   const dispatch = useDispatch();

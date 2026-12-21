@@ -1,9 +1,4 @@
-/**
- * Tests for the analytics extension's consent wiring: the tracker reads consent
- * from the store from init onwards, answering Yes on the consent banner still
- * sends app_launched now that the tracker drops unconsented events, and consent
- * belongs to the install rather than the login.
- */
+/** Tests for the analytics extension's consent wiring. */
 import { EventEmitter } from "node:events";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -89,7 +84,6 @@ function makeContext(
     getState: () => state,
     store: {
       getState: () => state,
-      // mirror the settings reducer for the install id the extension mints and forgets
       dispatch: vi.fn((action: { type: string; payload: string | undefined }) => {
         if (action.type === "SET_ANALYTICS_INSTALL_ID") {
           state.settings.analytics.installId = action.payload;
@@ -116,8 +110,6 @@ function makeContext(
     api,
     state,
     runOnce: () => onceCallbacks.forEach((cb) => cb()),
-    // What the store does when the banner or the settings toggle dispatches setAnalytics:
-    // the reducer writes the value, then onStateChange listeners run.
     answerConsent: (answer: boolean) => {
       state.settings.analytics.enabled = answer;
       listeners.get("settings.analytics.enabled")?.(undefined, answer);

@@ -49,8 +49,6 @@ function init(context: IExtensionContext): boolean {
     const modsTableView = () =>
       context.api.getState().settings.mods?.betaTable === true ? "beta" : "classic";
 
-    // Answering the consent banner or flipping the settings toggle. The store already
-    // holds the new value here, so the tracker accepts app_launched.
     const analyticsSettings = ["settings", "analytics", "enabled"];
     context.api.onStateChange(analyticsSettings, (_, newState) => {
       if (newState) {
@@ -60,8 +58,6 @@ function init(context: IExtensionContext): boolean {
       }
     });
 
-    // Consent and the install id belong to the install, so logging in or out only
-    // adds or removes the user_id and membership tier the events carry.
     context.api.onStateChange(["persistent", "nexus", "userInfo"], (_, current) => {
       AnalyticsMixpanel.setUser(current);
     });
@@ -142,7 +138,7 @@ function init(context: IExtensionContext): boolean {
       }
     };
 
-    // Minted at the moment of consent, never before, so no earlier activity can carry it.
+    // Created only on consent.
     function ensureInstallId(): string {
       const existing = getInstallId();
       if (existing !== undefined) {
@@ -195,7 +191,7 @@ function init(context: IExtensionContext): boolean {
       }
     }
 
-    // Forgets the id too, so a later Yes starts a new, unlinked consent period.
+    // Clears the id, so a later Yes starts an unlinked consent period.
     function stopAnalytics() {
       AnalyticsMixpanel.stop();
       if (getInstallId() !== undefined) {
@@ -207,8 +203,6 @@ function init(context: IExtensionContext): boolean {
     if (enabled()) {
       startAnalytics();
     } else {
-      // Not consented (or not asked yet): close the startup queue and make sure no
-      // id outlives consent.
       stopAnalytics();
     }
   });

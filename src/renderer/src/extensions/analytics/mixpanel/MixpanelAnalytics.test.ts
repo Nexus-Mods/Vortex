@@ -6,12 +6,7 @@
  * Also covers is_legacy_ui, which app_launched reports for the session and
  * app_ui_mode_changed reports when the user switches.
  *
- * And the consent gate: no event is queued or sent unless consent is true when
- * it fires, and the queue only covers the startup window before start().
- *
- * And identity: logged in, events go out under the Nexus user id, as the
- * website's do; logged out, anonymously under the install id. Every event
- * carries install_id.
+ * Also the consent gate and identity.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

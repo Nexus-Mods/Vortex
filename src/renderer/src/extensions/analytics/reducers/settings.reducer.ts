@@ -6,7 +6,7 @@ import * as actions from "../actions/analytics.action";
 export interface ISettingsAnalytics {
   // undefined until the user has answered
   enabled?: boolean;
-  // what analytics events are sent under; only exists while enabled is true
+  // only set while enabled is true
   installId?: string;
 }
 
