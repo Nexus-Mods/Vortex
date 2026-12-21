@@ -1,20 +1,23 @@
 import { VortexGameId } from "@vortex/shared";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import { setSpineGameOrder } from "@/extensions/settings_interface/actions/interface";
 import { spineGameOrder } from "@/extensions/settings_interface/selectors";
 
-import { reconcileSpineGameOrder, sortBySavedOrder } from "./gameOrder.util";
+import { moveSpineGame, reconcileSpineGameOrder, sortBySavedOrder } from "./gameOrder.util";
 
 /**
- * The spine's games in the user's order. Keeps the saved order in step with the games shown:
- * new ones go to the bottom, and a game with no profile left is forgotten.
+ * The spine's games in the user's order, and a way to move one. Keeps the saved order in step
+ * with the games shown: new ones go to the bottom, and a game with no profile left is forgotten.
  */
 export function useSpineGameOrder<T extends { id: string }>(
   games: T[],
   profiled: ReadonlySet<VortexGameId>,
-): T[] {
+): {
+  games: T[];
+  moveGame: (gameId: VortexGameId, beforeId: VortexGameId | undefined) => void;
+} {
   const dispatch = useDispatch();
   const saved = useSelector(spineGameOrder);
 
@@ -34,5 +37,18 @@ export function useSpineGameOrder<T extends { id: string }>(
     }
   }, [dispatch, order, saved]);
 
-  return useMemo(() => sortBySavedOrder(games, order), [games, order]);
+  const moveGame = useCallback(
+    (gameId: VortexGameId, beforeId: VortexGameId | undefined) => {
+      const current = order ?? [];
+      const moved = moveSpineGame(current, gameId, beforeId);
+      if (moved !== current) {
+        dispatch(setSpineGameOrder(moved));
+      }
+    },
+    [dispatch, order],
+  );
+
+  const sorted = useMemo(() => sortBySavedOrder(games, order), [games, order]);
+
+  return { games: sorted, moveGame };
 }

@@ -27,3 +27,20 @@ export function sortBySavedOrder<T extends { id: string }>(
     .toSorted((lhs, rhs) => lhs.rank - rhs.rank)
     .map(({ game }) => game);
 }
+
+/** Where a dragged game lands: before the first game whose middle is below the cursor. */
+export function dropSlot(midpoints: number[], cursorY: number): number {
+  return midpoints.filter((midpoint) => midpoint < cursorY).length;
+}
+
+/** Moves a game before another, or to the bottom when there is none. */
+export function moveSpineGame(
+  order: VortexGameId[],
+  gameId: VortexGameId,
+  beforeId: VortexGameId | undefined,
+): VortexGameId[] {
+  const rest = order.filter((id) => id !== gameId);
+  const at = beforeId === undefined ? -1 : rest.indexOf(beforeId);
+  const moved = at === -1 ? [...rest, gameId] : [...rest.slice(0, at), gameId, ...rest.slice(at)];
+  return moved.every((id, index) => id === order[index]) ? order : moved;
+}

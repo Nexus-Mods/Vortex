@@ -1,11 +1,17 @@
 import { VortexGameId } from "@vortex/shared";
 import { describe, expect, it } from "vitest";
 
-import { reconcileSpineGameOrder, sortBySavedOrder } from "./gameOrder.util";
+import {
+  dropSlot,
+  moveSpineGame,
+  reconcileSpineGameOrder,
+  sortBySavedOrder,
+} from "./gameOrder.util";
 
 const a = VortexGameId("a");
 const b = VortexGameId("b");
 const c = VortexGameId("c");
+const hidden = VortexGameId("hidden");
 
 describe("reconcileSpineGameOrder", () => {
   it("seeds the order with the games shown today when nothing is saved", () => {
@@ -38,5 +44,40 @@ describe("sortBySavedOrder", () => {
   it("shows games in the saved order, with unsaved ones after in their own order", () => {
     const games = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
     expect(sortBySavedOrder(games, [c, a]).map((game) => game.id)).toEqual(["c", "a", "b", "d"]);
+  });
+});
+
+describe("dropSlot", () => {
+  const midpoints = [24, 84, 144];
+
+  it("drops above the first game when the cursor is above its middle", () => {
+    expect(dropSlot(midpoints, 10)).toBe(0);
+  });
+
+  it("drops between the games whose middles the cursor is between", () => {
+    expect(dropSlot(midpoints, 100)).toBe(2);
+  });
+
+  it("drops after the last game when the cursor is below its middle", () => {
+    expect(dropSlot(midpoints, 400)).toBe(3);
+  });
+});
+
+describe("moveSpineGame", () => {
+  it("moves a game before another", () => {
+    expect(moveSpineGame([a, b, c], c, a)).toEqual([c, a, b]);
+  });
+
+  it("moves a game to the bottom", () => {
+    expect(moveSpineGame([a, b, c], a, undefined)).toEqual([b, c, a]);
+  });
+
+  it("keeps hidden games where they are", () => {
+    expect(moveSpineGame([a, hidden, b, c], c, b)).toEqual([a, hidden, c, b]);
+  });
+
+  it("returns the order unchanged when the game is already there", () => {
+    const order = [a, b, c];
+    expect(moveSpineGame(order, a, b)).toBe(order);
   });
 });

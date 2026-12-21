@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { VortexGameId } from "@vortex/shared";
 import React from "react";
+import { DndProvider } from "react-dnd";
+import { HTML5Backend } from "react-dnd-html5-backend";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setSpineGameOrder } from "@/extensions/settings_interface/actions/interface";
@@ -43,7 +45,13 @@ vi.mock("./utils", async (importOriginal) => ({
 vi.mock("./download_button/DownloadButton", () => ({ DownloadButton: () => null }));
 vi.mock("./notifications/Notifications", () => ({ Notifications: () => null }));
 
-import { Spine } from "./Spine";
+import { Spine as SpineView } from "./Spine";
+
+const Spine = () => (
+  <DndProvider backend={HTML5Backend}>
+    <SpineView />
+  </DndProvider>
+);
 
 const manage = (...ids: string[]) => {
   games.known = ids.map((id) => ({ id, name: `Game ${id}` }));

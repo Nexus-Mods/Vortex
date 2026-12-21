@@ -12,12 +12,11 @@ import {
   profiles as profilesSelector,
 } from "../../../util/selectors";
 import { DownloadButton } from "./download_button/DownloadButton";
+import { SpineGameList } from "./game_list/SpineGameList";
 import { useSpineGameOrder } from "./game_order/useSpineGameOrder.hook";
-import { GameButton } from "./GameButton";
 import { Notifications } from "./notifications/Notifications";
 import { SpineButton } from "./SpineButton";
 import { useSpineContext } from "./SpineContext";
-import { formatGameDisplayName, getGameImageUrls } from "./utils";
 
 export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
   const { selection, selectHome, selectGame, selectGlobalPage } = useSpineContext();
@@ -57,7 +56,7 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
     });
   }, [knownGames, discoveredGames, profileGameIds]);
 
-  const orderedGames = useSpineGameOrder(managedGames, profileGameIds);
+  const { games: orderedGames, moveGame } = useSpineGameOrder(managedGames, profileGameIds);
 
   return (
     <TooltipDelayGroup
@@ -80,24 +79,13 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
           ref={scrollRef}
         >
           <div className="flex flex-col gap-y-3 pb-6">
-            {orderedGames.map((game) => {
-              const { cacheKey, sources, preferred } = getGameImageUrls(
-                game,
-                discoveredGames[game.id],
-              );
-              return (
-                <GameButton
-                  cacheKey={cacheKey}
-                  isActive={selection.type === "game" && selection.gameId === game.id}
-                  key={game.id}
-                  preferred={preferred}
-                  sources={sources}
-                  store={discoveredGames[game.id]?.store}
-                  title={formatGameDisplayName(game.name)}
-                  onClick={() => selectGame(VortexGameId(game.id))}
-                />
-              );
-            })}
+            <SpineGameList
+              activeGameId={selection.type === "game" ? VortexGameId(selection.gameId) : undefined}
+              discovered={discoveredGames}
+              games={orderedGames}
+              onMove={moveGame}
+              onSelect={selectGame}
+            />
 
             <SpineButton
               border="hidden"
