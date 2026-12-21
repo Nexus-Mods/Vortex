@@ -1,6 +1,7 @@
 import { VortexGameId } from "@vortex/shared";
 import { describe, it, expect } from "vitest";
 
+import { verify } from "@/reducers/verify";
 import type { ISettingsInterface } from "@/types/IState";
 
 import * as actions from "../actions/interface";
@@ -180,5 +181,36 @@ describe("setLastPage when the page is already remembered", () => {
         actions.setLastPage({ pageId: "Mods", scope: "game" }).payload,
       ),
     ).toBe(state);
+  });
+});
+
+describe("setSpineGameOrder", () => {
+  it("remembers the order of games in the spine", () => {
+    const order = [VortexGameId("stardewvalley"), VortexGameId("skyrim")];
+    const result = settingsReducer.reducers.SET_SPINE_GAME_ORDER(
+      defaults,
+      actions.setSpineGameOrder(order).payload,
+    );
+    expect(result.spineGameOrder).toEqual(order);
+  });
+});
+
+describe("spineGameOrder verifier", () => {
+  const check = (spineGameOrder: unknown) =>
+    verify(
+      "settings.interface",
+      settingsReducer.verifiers,
+      { ...defaults, spineGameOrder },
+      {},
+      () => undefined,
+    );
+
+  it("keeps a saved order of game ids", () => {
+    expect(check(["skyrim", "stardewvalley"]).spineGameOrder).toEqual(["skyrim", "stardewvalley"]);
+  });
+
+  it("drops a saved order that isn't a list of game ids", () => {
+    expect(check("skyrim")).not.toHaveProperty("spineGameOrder");
+    expect(check(["skyrim", 3])).not.toHaveProperty("spineGameOrder");
   });
 });

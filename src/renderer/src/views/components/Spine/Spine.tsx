@@ -12,6 +12,7 @@ import {
   profiles as profilesSelector,
 } from "../../../util/selectors";
 import { DownloadButton } from "./download_button/DownloadButton";
+import { useSpineGameOrder } from "./game_order/useSpineGameOrder.hook";
 import { GameButton } from "./GameButton";
 import { Notifications } from "./notifications/Notifications";
 import { SpineButton } from "./SpineButton";
@@ -35,9 +36,11 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
   );
 
   const profileGameIds = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<VortexGameId>();
     for (const profile of Object.values(allProfiles)) {
-      set.add(profile.gameId);
+      if (profile.gameId) {
+        set.add(VortexGameId(profile.gameId));
+      }
     }
     return set;
   }, [allProfiles]);
@@ -47,10 +50,14 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
     return knownGames.filter((game) => {
       const discovery = discoveredGames[game.id];
       return (
-        profileGameIds.has(game.id) && discovery?.path !== undefined && discovery?.hidden !== true
+        profileGameIds.has(VortexGameId(game.id)) &&
+        discovery?.path !== undefined &&
+        discovery?.hidden !== true
       );
     });
   }, [knownGames, discoveredGames, profileGameIds]);
+
+  const orderedGames = useSpineGameOrder(managedGames, profileGameIds);
 
   return (
     <TooltipDelayGroup
@@ -73,7 +80,7 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
           ref={scrollRef}
         >
           <div className="flex flex-col gap-y-3 pb-6">
-            {managedGames.map((game) => {
+            {orderedGames.map((game) => {
               const { cacheKey, sources, preferred } = getGameImageUrls(
                 game,
                 discoveredGames[game.id],

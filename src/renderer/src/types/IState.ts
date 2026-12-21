@@ -272,6 +272,8 @@ export interface ISettingsInterface {
     /** Each game's own page, from before `game`: read until it's set, kept for older builds. */
     games?: Record<VortexGameId, string>;
   };
+  /** The order the user put the spine's games in. Unset until the spine first shows a game. */
+  spineGameOrder?: VortexGameId[];
 }
 
 export interface ISettingsAutomation {

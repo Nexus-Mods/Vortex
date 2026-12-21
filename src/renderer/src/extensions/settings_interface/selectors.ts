@@ -5,3 +5,6 @@ export const showsGameArt = (state: IState) => state.settings.interface.showGame
 
 /** The last page open on Home and in each game. */
 export const lastPages = (state: IState) => state.settings.interface.lastPages;
+
+/** The order the user put the spine's games in. */
+export const spineGameOrder = (state: IState) => state.settings.interface.spineGameOrder;

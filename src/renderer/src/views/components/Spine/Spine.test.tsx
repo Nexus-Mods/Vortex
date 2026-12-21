@@ -1,8 +1,20 @@
 import { render, screen } from "@testing-library/react";
+import { VortexGameId } from "@vortex/shared";
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { setSpineGameOrder } from "@/extensions/settings_interface/actions/interface";
 
 const spine = vi.hoisted(() => ({ selection: { type: "home" } }));
+const games = vi.hoisted(() => ({
+  known: [] as Array<{ id: string; name: string }>,
+  discovered: {} as Record<string, { path: string }>,
+  profiles: {} as Record<string, { id: string; gameId: string }>,
+}));
+const store = vi.hoisted(() => ({
+  spineGameOrder: undefined as string[] | undefined,
+  dispatch: vi.fn(),
+}));
 
 vi.mock("./SpineContext", () => ({
   useSpineContext: () => ({
@@ -14,19 +26,45 @@ vi.mock("./SpineContext", () => ({
 }));
 vi.mock("../../../util/selectors", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  discovered: () => ({}),
-  knownGames: () => [],
-  profiles: () => ({}),
+  discovered: () => games.discovered,
+  knownGames: () => games.known,
+  profiles: () => games.profiles,
 }));
 vi.mock("react-redux", () => ({
-  useSelector: (selector: (state: unknown) => unknown) => selector({}),
+  useSelector: (selector: (state: unknown) => unknown) =>
+    selector({ settings: { interface: { spineGameOrder: store.spineGameOrder } } }),
+  useDispatch: () => store.dispatch,
+}));
+vi.mock("./utils", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getGameImageUrls: (game: { id: string }) => ({ cacheKey: game.id, sources: [] }),
+  useGameImage: () => ({ src: "", exhausted: true, onError: vi.fn(), onLoad: vi.fn() }),
 }));
 vi.mock("./download_button/DownloadButton", () => ({ DownloadButton: () => null }));
 vi.mock("./notifications/Notifications", () => ({ Notifications: () => null }));
 
 import { Spine } from "./Spine";
 
+const manage = (...ids: string[]) => {
+  games.known = ids.map((id) => ({ id, name: `Game ${id}` }));
+  games.discovered = Object.fromEntries(ids.map((id) => [id, { path: `/games/${id}` }]));
+  games.profiles = Object.fromEntries(
+    ids.map((id) => [`${id}-profile`, { id: `${id}-profile`, gameId: id }]),
+  );
+};
+
+const gameNames = () =>
+  screen
+    .getAllByRole("button", { name: /^Game / })
+    .map((button) => button.getAttribute("aria-label"));
+
 describe("Spine", () => {
+  beforeEach(() => {
+    manage();
+    store.spineGameOrder = undefined;
+    store.dispatch.mockClear();
+  });
+
   it("does not cancel the page zoom, so the spine scales with the rest of the content", () => {
     render(<Spine />);
     expect(screen.getByTestId("spine").style.zoom).toBe("");
@@ -43,5 +81,22 @@ describe("Spine", () => {
     spine.selection = { type: "global-page" };
     render(<Spine />);
     expect(homeSymbol()).toHaveStyle({ fontVariationSettings: '"FILL" 0' });
+  });
+
+  it("shows games in the order the user saved", () => {
+    manage("a", "b", "c");
+    store.spineGameOrder = ["c", "a", "b"];
+    render(<Spine />);
+    expect(gameNames()).toEqual(["Game c", "Game a", "Game b"]);
+    expect(store.dispatch).not.toHaveBeenCalled();
+  });
+
+  it("saves today's order the first time it shows games", () => {
+    manage("a", "b", "c");
+    render(<Spine />);
+    expect(gameNames()).toEqual(["Game a", "Game b", "Game c"]);
+    expect(store.dispatch).toHaveBeenCalledWith(
+      setSpineGameOrder(["a", "b", "c"].map(VortexGameId)),
+    );
   });
 });

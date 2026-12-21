@@ -1,3 +1,4 @@
+import type { VortexGameId } from "@vortex/shared";
 import * as reduxAct from "redux-act";
 
 import safeCreateAction from "../../../actions/safeCreateAction";
@@ -58,6 +59,14 @@ export const setShowGameArt = safeCreateAction("SET_SHOW_GAME_ART", (enabled: bo
  * then the setting is absent and the operating system's preference is followed.
  */
 export const setReduceMotion = safeCreateAction("SET_REDUCE_MOTION", (enabled: boolean) => enabled);
+
+/**
+ * remember the order the user put the spine's games in
+ */
+export const setSpineGameOrder = safeCreateAction(
+  "SET_SPINE_GAME_ORDER",
+  (order: VortexGameId[]) => order,
+);
 
 /** The page to remember, and whether it was on Home or in a game. */
 export interface ILastPage {
