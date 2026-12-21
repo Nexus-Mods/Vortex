@@ -67,7 +67,14 @@ Reference: ${reference}`,
         },
       ],
       captureContext: {
-        user: { id: String(input.nexusUserId), username: input.nexusUsername },
+        // Sentry looks up the sender's location from the connecting IP whenever the event carries
+        // no IP of its own, even with IP collection and storage off. A reserved address has no
+        // location, so nothing is recorded.
+        user: {
+          id: String(input.nexusUserId),
+          username: input.nexusUsername,
+          ip_address: "0.0.0.0",
+        },
         tags: { support_ref: reference },
       },
     },
