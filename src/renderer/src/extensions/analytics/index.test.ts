@@ -1,4 +1,8 @@
-/** Tests for the analytics extension's consent wiring. */
+/**
+ * Tests for the analytics extension's consent wiring: the tracker reads consent
+ * from the store from init onwards, and clicking Yes on the consent banner
+ * still sends app_launched now that the tracker drops unconsented events.
+ */
 import { EventEmitter } from "node:events";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
