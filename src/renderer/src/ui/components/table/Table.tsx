@@ -29,6 +29,7 @@ import {
   columnTracks,
   isResizable,
   keptWidth,
+  type ResizedWidth,
   sharesSpace,
 } from "./table_column_resize/tableColumnResize";
 import { TableGroup } from "./TableGroup";
@@ -48,6 +49,25 @@ import { useTableVirtualizer } from "./useTableVirtualizer.hook";
 const ROW_HEIGHT = 40;
 const GROUP_ROW_HEIGHT = 48;
 const GROUP_ROW_GAP = 4;
+
+/**
+ * A resized column's drawn width; the columns sharing what's left that it holds if it widens;
+ * and those sharing it that were resized before, kept at least that if it narrows.
+ */
+interface ResizeStart {
+  from: number;
+  held: { [columnId: string]: number };
+  floored: { [columnId: string]: number };
+}
+
+/** The other columns' widths in a resize to `width`: held if it's wider, else kept at least. */
+const othersAt = (
+  { from, held, floored }: ResizeStart,
+  width: number,
+): { [columnId: string]: ResizedWidth } =>
+  width > from
+    ? held
+    : Object.fromEntries(Object.entries(floored).map(([id, atLeast]) => [id, { atLeast }]));
 
 const isSelectAll = (event: KeyboardEvent) =>
   // On macOS, Ctrl+A moves to the line's start; select-all is Cmd+A.
@@ -323,7 +343,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     }
   }, [onHeaderOffsetChange, tableRef, toolbarHeight]);
 
-  const template = (widths: { [columnId: string]: number | undefined }) =>
+  const template = (widths: { [columnId: string]: ResizedWidth | undefined }) =>
     [
       "var(--nxm-table-gutter-start)",
       ...columnTracks(columns, (columnId) => widths[columnId], resizes),
@@ -332,43 +352,83 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
 
   const savedTemplate = template(columnWidths ?? {});
 
-  /**
-   * The columns that share what's left, at the width they're drawn at, to hold them there while
-   * another is resized, so it pushes the columns after it along rather than taking their room.
-   * One whose header can't be measured isn't held.
-   */
-  const sharedWidths = (resizedId: string) => {
-    const headers = [
+  const drawnWidth = (columnId: string) =>
+    [
       ...(tableRef.current?.querySelectorAll<HTMLElement>(".nxm-table-header [data-column-id]") ??
         []),
-    ];
+    ]
+      .find((header) => header.dataset.columnId === columnId)
+      ?.getBoundingClientRect().width;
 
-    return Object.fromEntries(
-      columns.flatMap((column) => {
-        if (
-          column.id === resizedId ||
-          !isResizable(column) ||
-          !sharesSpace(column) ||
-          columnWidths?.[column.id] !== undefined
-        ) {
+  /**
+   * Where a resize starts: the resized column's drawn width, and the columns that share what's
+   * left at theirs, held there while it's wider so it pushes the columns after it along rather
+   * than taking their room. While it's narrower they take what it frees, those resized before
+   * once it has freed more than the table overflowed. One whose header can't be measured isn't
+   * held.
+   */
+  const resizeStart = (resizedId: string): ResizeStart => {
+    const sharing = columns.filter(
+      (column) => column.id !== resizedId && isResizable(column) && sharesSpace(column),
+    );
+
+    const held = Object.fromEntries(
+      sharing.flatMap((column) => {
+        if (columnWidths?.[column.id] !== undefined) {
           return [];
         }
 
-        const drawn = headers
-          .find((header) => header.dataset.columnId === column.id)
-          ?.getBoundingClientRect().width;
+        const drawn = drawnWidth(column.id);
         const width = drawn ? keptWidth(column, drawn) : undefined;
         return width === undefined ? [] : [[column.id, width]];
       }),
     );
+
+    const floored = Object.fromEntries(
+      sharing.flatMap((column) => {
+        const saved = columnWidths?.[column.id];
+        return saved === undefined ? [] : [[column.id, saved]];
+      }),
+    );
+
+    return { from: drawnWidth(resizedId) ?? 0, held, floored };
+  };
+
+  /**
+   * The other columns' widths to keep from a resize to `width`: if it narrowed, those kept at
+   * least their width share what's left again once drawn wider than it.
+   */
+  const keptOthers = (
+    start: ResizeStart,
+    resizedId: string,
+    width: number,
+  ): { [columnId: string]: number | undefined } => {
+    const element = tableRef.current;
+    if (width > start.from) {
+      return start.held;
+    }
+    if (!element) {
+      return {};
+    }
+
+    element.style.gridTemplateColumns = template({
+      ...columnWidths,
+      ...othersAt(start, width),
+      [resizedId]: width,
+    });
+    const freed = Object.entries(start.floored).flatMap(([id, saved]) =>
+      (drawnWidth(id) ?? 0) > saved + 0.5 ? [[id, undefined]] : [],
+    );
+    element.style.gridTemplateColumns = savedTemplate;
+    return Object.fromEntries(freed);
   };
 
   // Whether the Escape now held down cleared the selection, so its repeats are the table's too.
   const escapeClearedRef = useRef(false);
 
-  // A drag's widths, with the columns it holds; drawn straight onto the grid as it goes, so the
-  // rows don't render for every move, and kept in one change once it's let go of.
-  const dragWidthsRef = useRef<{ [columnId: string]: number }>(undefined);
+  // Where a drag started; its widths are drawn straight onto the grid as it goes, so the rows
+  // don't render for every move, and kept in one change once it's let go of.
+  const dragStartRef = useRef<ResizeStart>(undefined);
 
   // What the row handlers below read, kept current so the handlers stay the same between
   // renders and an unchanged row isn't drawn again.
@@ -559,21 +619,19 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           onColumnDrag={(columnId, width) => {
             const element = tableRef.current;
             if (width === undefined) {
-              dragWidthsRef.current = undefined;
+              dragStartRef.current = undefined;
               if (element) {
                 element.style.gridTemplateColumns = savedTemplate;
               }
               return;
             }
 
-            dragWidthsRef.current = {
-              ...(dragWidthsRef.current ?? sharedWidths(columnId)),
-              [columnId]: width,
-            };
+            dragStartRef.current ??= resizeStart(columnId);
             if (element) {
               element.style.gridTemplateColumns = template({
                 ...columnWidths,
-                ...dragWidthsRef.current,
+                ...othersAt(dragStartRef.current, width),
+                [columnId]: width,
               });
             }
           }}
@@ -588,9 +646,10 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
                 onColumnWidthsChange({ [columnId]: undefined });
                 return;
               }
-              const { [columnId]: _dragged, ...held } =
-                dragWidthsRef.current ?? sharedWidths(columnId);
-              onColumnWidthsChange({ ...held, [columnId]: keptWidth(column, width) });
+              onColumnWidthsChange({
+                ...keptOthers(dragStartRef.current ?? resizeStart(columnId), columnId, width),
+                [columnId]: keptWidth(column, width),
+              });
             })
           }
           onSort={toggleSort}
