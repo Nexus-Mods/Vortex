@@ -238,24 +238,15 @@ describe("analytics extension consent wiring", () => {
     expect(mp.register).toHaveBeenCalledWith(expect.objectContaining({ install_id: installId }));
   });
 
-  it("forgets the install id when consent is withdrawn, so a later Yes gets a new one", () => {
+  it("keeps the install id when consent is withdrawn and given again", () => {
     const harness = makeContext(true, { installId: "first" });
     init(harness.context);
     harness.runOnce();
 
     harness.answerConsent(false);
-    expect(harness.state.settings.analytics.installId).toBeUndefined();
-
     harness.answerConsent(true);
-    expect(harness.state.settings.analytics.installId).not.toBe("first");
-  });
 
-  it("drops an install id left behind without consent", () => {
-    const harness = makeContext(false, { installId: "stale" });
-    init(harness.context);
-    harness.runOnce();
-
-    expect(harness.state.settings.analytics.installId).toBeUndefined();
+    expect(harness.state.settings.analytics.installId).toBe("first");
   });
 });
 

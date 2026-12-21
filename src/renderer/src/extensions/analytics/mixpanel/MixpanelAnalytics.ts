@@ -66,7 +66,7 @@ export class MixpanelAnalytics {
 
     this.isInitialized = true;
 
-    // Drop any identity persisted from an earlier consent period.
+    // Clear identity and properties persisted by an earlier session.
     mixpanel.reset();
     this.useInstallIdentity();
 

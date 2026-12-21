@@ -10,8 +10,8 @@ export const setAnalytics = safeCreateAction(
   (analytics: boolean) => analytics,
 );
 
-/** Sets the install's analytics id, or clears it when consent is withdrawn. */
+/** Sets the install's analytics id, created on first consent. */
 export const setAnalyticsInstallId = safeCreateAction(
   "SET_ANALYTICS_INSTALL_ID",
-  (installId: string | undefined) => installId,
+  (installId: string) => installId,
 );

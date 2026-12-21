@@ -373,7 +373,7 @@ describe("MixpanelAnalytics consent and the startup queue", () => {
     tracker.stop();
     mp.track.mockClear();
     tracker.trackEvent(event("between_accounts"));
-    tracker.start("next-install-id", userInfo, false);
+    tracker.start(INSTALL_ID, userInfo, false);
 
     expect(mp.track).not.toHaveBeenCalled();
   });
@@ -448,7 +448,7 @@ describe("MixpanelAnalytics identity", () => {
     expect(mp.register).toHaveBeenCalledWith(expect.objectContaining({ install_id: INSTALL_ID }));
   });
 
-  it("drops any persisted identity before setting the install id, so nothing earlier merges in", () => {
+  it("clears persisted identity before setting the install id", () => {
     tracker.start(INSTALL_ID, userInfo, false);
 
     const installRegistered = mp.register.mock.calls.findIndex(

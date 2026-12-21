@@ -6,7 +6,7 @@ import * as actions from "../actions/analytics.action";
 export interface ISettingsAnalytics {
   // undefined until the user has answered
   enabled?: boolean;
-  // only set while enabled is true
+  // created on first consent and kept, so consented periods stay linked
   installId?: string;
 }
 

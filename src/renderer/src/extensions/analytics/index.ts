@@ -191,12 +191,8 @@ function init(context: IExtensionContext): boolean {
       }
     }
 
-    // Clears the id, so a later Yes starts an unlinked consent period.
     function stopAnalytics() {
       AnalyticsMixpanel.stop();
-      if (getInstallId() !== undefined) {
-        context.api.store.dispatch(setAnalyticsInstallId(undefined));
-      }
       analyticsLog("info", "Analytics stopped");
     }
 
