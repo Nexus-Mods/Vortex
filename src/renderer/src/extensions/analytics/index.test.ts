@@ -149,6 +149,39 @@ describe("analytics extension consent wiring", () => {
     expect(sent()).toEqual(["app_launched"]);
   });
 
+  it("reads consent from the store before any once callback has run", () => {
+    const harness = makeContext(true);
+    init(harness.context);
+
+    AnalyticsMixpanel.start("install-id", savedUser, false);
+    AnalyticsMixpanel.trackEvent(event);
+
+    expect(sent()).toEqual(["probe"]);
+  });
+
+  it("holds consented events fired before startup finishes", () => {
+    const harness = makeContext(true, { installId: "kept" });
+    init(harness.context);
+    AnalyticsMixpanel.trackEvent(event);
+
+    harness.runOnce();
+
+    expect(sent()).toEqual(["probe", "app_launched"]);
+  });
+
+  it("keeps consent, identity and tracking when the user logs out", () => {
+    const harness = makeContext(true, { installId: "kept" });
+    init(harness.context);
+    harness.runOnce();
+    mp.track.mockClear();
+
+    harness.logOut();
+    AnalyticsMixpanel.trackEvent(event);
+
+    expect(harness.state.settings.analytics).toEqual({ enabled: true, installId: "kept" });
+    expect(sent()).toEqual(["probe"]);
+  });
+
   it("asks through the banner overlay, not a notification", () => {
     const harness = makeContext(undefined);
     init(harness.context);
@@ -170,19 +203,6 @@ describe("analytics extension consent wiring", () => {
     harness.answerConsent(false);
 
     expect(mp.track).not.toHaveBeenCalled();
-  });
-
-  it("keeps consent, identity and tracking when the user logs out", () => {
-    const harness = makeContext(true, { installId: "kept" });
-    init(harness.context);
-    harness.runOnce();
-    mp.track.mockClear();
-
-    harness.logOut();
-    AnalyticsMixpanel.trackEvent(event);
-
-    expect(harness.state.settings.analytics).toEqual({ enabled: true, installId: "kept" });
-    expect(sent()).toEqual(["probe"]);
   });
 
   it("tracks a consented install that has never logged in", () => {
@@ -236,26 +256,6 @@ describe("analytics extension consent wiring", () => {
     harness.runOnce();
 
     expect(harness.state.settings.analytics.installId).toBeUndefined();
-  });
-
-  it("reads consent from the store before any once callback has run", () => {
-    const harness = makeContext(true);
-    init(harness.context);
-
-    AnalyticsMixpanel.start("install-id", savedUser, false);
-    AnalyticsMixpanel.trackEvent(event);
-
-    expect(sent()).toEqual(["probe"]);
-  });
-
-  it("holds consented events fired before startup finishes", () => {
-    const harness = makeContext(true, { installId: "kept" });
-    init(harness.context);
-    AnalyticsMixpanel.trackEvent(event);
-
-    harness.runOnce();
-
-    expect(sent()).toEqual(["probe", "app_launched"]);
   });
 });
 
