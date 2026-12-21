@@ -3,7 +3,7 @@ import * as path from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { JournalReadStatus, openJournal, readJournal } from "./apply/journal";
+import { JournalReadStatus, type JournalRun } from "./apply/journal";
 
 // the real disk, with rm, open and copyFile able to fail in a way no file handle can cause on Windows
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -15,213 +15,170 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 import { makeNodeFileError } from "@/test-utils/builders";
-import { startJournal } from "@/test-utils/journal";
 import { makeRestoreOperation } from "@/test-utils/operationBuilders";
 import { makeTempDir } from "@/test-utils/tempDir";
 import { delayed } from "@/util/util";
 
 import { journalStorageAt, journalStorageKeeping } from "./journalStorage";
 
-const encode = (text: string) => new TextEncoder().encode(text);
-const decode = (bytes: Uint8Array | undefined) =>
-  bytes === undefined ? undefined : new TextDecoder().decode(bytes);
+const RUN_ID = "fixture-run";
+const TORN_LINE = '{"type":"done","ind';
+const ENTRIES = [
+  { operation: makeRestoreOperation({ destinationPath: "/game/a.dll" }) },
+  { operation: makeRestoreOperation({ destinationPath: "/game/b.dll" }) },
+];
 const busy = () => makeNodeFileError();
+
+/** Continues the run the journal holds. */
+async function resume(journal: JournalRun) {
+  const read = await journal.read();
+  if (read.status !== JournalReadStatus.Found) {
+    throw new Error(`no journal: ${read.status}`);
+  }
+  await journal.resume(read);
+}
+
+/** What reading the journal of a run with these entries done gives. */
+const foundWithDone = (...done: number[]) => ({
+  status: JournalReadStatus.Found,
+  journal: { runId: RUN_ID, done: new Set(done) },
+});
 
 describe("journalStorageAt", () => {
   let journalFile: string;
+  let journal: JournalRun;
 
   beforeEach(async () => {
     journalFile = path.join(await makeTempDir("journal-storage-"), "work", "journal.ndjson");
+    journal = journalStorageAt(journalFile);
   });
 
-  it("reads nothing when there is no journal", async () => {
-    expect(await journalStorageAt(journalFile).read()).toBeUndefined();
-  });
-
-  it("keeps the journal it finds when creating one", async () => {
-    const storage = journalStorageAt(journalFile);
-    await storage.create(encode("one\n"));
-
-    expect(await storage.create(encode("two\n"))).toBe(false);
-
-    expect(decode(await storage.read())).toBe("one\n");
-  });
-
-  it("creates the journal when its temporary file can't be cleaned up", async () => {
+  it("starts a run when its temporary file can't be cleaned up", async () => {
     vi.mocked(fs.rm).mockRejectedValueOnce(busy());
-    const storage = journalStorageAt(journalFile);
 
-    expect(await storage.create(encode("one\n"))).toBe(true);
+    expect(await journal.start(ENTRIES, RUN_ID)).toBe(true);
 
-    expect(decode(await storage.read())).toBe("one\n");
+    expect(await journal.read()).toMatchObject(foundWithDone());
   });
 
   it("removes the journal once another process lets go of it", async () => {
-    const storage = journalStorageAt(journalFile);
-    await storage.write(encode("one\n"));
+    await journal.start(ENTRIES, RUN_ID);
     vi.mocked(fs.rm).mockRejectedValueOnce(busy());
 
-    await storage.remove();
+    await journal.finish();
 
-    expect(await storage.read()).toBeUndefined();
+    expect(await journal.read()).toEqual({ status: JournalReadStatus.None });
   });
 
-  it("appends once another process lets go of the journal", async () => {
-    const storage = journalStorageAt(journalFile);
-    await storage.write(encode("one\n"));
+  it("records progress once another process lets go of the journal", async () => {
+    await journal.start(ENTRIES, RUN_ID);
     vi.mocked(fs.open).mockRejectedValueOnce(busy());
 
-    await storage.append(encode("two\n"));
-    await storage.close();
+    await journal.markDone(0);
+    await journal.close();
 
-    expect(decode(await storage.read())).toBe("one\ntwo\n");
+    expect(await journal.read()).toMatchObject(foundWithDone(0));
   });
 
-  it("lets one of two overlapping creates win, leaving only the journal", async () => {
-    const created = await Promise.all(
-      ["one\n", "two\n"].map(async (text) => ({
-        text,
-        won: await journalStorageAt(journalFile).create(encode(text)),
-      })),
+  it("leaves only the journal after two overlapping starts", async () => {
+    await Promise.all(
+      ["first-run", "second-run"].map((runId) =>
+        journalStorageAt(journalFile).start(ENTRIES, runId),
+      ),
     );
 
-    const winners = created.filter(({ won }) => won);
-    expect(winners).toHaveLength(1);
-    expect(decode(await journalStorageAt(journalFile).read())).toBe(winners[0]?.text);
     expect(await fs.readdir(path.dirname(journalFile))).toEqual([path.basename(journalFile)]);
   });
 
-  it("keeps one handle through overlapping appends", async () => {
-    const storage = journalStorageAt(journalFile);
-    await storage.create(encode("one\n"));
+  it("keeps one handle through overlapping marks", async () => {
+    await journal.start(ENTRIES, RUN_ID);
+    vi.mocked(fs.open).mockClear();
 
-    await Promise.all([storage.append(encode("two\n")), storage.append(encode("three\n"))]);
-    await storage.close();
+    await Promise.all([journal.markDone(0), journal.markDone(1)]);
+    await journal.close();
 
-    // a handle still open would make Windows refuse this
-    await storage.write(encode("four\n"));
-    expect(decode(await storage.read())).toBe("four\n");
+    expect(fs.open).toHaveBeenCalledOnce();
+    expect(await journal.read()).toMatchObject(foundWithDone(0, 1));
   });
 
-  it("replaces a journal it is appending to", async () => {
-    const storage = journalStorageAt(journalFile);
-    await storage.write(encode("one\n"));
-    await storage.append(encode("two\n"));
+  it("removes a torn last line from a journal it is appending to", async () => {
+    await journal.start(ENTRIES, RUN_ID);
+    await journal.markDone(0);
+    await fs.appendFile(journalFile, TORN_LINE);
 
-    await storage.write(encode("three\n"));
-    await storage.append(encode("four\n"));
-    await storage.close();
+    await resume(journal);
+    await journal.markDone(1);
+    await journal.close();
 
-    expect(decode(await storage.read())).toBe("three\nfour\n");
+    expect(await journal.read()).toMatchObject(foundWithDone(0, 1));
   });
 
-  it("appends to what another run wrote", async () => {
-    const earlier = journalStorageAt(journalFile);
-    await earlier.write(encode("one\n"));
-    await earlier.append(encode("two\n"));
-    await earlier.close();
-
-    const storage = journalStorageAt(journalFile);
-    await storage.append(encode("three\n"));
-    await storage.close();
-
-    expect(decode(await storage.read())).toBe("one\ntwo\nthree\n");
-  });
-
-  it("replaces the journal once another process lets go of it", async () => {
-    const storage = journalStorageAt(journalFile);
-    await storage.write(encode("one\n"));
+  it("removes a torn last line once another process lets go of the journal", async () => {
+    await journal.start(ENTRIES, RUN_ID);
+    await fs.appendFile(journalFile, TORN_LINE);
     const scanner = await fs.open(journalFile, "r");
     const released = delayed(150).then(() => scanner.close());
 
-    await storage.write(encode("two\n"));
+    await resume(journal);
     await released;
 
-    expect(decode(await storage.read())).toBe("two\n");
+    expect(await fs.readFile(journalFile, "utf8")).not.toContain(TORN_LINE);
+    expect(await journal.read()).toMatchObject(foundWithDone());
   });
 
   it("ignores a temporary file a kill left behind", async () => {
     await fs.mkdir(path.dirname(journalFile));
     await fs.writeFile(`${journalFile}.tmp`, "part of a jour");
-    const storage = journalStorageAt(journalFile);
 
-    expect(await storage.read()).toBeUndefined();
+    expect(await journal.read()).toEqual({ status: JournalReadStatus.None });
 
-    await storage.write(encode("one\n"));
+    await journal.start(ENTRIES, RUN_ID);
+    await fs.appendFile(journalFile, TORN_LINE);
+    await resume(journal);
 
-    expect(decode(await storage.read())).toBe("one\n");
+    expect(await journal.read()).toMatchObject(foundWithDone());
   });
 
-  it("removes the journal", async () => {
-    const storage = journalStorageAt(journalFile);
-    await storage.write(encode("one\n"));
-    await storage.append(encode("two\n"));
-    await storage.close();
-
-    await storage.remove();
-
-    expect(await fs.readdir(path.dirname(journalFile))).toEqual([]);
-  });
-
-  it("removes nothing when there is no journal", async () => {
-    await expect(journalStorageAt(journalFile).remove()).resolves.toBeUndefined();
-  });
-
-  it("carries a journal through a torn last line", async () => {
-    const entries = [
-      { operation: makeRestoreOperation({ destinationPath: "/game/a.dll" }) },
-      { operation: makeRestoreOperation({ destinationPath: "/game/b.dll" }) },
-    ];
-    const killed = await startJournal(journalStorageAt(journalFile), entries, "fixture-run");
-    await killed.markDone(0);
-    await killed.close();
-    await fs.appendFile(journalFile, '{"type":"done","ind');
-
-    const storage = journalStorageAt(journalFile);
-    const writer = await openJournal(storage);
-    await writer.markDone(1);
-    await writer.close();
-
-    expect(await readJournal(storage)).toMatchObject({
-      status: JournalReadStatus.Found,
-      journal: { runId: killed.runId, done: new Set([0, 1]) },
-    });
+  it("finishes without a journal", async () => {
+    await expect(journal.finish()).resolves.toBeUndefined();
   });
 });
 
 describe("journalStorageKeeping", () => {
-  it("keeps a copy of the journal it removes", async () => {
+  let journalFile: string;
+  let copyFile: string;
+  let journal: JournalRun;
+
+  beforeEach(async () => {
     const workFolder = path.join(await makeTempDir("journal-storage-"), "work");
-    const journalFile = path.join(workFolder, "journal.ndjson");
-    const copyFile = path.join(workFolder, "journals", "last.ndjson");
-    const storage = journalStorageKeeping(journalFile, copyFile);
-    await storage.create(encode("one\n"));
-    await storage.append(encode("two\n"));
-    await storage.close();
+    journalFile = path.join(workFolder, "journal.ndjson");
+    copyFile = path.join(workFolder, "journals", "last.ndjson");
+    journal = journalStorageKeeping(journalFile, copyFile);
+  });
 
-    await storage.remove();
+  it("keeps a copy of the journal it removes", async () => {
+    await journal.start(ENTRIES, RUN_ID);
+    await journal.markDone(0);
+    const contents = await fs.readFile(journalFile, "utf8");
 
-    expect(await fs.readFile(copyFile, "utf8")).toBe("one\ntwo\n");
-    expect(await storage.read()).toBeUndefined();
+    await journal.finish();
+
+    expect(await fs.readFile(copyFile, "utf8")).toBe(contents);
+    expect(await journal.read()).toEqual({ status: JournalReadStatus.None });
   });
 
   it("keeps a copy of the journal once another process lets go of it", async () => {
-    const workFolder = path.join(await makeTempDir("journal-storage-"), "work");
-    const copyFile = path.join(workFolder, "journals", "last.ndjson");
-    const storage = journalStorageKeeping(path.join(workFolder, "journal.ndjson"), copyFile);
-    await storage.create(encode("one\n"));
+    await journal.start(ENTRIES, RUN_ID);
+    const contents = await fs.readFile(journalFile, "utf8");
     vi.mocked(fs.copyFile).mockRejectedValueOnce(busy());
 
-    await storage.remove();
+    await journal.finish();
 
-    expect(await fs.readFile(copyFile, "utf8")).toBe("one\n");
+    expect(await fs.readFile(copyFile, "utf8")).toBe(contents);
   });
 
   it("removes nothing and keeps no copy when there is no journal", async () => {
-    const workFolder = path.join(await makeTempDir("journal-storage-"), "work");
-    const copyFile = path.join(workFolder, "journals", "last.ndjson");
-
-    await journalStorageKeeping(path.join(workFolder, "journal.ndjson"), copyFile).remove();
+    await journal.finish();
 
     await expect(fs.stat(copyFile)).rejects.toMatchObject({ code: "ENOENT" });
   });

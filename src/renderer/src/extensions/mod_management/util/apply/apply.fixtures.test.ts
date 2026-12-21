@@ -15,8 +15,8 @@ import {
   snapshotOf,
   stagedContentHasher,
 } from "./fixtureDisk";
-import { JournalReadStatus, readJournal, type JournalStorage } from "./journal";
-import { memoryJournalStorage } from "./testJournalStorage";
+import { JournalReadStatus, type JournalRun } from "./journal";
+import { mockJournalRun } from "./mockJournalRun";
 
 const fixtureDir = path.join(__dirname, "fixtures");
 const fixtures = readdirSync(fixtureDir)
@@ -54,7 +54,7 @@ const optionsFor = (
       : `/fixture-root/kept/${entryIndex}`,
 });
 
-const journalStatusOf = async (journal: JournalStorage) => (await readJournal(journal)).status;
+const journalStatusOf = async (journal: JournalRun) => (await journal.read()).status;
 
 /** What the fixture's result must hold. */
 function resultOf({ expected }: ApplyFixture) {
@@ -74,7 +74,7 @@ function resultOf({ expected }: ApplyFixture) {
 
 async function killedRun(fixture: ApplyFixture, calls: number) {
   const store = await fixtureStore(fixture.disk);
-  const journal = memoryJournalStorage();
+  const journal = mockJournalRun();
   const kill = killAfter(calls);
   const fs = diskOf(fixture, store);
   await apply(fixture.operations, {
@@ -101,7 +101,7 @@ describe.each(fixtures)("$name", async (fixture) => {
 
   test("the run ends as expected", async () => {
     const fs = diskOf(fixture, await fixtureStore(fixture.disk));
-    const journal = memoryJournalStorage();
+    const journal = mockJournalRun();
 
     const result = await apply(fixture.operations, {
       ...optionsFor(fixture, fs),
