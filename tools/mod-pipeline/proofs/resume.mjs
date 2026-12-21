@@ -6,6 +6,7 @@ import {
   connectToApplyHandle,
   expectApplied,
 } from "../lib/apply.mjs";
+import { checkAudit } from "../lib/audit.mjs";
 import { connect, waitFor } from "../lib/cdp.mjs";
 import { check, endProof } from "../lib/checks.mjs";
 import { journalProgress } from "../lib/journal.mjs";
@@ -109,6 +110,7 @@ export async function resume(context) {
   } finally {
     restartedSession.close();
   }
+  await checkAudit(context, { isVortexRunning: true });
   await endProof(
     `resume proven: a run killed after ${progressAtKill.done} of its ${progressAtKill.count} ` +
       "steps was finished at the next start",

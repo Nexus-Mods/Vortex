@@ -11,6 +11,7 @@
  *   node tools/mod-pipeline/fake-skyrimse.mjs manifests [--root dir] [--port 9222]
  *   node tools/mod-pipeline/fake-skyrimse.mjs resume [--root dir] [--port 9222]
  *   node tools/mod-pipeline/fake-skyrimse.mjs perf [--root dir] [--port 9222] [--runs 5] [--baseline file] [--margin 20]
+ *   node tools/mod-pipeline/fake-skyrimse.mjs audit [--root dir]
  *   node tools/mod-pipeline/fake-skyrimse.mjs journal [--root dir]
  *
  * setup deletes what an earlier run made, so every run starts fresh. It then builds <root>/game,
@@ -72,6 +73,15 @@
  * file id as a letter given in path order, so files hardlinked to each other share one. A failed
  * check gives the lines that differ, `-` as they were and `+` as they are. A failed proof prints
  * the command that repeats it.
+ *
+ * audit checks the setup's disk against Vortex's records, with no Vortex running: each file a
+ * manifest lists is deployed and, deployed by hardlink, is its staged file; every other file in the
+ * game folder is the game's own as it shipped, a folder tag, a manifest or the backup of a file a
+ * manifest deploys over; no Apply run left a journal, or a copy waiting to move into place in the
+ * game or settings folders (files a run sets aside on purpose are Vortex's to keep); and each
+ * generated file the staging folder's record lists has the content it records. It prints each
+ * finding and fails when there is one. rollback, manifests and resume end with it, once the Vortex
+ * they run against has ended its own Apply runs.
  *
  * journal prints the latest Apply run's journal: how the run ended and how far each operation got.
  * Finished runs' journals are kept under <root>/work/journals; a run that didn't end leaves its

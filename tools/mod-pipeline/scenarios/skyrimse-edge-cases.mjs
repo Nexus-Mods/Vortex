@@ -26,11 +26,11 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { archiveOf, LIGHT, MASTER, pluginHeader } from "../lib/gamebryo.mjs";
+import { BACKUP_TAG } from "../lib/vortexNames.mjs";
 
 export const GAME_ID = "skyrimse";
 /** Game folder and staging share the setup's root, so Vortex deploys by hardlink. */
 export const ACTIVATOR_ID = "hardlink_activator";
-const BACKUP_TAG = ".vortex_backup";
 
 export const PROFILE_EDGE_CASES = "fake-edge-cases";
 export const PROFILE_OTHER = "fake-other";

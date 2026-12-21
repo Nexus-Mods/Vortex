@@ -21,6 +21,7 @@ node tools/mod-pipeline/fake-skyrimse.mjs rollback
 node tools/mod-pipeline/fake-skyrimse.mjs manifests
 node tools/mod-pipeline/fake-skyrimse.mjs resume
 node tools/mod-pipeline/fake-skyrimse.mjs perf
+node tools/mod-pipeline/fake-skyrimse.mjs audit
 node tools/mod-pipeline/fake-skyrimse.mjs journal
 ```
 
@@ -41,6 +42,10 @@ time, the renderer's heap and the CPU and memory of Vortex's processes beside
 its report as JSON; `--baseline` with an earlier run's JSON fails a stage that
 got slower beyond `--margin` percent (default 20) and its spread. Set up with
 `--mods 10000` for a run at scale.
+`audit` checks the disk against Vortex's records without a running Vortex:
+deployed files against the manifests and staging, files nobody deployed or
+changed, journals and temporary copies an Apply run left, and generated files
+against their record; `rollback`, `manifests` and `resume` end with it.
 `journal` prints the journal of the latest
 Apply run that `rollback` or `manifests` started: how the run ended, and each
 operation with how far it got. Apply removes its journal when a run ends, so a

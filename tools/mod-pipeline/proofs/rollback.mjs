@@ -1,8 +1,7 @@
-import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
 import * as path from "node:path";
 
 import { applyProfile, connectToApplyHandle, reportOf } from "../lib/apply.mjs";
+import { checkAudit, keptFindings } from "../lib/audit.mjs";
 import { check, endProof } from "../lib/checks.mjs";
 import { seedCount } from "../lib/log.mjs";
 import { planThroughDevHandle } from "../lib/renderer.mjs";
@@ -23,7 +22,7 @@ const FAULT_CALLS = ["createLink", "delete", "move"];
  * the next plan is the same plan, made without reseeding.
  */
 export async function rollback(context) {
-  const { gamePath, journalFile, keptFolder } = context;
+  const { gamePath } = context;
   const profileId = context.option("profile", PROFILE_OTHER);
   const fault = {
     // only a call Apply makes, as a fault that matches no call lets the plan apply for real
@@ -61,12 +60,8 @@ export async function rollback(context) {
     await check(`the ${describeSnapshot(context, after)} are as they were`, () =>
       differencesBetween(before, after),
     );
-    await check("no journal or set-aside file is left", async () => [
-      ...(existsSync(journalFile) ? [`the journal is still there: ${journalFile}`] : []),
-      ...(existsSync(keptFolder) && (await readdir(keptFolder)).length > 0
-        ? [`files were set aside in ${keptFolder}`]
-        : []),
-    ]);
+    // a rolled back run sets nothing aside, where a finished one may
+    await check("nothing is set aside", () => keptFindings(context));
     await check("the next plan is the same plan, made without reseeding", async () => {
       const seedsBeforeReplan = await seedCount(context);
       const replanned = await session.evaluate(planThroughDevHandle, profileId);
@@ -85,6 +80,7 @@ export async function rollback(context) {
   } finally {
     session.close();
   }
+  await checkAudit(context, { isVortexRunning: true });
   await endProof(
     "rollback proven: the disk is as it was, nothing is left behind, the plan is the same",
   );

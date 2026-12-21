@@ -1,5 +1,6 @@
 /** Every command of the fake Skyrim SE tool, with the actions a front end offers for it. */
 
+import { audit } from "./inspect/audit.mjs";
 import { journal } from "./inspect/journal.mjs";
 import { manifests } from "./proofs/manifests.mjs";
 import { perf } from "./proofs/perf.mjs";
@@ -54,6 +55,12 @@ export const COMMANDS = [
     group: CommandGroup.Proofs,
     run: perf,
     actions: [{ key: "e", label: "measure performance over 5 round trips", options: [] }],
+  },
+  {
+    name: "audit",
+    group: CommandGroup.Inspect,
+    run: audit,
+    actions: [{ key: "a", label: "audit the disk against Vortex's records", options: [] }],
   },
   { name: "journal", group: CommandGroup.Inspect, run: journal, actions: [] },
 ];
