@@ -2,12 +2,12 @@ import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import * as Sentry from "@sentry/electron/main";
 import { VortexError } from "@vortex/shared";
 import type { ISupportBundleSendInput, ISupportBundleSendResult } from "@vortex/shared/ipc";
 
 import { log } from "../logging";
 import { SENTRY_DSN } from "./gate";
+import { loadSentry } from "./sentry";
 
 const SEND_TIMEOUT_MS = 120_000;
 
@@ -33,6 +33,7 @@ function createReference(): string {
 export async function sendSupportBundle(
   input: ISupportBundleSendInput,
 ): Promise<ISupportBundleSendResult> {
+  const Sentry = await loadSentry();
   const client = Sentry.getClient();
   if (client === undefined) {
     throw new VortexError("Sentry is not initialised", {

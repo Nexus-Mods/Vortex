@@ -308,8 +308,9 @@ async function main(): Promise<void> {
   app.commandLine.appendSwitch("disable-features", "UseEcoQoSForBackgroundProcess");
 
   createMainTelemetryProvider();
-  // After our own provider, so it stays the only one. No-op outside dev and beta builds.
-  initSentry();
+  // After our own provider, so it stays the only one. No-op outside dev and beta builds, which
+  // also never load the SDK.
+  await initSentry();
 
   // Now that telemetry is available, swap in the proper error handler
   // that supports crash reporting
