@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { UserCanceled } from "@vortex/shared/errors";
+import type { ISupportBundleSendInput, ISupportBundleSendResult } from "@vortex/shared/ipc";
 import React from "react";
 import { Provider } from "react-redux";
 import type { Store } from "redux";
@@ -83,8 +84,8 @@ beforeEach(() => {
 
   // Upload off, as in a stable build, so the dialog is the one these tests were written for.
   (window as unknown as { api: Record<string, unknown> }).api.supportBundle = {
-    isUploadAvailable: vi.fn().mockResolvedValue(false),
-    send: vi.fn(),
+    isUploadAvailable: vi.fn<() => Promise<boolean>>().mockResolvedValue(false),
+    send: vi.fn<(input: ISupportBundleSendInput) => Promise<ISupportBundleSendResult>>(),
   };
 });
 
@@ -282,5 +283,114 @@ describe("SupportBundleDialog", () => {
     await rejectBuild(new UserCanceled());
 
     expect(screen.queryByTestId("support-bundle-error")).not.toBeInTheDocument();
+  });
+});
+
+const USER = { name: "someuser", userId: 12345 };
+const REFERENCE = "VTX-7K3Q-9DMP";
+
+const loggedInStore = {
+  getState: () => ({ persistent: { nexus: { userInfo: USER } } }),
+  subscribe: () => () => {},
+  dispatch: vi.fn<(action: unknown) => unknown>(),
+} as unknown as Store<IState>;
+
+/** Renders the dialog open and waits for main to say this build may upload. */
+const renderUploadDialog = async (store: Store<IState> = loggedInStore) => {
+  render(
+    <Provider store={store}>
+      <SupportBundleDialog visible={true} onHide={vi.fn<() => void>()} />
+    </Provider>,
+  );
+  return screen.findByTestId("support-bundle-send");
+};
+
+/** Builds the bundle, writes a description and presses Send. */
+const sendReport = async () => {
+  await renderUploadDialog();
+  await resolveBuild();
+  await userEvent.type(screen.getByTestId("support-bundle-message"), "it broke");
+  await userEvent.click(screen.getByTestId("support-bundle-send"));
+};
+
+describe("SupportBundleDialog with upload available", () => {
+  let sendMock: Mock<(input: ISupportBundleSendInput) => Promise<ISupportBundleSendResult>>;
+  let writeTextMock: Mock<(text: string) => Promise<void>>;
+
+  beforeEach(() => {
+    sendMock = vi.fn<(input: ISupportBundleSendInput) => Promise<ISupportBundleSendResult>>();
+    writeTextMock = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    const api = (window as unknown as { api: Record<string, unknown> }).api;
+    api.supportBundle = {
+      isUploadAvailable: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
+      send: sendMock,
+    };
+    api.clipboard = { writeText: writeTextMock };
+  });
+
+  it("enables Send only once the bundle is ready and a description is written", async () => {
+    sendMock.mockResolvedValue({ reference: REFERENCE, eventId: "event" });
+    const send = await renderUploadDialog();
+    expect(send).toBeDisabled();
+
+    await resolveBuild();
+    expect(send).toBeDisabled();
+
+    const message = screen.getByTestId("support-bundle-message");
+    await userEvent.type(message, "   ");
+    expect(send).toBeDisabled();
+
+    await userEvent.type(message, "it broke ");
+    expect(send).toBeEnabled();
+
+    await userEvent.click(send);
+
+    expect(sendMock).toHaveBeenCalledWith({
+      archivePath: ARCHIVE_PATH,
+      message: "it broke",
+      nexusUsername: USER.name,
+      nexusUserId: USER.userId,
+    });
+    expect(await screen.findByTestId("support-bundle-sent")).toBeInTheDocument();
+  });
+
+  it("asks a logged-out user to log in and keeps the description and Send disabled", async () => {
+    const send = await renderUploadDialog(fakeStore);
+    await resolveBuild();
+
+    const message = screen.getByTestId("support-bundle-message");
+    expect(message).toBeDisabled();
+    expect(message).toHaveAccessibleDescription();
+    expect(send).toBeDisabled();
+  });
+
+  it("gives a logged-in user no login hint", async () => {
+    await renderUploadDialog();
+
+    const message = screen.getByTestId("support-bundle-message");
+    expect(message).toBeEnabled();
+    expect(message).not.toHaveAccessibleDescription();
+  });
+
+  it("shows the reference once sent, and Copy puts it on the clipboard", async () => {
+    sendMock.mockResolvedValue({ reference: REFERENCE, eventId: "event" });
+    await sendReport();
+
+    expect(await screen.findByTestId("support-bundle-reference")).toHaveTextContent(REFERENCE);
+    expect(screen.getByTestId("support-bundle-message")).toBeDisabled();
+    expect(screen.getByTestId("support-bundle-send")).toBeDisabled();
+
+    await userEvent.click(screen.getByTestId("support-bundle-copy-reference"));
+
+    expect(writeTextMock).toHaveBeenCalledWith(REFERENCE);
+  });
+
+  it("shows the error when sending fails and lets the user send again", async () => {
+    sendMock.mockRejectedValue(new Error("network down"));
+    await sendReport();
+
+    expect(await screen.findByTestId("support-bundle-send-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("support-bundle-sent")).not.toBeInTheDocument();
+    expect(screen.getByTestId("support-bundle-send")).toBeEnabled();
   });
 });
