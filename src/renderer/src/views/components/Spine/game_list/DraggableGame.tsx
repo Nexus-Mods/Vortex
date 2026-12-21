@@ -23,8 +23,12 @@ interface IDraggableGameProps {
   isActive: boolean;
   tooltipDisabled: boolean;
   onDragEnd: () => void;
+  /** Alt+ArrowUp or Alt+ArrowDown on the game: move it one place up (-1) or down (1). */
+  onKeyMove: (gameId: VortexGameId, offset: -1 | 1) => void;
   onSelect: (gameId: VortexGameId) => void;
 }
+
+const KEY_OFFSETS: Partial<Record<string, -1 | 1>> = { ArrowUp: -1, ArrowDown: 1 };
 
 const DropLine: FC<{ edge: "before" | "after" }> = ({ edge }) => (
   <span
@@ -45,6 +49,7 @@ export const DraggableGame: FC<IDraggableGameProps> = ({
   isActive,
   tooltipDisabled,
   onDragEnd,
+  onKeyMove,
   onSelect,
 }) => {
   const gameId = VortexGameId(game.id);
@@ -64,7 +69,7 @@ export const DraggableGame: FC<IDraggableGameProps> = ({
   return (
     <div
       className={joinClasses("relative w-12 shrink-0", { "opacity-40": isDragging })}
-      data-spine-game
+      data-spine-game={gameId}
       ref={drag}
     >
       {dropEdge !== undefined && <DropLine edge={dropEdge} />}
@@ -76,8 +81,22 @@ export const DraggableGame: FC<IDraggableGameProps> = ({
         sources={sources}
         store={discovery?.store}
         title={formatGameDisplayName(game.name)}
+        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         tooltipDisabled={tooltipDisabled}
         onClick={() => onSelect(gameId)}
+        onKeyDown={(event) => {
+          const offset = KEY_OFFSETS[event.key];
+          if (
+            offset !== undefined &&
+            event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            event.preventDefault();
+            onKeyMove(gameId, offset);
+          }
+        }}
       />
     </div>
   );

@@ -1,11 +1,23 @@
-import { createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { VortexGameId } from "@vortex/shared";
-import React from "react";
+import { createInstance } from "i18next";
+import React, { useState } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IGameStored } from "@/types/IState";
+
+// The real English strings, so the announcement reads as a user hears it.
+const { t } = vi.hoisted(() => ({ t: { current: (key: string) => key } }));
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useTranslation: () => ({ t: t.current }),
+}));
 
 vi.mock("../utils", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -13,7 +25,25 @@ vi.mock("../utils", async (importOriginal) => ({
   useGameImage: () => ({ src: "", exhausted: true, onError: vi.fn(), onLoad: vi.fn() }),
 }));
 
+import { moveSpineGame, sortBySavedOrder } from "../game_order/gameOrder.util";
 import { SpineGameList } from "./SpineGameList";
+
+const english = createInstance();
+void english.init({
+  initImmediate: false,
+  lng: "en",
+  resources: {
+    en: {
+      common: JSON.parse(
+        readFileSync(
+          path.resolve(__dirname, "../../../../../../../locales/en/common.json"),
+          "utf8",
+        ),
+      ),
+    },
+  },
+});
+t.current = english.t.bind(english) as (key: string) => string;
 
 const ICON = 48;
 const STEP = 60;
@@ -71,6 +101,47 @@ function renderList() {
   );
   return { onMove, onSelect };
 }
+
+/** A list whose moves really reorder it, as the spine's saved order does. */
+function renderReorderableList() {
+  const onMove = vi.fn();
+  const Reorderable = () => {
+    const [shown, setShown] = useState(games);
+    return (
+      <SpineGameList
+        activeGameId={undefined}
+        discovered={{}}
+        games={shown}
+        onMove={(gameId, beforeId) => {
+          onMove(gameId, beforeId);
+          setShown((current) =>
+            sortBySavedOrder(
+              current,
+              moveSpineGame(
+                current.map((game) => VortexGameId(game.id)),
+                gameId,
+                beforeId,
+              ),
+            ),
+          );
+        }}
+        onSelect={vi.fn()}
+      />
+    );
+  };
+  render(
+    <DndProvider backend={HTML5Backend}>
+      <Reorderable />
+    </DndProvider>,
+  );
+  return { onMove };
+}
+
+// Focusing opens the game's tooltip, a state update.
+const focusGame = (name: string) => act(() => screen.getByRole("button", { name }).focus());
+
+const gameNames = () =>
+  screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
 
 // jsdom has no DragEvent: its drag events are plain Events without a cursor position.
 function fireDrag(
@@ -135,5 +206,40 @@ describe("SpineGameList", () => {
     expect(screen.queryByTestId("spine-drop-indicator")).toBeNull();
     dragging.drop();
     expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it("moves the focused game down with Alt+ArrowDown and keeps focus on it", async () => {
+    const { onMove } = renderReorderableList();
+    const user = userEvent.setup();
+    focusGame("Game a");
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(onMove).toHaveBeenCalledWith(VortexGameId("a"), VortexGameId("c"));
+    expect(gameNames()).toEqual(["Game b", "Game a", "Game c"]);
+    expect(screen.getByRole("button", { name: "Game a" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Moved Game a to position 2 of 3");
+  });
+
+  it("moves the focused game up with Alt+ArrowUp, and to the bottom with Alt+ArrowDown", async () => {
+    const { onMove } = renderReorderableList();
+    const user = userEvent.setup();
+    focusGame("Game c");
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(onMove).toHaveBeenLastCalledWith(VortexGameId("c"), VortexGameId("b"));
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(onMove).toHaveBeenLastCalledWith(VortexGameId("c"), undefined);
+    expect(gameNames()).toEqual(["Game a", "Game b", "Game c"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Moved Game c to position 3 of 3");
+  });
+
+  it("does nothing past either end, or without Alt", async () => {
+    const { onMove } = renderReorderableList();
+    const user = userEvent.setup();
+    focusGame("Game a");
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    await user.keyboard("{ArrowDown}");
+    focusGame("Game c");
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(onMove).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });
