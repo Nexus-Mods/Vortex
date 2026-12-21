@@ -33,15 +33,21 @@ export const ConsentBanner: FC = () => {
       className="fixed right-4 bottom-4 z-popover flex max-w-md items-center gap-x-4 rounded-lg border border-stroke-weak bg-surface-mid px-4 py-3 shadow-md"
       data-testid="analytics-consent-banner"
     >
-      <Typography as="p" typographyType="body-sm">
+      <Typography typographyType="body-sm">
         {t("Help improve Vortex by sharing usage data?")}{" "}
-        <TypographyLink brand="info" data-testid="analytics-consent-more" onClick={openHelp}>
+        <TypographyLink
+          brand="info"
+          data-testid="analytics-consent-more"
+          typographyType="inherit"
+          onClick={openHelp}
+        >
           {t("What we collect")}
         </TypographyLink>
         {" | "}
         <TypographyLink
           brand="info"
           data-testid="analytics-consent-privacy"
+          typographyType="inherit"
           onClick={openPrivacyPolicy}
         >
           {t("Privacy Policy")}
