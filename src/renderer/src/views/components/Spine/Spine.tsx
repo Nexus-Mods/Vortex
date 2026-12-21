@@ -71,9 +71,9 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
         onClick={selectHome}
       />
 
-      <div className="relative mt-2 mb-3 flex min-h-0 w-full grow">
+      <div className="relative mt-1 mb-3 flex min-h-0 w-full grow">
         <div
-          className={joinClasses(["min-h-0 w-full overflow-y-auto pt-1 pl-3 scroll-fade"], {
+          className={joinClasses(["min-h-0 w-full overflow-y-auto pt-2 pl-3 scroll-fade"], {
             "scroll-fade-top": isScrolledDown,
           })}
           ref={scrollRef}
