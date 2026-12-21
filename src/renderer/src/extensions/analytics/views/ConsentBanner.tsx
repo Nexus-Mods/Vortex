@@ -34,7 +34,7 @@ export const ConsentBanner: FC = () => {
       data-testid="analytics-consent-banner"
     >
       <Typography as="p" typographyType="body-sm">
-        {t("Help improve Vortex by sharing anonymous usage data?")}{" "}
+        {t("Help improve Vortex by sharing usage data?")}{" "}
         <TypographyLink brand="info" data-testid="analytics-consent-more" onClick={openHelp}>
           {t("What we collect")}
         </TypographyLink>
