@@ -31,12 +31,14 @@ export function initSupportBundleUploadIpc(): void {
   betterIpcMain.handle("support-bundle:send", async (_event, input) => {
     if (!isSupportBundleUploadEnabled()) {
       throw new VortexError("Support bundle upload is not available in this build", {
-        kind: "unknown",
+        kind: "not-supported",
+        feature: "support-bundle-upload",
       });
     }
     if (input.message.trim() === "") {
       throw new VortexError("A description is needed to send a support bundle", {
-        kind: "unknown",
+        kind: "data-invalid",
+        field: "message",
       });
     }
     if (
@@ -45,11 +47,15 @@ export function initSupportBundleUploadIpc(): void {
       input.nexusUserId <= 0
     ) {
       throw new VortexError("A logged-in Nexus Mods user is needed to send a support bundle", {
-        kind: "unknown",
+        kind: "data-invalid",
+        field: "nexusUserId",
       });
     }
     if (!isBundleArchive(input.archivePath)) {
-      throw new VortexError("Not a support bundle archive", { kind: "unknown" });
+      throw new VortexError("Not a support bundle archive", {
+        kind: "data-invalid",
+        field: "archivePath",
+      });
     }
 
     return sendSupportBundle({ ...input, archivePath: path.resolve(input.archivePath) });

@@ -7,6 +7,7 @@ import { VortexError } from "@vortex/shared";
 import type { ISupportBundleSendInput, ISupportBundleSendResult } from "@vortex/shared/ipc";
 
 import { log } from "../logging";
+import { SENTRY_DSN } from "./gate";
 
 const SEND_TIMEOUT_MS = 120_000;
 
@@ -34,8 +35,14 @@ export async function sendSupportBundle(
 ): Promise<ISupportBundleSendResult> {
   const client = Sentry.getClient();
   if (client === undefined) {
-    throw new VortexError("Sentry is not initialised", { kind: "unknown" });
+    throw new VortexError("Sentry is not initialised", {
+      kind: "setup-error",
+      component: "sentry",
+    });
   }
+
+  // Without the DSN's key, which is not needed to say where an upload went.
+  const url = new URL(SENTRY_DSN).origin;
 
   const data = await readFile(input.archivePath);
 
@@ -71,7 +78,9 @@ Reference: ${reference}`,
   const accepted = new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       unsubscribe();
-      reject(new VortexError("Timed out sending the support bundle", { kind: "unknown" }));
+      reject(
+        new VortexError("Timed out sending the support bundle", { kind: "http:timeout", url }),
+      );
     }, SEND_TIMEOUT_MS);
 
     const unsubscribe = client.on("afterSendEvent", (event, response) => {
@@ -82,12 +91,27 @@ Reference: ${reference}`,
       const status = response?.statusCode;
       if (status !== undefined && status >= 200 && status < 300) {
         resolve();
+      } else if (status === undefined) {
+        reject(
+          new VortexError("Sentry did not answer the support bundle upload", {
+            kind: "http:generic",
+            url,
+          }),
+        );
       } else if (status === 413) {
-        reject(new VortexError("The support bundle is too large for Sentry", { kind: "unknown" }));
+        reject(
+          new VortexError("The support bundle is too large for Sentry", {
+            kind: "http:bad-status",
+            url,
+            statusCode: status,
+          }),
+        );
       } else {
         reject(
-          new VortexError(`Sentry did not accept the support bundle (${status ?? "no response"})`, {
-            kind: "unknown",
+          new VortexError(`Sentry did not accept the support bundle (${status})`, {
+            kind: "http:bad-status",
+            url,
+            statusCode: status,
           }),
         );
       }
