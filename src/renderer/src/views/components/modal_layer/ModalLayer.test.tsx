@@ -515,6 +515,26 @@ describe("ModalLayer", () => {
       await settleTransitions();
     });
 
+    it("uses the large modal for a message longer than ten lines, such as a log", async () => {
+      const log = Array.from({ length: 11 }, (_, line) => `[INFO] line ${line}`).join("\n");
+
+      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
+
+      expect(screen.getByRole("dialog")).toHaveClass("nxm-modal-lg");
+
+      await settleTransitions();
+    });
+
+    it("keeps the medium modal for a message of ten lines", async () => {
+      const log = Array.from({ length: 10 }, (_, line) => `[INFO] line ${line}`).join("\n");
+
+      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
+
+      expect(screen.getByRole("dialog")).toHaveClass("nxm-modal-md");
+
+      await settleTransitions();
+    });
+
     it("shows a dialog that is only a message", async () => {
       renderLayer([dialogWith("one", { message: "details" })]);
 

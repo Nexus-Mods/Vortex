@@ -72,8 +72,14 @@ const hasTable = (content: IDialogContent) =>
   /\[table\b/i.test(fillParameters(content.bbcode ?? "", content.parameters)) ||
   /<table\b/i.test(content.htmlText ?? "");
 
+// A long message, such as a log, gets the large modal so fewer of its lines wrap.
+const MAX_MESSAGE_LINES_IN_MEDIUM = 10;
+
+const hasLongMessage = (content: IDialogContent) =>
+  (content.message ?? "").split("\n").length > MAX_MESSAGE_LINES_IN_MEDIUM;
+
 const modalSize = (content: IDialogContent, needsRoom: boolean, textLength: number) => {
-  if (hasTable(content)) {
+  if (hasTable(content) || hasLongMessage(content)) {
     return "lg";
   }
 
