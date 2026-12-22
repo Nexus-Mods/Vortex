@@ -1,6 +1,8 @@
-import { VortexError, parseError, redactUrlForLog, redactUrlsInText } from "@vortex/shared";
+import { VortexError, parseError, redactUrlForLog } from "@vortex/shared";
 import type { ResolvedEndpoint } from "@vortex/shared/download";
 import { HTTPError, RequestError, TimeoutError } from "got";
+
+import { redactUrlsInError } from "../transfer/redactError";
 
 /**
  * Classifies an error thrown by the downloader network code path into the
@@ -61,16 +63,4 @@ export function toNetworkError(endpoint: URL | ResolvedEndpoint, err: unknown): 
   }
 
   return parseError(err, { url: urlString });
-}
-
-/**
- * got's `HTTPError` puts the full request URL in its message (`… (Forbidden): GET https://…`),
- * and so in its stack, and it stays on the classified error as `cause`, which crosses to the
- * renderer and is logged there. Redacted in place rather than replaced: retrying reads the live
- * error's class and `response.statusCode` down the cause chain.
- */
-function redactUrlsInError(err: unknown): void {
-  if (!(err instanceof Error)) return;
-  err.message = redactUrlsInText(err.message);
-  if (err.stack !== undefined) err.stack = redactUrlsInText(err.stack);
 }
