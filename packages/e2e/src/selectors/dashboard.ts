@@ -4,6 +4,7 @@ export class DashboardPage {
   readonly page: Page;
   readonly whatsNew: Locator;
   readonly latestNews: Locator;
+  readonly setupTodo: Locator;
   readonly customiseButton: Locator;
   readonly doneButton: Locator;
   readonly getStartedSection: Locator;
@@ -13,8 +14,14 @@ export class DashboardPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.whatsNew = page.getByText("What's New").first();
-    this.latestNews = page.getByText("Latest News").first();
+    // Dashlets are found by their title: "Latest Mods" shares the News dashlet's class.
+    const dashlet = (className: string, title: string): Locator =>
+      page
+        .locator(`.dashlet.${className}`)
+        .filter({ has: page.locator(".dashlet-title", { hasText: title }) });
+    this.whatsNew = dashlet("dashlet-changelog", "What's New");
+    this.latestNews = dashlet("dashlet-news", "Latest News");
+    this.setupTodo = dashlet("dashlet-todo", "Let's get you set up");
     // Edit-bar toggle, labelled "Customize your dashboard"; in edit mode it is
     // replaced by a "Done" button.
     this.customiseButton = page.getByRole("button", { name: /customi[sz]e your dashboard/i });

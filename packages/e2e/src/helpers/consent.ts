@@ -43,6 +43,9 @@ export async function acceptConsent(page: Page): Promise<void> {
     if (await accept.isVisible().catch(() => false)) {
       await accept.click().catch(() => undefined);
       await assertNoConsentDialog(consent, CONSENT_DISMISS_MS);
+    } else {
+      // A dialog whose accept control we don't recognise must still fail here.
+      await assertNoConsentDialog(consent, 0);
     }
     return;
   }

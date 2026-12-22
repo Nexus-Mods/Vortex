@@ -22,7 +22,10 @@ export const SDV_OR_FILE_REQUIREMENT_MOD_URL = "https://www.nexusmods.com/starde
  * SMAPI only as a legacy page-level (mod-to-mod) requirement, so it surfaces as a
  * Health Check suggestion. The fixture must keep `legacyModRequirementsEnabled`
  * on: once an author moves to file requirements, the API drops the page-level
- * requirement and it shows as a file-requirement warning instead (that is what
- * happened to GMCM, mods/5098, the previous fixture).
+ * requirement (LAZ-852, skipDisabledRequirements) and it shows as a
+ * file-requirement warning instead. That is what happened to GMCM, mods/5098, the
+ * previous fixture. The symptom: health-check-mod-requirement.spec.ts fails at its
+ * first suggestions.row() assertion, with a "Missing required mod for:" warning on
+ * the page. Pick another fixture then.
  */
 export const SDV_MOD_REQUIREMENT_MOD_URL = "https://www.nexusmods.com/stardewvalley/mods/1536";

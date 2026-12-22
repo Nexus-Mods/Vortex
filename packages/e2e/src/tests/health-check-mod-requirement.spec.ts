@@ -7,12 +7,9 @@
  * mod-to-mod counterpart of the file-requirement warnings in
  * health-check-file-requirement.spec.ts.
  *
- * LAZ-852 caveat: page-level requirements are dropped server-side
- * (skipDisabledRequirements) for mods *set to use file requirements*. The fixture must
- * keep its legacy mod requirements enabled for this suggestion to surface; if these
- * fail at the first suggestions.row() assertion with a "Missing required mod for:"
- * warning on the page instead, the fixture's author has switched to file requirements
- * (as GMCM, mods/5098, did) — pick another fixture.
+ * The fixture must keep its legacy mod requirements enabled for this suggestion to
+ * surface: see SDV_MOD_REQUIREMENT_MOD_URL in constants.ts for why, and for what a
+ * failure looks like when it doesn't.
  *
  * Heavy (real Mod-Manager download) + authenticated; needs CI (captured auth). The
  * shared setup lives in helpers/healthCheck.ts (openModRequirementSuggestion).

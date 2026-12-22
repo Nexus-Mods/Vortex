@@ -28,6 +28,7 @@ import { Timeouts } from "../helpers/timeouts";
 import type { NexusUser } from "../helpers/users";
 import {
   cleanupVortexInstance,
+  isHeadless,
   prepareVortexInstance,
   resolveElectronBinary,
   resolveMainDir,
@@ -238,6 +239,35 @@ const UNTHROTTLE_SWITCHES = [
   "--disable-renderer-backgrounding",
 ];
 
+/**
+ * VORTEX_E2E_HEADLESS keeps Vortex's windows hidden, and Chromium produces no
+ * frames for a window that was never shown, whatever its throttling settings.
+ * Playwright then falls back to ~1 fps for its "stable" checks. Show each window
+ * instead, but fully transparent, click-through and off the taskbar, so a
+ * headless run still puts nothing in front of the person at the machine.
+ *
+ * Electron's setOpacity does nothing on Linux, so there the windows do show.
+ * CI's Linux job runs under xvfb, where nobody sees them; on a Linux desktop,
+ * expect Vortex's windows to appear during a headless run.
+ */
+async function revealHiddenWindows(app: ElectronApplication): Promise<void> {
+  await app
+    .evaluate(({ app: electronApp, BrowserWindow }) => {
+      const reveal = (win: Electron.BrowserWindow): void => {
+        if (win.isDestroyed() || win.isVisible()) return;
+        win.setOpacity(0);
+        win.setIgnoreMouseEvents(true);
+        win.setSkipTaskbar(true);
+        win.showInactive();
+      };
+      for (const win of BrowserWindow.getAllWindows()) reveal(win);
+      electronApp.on("browser-window-created", (_event, win) => {
+        win.once("ready-to-show", () => reveal(win));
+      });
+    })
+    .catch((e: unknown) => console.warn("Could not reveal the hidden Vortex windows:", e));
+}
+
 /** Launch a Vortex Electron app against the given user-data dir. */
 async function launchVortexApp(
   userDataDir: string,
@@ -250,7 +280,7 @@ async function launchVortexApp(
     args: [
       // Disable the GPU process in headless runs, E2E tests don't need GPU
       // rendering there, and the GPU subprocess can easily crash on CI.
-      ...(!process.env.VORTEX_E2E_HEADED ? ["--disable-gpu"] : []),
+      ...(isHeadless ? ["--disable-gpu"] : []),
       // The window is hidden in headless runs (VORTEX_E2E_HEADLESS), and Chromium
       // throttles hidden/occluded windows: timers clamp to 1s and frames stop. Every
       // Playwright action waits for the element to be stable across frames, so each
@@ -268,28 +298,7 @@ async function launchVortexApp(
     timeout: opts.timeout,
   });
 
-  // VORTEX_E2E_HEADLESS keeps Vortex's windows hidden, and Chromium produces no
-  // frames for a window that was never shown, whatever its throttling settings.
-  // Playwright then falls back to ~1 fps for its "stable" checks. Show each window
-  // instead, but fully transparent, click-through and off the taskbar, so a
-  // headless run still puts nothing in front of the person at the machine.
-  if (process.env.VORTEX_E2E_HEADED === undefined && process.env.PWDEBUG === undefined) {
-    await app
-      .evaluate(({ app: electronApp, BrowserWindow }) => {
-        const reveal = (win: Electron.BrowserWindow): void => {
-          if (win.isDestroyed() || win.isVisible()) return;
-          win.setOpacity(0);
-          win.setIgnoreMouseEvents(true);
-          win.setSkipTaskbar(true);
-          win.showInactive();
-        };
-        for (const win of BrowserWindow.getAllWindows()) reveal(win);
-        electronApp.on("browser-window-created", (_event, win) => {
-          win.once("ready-to-show", () => reveal(win));
-        });
-      })
-      .catch((e: unknown) => console.warn("Could not reveal the hidden Vortex windows:", e));
-  }
+  if (isHeadless) await revealHiddenWindows(app);
 
   const proc = app.process();
   proc.on("error", (err) => {
