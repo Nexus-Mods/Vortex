@@ -2,7 +2,7 @@ import { type FileHandle as NodeFileHandle, access, open } from "node:fs/promise
 import type { IncomingHttpHeaders } from "node:http";
 
 import { getErrorCode } from "@vortex/shared";
-import { VortexError, parseError } from "@vortex/shared";
+import { VortexError, parseError, redactUrlForLog } from "@vortex/shared";
 import type {
   ByteRange,
   Chunk,
@@ -310,7 +310,7 @@ async function probeUrl(
   if (contentType.startsWith("text/html")) {
     throw new VortexError("Server returned an HTML page instead of a file", {
       kind: "download:is-html",
-      url: endpoint.url.toString(),
+      url: redactUrlForLog(endpoint.url),
     });
   }
 
@@ -328,7 +328,7 @@ async function probeUrl(
   if (etag && previousETag && etag !== previousETag) {
     throw new VortexError("ETag has changed, server didn't validate precondition", {
       kind: "http:protocol-violation",
-      url: endpoint.url.toString(),
+      url: redactUrlForLog(endpoint.url),
     });
   }
 
@@ -436,7 +436,7 @@ async function downloadStream(
         if (buffer.length > remaining) {
           throw new VortexError(
             `Server sent ${buffer.length} bytes but only ${remaining} were expected; response exceeds requested range`,
-            { kind: "http:protocol-violation", url: endpoint.url.toString() },
+            { kind: "http:protocol-violation", url: redactUrlForLog(endpoint.url) },
           );
         }
         remaining -= buffer.length;
