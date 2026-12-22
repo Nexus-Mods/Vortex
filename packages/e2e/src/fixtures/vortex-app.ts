@@ -131,16 +131,31 @@ async function setupMainWindow(app: ElectronApplication, timeoutMs: number): Pro
   // other remote images from the server.
   await stubRemoteImages(mainWindow);
 
+  // The renderer first mounts the transient #loading-screen into #content, then
+  // swaps it for the app layout once the extensions have loaded. Waiting for
+  // #loading-screen itself raced that swap: on a quick start it was already gone
+  // by the time the routes above were set up, and the wait hung for the whole
+  // timeout with the app fully loaded. Wait for whatever the renderer mounted
+  // first, then for the loading screen to be gone, so tests start on the app UI.
+  const deadline = Date.now() + timeoutMs;
+  const pastLoadingScreen = async (): Promise<void> => {
+    await mainWindow.waitForSelector("#content > *", { state: "attached", timeout: timeoutMs });
+    await mainWindow.waitForSelector("#loading-screen", {
+      state: "detached",
+      timeout: Math.max(deadline - Date.now(), 1),
+    });
+  };
+
   // Race against process exit so a crash produces a clear error rather than
   // the generic "Target page, context or browser has been closed".
   await Promise.race([
-    mainWindow.waitForSelector("#loading-screen", { timeout: timeoutMs }),
+    pastLoadingScreen(),
     new Promise<never>((_, reject) => {
       app.process().once("exit", (code, signal) => {
         reject(
           new Error(
             `Vortex process exited (code=${code ?? "null"} signal=${signal ?? "null"}) ` +
-              `before the LoadingScreen mounted.`,
+              `before the app finished loading.`,
           ),
         );
       });
