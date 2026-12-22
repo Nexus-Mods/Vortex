@@ -311,6 +311,7 @@
     "node-7z": "catalog:",
     "normalize-url": "catalog:",
     "numeral": "catalog:",
+    "obscenity": "catalog:",
     "p-limit": "catalog:",
     "openapi-fetch": "catalog:",
     "p-queue": "catalog:",

@@ -188,6 +188,7 @@ catalog:
   normalize-url: 6.1.0
   numeral: 2.0.6
   nx: 23.3.1
+  obscenity: 0.4.6
   octokit: 5.0.5
   openapi-fetch: 0.17.0
   openapi-typescript: 7.13.0

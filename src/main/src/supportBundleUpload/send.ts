@@ -7,6 +7,7 @@ import type { ISupportBundleSendInput, ISupportBundleSendResult } from "@vortex/
 
 import { log } from "../logging";
 import { SENTRY_DSN } from "./gate";
+import { maskProfanity } from "./profanity";
 import { loadSentry } from "./sentry";
 
 const SEND_TIMEOUT_MS = 120_000;
@@ -48,12 +49,13 @@ export async function sendSupportBundle(
   const data = await readFile(input.archivePath);
 
   const reference = createReference();
+  const description = maskProfanity(input.message);
 
   // The reference goes in the text as well as a tag: feedback search matches message text, so
   // support can paste the bare code into the search box.
   const eventId = Sentry.captureFeedback(
     {
-      message: `${input.message}
+      message: `${description.text}
 
 Reference: ${reference}`,
       name: input.nexusUsername,
@@ -75,7 +77,8 @@ Reference: ${reference}`,
           username: input.nexusUsername,
           ip_address: "0.0.0.0",
         },
-        tags: { support_ref: reference },
+        // Tells support the description is not quite what the user wrote.
+        tags: { support_ref: reference, profanity_masked: String(description.masked) },
       },
     },
   );
