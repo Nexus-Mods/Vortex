@@ -231,6 +231,13 @@ export type VortexOptions = {
   nexusUser: NexusUser | null;
 };
 
+/** Chromium switches that stop a hidden window being throttled (as Playwright's Chromium launch uses). */
+const UNTHROTTLE_SWITCHES = [
+  "--disable-background-timer-throttling",
+  "--disable-backgrounding-occluded-windows",
+  "--disable-renderer-backgrounding",
+];
+
 /** Launch a Vortex Electron app against the given user-data dir. */
 async function launchVortexApp(
   userDataDir: string,
@@ -244,6 +251,12 @@ async function launchVortexApp(
       // Disable the GPU process in headless runs, E2E tests don't need GPU
       // rendering there, and the GPU subprocess can easily crash on CI.
       ...(!process.env.VORTEX_E2E_HEADED ? ["--disable-gpu"] : []),
+      // The window is hidden in headless runs (VORTEX_E2E_HEADLESS), and Chromium
+      // throttles hidden/occluded windows: timers clamp to 1s and frames stop. Every
+      // Playwright action waits for the element to be stable across frames, so each
+      // click or hover then costs ~2s (and more under load). Playwright's own
+      // Chromium launches pass the same switches.
+      ...UNTHROTTLE_SWITCHES,
       // When inspecting, open a fixed CDP endpoint so Chrome DevTools MCP can attach
       // on 127.0.0.1:9222 alongside Playwright's own connection. Only one process can
       // own the port, so inspect runs must use --workers=1.
@@ -254,6 +267,29 @@ async function launchVortexApp(
     cwd: mainDir,
     timeout: opts.timeout,
   });
+
+  // VORTEX_E2E_HEADLESS keeps Vortex's windows hidden, and Chromium produces no
+  // frames for a window that was never shown, whatever its throttling settings.
+  // Playwright then falls back to ~1 fps for its "stable" checks. Show each window
+  // instead, but fully transparent, click-through and off the taskbar, so a
+  // headless run still puts nothing in front of the person at the machine.
+  if (process.env.VORTEX_E2E_HEADED === undefined && process.env.PWDEBUG === undefined) {
+    await app
+      .evaluate(({ app: electronApp, BrowserWindow }) => {
+        const reveal = (win: Electron.BrowserWindow): void => {
+          if (win.isDestroyed() || win.isVisible()) return;
+          win.setOpacity(0);
+          win.setIgnoreMouseEvents(true);
+          win.setSkipTaskbar(true);
+          win.showInactive();
+        };
+        for (const win of BrowserWindow.getAllWindows()) reveal(win);
+        electronApp.on("browser-window-created", (_event, win) => {
+          win.once("ready-to-show", () => reveal(win));
+        });
+      })
+      .catch((e: unknown) => console.warn("Could not reveal the hidden Vortex windows:", e));
+  }
 
   const proc = app.process();
   proc.on("error", (err) => {
