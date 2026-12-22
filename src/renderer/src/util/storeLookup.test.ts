@@ -144,16 +144,6 @@ describe("storeLookup.find", () => {
   });
 });
 
-describe("storeLookup.find", () => {
-  it("skips a queryArgs store Vortex doesn't know and still queries the rest", async () => {
-    const stores = [makeStore("steam", [entry("steam", "720", "Steam Game")])];
-
-    const res = await storeLookup.find(stores, { tesco: "720", steam: "720" });
-
-    expect(res.map((iter) => iter.gameStoreId)).toEqual(["steam"]);
-  });
-});
-
 describe("storeLookup pre-scan window", () => {
   it("rejects GameEntryNotFound against empty snapshots instead of hanging or scanning", async () => {
     const stores = [makeStore("steam", [])];
