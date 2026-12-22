@@ -36,7 +36,7 @@ async function showSMAPILog(api: types.IExtensionApi, basePath: string, logFile:
   }
   await api.showDialog(
     "info",
-    "SMAPI Log",
+    api.translate("SMAPI Log"),
     {
       text: api.translate(
         'Your SMAPI log is displayed below. To share it, click "Copy & Share" which will copy it to your clipboard and open the SMAPI log sharing website. ' +

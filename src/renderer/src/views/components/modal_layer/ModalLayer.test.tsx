@@ -535,6 +535,25 @@ describe("ModalLayer", () => {
       await settleTransitions();
     });
 
+    it("keeps the medium modal for a long message hidden behind details, such as a stack trace", async () => {
+      const stack = Array.from(
+        { length: 11 },
+        (_, line) => `    at frame${line} (file.js:1:1)`,
+      ).join("\n");
+
+      renderLayer([
+        dialogWith("one", {
+          text: "Something went wrong",
+          message: stack,
+          options: { hideMessage: true },
+        }),
+      ]);
+
+      expect(screen.getByRole("dialog")).toHaveClass("nxm-modal-md");
+
+      await settleTransitions();
+    });
+
     it("shows a dialog that is only a message", async () => {
       renderLayer([dialogWith("one", { message: "details" })]);
 

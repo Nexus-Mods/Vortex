@@ -37,14 +37,14 @@ describe("onShowSMAPILog", () => {
     readFileAsync.mockResolvedValue(LOG);
   });
 
-  test("shows the log as it is written, apart from the intro", async () => {
+  test("shows the log as it is written, under a translated title and intro", async () => {
     const { api, showDialog } = makeApi();
 
     await onShowSMAPILog(api);
 
     expect(showDialog).toHaveBeenCalledWith(
       "info",
-      "SMAPI Log",
+      "translated: SMAPI Log",
       expect.objectContaining({
         text: expect.stringMatching(/^translated: Your SMAPI log is displayed below.*log file\.$/),
         message: LOG,
@@ -60,7 +60,7 @@ describe("onShowSMAPILog", () => {
 
     expect(showDialog).toHaveBeenCalledWith(
       "info",
-      "SMAPI Log",
+      "translated: SMAPI Log",
       expect.objectContaining({ options: { translated: true, wrap: true } }),
       expect.anything(),
     );

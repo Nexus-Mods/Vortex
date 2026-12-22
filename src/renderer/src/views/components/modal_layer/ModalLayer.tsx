@@ -76,6 +76,7 @@ const hasTable = (content: IDialogContent) =>
 const MAX_MESSAGE_LINES_IN_MEDIUM = 10;
 
 const hasLongMessage = (content: IDialogContent) =>
+  content.options?.hideMessage !== true &&
   (content.message ?? "").split("\n").length > MAX_MESSAGE_LINES_IN_MEDIUM;
 
 const modalSize = (content: IDialogContent, needsRoom: boolean, textLength: number) => {
