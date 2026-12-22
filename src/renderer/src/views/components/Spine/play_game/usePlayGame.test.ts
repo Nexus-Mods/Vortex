@@ -1,3 +1,5 @@
+import { EventEmitter } from "events";
+
 import { act, renderHook } from "@testing-library/react";
 import { VortexGameId } from "@vortex/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,11 +11,12 @@ const mocks = vi.hoisted(() => ({
   exclusiveRunning: false,
   handlePlay: vi.fn(),
   selectGame: vi.fn(),
+  api: {} as { events: EventEmitter },
 }));
 
 const gameOf = (profileId: string | undefined) => profileId?.replace("p-", "");
 
-vi.mock("@/contexts", () => ({ useMainContext: () => ({ api: {} }) }));
+vi.mock("@/contexts", () => ({ useMainContext: () => ({ api: mocks.api }) }));
 vi.mock("@/util/message", () => ({ showError: vi.fn() }));
 vi.mock("@/util/selectors", () => ({
   activeGameId: () => gameOf(mocks.active),
@@ -49,6 +52,7 @@ const fallout = VortexGameId("fallout");
 describe("usePlayGame", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.api = { events: new EventEmitter() };
     Object.assign(mocks, {
       active: "p-skyrim",
       next: "p-skyrim",
@@ -67,6 +71,9 @@ describe("usePlayGame", () => {
     return hook;
   };
 
+  /** The game's setup is done, which comes after its profile is active. */
+  const finishSetup = () => act(() => void mocks.api.events.emit("gamemode-activated", fallout));
+
   it("plays the active game straight away", () => {
     const { result } = renderHook(() => usePlayGame());
     act(() => result.current.playGame(skyrim));
@@ -80,6 +87,9 @@ describe("usePlayGame", () => {
 
     mocks.active = "p-fallout";
     rerender();
+    expect(mocks.handlePlay).not.toHaveBeenCalled();
+
+    finishSetup();
     rerender();
     expect(mocks.handlePlay).toHaveBeenCalledOnce();
   });
@@ -89,11 +99,23 @@ describe("usePlayGame", () => {
     mocks.active = "p-fallout";
     mocks.isDeploying = true;
     rerender();
+    finishSetup();
     expect(mocks.handlePlay).not.toHaveBeenCalled();
 
     mocks.isDeploying = false;
     rerender();
     expect(mocks.handlePlay).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't play when the game's setup fails after its profile is active", () => {
+    const { rerender } = startSwitch();
+    mocks.active = "p-fallout";
+    rerender();
+    mocks.next = undefined;
+    rerender();
+    mocks.active = undefined;
+    rerender();
+    expect(mocks.handlePlay).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -108,6 +130,7 @@ describe("usePlayGame", () => {
     mocks.next = "p-fallout";
     mocks.active = "p-fallout";
     rerender();
+    finishSetup();
     expect(mocks.handlePlay).not.toHaveBeenCalled();
   });
 

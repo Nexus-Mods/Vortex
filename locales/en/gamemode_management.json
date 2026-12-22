@@ -1,3 +1,10 @@
 {
-  "_comment": "Game management strings - to be populated during migration"
+  "_comment": "Game management strings - to be populated during migration",
+  "gameContextMenu": {
+    "playGame": "Play game",
+    "openGameFolder": "Open game folder",
+    "openModsFolder": "Open mods folder",
+    "viewOnNexusMods": "View on Nexus Mods",
+    "stopManaging": "Stop managing"
+  }
 }

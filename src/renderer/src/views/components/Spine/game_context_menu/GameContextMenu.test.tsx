@@ -59,27 +59,31 @@ describe("GameContextMenu", () => {
   it("offers the game's actions, with stop managing in red", () => {
     renderMenu();
     expect(labels()).toEqual([
-      "Play game",
-      "Open game folder",
-      "Open mods folder",
-      "View on Nexus Mods",
-      "Stop managing",
+      "gameContextMenu::playGame",
+      "gameContextMenu::openGameFolder",
+      "gameContextMenu::openModsFolder",
+      "gameContextMenu::viewOnNexusMods",
+      "gameContextMenu::stopManaging",
     ]);
-    expect(row("Stop managing")).toHaveClass("nxm-dropdown-item-danger");
+    expect(row("gameContextMenu::stopManaging")).toHaveClass("nxm-dropdown-item-danger");
   });
 
   it("leaves out the mods folder where it's the game folder, and Nexus Mods if unknown", () => {
     mocks.modPath = gamePath;
     mocks.gameDomain = undefined;
     renderMenu();
-    expect(labels()).toEqual(["Play game", "Open game folder", "Stop managing"]);
+    expect(labels()).toEqual([
+      "gameContextMenu::playGame",
+      "gameContextMenu::openGameFolder",
+      "gameContextMenu::stopManaging",
+    ]);
   });
 
   it.each([
-    ["Open game folder", mocks.openFile, gamePath + path.sep],
-    ["Open mods folder", mocks.openFile, path.join(gamePath, "Data") + path.sep],
+    ["gameContextMenu::openGameFolder", mocks.openFile, gamePath + path.sep],
+    ["gameContextMenu::openModsFolder", mocks.openFile, path.join(gamePath, "Data") + path.sep],
     [
-      "View on Nexus Mods",
+      "gameContextMenu::viewOnNexusMods",
       mocks.openUrl,
       "https://www.nexusmods.com/games/skyrimspecialedition/mods",
     ],
@@ -92,18 +96,21 @@ describe("GameContextMenu", () => {
 
   it("stops managing the game it was opened on", async () => {
     renderMenu();
-    await userEvent.click(row("Stop managing"));
+    await userEvent.click(row("gameContextMenu::stopManaging"));
     expect(mocks.unmanageGame).toHaveBeenCalledWith("skyrimse", "Skyrim");
   });
 
   it("plays the game, unless it can't be just now", async () => {
     const { onPlay } = renderMenu();
-    await userEvent.click(row("Play game"));
+    await userEvent.click(row("gameContextMenu::playGame"));
     expect(onPlay).toHaveBeenCalledOnce();
   });
 
-  it("turns Play off while it can't be played", () => {
-    renderMenu({ isPlayDisabled: true });
-    expect(row("Play game")).toBeDisabled();
+  it.each([
+    ["it can't be played just now", { isPlayDisabled: true }],
+    ["the game's folder isn't known", { discovery: undefined }],
+  ])("turns Play off while %s", (_case, props) => {
+    renderMenu(props);
+    expect(row("gameContextMenu::playGame")).toBeDisabled();
   });
 });

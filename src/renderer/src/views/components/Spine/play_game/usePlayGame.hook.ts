@@ -18,12 +18,18 @@ interface IPendingPlay {
   previousNextId: string | undefined;
   /** Whether the switch to the game has started. */
   isSwitching: boolean;
+  /**
+   * Whether the game has been set up. Its profile is active a moment before that, and is
+   * dropped again if the setup fails.
+   */
+  isSetUp: boolean;
 }
 
 /**
  * Plays any managed game, as the menu's Play button does the active one. Another game is
- * switched to first, which deploys its outstanding changes, and starts once the switch is
- * done. It doesn't start if the switch fails or goes to some other game instead.
+ * switched to first, and starts once it's set up. It doesn't start if that fails, or the switch
+ * goes to some other game instead. The switch leaves the game's undeployed changes alone, but
+ * launching asks about them, as it does for the active game.
  */
 export const usePlayGame = () => {
   const { api } = useMainContext();
@@ -53,6 +59,17 @@ export const usePlayGame = () => {
   );
 
   const [pending, setPending] = useState<IPendingPlay | undefined>(undefined);
+
+  useEffect(() => {
+    const onActivated = (gameId: string) =>
+      setPending((prev) => (prev?.gameId === gameId ? { ...prev, isSetUp: true } : prev));
+
+    api.events.on("gamemode-activated", onActivated);
+    return () => {
+      api.events.removeListener("gamemode-activated", onActivated);
+    };
+  }, [api]);
+
   const isBusy = exclusiveRunning || isDeploying || isPurging;
 
   useEffect(() => {
@@ -75,7 +92,7 @@ export const usePlayGame = () => {
     }
 
     const isActive = activeId === nextId && toolsGameId === pending.gameId;
-    if (isActive && !isBusy) {
+    if (isActive && pending.isSetUp && !isBusy) {
       setPending(undefined);
       handlePlay();
     }
@@ -88,7 +105,7 @@ export const usePlayGame = () => {
         return;
       }
 
-      setPending({ gameId, previousNextId: nextId, isSwitching: false });
+      setPending({ gameId, previousNextId: nextId, isSwitching: false, isSetUp: false });
       selectGame(gameId);
     },
     [activeGame, activeId, nextId, handlePlay, selectGame],

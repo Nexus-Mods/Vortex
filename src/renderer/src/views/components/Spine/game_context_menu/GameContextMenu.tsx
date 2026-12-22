@@ -38,7 +38,7 @@ export const GameContextMenu: FC<IGameContextMenuProps> = ({
   onPlay,
   onClose,
 }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation("gamemode_management");
   const { api } = useMainContext();
 
   const folders = useMemo(() => {
@@ -54,14 +54,14 @@ export const GameContextMenu: FC<IGameContextMenuProps> = ({
   const { install, mods } = folders;
   if (install !== undefined) {
     goTo.push({
-      label: t("Open game folder"),
+      label: t("gameContextMenu::openGameFolder"),
       icon: "folder_open",
       onClick: () => window.api.shell.openFile(install),
     });
   }
   if (mods !== undefined) {
     goTo.push({
-      label: t("Open mods folder"),
+      label: t("gameContextMenu::openModsFolder"),
       icon: "folder_open",
       onClick: () => window.api.shell.openFile(mods),
     });
@@ -69,7 +69,7 @@ export const GameContextMenu: FC<IGameContextMenuProps> = ({
   const gameDomain = getNexusGameDomain(game);
   if (gameDomain !== undefined) {
     goTo.push({
-      label: t("View on Nexus Mods"),
+      label: t("gameContextMenu::viewOnNexusMods"),
       icon: "open_in_new",
       onClick: () => window.api.shell.openUrl(`https://www.nexusmods.com/games/${gameDomain}/mods`),
     });
@@ -78,16 +78,16 @@ export const GameContextMenu: FC<IGameContextMenuProps> = ({
   const actions: IMenuAction[][] = [
     [
       {
-        label: t("Play game"),
+        label: t("gameContextMenu::playGame"),
         icon: { name: "play_arrow", filled: true },
-        disabled: isPlayDisabled,
+        disabled: isPlayDisabled || install === undefined,
         onClick: onPlay,
       },
     ],
     goTo,
     [
       {
-        label: t("Stop managing"),
+        label: t("gameContextMenu::stopManaging"),
         icon: "delete",
         brand: "danger",
         // Asks for confirmation before it removes anything.
