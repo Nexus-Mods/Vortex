@@ -43,7 +43,6 @@ async function showSMAPILog(api: types.IExtensionApi, basePath: string, logFile:
           'Next, paste your code into the text box and press "save & parse log". You can now share a link to this page with others so they can see your log file.',
       ),
       message: logData,
-      // The log is shown as written, not looked up line by line as translation keys.
       options: { translated: true, wrap: true },
     },
     [

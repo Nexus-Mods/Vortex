@@ -75,12 +75,12 @@ const hasTable = (content: IDialogContent) =>
 // A long message, such as a log, gets the large modal so fewer of its lines wrap.
 const MAX_MESSAGE_LINES_IN_MEDIUM = 10;
 
-const hasLongMessage = (content: IDialogContent) =>
+const showsLongMessage = (content: IDialogContent) =>
   content.options?.hideMessage !== true &&
-  (content.message ?? "").split("\n").length > MAX_MESSAGE_LINES_IN_MEDIUM;
+  (content.message ?? "").trimEnd().split("\n").length > MAX_MESSAGE_LINES_IN_MEDIUM;
 
 const modalSize = (content: IDialogContent, needsRoom: boolean, textLength: number) => {
-  if (hasTable(content) || hasLongMessage(content)) {
+  if (hasTable(content) || showsLongMessage(content)) {
     return "lg";
   }
 

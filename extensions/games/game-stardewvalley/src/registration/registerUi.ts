@@ -10,7 +10,7 @@ import { onRevertFiles } from "../configMod";
 import { setMergeConfigs } from "../state/actions";
 import CompatibilityIcon from "../ui/CompatibilityIcon";
 import Settings from "../ui/Settings";
-import { onShowSMAPILog } from "../ui/smapi_log/smapiLog";
+import { onShowSMAPILog } from "../ui/smapiLog";
 
 /**
  * Registers UI-facing extension integrations.
