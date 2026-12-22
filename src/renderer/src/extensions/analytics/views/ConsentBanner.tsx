@@ -30,36 +30,44 @@ export const ConsentBanner: FC = () => {
   return (
     <section
       aria-label={t("Usage data")}
-      className="fixed right-4 bottom-4 z-popover flex max-w-md items-center gap-x-4 rounded-lg border border-stroke-weak bg-surface-mid px-4 py-3 shadow-md"
+      className="fixed right-4 bottom-4 z-popover flex max-w-xl items-center gap-x-9 rounded-lg border border-stroke-weak bg-surface-low p-6 shadow-lg"
       data-testid="analytics-consent-banner"
     >
-      <Typography typographyType="body-sm">
-        {t("Help improve Vortex by sharing usage data?")}{" "}
-        <TypographyLink
-          brand="info"
-          data-testid="analytics-consent-more"
-          typographyType="inherit"
-          onClick={openHelp}
-        >
-          {t("What we collect")}
-        </TypographyLink>
-        {" | "}
-        <TypographyLink
-          brand="info"
-          data-testid="analytics-consent-privacy"
-          typographyType="inherit"
-          onClick={openPrivacyPolicy}
-        >
-          {t("Privacy Policy")}
-        </TypographyLink>
-      </Typography>
+      <div className="flex flex-col gap-y-1">
+        <Typography appearance="moderate" className="font-semibold">
+          {t("Do you agree to share usage data to improve Vortex?")}
+        </Typography>
 
-      <div className="flex shrink-0 gap-x-2">
+        <div className="flex items-center gap-x-1.5">
+          <TypographyLink
+            appearance="moderate"
+            data-testid="analytics-consent-more"
+            typographyType="body-sm"
+            onClick={openHelp}
+          >
+            {t("What we collect")}
+          </TypographyLink>
+
+          <Typography appearance="subdued" aria-hidden={true} as="span" typographyType="body-sm">
+            ·
+          </Typography>
+
+          <TypographyLink
+            appearance="moderate"
+            data-testid="analytics-consent-privacy"
+            typographyType="body-sm"
+            onClick={openPrivacyPolicy}
+          >
+            {t("Privacy Policy")}
+          </TypographyLink>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 gap-x-3">
         <Button
           appearance="moderate"
           brand="neutral"
           data-testid="analytics-consent-no"
-          size="sm"
           onClick={decline}
         >
           {t("No")}
@@ -69,7 +77,6 @@ export const ConsentBanner: FC = () => {
           appearance="moderate"
           brand="neutral"
           data-testid="analytics-consent-yes"
-          size="sm"
           onClick={accept}
         >
           {t("Yes")}
