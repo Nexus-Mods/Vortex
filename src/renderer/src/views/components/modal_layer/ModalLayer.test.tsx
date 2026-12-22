@@ -538,6 +538,32 @@ describe("ModalLayer", () => {
       await settleTransitions();
     });
 
+    it("lets a message longer than ten lines fill the height of the modal", async () => {
+      const log = linesOf(11, (line) => `[INFO] line ${line}`);
+
+      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
+
+      expect(screen.getByTestId("dialog-body")).toHaveClass("flex", "flex-col");
+      expect(screen.getByTestId("dialog-message").closest(".nxm-message-box")).toHaveClass(
+        "nxm-message-box-fill",
+      );
+
+      await settleTransitions();
+    });
+
+    it("keeps a message of ten lines at the message box's own height", async () => {
+      const log = linesOf(10, (line) => `[INFO] line ${line}`);
+
+      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
+
+      expect(screen.getByTestId("dialog-body")).not.toHaveClass("flex");
+      expect(screen.getByTestId("dialog-message").closest(".nxm-message-box")).not.toHaveClass(
+        "nxm-message-box-fill",
+      );
+
+      await settleTransitions();
+    });
+
     it("keeps the medium modal for a message of ten lines that ends in a line break", async () => {
       const log = `${linesOf(10, (line) => `[INFO] line ${line}`)}\r\n`;
 

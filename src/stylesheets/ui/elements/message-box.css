@@ -77,4 +77,19 @@
     .nxm-message-box-copy {
         flex-shrink: 0;
     }
+
+    /* A filling box has no height cap of its own: it shrinks to the room its flex parent leaves,
+       down to the text's minimum height, and the text scrolls within it. */
+    .nxm-message-box-fill {
+        min-height: 0;
+
+        .nxm-message-box-body {
+            min-height: 0;
+        }
+
+        .nxm-message-box-text {
+            align-self: stretch;
+            max-height: none;
+        }
+    }
 }

@@ -25,6 +25,7 @@ import { Html } from "@/ui/components/prose/html/Html";
 import { Markdown } from "@/ui/components/prose/markdown/Markdown";
 import { PlainText } from "@/ui/components/prose/plain_text/PlainText";
 import { TypographyLink } from "@/ui/components/typography/TypographyLink";
+import { joinClasses } from "@/ui/utils/joinClasses";
 import { canRenderWithModal } from "@/views/utils/can_render_with_modal/canRenderWithModal.util";
 import { translateMessageParts } from "@/views/utils/translate_message_parts/translateMessageParts.util";
 
@@ -175,6 +176,8 @@ export const ModalLayer = () => {
 
   const text = content.text ? translateBody(content.text) : "";
 
+  const isMessageFilling = showsLongMessage(content);
+
   const translateMessage = (message: string) => translateMessageParts(message, translateBody);
 
   // The dialog's condition is checked against what the user has entered so far. It names the
@@ -298,13 +301,14 @@ export const ModalLayer = () => {
     sections.push({
       id: "message",
       node: (
-        <div className="mt-3">
+        <div className={joinClasses(["mt-3"], { "flex min-h-0 flex-col": isMessageFilling })}>
           <MessageBox
             copyLabel={t("Copy message")}
             hideLabel={t("Hide Details")}
             isCollapsible={content.options?.hideMessage === true}
             message={translateMessage(content.message)}
             onCopied={() => toast.success(t("Copied to clipboard"))}
+            shouldFill={isMessageFilling}
             shouldWrap={content.options?.wrap === true}
             showLabel={t("Show Details")}
           />
@@ -476,7 +480,10 @@ export const ModalLayer = () => {
     >
       <ModalPanel className="flex flex-col" showCloseButton={false} title={translateBody(title)}>
         <div
-          className="-m-1 min-h-0 overflow-y-auto p-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0"
+          className={joinClasses(
+            ["-m-1 min-h-0 overflow-y-auto p-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0"],
+            { "flex flex-col": isMessageFilling },
+          )}
           data-testid="dialog-body"
         >
           {orderedSections(sections, content.options?.order).map((section) => (
