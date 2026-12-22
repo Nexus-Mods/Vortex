@@ -3,10 +3,15 @@
  * Covers test cases: #2.1A - #2.18A
  */
 import { test, expect } from "../fixtures/vortex-app";
-import { Timeouts } from "../helpers/timeouts";
+import { navigateToDashboard } from "../helpers/navigation";
 import { DashboardPage } from "../selectors/dashboard";
 
 test.describe("Dashboard", () => {
+  // A session starts on the Games page; open the Dashboard explicitly.
+  test.beforeEach(async ({ vortexWindow }) => {
+    await navigateToDashboard(vortexWindow);
+  });
+
   test('"Lets get you setup" area is visible on fresh dashboard', async ({ vortexWindow }) => {
     await test.step("Verify dashboard has content", async () => {
       const bodyText = await vortexWindow.locator("body").innerText();
@@ -49,6 +54,10 @@ test.describe("Dashboard", () => {
 });
 
 test.describe("Dashboard - Getting Started Videos", () => {
+  test.beforeEach(async ({ vortexWindow }) => {
+    await navigateToDashboard(vortexWindow);
+  });
+
   test("getting started section is present", async ({ vortexWindow }) => {
     const dashboard = new DashboardPage(vortexWindow);
 
@@ -60,18 +69,14 @@ test.describe("Dashboard - Getting Started Videos", () => {
   test("video player popup can be closed", async ({ vortexWindow }) => {
     const dashboard = new DashboardPage(vortexWindow);
 
-    if (await dashboard.introductionVideo.isVisible().catch(() => false)) {
-      await test.step("Open video", async () => {
-        // A drag-handle overlay intercepts pointer events
-        await dashboard.introductionVideo.click({ force: true });
-        await expect(dashboard.videoCloseButton).toBeVisible({ timeout: Timeouts.NETWORK });
-      });
+    await test.step("Open video", async () => {
+      await dashboard.introductionVideo.click();
+      await expect(dashboard.videoPopover).toBeVisible();
+    });
 
-      await test.step("Close video", async () => {
-        if (await dashboard.videoCloseButton.isVisible().catch(() => false)) {
-          await dashboard.videoCloseButton.click();
-        }
-      });
-    }
+    await test.step("Close video", async () => {
+      await dashboard.videoCloseButton.click();
+      await expect(dashboard.videoPopover).toBeHidden();
+    });
   });
 });
