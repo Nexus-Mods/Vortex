@@ -1,30 +1,27 @@
-import { VortexGameId } from "@vortex/shared";
+import type { VortexGameId } from "@vortex/shared";
 import React, { type FC, useCallback, useEffect, useRef, useState } from "react";
-import { useDragLayer, useDrop } from "react-dnd";
+import { type DropTargetMonitor, useDragLayer, useDrop } from "react-dnd";
 import { useTranslation } from "react-i18next";
 
-import type { IGameStored, ISettingsGameMode } from "@/types/IState";
+import type { ISettingsGameMode } from "@/types/IState";
+import {
+  dropSlot,
+  type ISpineGame,
+  type MoveSpineGame,
+} from "@/views/components/Spine/game_order/gameOrder.util";
+import { formatGameDisplayName } from "@/views/components/Spine/utils";
 
-import { dropSlot } from "../game_order/gameOrder.util";
-import { formatGameDisplayName } from "../utils";
 import { DraggableGame, type IDraggedGame, SPINE_GAME } from "./DraggableGame";
 
 interface ISpineGameListProps {
   activeGameId: VortexGameId | undefined;
   discovered: ISettingsGameMode["discovered"];
-  games: IGameStored[];
-  onMove: (gameId: VortexGameId, beforeId: VortexGameId | undefined) => void;
+  games: ISpineGame[];
+  onMove: MoveSpineGame;
   onSelect: (gameId: VortexGameId) => void;
 }
 
-/** A drop that would leave the game where it is. */
-const staysPut = (item: IDraggedGame, slot: number) =>
-  slot === item.index || slot === item.index + 1;
-
-/**
- * The spine's games, which the user can drag into their own order. Children come after the games,
- * and a drop on them or below them moves the game to the bottom.
- */
+/** Children go after the games; a drop on or below them moves the game to the bottom. */
 export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = ({
   activeGameId,
   children,
@@ -33,7 +30,7 @@ export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = (
   onMove,
   onSelect,
 }) => {
-  const { t } = useTranslation(["common"]);
+  const { t } = useTranslation(["gamemode_management"]);
   const listRef = useRef<HTMLDivElement | null>(null);
   const [slot, setSlot] = useState<number | undefined>();
   const [announcement, setAnnouncement] = useState("");
@@ -47,8 +44,7 @@ export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = (
   ];
 
   const moveToSlot = (gameId: VortexGameId, slot: number) => {
-    const before = games[slot];
-    onMove(gameId, before === undefined ? undefined : VortexGameId(before.id));
+    onMove(gameId, games[slot]?.gameId);
   };
 
   const slotAt = (cursorY: number) => {
@@ -59,24 +55,24 @@ export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = (
     return dropSlot(midpoints, cursorY);
   };
 
+  /** Where a drop at the cursor would move the game, or undefined when it would stay put. */
+  const targetSlot = (item: IDraggedGame, monitor: DropTargetMonitor) => {
+    const cursor = monitor.getClientOffset();
+    if (cursor === null) {
+      return undefined;
+    }
+    const target = slotAt(cursor.y);
+    return target === item.index || target === item.index + 1 ? undefined : target;
+  };
+
   const [{ isOver }, drop] = useDrop<IDraggedGame, void, { isOver: boolean }>(
     {
       accept: SPINE_GAME,
-      hover: (item, monitor) => {
-        const cursor = monitor.getClientOffset();
-        if (cursor !== null) {
-          const next = slotAt(cursor.y);
-          setSlot(staysPut(item, next) ? undefined : next);
-        }
-      },
+      hover: (item, monitor) => setSlot(targetSlot(item, monitor)),
       drop: (item, monitor) => {
-        const cursor = monitor.getClientOffset();
         setSlot(undefined);
-        if (cursor === null) {
-          return;
-        }
-        const target = slotAt(cursor.y);
-        if (!staysPut(item, target)) {
+        const target = targetSlot(item, monitor);
+        if (target !== undefined) {
           moveToSlot(item.gameId, target);
         }
       },
@@ -89,7 +85,7 @@ export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = (
 
   const moveByKey = useCallback(
     (gameId: VortexGameId, offset: -1 | 1) => {
-      const from = games.findIndex((game) => game.id === gameId);
+      const from = games.findIndex((entry) => entry.gameId === gameId);
       const to = from + offset;
       if (from === -1 || to < 0 || to >= games.length) {
         return;
@@ -97,10 +93,10 @@ export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = (
       movedByKey.current = gameId;
       moveToSlot(gameId, offset < 0 ? to : to + 1);
       setAnnouncement(
-        t("common:spine.gameMoved", {
+        t("gamemode_management:spine.gameMoved", {
           nsSeparator: ":",
           keySeparator: ".",
-          game: formatGameDisplayName(games[from].name),
+          game: formatGameDisplayName(games[from].game.name),
           position: to + 1,
           total: games.length,
         }),
@@ -137,14 +133,15 @@ export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = (
           drop(node);
         }}
       >
-        {games.map((game, index) => (
+        {games.map(({ gameId, game }, index) => (
           <DraggableGame
-            discovery={discovered[game.id]}
+            discovery={discovered[gameId]}
             dropEdge={dropEdgeAt(index)}
             game={game}
+            gameId={gameId}
             index={index}
-            isActive={activeGameId === game.id}
-            key={game.id}
+            isActive={activeGameId === gameId}
+            key={gameId}
             tooltipDisabled={isDragging}
             onDragEnd={clearSlot}
             onKeyMove={moveByKey}

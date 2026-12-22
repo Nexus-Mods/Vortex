@@ -1,5 +1,16 @@
 import type { VortexGameId } from "@vortex/shared";
 
+import type { IGameStored } from "@/types/IState";
+
+/** A game the spine shows, with its id branded once. */
+export interface ISpineGame {
+  gameId: VortexGameId;
+  game: IGameStored;
+}
+
+/** Moves a game before another, or to the bottom when `beforeId` is undefined. */
+export type MoveSpineGame = (gameId: VortexGameId, beforeId: VortexGameId | undefined) => void;
+
 export function reconcileSpineGameOrder(
   saved: VortexGameId[] | undefined,
   shown: VortexGameId[],
@@ -16,16 +27,16 @@ export function reconcileSpineGameOrder(
   return [...order, ...added];
 }
 
-export function sortBySavedOrder<T extends { id: string }>(
-  games: T[],
+export function sortBySavedOrder(
+  games: ISpineGame[],
   order: VortexGameId[] | undefined,
-): T[] {
+): ISpineGame[] {
   const saved = order ?? [];
-  const position = new Map<string, number>(saved.map((id, index) => [id, index]));
+  const position = new Map<VortexGameId, number>(saved.map((id, index) => [id, index]));
   return games
-    .map((game, index) => ({ game, rank: position.get(game.id) ?? saved.length + index }))
+    .map((entry, index) => ({ entry, rank: position.get(entry.gameId) ?? saved.length + index }))
     .toSorted((lhs, rhs) => lhs.rank - rhs.rank)
-    .map(({ game }) => game);
+    .map(({ entry }) => entry);
 }
 
 /** Where a dragged game lands: before the first game whose middle is below the cursor. */

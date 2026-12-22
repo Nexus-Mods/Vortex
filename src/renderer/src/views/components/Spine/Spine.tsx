@@ -12,9 +12,9 @@ import {
   profiles as profilesSelector,
 } from "../../../util/selectors";
 import { DownloadButton } from "./download_button/DownloadButton";
-import { SpineGameList } from "./game_list/SpineGameList";
 import { useSpineGameOrder } from "./game_order/useSpineGameOrder.hook";
 import { Notifications } from "./notifications/Notifications";
+import { SpineGameList } from "./spine_game_list/SpineGameList";
 import { SpineButton } from "./SpineButton";
 import { useSpineContext } from "./SpineContext";
 
@@ -45,16 +45,20 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
   }, [allProfiles]);
 
   // Filter to only managed games (have a profile and are discovered)
-  const managedGames = useMemo(() => {
-    return knownGames.filter((game) => {
-      const discovery = discoveredGames[game.id];
-      return (
-        profileGameIds.has(VortexGameId(game.id)) &&
-        discovery?.path !== undefined &&
-        discovery?.hidden !== true
-      );
-    });
-  }, [knownGames, discoveredGames, profileGameIds]);
+  const managedGames = useMemo(
+    () =>
+      knownGames
+        .map((game) => ({ gameId: VortexGameId(game.id), game }))
+        .filter(({ gameId }) => {
+          const discovery = discoveredGames[gameId];
+          return (
+            profileGameIds.has(gameId) &&
+            discovery?.path !== undefined &&
+            discovery?.hidden !== true
+          );
+        }),
+    [knownGames, discoveredGames, profileGameIds],
+  );
 
   const { games: orderedGames, moveGame } = useSpineGameOrder(managedGames, profileGameIds);
 

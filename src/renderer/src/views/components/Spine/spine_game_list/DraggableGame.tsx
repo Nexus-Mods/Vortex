@@ -1,12 +1,11 @@
-import { VortexGameId } from "@vortex/shared";
+import type { VortexGameId } from "@vortex/shared";
 import React, { type FC } from "react";
 import { useDrag } from "react-dnd";
 
 import type { IDiscoveryResult, IGameStored } from "@/types/IState";
 import { joinClasses } from "@/ui/utils/joinClasses";
-
-import { GameButton } from "../GameButton";
-import { formatGameDisplayName, getGameImageUrls } from "../utils";
+import { GameButton } from "@/views/components/Spine/GameButton";
+import { formatGameDisplayName, getGameImageUrls } from "@/views/components/Spine/utils";
 
 export const SPINE_GAME = "spine-game";
 
@@ -19,6 +18,7 @@ interface IDraggableGameProps {
   discovery: IDiscoveryResult | undefined;
   dropEdge?: "before" | "after";
   game: IGameStored;
+  gameId: VortexGameId;
   index: number;
   isActive: boolean;
   tooltipDisabled: boolean;
@@ -34,6 +34,7 @@ export const DraggableGame: FC<IDraggableGameProps> = ({
   discovery,
   dropEdge,
   game,
+  gameId,
   index,
   isActive,
   tooltipDisabled,
@@ -41,8 +42,6 @@ export const DraggableGame: FC<IDraggableGameProps> = ({
   onKeyMove,
   onSelect,
 }) => {
-  const gameId = VortexGameId(game.id);
-
   const [{ isDragging }, drag] = useDrag<IDraggedGame, void, { isDragging: boolean }>(
     {
       type: SPINE_GAME,

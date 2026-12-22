@@ -1,7 +1,16 @@
+import type { VortexGameId } from "@vortex/shared";
+
 import { actionsToPartialReducerSpec, setField } from "@/reducers/builder";
 import type { ISettingsInterface } from "@/types/IState";
 
 import * as actions from "../actions/interface";
+
+declare module "@/types/IState" {
+  interface ISettingsInterface {
+    /** Unset until the spine first shows a game. */
+    spineGameOrder?: VortexGameId[];
+  }
+}
 
 const SPINE_GAME_ORDER_RESET =
   "The order of games in the sidebar couldn't be read, so it was reset";

@@ -19,13 +19,18 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t: t.current }),
 }));
 
-vi.mock("../utils", async (importOriginal) => ({
+vi.mock("@/views/components/Spine/utils", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getGameImageUrls: (game: { id: string }) => ({ cacheKey: game.id, sources: [] }),
   useGameImage: () => ({ src: "", exhausted: true, onError: vi.fn(), onLoad: vi.fn() }),
 }));
 
-import { moveSpineGame, sortBySavedOrder } from "../game_order/gameOrder.util";
+import {
+  type ISpineGame,
+  moveSpineGame,
+  sortBySavedOrder,
+} from "@/views/components/Spine/game_order/gameOrder.util";
+
 import { SpineGameList } from "./SpineGameList";
 
 const english = createInstance();
@@ -37,9 +42,9 @@ void english.init({
   lng: "en",
   resources: {
     en: {
-      common: JSON.parse(
+      gamemode_management: JSON.parse(
         readFileSync(
-          path.resolve(__dirname, "../../../../../../../locales/en/common.json"),
+          path.resolve(__dirname, "../../../../../../../locales/en/gamemode_management.json"),
           "utf8",
         ),
       ),
@@ -51,7 +56,10 @@ t.current = english.t.bind(english) as (key: string) => string;
 const ICON = 48;
 const STEP = 60;
 
-const games = ["a", "b", "c"].map((id) => ({ id, name: `Game ${id}` }) as IGameStored);
+const games: ISpineGame[] = ["a", "b", "c"].map((id) => ({
+  gameId: VortexGameId(id),
+  game: { id, name: `Game ${id}` } as IGameStored,
+}));
 
 // jsdom has no layout: stack the icons STEP apart, each ICON tall.
 function layOutIcons() {
@@ -123,7 +131,7 @@ function renderReorderableList() {
             sortBySavedOrder(
               current,
               moveSpineGame(
-                current.map((game) => VortexGameId(game.id)),
+                current.map((entry) => entry.gameId),
                 gameId,
                 beforeId,
               ),

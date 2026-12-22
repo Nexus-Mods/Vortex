@@ -1,6 +1,8 @@
 import { VortexGameId } from "@vortex/shared";
 import { describe, expect, it } from "vitest";
 
+import type { IGameStored } from "@/types/IState";
+
 import {
   dropSlot,
   moveSpineGame,
@@ -42,8 +44,16 @@ describe("reconcileSpineGameOrder", () => {
 
 describe("sortBySavedOrder", () => {
   it("shows games in the saved order, with unsaved ones after in their own order", () => {
-    const games = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
-    expect(sortBySavedOrder(games, [c, a]).map((game) => game.id)).toEqual(["c", "a", "b", "d"]);
+    const games = ["a", "b", "c", "d"].map((id) => ({
+      gameId: VortexGameId(id),
+      game: { id } as IGameStored,
+    }));
+    expect(sortBySavedOrder(games, [c, a]).map(({ gameId }) => gameId)).toEqual([
+      "c",
+      "a",
+      "b",
+      "d",
+    ]);
   });
 });
 

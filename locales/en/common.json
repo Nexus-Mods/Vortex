@@ -52,8 +52,5 @@
   "hidden": "Hidden",
   "helpful": "Helpful",
   "not_helpful": "Not helpful",
-  "thanks_for_your_feedback": "Thanks for your feedback",
-  "spine": {
-    "gameMoved": "Moved {{game}} to position {{position}} of {{total}}"
-  }
+  "thanks_for_your_feedback": "Thanks for your feedback"
 }
