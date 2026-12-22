@@ -126,10 +126,10 @@ export async function loginToNexus(
         const nexusLoginPage = new LoginPage(authPage);
 
         await step("Enter username", async () => {
-          await nexusLoginPage.usernameInput.fill(username);
+          await nexusLoginPage.usernameInput.fill(username, { timeout: Timeouts.NETWORK });
         });
         await step("Enter password", async () => {
-          await nexusLoginPage.passwordInput.fill(password);
+          await nexusLoginPage.passwordInput.fill(password, { timeout: Timeouts.NETWORK });
         });
         await step("Submit login form", async () => {
           await expect(nexusLoginPage.submitLoginButton).toBeEnabled();
