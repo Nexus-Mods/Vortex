@@ -14,7 +14,7 @@ const games = vi.hoisted(() => ({
   profiles: {} as Record<string, { id: string; gameId: string }>,
 }));
 const store = vi.hoisted(() => ({
-  spineGameOrder: undefined as string[] | undefined,
+  spineGameOrder: undefined as VortexGameId[] | undefined,
   dispatch: vi.fn(),
 }));
 
@@ -93,7 +93,7 @@ describe("Spine", () => {
 
   it("shows games in the order the user saved", () => {
     manage("a", "b", "c");
-    store.spineGameOrder = ["c", "a", "b"];
+    store.spineGameOrder = ["c", "a", "b"].map(VortexGameId);
     render(<Spine />);
     expect(gameNames()).toEqual(["Game c", "Game a", "Game b"]);
     expect(store.dispatch).not.toHaveBeenCalled();

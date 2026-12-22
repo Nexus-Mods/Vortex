@@ -99,7 +99,9 @@ function renderList() {
         games={games}
         onMove={onMove}
         onSelect={onSelect}
-      />
+      >
+        <button type="button">Add game</button>
+      </SpineGameList>
     </DndProvider>,
   );
   return { onMove, onSelect };
@@ -159,10 +161,10 @@ function fireDrag(
 }
 
 // react-dnd shares one drag manager across providers, so every drag has to end.
-function startDrag(name: string, cursorY: number) {
+function startDrag(name: string, cursorY: number, over = screen.getByTestId("spine-game-list")) {
   const transfer = dataTransfer();
   const source = screen.getByRole("button", { name }).parentElement!;
-  const list = screen.getByTestId("spine-game-list");
+  const list = over;
   fireDrag("dragStart", source, transfer, cursorY);
   fireDrag("dragEnter", list, transfer, cursorY);
   fireDrag("dragOver", list, transfer, cursorY);
@@ -200,6 +202,12 @@ describe("SpineGameList", () => {
   it("moves a game to the bottom when dropped below the last one", () => {
     const { onMove } = renderList();
     startDrag("Game a", 3 * STEP).drop();
+    expect(onMove).toHaveBeenCalledWith(VortexGameId("a"), undefined);
+  });
+
+  it("moves a game to the bottom when dropped on what comes after the games", () => {
+    const { onMove } = renderList();
+    startDrag("Game a", 4 * STEP, screen.getByRole("button", { name: "Add game" })).drop();
     expect(onMove).toHaveBeenCalledWith(VortexGameId("a"), undefined);
   });
 

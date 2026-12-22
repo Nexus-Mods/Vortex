@@ -3,7 +3,8 @@ import type { ISettingsInterface } from "@/types/IState";
 
 import * as actions from "../actions/interface";
 
-const spineGameOrderReset = "The order of games in the sidebar couldn't be read, so it was reset";
+const SPINE_GAME_ORDER_RESET =
+  "The order of games in the sidebar couldn't be read, so it was reset";
 
 /**
  * reducer for changes to interface settings
@@ -59,10 +60,10 @@ const settingsReducer = actionsToPartialReducerSpec<ISettingsInterface, typeof a
   {
     spineGameOrder: {
       type: "array",
-      description: () => spineGameOrderReset,
+      description: () => SPINE_GAME_ORDER_RESET,
       deleteBroken: true,
       elements: {
-        _: { type: "string", description: () => spineGameOrderReset, deleteBroken: "parent" },
+        _: { type: "string", description: () => SPINE_GAME_ORDER_RESET, deleteBroken: "parent" },
       },
     },
   },

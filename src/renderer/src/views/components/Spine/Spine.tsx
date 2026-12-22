@@ -78,22 +78,20 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
           })}
           ref={scrollRef}
         >
-          <div className="flex flex-col gap-y-3 pb-6">
-            <SpineGameList
-              activeGameId={selection.type === "game" ? VortexGameId(selection.gameId) : undefined}
-              discovered={discoveredGames}
-              games={orderedGames}
-              onMove={moveGame}
-              onSelect={selectGame}
-            />
-
+          <SpineGameList
+            activeGameId={selection.type === "game" ? VortexGameId(selection.gameId) : undefined}
+            discovered={discoveredGames}
+            games={orderedGames}
+            onMove={moveGame}
+            onSelect={selectGame}
+          >
             <SpineButton
               border="hidden"
               icon="add"
               title="Games"
               onClick={() => handleGlobalPageClick("Games")}
             />
-          </div>
+          </SpineGameList>
         </div>
       </div>
 

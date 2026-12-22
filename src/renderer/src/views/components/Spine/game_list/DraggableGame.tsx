@@ -30,17 +30,6 @@ interface IDraggableGameProps {
 
 const KEY_OFFSETS: Partial<Record<string, -1 | 1>> = { ArrowUp: -1, ArrowDown: 1 };
 
-const DropLine: FC<{ edge: "before" | "after" }> = ({ edge }) => (
-  <span
-    aria-hidden
-    className={joinClasses(
-      "pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-primary-moderate",
-      { "-top-1.75": edge === "before", "-bottom-1.75": edge === "after" },
-    )}
-    data-testid="spine-drop-indicator"
-  />
-);
-
 export const DraggableGame: FC<IDraggableGameProps> = ({
   discovery,
   dropEdge,
@@ -72,7 +61,16 @@ export const DraggableGame: FC<IDraggableGameProps> = ({
       data-spine-game={gameId}
       ref={drag}
     >
-      {dropEdge !== undefined && <DropLine edge={dropEdge} />}
+      {dropEdge !== undefined && (
+        <span
+          aria-hidden
+          className={joinClasses(
+            "pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-primary-moderate",
+            { "-top-1.75": dropEdge === "before", "-bottom-1.75": dropEdge === "after" },
+          )}
+          data-testid="spine-drop-indicator"
+        />
+      )}
 
       <GameButton
         cacheKey={cacheKey}
