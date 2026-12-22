@@ -66,7 +66,7 @@ export const TableGroupRow = <T, G extends ITableGroup<T>>({
               type="button"
               onClick={onToggle}
             >
-              <Icon name={expanded ? "keyboard_arrow_down" : "chevron_right"} size="none" />
+              <Icon name="chevron_right" rotation={expanded ? 90 : 0} size="none" />
             </button>
           )}
 

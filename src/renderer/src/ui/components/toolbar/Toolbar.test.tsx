@@ -284,6 +284,16 @@ describe("ToolbarGroup", () => {
       expect(onClick).not.toHaveBeenCalled();
     });
 
+    it("still says why when it's pressed", async () => {
+      render(<ToolbarButton disabledReason="Thanks" label="Give feedback" onClick={vi.fn()} />);
+      const button = screen.getByRole("button", { name: "Give feedback" });
+
+      await userEvent.hover(button);
+      await userEvent.click(button);
+
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Thanks");
+    });
+
     it("is a disabled row once overflowed", async () => {
       const onClick = vi.fn();
       const actions = [

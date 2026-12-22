@@ -21,6 +21,8 @@ export interface ToolRowProps {
   isPrimary: boolean;
   isPinned: boolean;
   isRunning: boolean;
+  /** Built-in tools can only be hidden, so they get Remove instead of Delete. */
+  isBuiltIn: boolean;
   showReorder?: boolean;
   isFirst?: boolean;
   isLast?: boolean;
@@ -42,6 +44,7 @@ export const ToolRow: FC<React.PropsWithChildren<ToolRowProps>> = ({
   isPrimary,
   isPinned,
   isRunning,
+  isBuiltIn,
   showReorder = false,
   isFirst = false,
   isLast = false,
@@ -136,6 +139,7 @@ export const ToolRow: FC<React.PropsWithChildren<ToolRowProps>> = ({
               as={Button}
               brand="neutral"
               appearance="weak"
+              data-testid="tool-row-menu"
               leftIcon="more_vert"
               size="sm"
             />
@@ -155,11 +159,12 @@ export const ToolRow: FC<React.PropsWithChildren<ToolRowProps>> = ({
 
               {!starter.isGame && (
                 <DropdownItem
-                  brand="danger"
-                  leftIcon="delete"
+                  brand={isBuiltIn ? undefined : "danger"}
+                  data-testid={isBuiltIn ? "tool-row-remove" : "tool-row-delete"}
+                  leftIcon={isBuiltIn ? "visibility_off" : "delete"}
                   onClick={() => onRemove(starterInfo)}
                 >
-                  {t("Delete")}
+                  {isBuiltIn ? t("Remove") : t("Delete")}
                 </DropdownItem>
               )}
             </DropdownItems>

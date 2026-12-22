@@ -160,6 +160,10 @@
       "removing": "Removing…",
       "installMod": "Install {{name}}",
       "enabled": "{{name}} enabled",
+      "enableMod": "Enable mod",
+      "disableMod": "Disable mod",
+      "enableGroup": "Enable all mods in group",
+      "disableGroup": "Disable all mods in group",
       "menu": "{{name}} actions"
     },
     "cancel": "Cancel",
@@ -203,7 +207,9 @@
       "shared_plural": "{{count}} mods are shared with: {{collections}}",
       "caution": "Disabling them may affect those collections. Keep the shared mods enabled to avoid issues.",
       "keepShared": "Keep shared mods enabled",
-      "disableAll": "Disable all mods"
+      "disableAll": "Disable all mods",
+      "inGroups": "{{count}} mod is also in {{groups}}, and will be disabled there too.",
+      "inGroups_plural": "{{count}} mods are also in {{groups}}, and will be disabled there too."
     },
     "deleteView": {
       "body": "Are you sure you want to delete \"{{name}}\"? This won't delete any mods, but the view and its customisations will be permanently removed."

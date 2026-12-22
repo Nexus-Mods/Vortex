@@ -1,4 +1,4 @@
-import type { GameStoreId } from "@vortex/shared";
+import type { GameStoreId, VortexGameId } from "@vortex/shared";
 import { createAction } from "redux-act";
 
 import { gameStoreIdFrom } from "@/util/gameStoreId";
@@ -56,11 +56,17 @@ export const addDiscoveredTool = createAction(
  */
 export const setToolVisible = createAction(
   "SET_TOOL_VISIBLE",
-  (gameId: string, toolId: string, visible: boolean) => ({
+  (gameId: VortexGameId, toolId: string, visible: boolean) => ({
     gameId,
     toolId,
     visible,
   }),
+);
+
+/** Unlike setToolVisible this never deletes, since editing a built-in tool marks it custom too. */
+export const hideBuiltInTool = createAction(
+  "HIDE_BUILT_IN_TOOL",
+  (gameId: VortexGameId, toolId: string) => ({ gameId, toolId }),
 );
 
 /**

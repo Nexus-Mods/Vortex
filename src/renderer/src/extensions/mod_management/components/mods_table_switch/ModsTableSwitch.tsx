@@ -29,6 +29,7 @@ import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
 import { ToolbarMenu } from "@/ui/components/toolbar/ToolbarMenu";
 import { useToolbarAnalytics } from "@/ui/components/toolbar/useToolbarAnalytics.hook";
 import { LegacyTitleTooltips } from "@/ui/components/tooltip/legacy_title_tooltips/LegacyTitleTooltips";
+import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { Typography } from "@/ui/components/typography/Typography";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
@@ -72,12 +73,14 @@ import { useModsTableView } from "../../hooks/use_mods_table_view/useModsTableVi
 import {
   RegisteredModsInputsProvider,
   useRegisteredModsColumns,
+  useRegisteredValuesRevision,
 } from "../../hooks/use_registered_mods_columns/useRegisteredModsColumns.hook";
 import { useRemoveMods } from "../../hooks/use_remove_mods/useRemoveMods.hook";
 import type { IModWithState } from "../../types/IModProps";
 import { filterMods, isFilteringMods } from "../../util/mods_table_filters/modsTableFilters";
 import {
   allModRows,
+  BY_NAME,
   filterGroups,
   type IModGroup,
   type IModRow,
@@ -125,6 +128,9 @@ const propertiesOpen = (state: IState) => state.settings.mods?.propertiesOpen ==
 
 /** The Properties panel's width, its rule down its left included; the toolbar reaches over it. */
 const PROPERTIES_WIDTH = "26.5rem" as const;
+
+/** Name's floor, dragged or not: room for the row's checkbox and a group's collapse button. */
+const NAME_MIN_WIDTH = 280;
 
 /**
  * A menu's actions with those about managing what's known about the mods (Assign category,
@@ -228,12 +234,15 @@ export const ModsTableSwitch = ({
     [removeMods],
   );
 
+  // The groups as a group's switch is clicked, which are worked out after the columns it's in.
+  const currentGroups = useRef<IModGroup[] | undefined>(undefined);
+  const groupsNow = useCallback(() => currentGroups.current, []);
   const {
     setGroupEnabled,
     pending: pendingDisable,
     disablePending,
     cancelPending,
-  } = useGroupEnabled(memberships, setEnabled);
+  } = useGroupEnabled({ memberships, groups: groupsNow, setEnabled });
 
   const dataColumns = useModsTableDataColumns(memberships);
 
@@ -345,6 +354,8 @@ export const ModsTableSwitch = ({
       {
         id: "name",
         header: t("modsTable::columns::name"),
+        width: `minmax(${NAME_MIN_WIDTH}px, 1fr)`,
+        minWidth: NAME_MIN_WIDTH,
         sort: (a, b) => a.name.localeCompare(b.name),
         searchText: ({ name }) => name,
         cell: ({ mod, name }) => (
@@ -417,17 +428,27 @@ export const ModsTableSwitch = ({
          * switches.
          */
         groupCell: (group) => {
-          const enabled = group.rows.filter((row) => row.enabled).length;
+          const enabledCount = group.rows.filter((row) => row.enabled).length;
+          const allEnabled = group.rows.length > 0 && enabledCount === group.rows.length;
 
           return (
             <div className="flex min-w-0 flex-1 items-center justify-end">
-              <Switch
-                aria-label={t("modsTable::rowActions::enabled", { name: group.label })}
-                checked={group.rows.length > 0 && enabled === group.rows.length}
-                indeterminate={enabled > 0 && enabled < group.rows.length}
-                isLoading={group.rows.some((row) => row.changing)}
-                onChange={(checked) => setGroupEnabled(group, checked)}
-              />
+              <Tooltip
+                closeOnPress={false}
+                content={t(
+                  allEnabled
+                    ? "modsTable::rowActions::disableGroup"
+                    : "modsTable::rowActions::enableGroup",
+                )}
+              >
+                <Switch
+                  aria-label={t("modsTable::rowActions::enabled", { name: group.label })}
+                  checked={allEnabled}
+                  indeterminate={enabledCount > 0 && enabledCount < group.rows.length}
+                  isLoading={group.rows.some((row) => row.changing)}
+                  onChange={(checked) => setGroupEnabled(group, checked)}
+                />
+              </Tooltip>
             </div>
           );
         },
@@ -437,6 +458,8 @@ export const ModsTableSwitch = ({
         id: "version",
         header: t("modsTable::columns::version"),
         width: "160px",
+        // Measured: 3 letters of the versions dropdown, then the changelog and update buttons.
+        minWidth: 110,
         isToggleable: true,
         position: 40,
         searchText: ({ mod, alternatives: versions }) => modVersionText(mod, versions, t),
@@ -525,15 +548,27 @@ export const ModsTableSwitch = ({
     columnIds,
   });
 
-  const groupTracking = useToolbarAnalytics(modsTableGroupToolbar(grouping));
-
   const { visibleColumns, toggles, groupable } = useModsTableColumns(allColumns, isColumnShown);
+
+  // A sort or grouping by a column gone or hidden, as with another game, falls back unsaved.
+  const shownSort = visibleColumns.some(({ id, sort: by }) => id === sort.columnId && !!by)
+    ? sort
+    : BY_NAME;
+  const shownGrouping = groupable.some(({ id }) => id === grouping) ? grouping : "none";
+
+  const groupTracking = useToolbarAnalytics(modsTableGroupToolbar(shownGrouping));
+
+  const orderedByRegistered = registered.columns
+    .filter(({ id }) => id === shownSort.columnId || id === shownGrouping)
+    .map(({ id }) => id);
+  const valuesRevision = useRegisteredValuesRevision(registered.textChanges, orderedByRegistered);
 
   const filteredMods = useMemo(
     () => filterMods({ mods: tableMods, filters, isEnabled, categories, memberships }),
     [categories, filters, isEnabled, memberships, tableMods],
   );
   const [rowCache] = useState(makeModRowCache);
+  // oxlint-disable react/exhaustive-deps -- anew as sorted or grouped-by values change
   const rowFor = useCallback(
     (mod: IModWithState) =>
       rowCache(mod, {
@@ -541,8 +576,9 @@ export const ModsTableSwitch = ({
         changing: changing.has(mod.id),
         alternatives: alternatives[mod.id],
       }),
-    [alternatives, changing, isEnabled, rowCache],
+    [alternatives, changing, isEnabled, rowCache, valuesRevision],
   );
+  // oxlint-enable react/exhaustive-deps
   const rowActionsLookup = useMemo(() => ({ actionsFor: rowActionsFor }), [rowActionsFor]);
   const allRows = useMemo(() => allModRows(tableMods, rowFor), [tableMods, rowFor]);
   useEffect(() => rowCache.forget(tableMods), [rowCache, tableMods]);
@@ -556,10 +592,18 @@ export const ModsTableSwitch = ({
     setSelected(new Set([...selected].filter((id) => !tableMods[id] || !!filteredMods[id])));
   }
 
-  const allGroups = useModsTableGroups(filteredMods, grouping, groupable, memberships, t, rowFor);
+  const allGroups = useModsTableGroups(
+    filteredMods,
+    shownGrouping,
+    groupable,
+    memberships,
+    t,
+    rowFor,
+  );
+  currentGroups.current = shownGrouping === "collection" ? undefined : allGroups;
   const groups = useMemo(
-    () => filterGroups({ groups: allGroups, grouping, filters }),
-    [allGroups, filters, grouping],
+    () => filterGroups({ groups: allGroups, grouping: shownGrouping, filters }),
+    [allGroups, filters, shownGrouping],
   );
 
   const { search, setSearch, changeSearch, isSearching, shownRows, shownGroups } =
@@ -591,7 +635,7 @@ export const ModsTableSwitch = ({
         <ModsTableGroupBy
           columns={groupable}
           disabled={groupingLocked}
-          grouping={grouping}
+          grouping={shownGrouping}
           onChange={setGrouping}
         />
 
@@ -725,7 +769,7 @@ export const ModsTableSwitch = ({
     },
     groupTracking,
     onMenuOpen: analytics.onMenuOpen,
-    sort,
+    sort: shownSort,
     onSortChange: setSort,
     collapsed,
     onCollapsedChange: setCollapsed,
@@ -796,6 +840,8 @@ export const ModsTableSwitch = ({
 
       <DisableSharedModsModal
         collections={pendingDisable?.shared.collections ?? []}
+        groups={pendingDisable?.inOtherGroups.groups ?? []}
+        inGroupsCount={pendingDisable?.inOtherGroups.rows.length ?? 0}
         isOpen={pendingDisable !== undefined}
         sharedCount={pendingDisable?.shared.rows.length ?? 0}
         onClose={cancelPending}

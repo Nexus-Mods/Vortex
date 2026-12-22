@@ -91,7 +91,8 @@ export const TableHeader = <T, G extends ITableGroup<T>>({
                 {!!direction && (
                   <Icon
                     className="nxm-table-sort-icon"
-                    name={direction === "ascending" ? "arrow_upward" : "arrow_downward"}
+                    name="arrow_upward"
+                    rotation={direction === "ascending" ? 0 : 180}
                     size="none"
                   />
                 )}
@@ -101,7 +102,7 @@ export const TableHeader = <T, G extends ITableGroup<T>>({
             {resizable && (
               <TableColumnResizer
                 header={column.header}
-                minWidth={minColumnWidth(column) ?? 0}
+                minWidth={minColumnWidth(column)}
                 onDrag={(width) => onColumnDrag?.(column.id, width)}
                 onResize={(width) => onColumnResize?.(column.id, width)}
               />

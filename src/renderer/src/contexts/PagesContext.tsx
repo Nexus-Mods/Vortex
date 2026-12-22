@@ -6,7 +6,7 @@ import React, {
   useEffect,
   useMemo,
 } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 
 import { setOpenMainPage } from "../actions/session";
 import { useMainPages } from "../hooks/useMainPages";
@@ -45,6 +45,7 @@ const isPageVisible = (page: IMainPage): boolean => {
 
 export const PagesProvider: FC<React.PropsWithChildren<IPagesProviderProps>> = ({ children }) => {
   const dispatch = useDispatch();
+  const store = useStore<IState>();
   const mainPages = useMainPages();
   const mainPage = useSelector(mainPageSelector);
   const activeProfileId = useSelector(activeProfileIdSelector);
@@ -79,8 +80,10 @@ export const PagesProvider: FC<React.PropsWithChildren<IPagesProviderProps>> = (
   );
 
   // Redirect to first visible page when current page becomes invisible
+  // Read from the store, not this render: on a game switch the spine has already moved on.
   useEffect(() => {
-    const page = sortedPages.find((iter) => iter.id === mainPage);
+    const currentPage = mainPageSelector(store.getState());
+    const page = sortedPages.find((iter) => iter.id === currentPage);
     if (page !== undefined && !isPageVisible(page)) {
       // When no game/profile is active, redirect to the dashboard rather than
       // the first visible page (which could be the Games page)
@@ -98,7 +101,7 @@ export const PagesProvider: FC<React.PropsWithChildren<IPagesProviderProps>> = (
         dispatch(setOpenMainPage(firstVisible.id, false));
       }
     }
-  }, [mainPage, sortedPages, activeProfileId, activeGameId, profilesVisible, dispatch]);
+  }, [mainPage, sortedPages, activeProfileId, activeGameId, profilesVisible, dispatch, store]);
 
   const contextValue = useMemo(
     () => ({

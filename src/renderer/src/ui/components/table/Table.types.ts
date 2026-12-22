@@ -38,10 +38,14 @@ export interface ITableColumn<T, G extends ITableGroup<T> = ITableGroup<T>> {
   sticky?: "end";
   /** For a sticky column, how far its cell widens over the cells before it while its row is hovered. */
   revealWidth?: `${number}px`;
-  /** `false` keeps it at its `width`, as does a `width` whose least isn't in px. Default `true`. */
+  /** The least the user can resize it to, in px. Default 60. */
+  minWidth?: number;
+  /** `false` keeps it at its `width`. Default `true`. */
   resizable?: boolean;
   /** Makes the column sortable: compares two rows for A to Z, as `Array.sort` does. */
   sort?: (a: T, b: T) => number;
+  /** Whether a row has no value, which sorts it last either way. */
+  isBlank?: (row: T) => boolean;
 }
 
 /** The column the rows are sorted by, and which way. */

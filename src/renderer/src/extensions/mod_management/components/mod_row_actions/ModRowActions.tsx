@@ -168,20 +168,30 @@ export const ModRowActions = memo(
 
     const installDescription = t("modsTable::rowActions::installDescription");
 
+    // Keyed apart, so the switch gets its own tooltip rather than one a press on Install closed.
     const toggle =
       onInstall === undefined && busy === undefined ? (
-        <Switch
-          {...{ [ROW_CONTROL]: true }}
-          aria-label={label}
-          checked={enabled}
-          isLoading={isLoading}
-          onChange={(checked) => onSetEnabled([modId], checked)}
-        />
+        <Tooltip
+          closeOnPress={false}
+          key="switch"
+          content={t(
+            enabled ? "modsTable::rowActions::disableMod" : "modsTable::rowActions::enableMod",
+          )}
+        >
+          <Switch
+            {...{ [ROW_CONTROL]: true }}
+            aria-label={label}
+            checked={enabled}
+            isLoading={isLoading}
+            onChange={(checked) => onSetEnabled([modId], checked)}
+          />
+        </Tooltip>
       ) : (
         // On a wrapper, as a loading button is disabled and takes no hover. As wide as the switch
         // it stands in for, with the button in its middle, so its icon lines up with the
         // switches' centres, borderless spinner too.
         <Tooltip
+          key="install"
           {...(busy === undefined
             ? {
                 customContent: (

@@ -247,10 +247,10 @@ describe("Table sorted by a column", () => {
     );
 
     const [nameHeader, sizeHeader] = screen.getAllByRole("columnheader");
-    const arrow = () => nameHeader.querySelector("[data-symbol]")?.getAttribute("data-symbol");
+    const arrow = () => nameHeader.querySelector<HTMLElement>("[data-symbol]")?.style.rotate;
 
     expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
-    expect(arrow()).toBe("arrow_upward");
+    expect(arrow()).toBe("0deg");
     expect(sizeHeader).not.toHaveAttribute("aria-sort");
     expect(within(sizeHeader).queryByRole("button")).toBeNull();
     expect(names()).toEqual(["Alpha", "Beta"]);
@@ -258,7 +258,7 @@ describe("Table sorted by a column", () => {
     await userEvent.click(within(nameHeader).getByRole("button", { name: "Name" }));
 
     expect(nameHeader).toHaveAttribute("aria-sort", "descending");
-    expect(arrow()).toBe("arrow_downward");
+    expect(arrow()).toBe("180deg");
     expect(names()).toEqual(["Beta", "Alpha"]);
   });
 
@@ -298,6 +298,25 @@ describe("Table sorted by a column", () => {
     const [nameHeader] = screen.getAllByRole("columnheader");
     expect(names()).toEqual(["Beta", "Alpha"]);
     expect(nameHeader).toHaveAttribute("aria-sort", "none");
+  });
+
+  it("keeps the rows a column calls blank last, whichever way it sorts", async () => {
+    const blank: IRow = { id: "c", name: "", size: 0 };
+    render(
+      <Table
+        columns={[{ ...SORTABLE[0], isBlank: (row) => !row.name }, COLUMNS[1]]}
+        defaultSort={{ columnId: "name", direction: "ascending" }}
+        getRowId={(row) => row.id}
+        label="Files"
+        rows={[blank, ROWS[1], ROWS[0]]}
+      />,
+    );
+
+    expect(names()).toEqual(["Alpha", "Beta", ""]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Name" }));
+
+    expect(names()).toEqual(["Beta", "Alpha", ""]);
   });
 
   it("sorts each group's rows, leaving the groups in their order", () => {
@@ -1179,12 +1198,19 @@ describe("Table with resizable columns", () => {
     vi.restoreAllMocks();
   });
 
-  it("gives a resizable column's header a handle, from its width", () => {
-    renderResizable();
+  it("gives a resizable column's header a handle, down to 60px or its own least", () => {
+    renderResizable({ columns: [{ ...COLUMNS[0], minWidth: 280 }, COLUMNS[1]] });
 
     const [nameHeader, sizeHeader] = screen.getAllByRole("columnheader");
+    expect(within(nameHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "280");
+    expect(within(sizeHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "60");
+  });
+
+  it("gives no handle to a column that can't be resized", () => {
+    renderResizable();
+
+    const [nameHeader] = screen.getAllByRole("columnheader");
     expect(within(nameHeader).queryByRole("separator")).toBeNull();
-    expect(within(sizeHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "80");
   });
 
   it("gives no handles, and no gap, to a table that doesn't resize its columns", () => {
@@ -1211,7 +1237,7 @@ describe("Table with resizable columns", () => {
     expect(onColumnWidthsChange.mock.calls).toEqual([
       [{ size: 136 }],
       [{ size: 104 }],
-      [{ size: undefined }],
+      [{ size: 60 }],
       [{ size: 1000 }],
       [{ size: undefined }],
     ]);
@@ -1254,16 +1280,30 @@ describe("Table with resizable columns", () => {
     expect(tracks()).toBe(kept);
   });
 
-  it("never drags a column below its width, and keeps nothing when it's dragged back to it", () => {
+  it("drags a column narrower than its width, but never below 60px", () => {
     const onColumnWidthsChange = renderResizable();
     const handle = screen.getByRole("separator");
 
     fireEvent.pointerDown(handle, { button: 0, clientX: 100 });
     fireEvent.pointerMove(handle, { clientX: 0 });
 
-    expect(tracks()).toContain("80px");
+    expect(tracks()).toContain("60px");
 
     fireEvent.pointerUp(handle, { clientX: 0 });
+
+    expect(onColumnWidthsChange.mock.calls).toEqual([[{ size: 60 }]]);
+  });
+
+  it("keeps nothing when a column is dragged back to its width", () => {
+    const onColumnWidthsChange = renderResizable();
+    const handle = screen.getByRole("separator");
+
+    fireEvent.pointerDown(handle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(handle, { clientX: 60 });
+
+    expect(tracks()).toContain("80px");
+
+    fireEvent.pointerUp(handle, { clientX: 60 });
 
     expect(onColumnWidthsChange).toHaveBeenCalledWith({ size: undefined });
   });
@@ -1282,6 +1322,65 @@ describe("Table with resizable columns", () => {
     fireEvent.pointerUp(sizeHandle, { clientX: 120 });
 
     expect(onColumnWidthsChange.mock.calls).toEqual([[{ name: 500, size: 140 }]]);
+  });
+
+  it("holds nothing while a column is narrower, so the one that shares what's left takes it", () => {
+    drawWidths({ name: 500 });
+    const onColumnWidthsChange = renderResizable({ columns: COLUMNS });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 150 });
+
+    expect(tracks()).toContain("500px 170px");
+
+    fireEvent.pointerMove(sizeHandle, { clientX: 90 });
+
+    expect(tracks()).toContain("minmax(280px, 1fr) 110px");
+
+    fireEvent.pointerUp(sizeHandle, { clientX: 90 });
+    fireEvent.keyDown(sizeHandle, { key: "ArrowLeft" });
+
+    expect(onColumnWidthsChange.mock.calls).toEqual([[{ size: 110 }], [{ size: 104 }]]);
+  });
+
+  it("keeps one that shares what's left at least its saved width while a column is narrower", () => {
+    drawWidths({ name: 500, size: 170 });
+    const onColumnWidthsChange = renderResizable({
+      columns: COLUMNS,
+      columnWidths: { name: 500, size: 170 },
+    });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 80 });
+
+    expect(tracks()).toContain("minmax(500px, 1fr) 150px");
+
+    fireEvent.pointerUp(sizeHandle, { clientX: 80 });
+
+    expect(onColumnWidthsChange.mock.calls).toStrictEqual([[{ size: 150 }]]);
+  });
+
+  it("lets one that shares what's left do so again once a narrower column frees more than it overflowed", () => {
+    const widths = { name: 500, size: 170 };
+    drawWidths(widths);
+    const onColumnWidthsChange = renderResizable({
+      columns: COLUMNS,
+      columnWidths: { name: 500, size: 170 },
+    });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 20 });
+    widths.name = 530;
+    fireEvent.pointerUp(sizeHandle, { clientX: 20 });
+    fireEvent.keyDown(sizeHandle, { key: "ArrowLeft" });
+
+    expect(onColumnWidthsChange.mock.calls).toStrictEqual([
+      [{ name: undefined, size: 90 }],
+      [{ name: undefined, size: 154 }],
+    ]);
   });
 
   it("holds nothing whose header can't be measured", () => {

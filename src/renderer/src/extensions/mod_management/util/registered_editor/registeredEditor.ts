@@ -1,8 +1,8 @@
 import type { ITableAttribute } from "@/types/ITableAttribute";
 
 import type { ModProperty } from "../../hooks/use_mod_properties/useModProperties.hook";
-import { valueText } from "../../hooks/use_registered_mods_columns/useRegisteredModsColumns.hook";
 import type { IModWithState } from "../../types/IModProps";
+import { valueText } from "../registered_values/registeredValues";
 
 /** An extension's field to type text in, saved on leaving the box. */
 export interface IRegisteredText {

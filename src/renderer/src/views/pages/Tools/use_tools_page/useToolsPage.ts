@@ -1,19 +1,17 @@
+import { VortexGameId } from "@vortex/shared";
 import { useCallback, useContext, useState } from "react";
 import { useDispatch } from "react-redux";
 import { generate as shortid } from "shortid";
 
-import { setToolVisible } from "../../../extensions/gamemode_management/actions/settings";
-import {
-  setPrimaryTool,
-  setToolOrder,
-  setToolPinned,
-} from "../../../extensions/starter_dashlet/actions";
-import type { IGameStored } from "../../../types/IState";
-import { showError } from "../../../util/message";
-import type { IStarterInfo } from "../../../util/StarterInfo";
-import StarterInfo from "../../../util/StarterInfo";
-import { MainContext } from "../../MainWindow";
-import { useToolsData } from "./useToolsData";
+import { hideBuiltInTool, setToolVisible } from "@/extensions/gamemode_management/actions/settings";
+import { setPrimaryTool, setToolOrder, setToolPinned } from "@/extensions/starter_dashlet/actions";
+import type { IGameStored } from "@/types/IState";
+import { showError } from "@/util/message";
+import type { IStarterInfo } from "@/util/StarterInfo";
+import StarterInfo from "@/util/StarterInfo";
+import { MainContext } from "@/views/MainWindow";
+
+import { useToolsData } from "../use_tools_data/useToolsData";
 
 function swapInOrder(ids: string[], fromIdx: number, toIdx: number): string[] {
   const copy = [...ids];
@@ -34,6 +32,7 @@ export const useToolsPage = () => {
     discoveredTools,
     primaryTool,
     isToolHidden,
+    isToolBuiltIn,
   } = data;
 
   // ── Edit dialog state ─────────────────────────────────────────────────
@@ -107,12 +106,41 @@ export const useToolsPage = () => {
     [reduxDispatch, primaryTool],
   );
 
+  const [toolBeingRemoved, setToolBeingRemoved] = useState<StarterInfo>(undefined);
+
   const removeTool = useCallback(
     (starter: StarterInfo) => {
-      context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
-      reduxDispatch(setToolVisible(gameMode, starter.id, false));
+      if (isToolBuiltIn(starter)) {
+        setToolBeingRemoved(starter);
+      } else {
+        context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
+        reduxDispatch(setToolVisible(gameMode, starter.id, false));
+      }
     },
-    [reduxDispatch, gameMode],
+    [isToolBuiltIn, reduxDispatch, gameMode],
+  );
+
+  const confirmRemove = useCallback(() => {
+    if (toolBeingRemoved !== undefined) {
+      context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
+      // the tool's own game, since the active game can change while the dialog is open
+      reduxDispatch(hideBuiltInTool(VortexGameId(toolBeingRemoved.gameId), toolBeingRemoved.id));
+    }
+    setToolBeingRemoved(undefined);
+  }, [toolBeingRemoved, reduxDispatch]);
+
+  const cancelRemove = useCallback(() => setToolBeingRemoved(undefined), []);
+
+  const restoreTool = useCallback(
+    (starter: IStarterInfo) => {
+      context.api.events.emit("analytics-track-click-event", "Tools", "Restored tool");
+      // Hidden tools don't count toward the pin limit, so a restored one may not fit.
+      if (data.maxPinnedReached && starter.id !== primaryTool && data.isToolPinned(starter)) {
+        reduxDispatch(setToolPinned(gameMode, starter.id, false));
+      }
+      reduxDispatch(setToolVisible(gameMode, starter.id, true));
+    },
+    [reduxDispatch, gameMode, primaryTool, data.maxPinnedReached, data.isToolPinned],
   );
 
   const togglePin = useCallback(
@@ -175,6 +203,10 @@ export const useToolsPage = () => {
     addNewTool,
     editTool,
     removeTool,
+    toolBeingRemoved,
+    confirmRemove,
+    cancelRemove,
+    restoreTool,
     startTool,
     setToolPrimary,
     togglePin,

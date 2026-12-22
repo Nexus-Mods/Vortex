@@ -3,14 +3,16 @@ import path from "path";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { shallowEqual, useSelector } from "react-redux";
 
-import { updateJumpList } from "../../../extensions/starter_dashlet/util";
-import type { IState } from "../../../types/IState";
-import * as fs from "../../../util/fs";
-import { activeGameId } from "../../../util/selectors";
-import type { IStarterInfo } from "../../../util/StarterInfo";
-import type StarterInfo from "../../../util/StarterInfo";
-import { truthy } from "../../../util/util";
-import { generateGameStarter, generateToolStarters } from "./toolStarters";
+import { findGame } from "@/extensions/gamemode_management/queries";
+import { updateJumpList } from "@/extensions/starter_dashlet/util";
+import type { IState } from "@/types/IState";
+import * as fs from "@/util/fs";
+import { activeGameId } from "@/util/selectors";
+import type { IStarterInfo } from "@/util/StarterInfo";
+import type StarterInfo from "@/util/StarterInfo";
+import { truthy } from "@/util/util";
+
+import { generateGameStarter, generateToolStarters } from "../toolStarters";
 
 const MAX_PINNED_TOOLS = 10;
 
@@ -88,13 +90,31 @@ export const useToolsData = () => {
     [discoveredTools],
   );
 
+  // Removing only hides the game's tools and extension-added ones; editing either sets custom too.
+  const builtInToolIds = useMemo(
+    () =>
+      new Set(
+        (findGame({ known: knownGames }, { vortexGameId: gameMode })?.supportedTools ?? []).map(
+          (tool) => tool.id,
+        ),
+      ),
+    [knownGames, gameMode],
+  );
+
+  const isToolBuiltIn = useCallback(
+    (starter: IStarterInfo) =>
+      builtInToolIds.has(starter.id) ||
+      discoveredTools[starter.id]?.custom !== true ||
+      discoveredTools[starter.id]?.builtIn === true,
+    [builtInToolIds, discoveredTools],
+  );
+
   const isToolPinned = useCallback(
     (starter: IStarterInfo) => pinnedToolsMap[starter.id] === true,
     [pinnedToolsMap],
   );
 
   const { launcherTool, otherPinnedTools, unpinnedTools } = useMemo(() => {
-    // Hidden tools (removed in classic UI) are excluded entirely
     const visible = tools.filter(
       (s) => s.isGame || discoveredTools[s.id] === undefined || !isToolHidden(s),
     );
@@ -114,6 +134,11 @@ export const useToolsData = () => {
       unpinnedTools: unpinned,
     };
   }, [tools, primaryTool, discoveredTools, pinnedToolsMap, isToolHidden, isToolPinned]);
+
+  const hiddenTools = useMemo(
+    () => tools.filter((s) => !s.isGame && isToolHidden(s) && isToolBuiltIn(s)),
+    [tools, isToolHidden, isToolBuiltIn],
+  );
 
   const pinnedCount = otherPinnedTools.length;
   const maxPinnedReached = pinnedCount >= MAX_PINNED_TOOLS;
@@ -142,11 +167,14 @@ export const useToolsData = () => {
     launcherTool,
     otherPinnedTools,
     unpinnedTools,
+    hiddenTools,
     pinnedCount,
     maxPinnedReached,
     MAX_PINNED_TOOLS,
     isToolValid,
     isToolRunning,
     isToolHidden,
+    isToolBuiltIn,
+    isToolPinned,
   };
 };

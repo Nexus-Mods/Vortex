@@ -31,9 +31,24 @@ const loneGroup: IModGroup = {
   rows: [makeModRow(mod("c"), { name: "c" })],
 };
 
-const render = () => {
-  const setEnabled = vi.fn();
-  const hook = renderHook(() => useGroupEnabled(MEMBERSHIPS, setEnabled));
+// Grouped by a column: Delta is in both Meshes and Textures, Epsilon only in Textures.
+const meshesGroup: IModGroup = {
+  id: "content:Meshes",
+  label: "Meshes",
+  rows: [makeModRow(mod("d"), { name: "d" })],
+};
+
+const texturesGroup: IModGroup = {
+  id: "content:Textures",
+  label: "Textures",
+  rows: [makeModRow(mod("d"), { name: "d" }), makeModRow(mod("e"), { name: "e" })],
+};
+
+const render = (groups?: IModGroup[]) => {
+  const setEnabled = vi.fn<(modIds: string[], enabled: boolean) => void>();
+  const hook = renderHook(() =>
+    useGroupEnabled({ memberships: MEMBERSHIPS, groups: () => groups, setEnabled }),
+  );
   return { ...hook, setEnabled };
 };
 
@@ -93,5 +108,26 @@ describe("useGroupEnabled", () => {
 
     expect(result.current.pending).toBeUndefined();
     expect(setEnabled).not.toHaveBeenCalled();
+  });
+
+  it("waits to disable a group whose mods other groups have too, naming those groups", () => {
+    const { result, setEnabled } = render([meshesGroup, texturesGroup]);
+
+    act(() => result.current.setGroupEnabled(texturesGroup, false));
+
+    expect(setEnabled).not.toHaveBeenCalled();
+    expect(result.current.pending?.inOtherGroups.groups).toEqual(["Meshes"]);
+
+    act(() => result.current.disablePending(true));
+
+    expect(setEnabled).toHaveBeenCalledWith(["e"], false);
+  });
+
+  it("disables a group at once when its mods are in no other group", () => {
+    const { result, setEnabled } = render([meshesGroup, texturesGroup, loneGroup]);
+
+    act(() => result.current.setGroupEnabled(loneGroup, false));
+
+    expect(setEnabled).toHaveBeenCalledWith(["c"], false);
   });
 });

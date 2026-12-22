@@ -12,7 +12,7 @@ import {
   getErrorMessageOrDefault,
   unknownToError,
 } from "@vortex/shared";
-import { parseError, VortexModStagingFolder } from "@vortex/shared";
+import { parseError, VortexGameId, VortexModStagingFolder } from "@vortex/shared";
 import { AlreadyDownloaded, InsufficientDiskSpace } from "@vortex/shared/errors";
 import * as _ from "lodash";
 import type { IHashResult, ILookupResult, IRule } from "modmeta-db";
@@ -189,7 +189,11 @@ import type { IInstallationDetails, InstallFunc } from "./types/InstallFunc";
 import type { IReplaceChoice, ReplaceChoice } from "./types/IReplaceChoice";
 import type { ISupportedResult, ITestSupportedDetails, TestSupported } from "./types/TestSupported";
 import { calculateModSize } from "./util/calculate_mod_size/calculateModSize.util";
-import { isUsedByOtherCollection } from "./util/collection_membership/collectionMembership";
+import {
+  isUsedByOtherCollection,
+  ownsCollection,
+  repointOwnCollectionPins,
+} from "./util/collection_membership/collectionMembership";
 import { getCSharpScriptAllowListForGame } from "./util/cSharpScriptAllowList";
 import gatherDependencies, {
   findDownloadByRef,
@@ -1380,6 +1384,8 @@ class InstallManager {
             }
           };
           let existingMod: IMod;
+          // Set when the user chose to replace existingMod rather than install next to it.
+          let replacedExisting = false;
           let installingFileId: number;
           // How the user resolved a name conflict (variant vs replace), if one arose; read at
           // startInstallCB to classify the install for analytics.
@@ -1672,8 +1678,13 @@ class InstallManager {
                       iter,
                     ) => {
                       // Skip the source collection when checking dependents — it's
-                      // being updated itself so its rules will be replaced.
-                      if (iter === sourceModId) {
+                      // being updated itself so its rules will be replaced. Outside a
+                      // collection install, the user's own collections follow a replacing
+                      // update once it installs instead.
+                      if (
+                        iter === sourceModId ||
+                        (sourceModId == null && ownsCollection(api.getState(), mods[iter]))
+                      ) {
                         return prev;
                       }
                       const depRule = (mods[iter].rules ?? []).find(
@@ -1769,6 +1780,7 @@ class InstallManager {
                                 // keep using it.
                                 modId = existingMod.id;
                                 enable = enable || wasEnabled;
+                                replacedExisting = true;
                                 resolve();
                               }
                             },
@@ -1962,6 +1974,9 @@ class InstallManager {
                         skipStateChangeEvent: true,
                       });
                     }
+                  }
+                  if (replacedExisting && sourceModId == null) {
+                    repointOwnCollectionPins(api, VortexGameId(installGameId), existingMod, modId);
                   }
                   this.setModSize(api, modId, installGameId);
                   promiseCallback?.(null, modId);
