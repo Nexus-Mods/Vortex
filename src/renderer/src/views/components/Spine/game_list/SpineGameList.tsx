@@ -86,7 +86,8 @@ export const SpineGameList: FC<ISpineGameListProps> = ({
       onMove(gameId, before === undefined ? undefined : VortexGameId(before.id));
       setAnnouncement(
         t("common:spine.gameMoved", {
-          isNamespaceKey: true,
+          nsSeparator: ":",
+          keySeparator: ".",
           game: formatGameDisplayName(games[from].name),
           position: to + 1,
           total: games.length,

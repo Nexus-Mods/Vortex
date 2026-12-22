@@ -31,6 +31,9 @@ import { SpineGameList } from "./SpineGameList";
 const english = createInstance();
 void english.init({
   initImmediate: false,
+  // The app's separators (src/renderer/src/util/i18n.ts), which a namespaced key has to override.
+  nsSeparator: ":::",
+  keySeparator: "::",
   lng: "en",
   resources: {
     en: {
