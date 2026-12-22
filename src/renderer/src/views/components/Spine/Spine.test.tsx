@@ -9,9 +9,9 @@ import { setSpineGameOrder } from "@/extensions/settings_interface/actions/inter
 
 const spine = vi.hoisted(() => ({ selection: { type: "home" } }));
 const games = vi.hoisted(() => ({
-  known: [] as Array<{ id: string; name: string }>,
-  discovered: {} as Record<string, { path: string }>,
-  profiles: {} as Record<string, { id: string; gameId: string }>,
+  known: [] as Array<{ id: VortexGameId; name: string }>,
+  discovered: {} as Record<VortexGameId, { path: string }>,
+  profiles: {} as Record<string, { id: string; gameId: VortexGameId }>,
 }));
 const store = vi.hoisted(() => ({
   spineGameOrder: undefined as VortexGameId[] | undefined,
@@ -53,7 +53,8 @@ const Spine = () => (
   </DndProvider>
 );
 
-const manage = (...ids: string[]) => {
+const manage = (...rawIds: string[]) => {
+  const ids = rawIds.map(VortexGameId);
   games.known = ids.map((id) => ({ id, name: `Game ${id}` }));
   games.discovered = Object.fromEntries(ids.map((id) => [id, { path: `/games/${id}` }]));
   games.profiles = Object.fromEntries(

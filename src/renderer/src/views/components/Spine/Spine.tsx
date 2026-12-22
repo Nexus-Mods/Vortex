@@ -83,7 +83,7 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
           ref={scrollRef}
         >
           <SpineGameList
-            activeGameId={selection.type === "game" ? VortexGameId(selection.gameId) : undefined}
+            activeGameId={selection.type === "game" ? selection.gameId : undefined}
             discovered={discoveredGames}
             games={orderedGames}
             onMove={moveGame}

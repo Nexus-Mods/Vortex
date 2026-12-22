@@ -40,6 +40,10 @@ describe("reconcileSpineGameOrder", () => {
   it("puts a removed game that is added again at the bottom", () => {
     expect(reconcileSpineGameOrder([b, c], [a, b, c], new Set([a, b, c]))).toEqual([b, c, a]);
   });
+
+  it("drops a game saved twice, keeping its first slot", () => {
+    expect(reconcileSpineGameOrder([b, a, b], [a, b], new Set([a, b]))).toEqual([b, a]);
+  });
 });
 
 describe("sortBySavedOrder", () => {

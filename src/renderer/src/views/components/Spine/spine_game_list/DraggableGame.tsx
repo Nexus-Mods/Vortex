@@ -4,10 +4,16 @@ import { useDrag } from "react-dnd";
 
 import type { IDiscoveryResult, IGameStored } from "@/types/IState";
 import { joinClasses } from "@/ui/utils/joinClasses";
+import type { MoveOffset } from "@/views/components/Spine/game_order/gameOrder.util";
 import { GameButton } from "@/views/components/Spine/GameButton";
 import { formatGameDisplayName, getGameImageUrls } from "@/views/components/Spine/utils";
 
 export const SPINE_GAME = "spine-game";
+
+/** The game icons in a list, top to bottom. */
+export const gameIconsIn = (list: HTMLElement | null): HTMLElement[] => [
+  ...(list?.querySelectorAll<HTMLElement>("[data-spine-game]") ?? []),
+];
 
 export interface IDraggedGame {
   gameId: VortexGameId;
@@ -23,12 +29,12 @@ interface IDraggableGameProps {
   isActive: boolean;
   tooltipDisabled: boolean;
   onDragEnd: () => void;
-  /** Alt+ArrowUp or Alt+ArrowDown on the game: move it one place up (-1) or down (1). */
-  onKeyMove: (gameId: VortexGameId, offset: -1 | 1) => void;
+  /** Alt+ArrowUp or Alt+ArrowDown on the game. */
+  onKeyMove: (gameId: VortexGameId, offset: MoveOffset) => void;
   onSelect: (gameId: VortexGameId) => void;
 }
 
-const KEY_OFFSETS: Partial<Record<string, -1 | 1>> = { ArrowUp: -1, ArrowDown: 1 };
+const KEY_OFFSETS: Partial<Record<string, MoveOffset>> = { ArrowUp: -1, ArrowDown: 1 };
 
 export const DraggableGame: FC<IDraggableGameProps> = ({
   discovery,

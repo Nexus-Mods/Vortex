@@ -8,6 +8,9 @@ export interface ISpineGame {
   game: IGameStored;
 }
 
+/** One place up (-1) or down (1). */
+export type MoveOffset = -1 | 1;
+
 /** Moves a game before another, or to the bottom when `beforeId` is undefined. */
 export type MoveSpineGame = (gameId: VortexGameId, beforeId: VortexGameId | undefined) => void;
 
@@ -19,7 +22,7 @@ export function reconcileSpineGameOrder(
   if (saved === undefined && shown.length === 0) {
     return undefined;
   }
-  const order = (saved ?? []).filter((id) => profiled.has(id));
+  const order = [...new Set(saved)].filter((id) => profiled.has(id));
   const added = shown.filter((id) => !order.includes(id));
   if (saved !== undefined && added.length === 0 && order.length === saved.length) {
     return saved;
