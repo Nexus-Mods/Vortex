@@ -405,8 +405,15 @@ export const test = base.extend<VortexTestFixtures & VortexOptions, VortexWorker
 
       await use(instance);
 
+      // Best-effort: this runs when the worker shuts down (including after a test
+      // timed out and the worker is replaced), and a failure here is reported
+      // against whichever test happens to be running — an unrelated one.
       for (const dir of snapshotDirs) {
-        cleanupVortexInstance(dir);
+        try {
+          cleanupVortexInstance(dir);
+        } catch (e) {
+          console.warn(`Could not remove auth snapshot ${dir}:`, e);
+        }
       }
     },
     { scope: "worker", timeout: Timeouts.SNAPSHOT },
