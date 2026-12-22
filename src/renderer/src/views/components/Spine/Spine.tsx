@@ -1,7 +1,11 @@
 import { VortexGameId } from "@vortex/shared";
-import React, { type FC, useCallback, useMemo } from "react";
+import React, { type FC, useCallback, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 
+import {
+  contextMenuPosition,
+  type IContextMenuPosition,
+} from "@/ui/components/context_menu/ContextMenu";
 import { TooltipDelayGroup } from "@/ui/components/tooltip/TooltipDelayGroup";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import { useScrollFade } from "@/ui/utils/scroll_fade/useScrollFade.hook";
@@ -12,14 +16,22 @@ import {
   profiles as profilesSelector,
 } from "../../../util/selectors";
 import { DownloadButton } from "./download_button/DownloadButton";
+import { GameContextMenu } from "./game_context_menu/GameContextMenu";
 import { GameButton } from "./GameButton";
 import { Notifications } from "./notifications/Notifications";
+import { usePlayGame } from "./play_game/usePlayGame.hook";
 import { SpineButton } from "./SpineButton";
 import { useSpineContext } from "./SpineContext";
 import { formatGameDisplayName, getGameImageUrls } from "./utils";
 
 export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
   const { selection, selectHome, selectGame, selectGlobalPage } = useSpineContext();
+  const { playGame, isPlayDisabled, cancelPlay } = usePlayGame();
+
+  // The game whose context menu is open, and where.
+  const [contextMenu, setContextMenu] = useState<
+    { gameId: VortexGameId; position: IContextMenuPosition } | undefined
+  >(undefined);
 
   const { ref: scrollRef, isScrolledDown } = useScrollFade<HTMLDivElement>();
 
@@ -51,6 +63,8 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
       );
     });
   }, [knownGames, discoveredGames, profileGameIds]);
+
+  const contextGame = managedGames.find((game) => game.id === contextMenu?.gameId);
 
   return (
     <TooltipDelayGroup
@@ -87,7 +101,17 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
                   sources={sources}
                   store={discoveredGames[game.id]?.store}
                   title={formatGameDisplayName(game.name)}
-                  onClick={() => selectGame(VortexGameId(game.id))}
+                  onClick={() => {
+                    cancelPlay();
+                    selectGame(VortexGameId(game.id));
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setContextMenu({
+                      gameId: VortexGameId(game.id),
+                      position: contextMenuPosition(event),
+                    });
+                  }}
                 />
               );
             })}
@@ -107,6 +131,17 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
 
         <DownloadButton />
       </div>
+
+      {contextMenu !== undefined && contextGame !== undefined && (
+        <GameContextMenu
+          discovery={discoveredGames[contextGame.id]}
+          game={contextGame}
+          isPlayDisabled={isPlayDisabled(contextMenu.gameId)}
+          position={contextMenu.position}
+          onClose={() => setContextMenu(undefined)}
+          onPlay={() => playGame(contextMenu.gameId)}
+        />
+      )}
     </TooltipDelayGroup>
   );
 };

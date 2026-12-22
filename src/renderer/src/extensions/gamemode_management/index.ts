@@ -77,6 +77,7 @@ import type { IGameStored } from "./types/IGameStored";
 import type { IModType } from "./types/IModType";
 import { requestDetectedGames, resetDetectedGamesHash } from "./util/detected_games/detectedGames";
 import { listableDetectedIds } from "./util/detected_games/listableDetectedIds";
+import { gameFolder, modFolder } from "./util/gameFolders";
 import getDriveList from "./util/getDriveList";
 import { getGame, getGameStore, getGameStores, isGameRegistered } from "./util/getGame";
 import { identifyStore } from "./util/identifyStore";
@@ -847,31 +848,20 @@ function init(context: IExtensionContext): boolean {
 
   context.registerGameInfoProvider("main", 30, 86400000, ["size", "size_nolinks"], queryGameInfo);
 
-  const openGameFolder = (instanceIds: string[]) => {
-    const discoveredGames = context.api.store.getState().settings.gameMode.discovered;
-    let gamePath = getSafe(discoveredGames, [instanceIds[0], "path"], undefined);
+  const discoveryOf = (gameId: string) =>
+    context.api.getState().settings.gameMode.discovered[gameId];
 
-    if (gamePath != null) {
-      if (!gamePath.endsWith(path.sep)) {
-        gamePath += path.sep;
-      }
-      window.api.shell.openFile(gamePath);
+  const openGameFolder = (instanceIds: string[]) => {
+    const folder = gameFolder(discoveryOf(instanceIds[0]));
+    if (folder !== undefined) {
+      window.api.shell.openFile(folder);
     }
   };
 
   const openModFolder = (instanceIds: string[]) => {
-    const discoveredGames = context.api.store.getState().settings.gameMode.discovered;
-    const discovered = getSafe(discoveredGames, [instanceIds[0]], undefined);
-    if (discovered !== undefined) {
-      try {
-        let targetPath = getGame(instanceIds[0]).getModPaths(discovered.path)[""];
-        if (!targetPath.endsWith(path.sep)) {
-          targetPath += path.sep;
-        }
-        window.api.shell.openFile(targetPath);
-      } catch (err) {
-        log("warn", "failed to open mod directory", getErrorMessageOrDefault(err));
-      }
+    const folder = modFolder(VortexGameId(instanceIds[0]), discoveryOf(instanceIds[0]));
+    if (folder !== undefined) {
+      window.api.shell.openFile(folder);
     }
   };
 
