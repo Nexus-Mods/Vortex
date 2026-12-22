@@ -17,4 +17,12 @@ export const SDV_FILE_REQUIREMENT_TARGET_URLS = [
 export const SDV_FILE_REQUIREMENT_TARGET_URL_PATTERN =
   /nexusmods\.com\/stardewvalley\/mods\/(5382|49098)(\?tab=files&file_id=\d+&nmm=1)?$/;
 export const SDV_OR_FILE_REQUIREMENT_MOD_URL = "https://www.nexusmods.com/stardewvalley/mods/47938";
-export const SDV_MOD_REQUIREMENT_MOD_URL = "https://www.nexusmods.com/stardewvalley/mods/5098";
+/**
+ * Mail Framework Mod — one main file, offers a Mod Manager download, and declares
+ * SMAPI only as a legacy page-level (mod-to-mod) requirement, so it surfaces as a
+ * Health Check suggestion. The fixture must keep `legacyModRequirementsEnabled`
+ * on: once an author moves to file requirements, the API drops the page-level
+ * requirement and it shows as a file-requirement warning instead (that is what
+ * happened to GMCM, mods/5098, the previous fixture).
+ */
+export const SDV_MOD_REQUIREMENT_MOD_URL = "https://www.nexusmods.com/stardewvalley/mods/1536";

@@ -1,16 +1,18 @@
 /**
  * Mod Requirements Health Check — page-level requirement "suggestions" (LAZ-684).
  *
- * Fixture: SDV mod 46415 declares a single page-level (mod-to-mod) requirement.
- * Installed on its own (that required mod absent) it raises one blue Suggestion
- * ("Missing mod may be required for: …") — the mod-to-mod counterpart of
- * the file-requirement warnings in health-check-file-requirement.spec.ts.
+ * Fixture: SDV_MOD_REQUIREMENT_MOD_URL (Mail Framework Mod, 1536) declares a single
+ * page-level (mod-to-mod) requirement, SMAPI. Installed on its own (that required mod
+ * absent) it raises one blue Suggestion ("Missing mod may be required for: …") — the
+ * mod-to-mod counterpart of the file-requirement warnings in
+ * health-check-file-requirement.spec.ts.
  *
- * LAZ-852 caveat: page-level suggestions are suppressed for mods *set to use file
- * requirements* while the file-requirements flag is on. 46415 must keep its legacy
- * mod requirements enabled for this suggestion to surface for the flag-enrolled E2E
- * users; if these fail at the first suggestions.row() assertion, re-confirm the
- * fixture still shows a suggestion.
+ * LAZ-852 caveat: page-level requirements are dropped server-side
+ * (skipDisabledRequirements) for mods *set to use file requirements*. The fixture must
+ * keep its legacy mod requirements enabled for this suggestion to surface; if these
+ * fail at the first suggestions.row() assertion with a "Missing required mod for:"
+ * warning on the page instead, the fixture's author has switched to file requirements
+ * (as GMCM, mods/5098, did) — pick another fixture.
  *
  * Heavy (real Mod-Manager download) + authenticated; needs CI (captured auth). The
  * shared setup lives in helpers/healthCheck.ts (openModRequirementSuggestion).
