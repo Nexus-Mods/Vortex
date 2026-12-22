@@ -848,18 +848,19 @@ function init(context: IExtensionContext): boolean {
 
   context.registerGameInfoProvider("main", 30, 86400000, ["size", "size_nolinks"], queryGameInfo);
 
-  const discoveryOf = (gameId: string) =>
+  const discoveryOf = (gameId: VortexGameId) =>
     context.api.getState().settings.gameMode.discovered[gameId];
 
   const openGameFolder = (instanceIds: string[]) => {
-    const folder = gameFolder(discoveryOf(instanceIds[0]));
+    const folder = gameFolder(discoveryOf(VortexGameId(instanceIds[0])));
     if (folder !== undefined) {
       window.api.shell.openFile(folder);
     }
   };
 
   const openModFolder = (instanceIds: string[]) => {
-    const folder = modFolder(VortexGameId(instanceIds[0]), discoveryOf(instanceIds[0]));
+    const gameId = VortexGameId(instanceIds[0]);
+    const folder = modFolder(gameId, discoveryOf(gameId));
     if (folder !== undefined) {
       window.api.shell.openFile(folder);
     }

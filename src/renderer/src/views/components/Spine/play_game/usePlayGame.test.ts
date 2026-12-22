@@ -1,5 +1,3 @@
-import { EventEmitter } from "events";
-
 import { act, renderHook } from "@testing-library/react";
 import { VortexGameId } from "@vortex/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,13 +9,11 @@ const mocks = vi.hoisted(() => ({
   exclusiveRunning: false,
   handlePlay: vi.fn(),
   selectGame: vi.fn(),
-  api: {} as { events: EventEmitter },
+  isSettingUp: false,
 }));
 
 const gameOf = (profileId: string | undefined) => profileId?.replace("p-", "");
 
-vi.mock("@/contexts", () => ({ useMainContext: () => ({ api: mocks.api }) }));
-vi.mock("@/util/message", () => ({ showError: vi.fn() }));
 vi.mock("@/util/selectors", () => ({
   activeGameId: () => gameOf(mocks.active),
   activeProfileId: () => mocks.active,
@@ -25,18 +21,18 @@ vi.mock("@/util/selectors", () => ({
   profileById: (_state: unknown, id: string) => ({ id, gameId: gameOf(id) }),
 }));
 vi.mock("react-redux", () => ({
-  useDispatch: () => vi.fn(),
   useSelector: (selector: (state: unknown) => unknown) => selector({}),
 }));
 vi.mock("@/extensions/mod_management/hooks/useDeployMods.hook", () => ({
   useDeployMods: () => ({ isDeploying: mocks.isDeploying, isPurging: false }),
 }));
-vi.mock("@/views/layout/menu/hooks/use_tools/useTools", () => ({
-  useTools: () => ({
+vi.mock("@/views/layout/menu/context/ToolsContext", () => ({
+  useToolsContext: () => ({
     gameId: gameOf(mocks.active),
     primaryStarter: {},
     isPrimaryRunning: false,
     exclusiveRunning: mocks.exclusiveRunning,
+    isSettingUp: mocks.isSettingUp,
     handlePlay: mocks.handlePlay,
   }),
 }));
@@ -52,12 +48,12 @@ const fallout = VortexGameId("fallout");
 describe("usePlayGame", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.api = { events: new EventEmitter() };
     Object.assign(mocks, {
       active: "p-skyrim",
       next: "p-skyrim",
       isDeploying: false,
       exclusiveRunning: false,
+      isSettingUp: false,
     });
   });
 
@@ -71,8 +67,18 @@ describe("usePlayGame", () => {
     return hook;
   };
 
-  /** The game's setup is done, which comes after its profile is active. */
-  const finishSetup = () => act(() => void mocks.api.events.emit("gamemode-activated", fallout));
+  /** Makes the other game active, which its setup only starts with. */
+  const activate = (rerender: () => void) => {
+    mocks.next = "p-fallout";
+    mocks.active = "p-fallout";
+    mocks.isSettingUp = true;
+    rerender();
+  };
+
+  const finishSetup = (rerender: () => void) => {
+    mocks.isSettingUp = false;
+    rerender();
+  };
 
   it("plays the active game straight away", () => {
     const { result } = renderHook(() => usePlayGame());
@@ -85,21 +91,19 @@ describe("usePlayGame", () => {
     const { rerender } = startSwitch();
     expect(mocks.handlePlay).not.toHaveBeenCalled();
 
-    mocks.active = "p-fallout";
-    rerender();
+    activate(rerender);
     expect(mocks.handlePlay).not.toHaveBeenCalled();
 
-    finishSetup();
+    finishSetup(rerender);
     rerender();
     expect(mocks.handlePlay).toHaveBeenCalledOnce();
   });
 
   it("waits for a deploy still running after the switch", () => {
     const { rerender } = startSwitch();
-    mocks.active = "p-fallout";
     mocks.isDeploying = true;
-    rerender();
-    finishSetup();
+    activate(rerender);
+    finishSetup(rerender);
     expect(mocks.handlePlay).not.toHaveBeenCalled();
 
     mocks.isDeploying = false;
@@ -109,11 +113,11 @@ describe("usePlayGame", () => {
 
   it("doesn't play when the game's setup fails after its profile is active", () => {
     const { rerender } = startSwitch();
-    mocks.active = "p-fallout";
-    rerender();
+    activate(rerender);
     mocks.next = undefined;
     rerender();
     mocks.active = undefined;
+    mocks.isSettingUp = false;
     rerender();
     expect(mocks.handlePlay).not.toHaveBeenCalled();
   });
@@ -127,11 +131,27 @@ describe("usePlayGame", () => {
     mocks.active = next;
     rerender();
 
-    mocks.next = "p-fallout";
-    mocks.active = "p-fallout";
-    rerender();
-    finishSetup();
+    activate(rerender);
+    finishSetup(rerender);
     expect(mocks.handlePlay).not.toHaveBeenCalled();
+  });
+
+  it("can't play a game opened without Play until it's set up", () => {
+    const { result, rerender } = renderHook(() => usePlayGame());
+    activate(rerender);
+    expect(result.current.isPlayDisabled(fallout)).toBe(true);
+
+    finishSetup(rerender);
+    expect(result.current.isPlayDisabled(fallout)).toBe(false);
+  });
+
+  it("can't be asked to play a game twice while it's being set up", () => {
+    const { result, rerender } = startSwitch();
+    activate(rerender);
+    expect(result.current.isPlayDisabled(fallout)).toBe(true);
+
+    finishSetup(rerender);
+    expect(mocks.handlePlay).toHaveBeenCalledOnce();
   });
 
   it("can't play while an exclusive tool runs or a switch is under way", () => {

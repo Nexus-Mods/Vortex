@@ -1,13 +1,11 @@
 import type { VortexGameId } from "@vortex/shared";
 import { useCallback, useEffect, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 
-import { useMainContext } from "@/contexts";
 import { useDeployMods } from "@/extensions/mod_management/hooks/useDeployMods.hook";
 import type { IState } from "@/types/IState";
-import { showError } from "@/util/message";
 import { activeGameId, activeProfileId, nextProfileId, profileById } from "@/util/selectors";
-import { type ShowErrorCallback, useTools } from "@/views/layout/menu/hooks/use_tools/useTools";
+import { useToolsContext } from "@/views/layout/menu/context/ToolsContext";
 
 import { useSpineContext } from "../SpineContext";
 
@@ -18,11 +16,6 @@ interface IPendingPlay {
   previousNextId: string | undefined;
   /** Whether the switch to the game has started. */
   isSwitching: boolean;
-  /**
-   * Whether the game has been set up. Its profile is active a moment before that, and is
-   * dropped again if the setup fails.
-   */
-  isSetUp: boolean;
 }
 
 /**
@@ -32,23 +25,16 @@ interface IPendingPlay {
  * launching asks about them, as it does for the active game.
  */
 export const usePlayGame = () => {
-  const { api } = useMainContext();
-  const dispatch = useDispatch();
   const { selectGame } = useSpineContext();
 
-  const onShowError: ShowErrorCallback = useCallback(
-    (message, details, allowReport) => {
-      showError(dispatch, message, details, { allowReport });
-    },
-    [dispatch],
-  );
   const {
     gameId: toolsGameId,
     primaryStarter,
     isPrimaryRunning,
     exclusiveRunning,
+    isSettingUp,
     handlePlay,
-  } = useTools(onShowError, api);
+  } = useToolsContext();
   const { isDeploying, isPurging } = useDeployMods();
 
   const activeGame = useSelector(activeGameId);
@@ -59,16 +45,6 @@ export const usePlayGame = () => {
   );
 
   const [pending, setPending] = useState<IPendingPlay | undefined>(undefined);
-
-  useEffect(() => {
-    const onActivated = (gameId: string) =>
-      setPending((prev) => (prev?.gameId === gameId ? { ...prev, isSetUp: true } : prev));
-
-    api.events.on("gamemode-activated", onActivated);
-    return () => {
-      api.events.removeListener("gamemode-activated", onActivated);
-    };
-  }, [api]);
 
   const isBusy = exclusiveRunning || isDeploying || isPurging;
 
@@ -92,11 +68,11 @@ export const usePlayGame = () => {
     }
 
     const isActive = activeId === nextId && toolsGameId === pending.gameId;
-    if (isActive && pending.isSetUp && !isBusy) {
+    if (isActive && !isSettingUp && !isBusy) {
       setPending(undefined);
       handlePlay();
     }
-  }, [pending, nextGame, nextId, activeId, toolsGameId, isBusy, handlePlay]);
+  }, [pending, nextGame, nextId, activeId, toolsGameId, isSettingUp, isBusy, handlePlay]);
 
   const playGame = useCallback(
     (gameId: VortexGameId) => {
@@ -105,7 +81,7 @@ export const usePlayGame = () => {
         return;
       }
 
-      setPending({ gameId, previousNextId: nextId, isSwitching: false, isSetUp: false });
+      setPending({ gameId, previousNextId: nextId, isSwitching: false });
       selectGame(gameId);
     },
     [activeGame, activeId, nextId, handlePlay, selectGame],
@@ -114,6 +90,7 @@ export const usePlayGame = () => {
   /** Whether the game can't be played just now. */
   const isPlayDisabled = (gameId: VortexGameId): boolean =>
     isBusy ||
+    isSettingUp ||
     activeId !== nextId ||
     (gameId === activeGame && (isPrimaryRunning || primaryStarter === undefined));
 

@@ -36,6 +36,8 @@ vi.mock("../useToolsRunning", () => ({
   useToolsRunning: () => ({ exclusiveRunning: false, isToolRunning: () => false }),
 }));
 
+vi.mock("../use_game_setup/useGameSetup", () => ({ useGameSetup: () => false }));
+
 import { useTools } from "./useTools";
 
 const renderTools = (skseSettings: Partial<IDiscoveredTool>) => {

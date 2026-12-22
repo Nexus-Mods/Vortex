@@ -2,12 +2,13 @@ import * as path from "path";
 
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NexusGameDomain } from "@vortex/shared";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   modPath: "",
-  gameDomain: undefined as string | undefined,
+  gameDomain: undefined as NexusGameDomain | undefined,
   unmanageGame: vi.fn(),
   openFile: vi.fn(),
   openUrl: vi.fn(),
@@ -45,45 +46,45 @@ const renderMenu = (props: Partial<React.ComponentProps<typeof GameContextMenu>>
   return { onPlay, onClose };
 };
 
-const labels = () => screen.getAllByRole("menuitem").map((row) => row.textContent);
-const row = (name: string) => screen.getByRole("menuitem", { name });
+const rowIds = () => screen.getAllByRole("menuitem").map((item) => item.dataset.testid);
+const row = (testId: string) => screen.getByTestId(testId);
 
 describe("GameContextMenu", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.modPath = path.join(gamePath, "Data");
-    mocks.gameDomain = "skyrimspecialedition";
+    mocks.gameDomain = NexusGameDomain("skyrimspecialedition");
     vi.stubGlobal("api", { shell: { openFile: mocks.openFile, openUrl: mocks.openUrl } });
   });
 
   it("offers the game's actions, with stop managing in red", () => {
     renderMenu();
-    expect(labels()).toEqual([
-      "gameContextMenu::playGame",
-      "gameContextMenu::openGameFolder",
-      "gameContextMenu::openModsFolder",
-      "gameContextMenu::viewOnNexusMods",
-      "gameContextMenu::stopManaging",
+    expect(rowIds()).toEqual([
+      "game-context-menu-play",
+      "game-context-menu-game-folder",
+      "game-context-menu-mods-folder",
+      "game-context-menu-nexus-mods",
+      "game-context-menu-stop-managing",
     ]);
-    expect(row("gameContextMenu::stopManaging")).toHaveClass("nxm-dropdown-item-danger");
+    expect(row("game-context-menu-stop-managing")).toHaveClass("nxm-dropdown-item-danger");
   });
 
   it("leaves out the mods folder where it's the game folder, and Nexus Mods if unknown", () => {
     mocks.modPath = gamePath;
     mocks.gameDomain = undefined;
     renderMenu();
-    expect(labels()).toEqual([
-      "gameContextMenu::playGame",
-      "gameContextMenu::openGameFolder",
-      "gameContextMenu::stopManaging",
+    expect(rowIds()).toEqual([
+      "game-context-menu-play",
+      "game-context-menu-game-folder",
+      "game-context-menu-stop-managing",
     ]);
   });
 
   it.each([
-    ["gameContextMenu::openGameFolder", mocks.openFile, gamePath + path.sep],
-    ["gameContextMenu::openModsFolder", mocks.openFile, path.join(gamePath, "Data") + path.sep],
+    ["game-context-menu-game-folder", mocks.openFile, gamePath + path.sep],
+    ["game-context-menu-mods-folder", mocks.openFile, path.join(gamePath, "Data") + path.sep],
     [
-      "gameContextMenu::viewOnNexusMods",
+      "game-context-menu-nexus-mods",
       mocks.openUrl,
       "https://www.nexusmods.com/games/skyrimspecialedition/mods",
     ],
@@ -96,13 +97,13 @@ describe("GameContextMenu", () => {
 
   it("stops managing the game it was opened on", async () => {
     renderMenu();
-    await userEvent.click(row("gameContextMenu::stopManaging"));
+    await userEvent.click(row("game-context-menu-stop-managing"));
     expect(mocks.unmanageGame).toHaveBeenCalledWith("skyrimse", "Skyrim");
   });
 
   it("plays the game, unless it can't be just now", async () => {
     const { onPlay } = renderMenu();
-    await userEvent.click(row("gameContextMenu::playGame"));
+    await userEvent.click(row("game-context-menu-play"));
     expect(onPlay).toHaveBeenCalledOnce();
   });
 
@@ -111,6 +112,6 @@ describe("GameContextMenu", () => {
     ["the game's folder isn't known", { discovery: undefined }],
   ])("turns Play off while %s", (_case, props) => {
     renderMenu(props);
-    expect(row("gameContextMenu::playGame")).toBeDisabled();
+    expect(row("game-context-menu-play")).toBeDisabled();
   });
 });

@@ -40,21 +40,24 @@ export const GameContextMenu: FC<IGameContextMenuProps> = ({
 }) => {
   const { t } = useTranslation("gamemode_management");
   const { api } = useMainContext();
+  const vortexGameId = VortexGameId(game.id);
+  const gameDomain = getNexusGameDomain(game);
 
   const folders = useMemo(() => {
     const install = gameFolder(discovery);
-    const mods = modFolder(VortexGameId(game.id), discovery);
+    const mods = modFolder(vortexGameId, discovery);
     // Some games take mods in their own folder, where a second row would open the same place.
     const isSame =
       install !== undefined && mods !== undefined && path.relative(install, mods) === "";
     return { install, mods: isSame ? undefined : mods };
-  }, [game.id, discovery]);
+  }, [vortexGameId, discovery]);
 
   const goTo: IMenuAction[] = [];
   const { install, mods } = folders;
   if (install !== undefined) {
     goTo.push({
       label: t("gameContextMenu::openGameFolder"),
+      testId: "game-context-menu-game-folder",
       icon: "folder_open",
       onClick: () => window.api.shell.openFile(install),
     });
@@ -62,14 +65,15 @@ export const GameContextMenu: FC<IGameContextMenuProps> = ({
   if (mods !== undefined) {
     goTo.push({
       label: t("gameContextMenu::openModsFolder"),
+      testId: "game-context-menu-mods-folder",
       icon: "folder_open",
       onClick: () => window.api.shell.openFile(mods),
     });
   }
-  const gameDomain = getNexusGameDomain(game);
   if (gameDomain !== undefined) {
     goTo.push({
       label: t("gameContextMenu::viewOnNexusMods"),
+      testId: "game-context-menu-nexus-mods",
       icon: "open_in_new",
       onClick: () => window.api.shell.openUrl(`https://www.nexusmods.com/games/${gameDomain}/mods`),
     });
@@ -79,6 +83,7 @@ export const GameContextMenu: FC<IGameContextMenuProps> = ({
     [
       {
         label: t("gameContextMenu::playGame"),
+        testId: "game-context-menu-play",
         icon: { name: "play_arrow", filled: true },
         disabled: isPlayDisabled || install === undefined,
         onClick: onPlay,
@@ -88,6 +93,7 @@ export const GameContextMenu: FC<IGameContextMenuProps> = ({
     [
       {
         label: t("gameContextMenu::stopManaging"),
+        testId: "game-context-menu-stop-managing",
         icon: "delete",
         brand: "danger",
         // Asks for confirmation before it removes anything.
