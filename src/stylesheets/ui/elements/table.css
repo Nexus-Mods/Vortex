@@ -47,6 +47,11 @@
         transition-property: --nxm-table-aside-width;
         transition-timing-function: var(--default-transition-timing-function);
         transition-duration: var(--default-transition-duration);
+
+        /* A selectable table takes focus from a click, for Ctrl+A; a ring round it says nothing. */
+        &:focus {
+            outline: none;
+        }
     }
 
     .nxm-table-header,
@@ -159,6 +164,10 @@
         width: 0;
         height: 0;
         pointer-events: none;
+
+        &:focus {
+            outline: none;
+        }
     }
 
     /* As tall as its controls, not stretched to the row, so the table can measure it as they
@@ -180,9 +189,11 @@
         color: var(--color-translucent-subdued);
     }
 
-    /* A header that doesn't sort, in line with its column's content, and free to run past a
-       narrow column into the gap beside it rather than truncate. */
+    /* A header that doesn't sort, in line with its column's content, cut off in a narrow one. */
     .nxm-table-header-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
     }
 

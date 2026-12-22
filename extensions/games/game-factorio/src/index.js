@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, log, util } = require("@nexusmods/vortex-api");
 
@@ -20,10 +20,10 @@ function prepareForModding() {
   return fs.ensureDirAsync(modPath());
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "factorio",
-    name: "Factorio",
+    name: declaration.games.factorio.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

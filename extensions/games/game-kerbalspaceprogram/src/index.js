@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const { fs, log, selectors, util } = require("@nexusmods/vortex-api");
 
@@ -22,10 +22,10 @@ function findGame() {
   return util.GameStoreHelper.findByAppId("220200", "steam").then((game) => game.gamePath);
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "kerbalspaceprogram",
-    name: "Kerbal Space Program",
+    name: declaration.games.kerbalspaceprogram.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "GameData",

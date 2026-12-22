@@ -1,7 +1,12 @@
-# Filesystem: Timestamps on Copy
+# Filesystem: Node and OS Behavior
 
-What survives a file or directory copy through Node's `fs`, per platform, and
-which guarantees that leaves available. Applies to anything built on `fs.cp` or
+How Node's `fs` and the operating systems underneath it actually behave where it
+matters for what we can promise, and the weirdness that comes with it. Two
+topics so far: what survives a file or directory copy (timestamps, first), and
+what `fs.watch` reports (after the copy sections).
+
+For timestamps: what survives a copy through Node's `fs`, per platform, and which
+guarantees that leaves available. Applies to anything built on `fs.cp` or
 `fs.copyFile` that cares about a copy's timestamps.
 
 Every claim about Node, libuv, Electron or the OS links to the source it comes
@@ -184,6 +189,179 @@ Things the test is built around, which are easy to break when editing it:
 The syscall order mentioned above was captured on Linux with
 [lurk](https://github.com/JakWai01/lurk), a `strace` alternative:
 `lurk -f -v -o trace.log node script.mjs`.
+
+## What `fs.watch` does
+
+Node's `fs.watch` is a thin wrapper over the operating system's change
+notification: `inotify(7)` on Linux, `FSEvents` for directories and `kqueue(2)`
+for files on macOS, `ReadDirectoryChangesW` on Windows
+([Availability](https://nodejs.org/docs/latest-v24.x/api/fs.html#availability)).
+Node's own documentation says it "is not 100% consistent across platforms, and
+is unavailable in some situations"
+([Caveats](https://nodejs.org/docs/latest-v24.x/api/fs.html#caveats)). Everything
+below is from the Node 24 documentation (v24.23.0 when read) or measured.
+
+Measured on **Linux only**, inside the runtime we ship: Electron 45.6.0 started
+with `ELECTRON_RUN_AS_NODE=1`, which reports Node 24.23.0 and libuv 1.52.1 (the
+Node version `package.json` pins in `engines`). The same probe on a plain Node
+24.17.0 gave identical results. It was a throwaway probe, not yet pinned by a
+test. Each row is the sequence of events `fsPromises.watch(dir)` emitted for one
+operation in the watched directory. `rename`/`change` is the event type and the
+name after it is the `filename`.
+
+| Operation                                    | Events                                                                       |
+| -------------------------------------------- | ---------------------------------------------------------------------------- |
+| Create a file                                | `rename a`, `change a`                                                       |
+| Overwrite a file (`writeFile`)               | `change a`, `change a`                                                       |
+| Append to a file                             | `change a`                                                                   |
+| Atomic save (write `a.tmp`, rename over `a`) | `rename a.tmp`, `change a.tmp`, `rename a.tmp`, `rename a`                   |
+| Delete a file                                | `rename a`                                                                   |
+| Rename a file within the directory           | `rename old`, `rename new`                                                   |
+| Create a hardlink                            | `rename link`                                                                |
+| Write through a hardlink name                | `change link` (the name that was written through)                            |
+| Change a file's times (`utimes`)             | `change a`                                                                   |
+| Create a directory                           | `rename d`                                                                   |
+| Create a file inside a subdirectory          | nothing                                                                      |
+| Same, with `recursive: true`                 | `rename d/a`, `change d/a` (filename relative to the root)                   |
+| Delete a subdirectory containing two files   | `rename d` only, nothing for the files                                       |
+| Delete the watched directory                 | `rename w`, `rename w`, no error                                             |
+| Move the watched directory                   | `rename w`                                                                   |
+| Delete and recreate the watched directory    | `rename w`, `rename w`, then nothing for a file created in the new directory |
+
+The same operations when the watch is on the file itself:
+
+| Operation on a file watched by its own path | Events                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| Overwrite                                   | `change a`, `change a`                                              |
+| Atomic save, then another write after it    | `change a`, `rename a`, `rename a`, and nothing for the later write |
+| Delete                                      | `change a`, `rename a`, `rename a`                                  |
+
+When the watch is armed (measured):
+
+| Form                                                            | Result                                                 |
+| --------------------------------------------------------------- | ------------------------------------------------------ |
+| `fs.watch(dir, cb)` (callback), write right after it returns    | event delivered                                        |
+| `fs.watch(missing, cb)`                                         | throws `ENOENT` synchronously                          |
+| `fsPromises.watch(dir)`, file created before the first `next()` | event **never delivered**                              |
+| `fsPromises.watch(missing)`                                     | throws `ENOENT` on the first `next()`, not on the call |
+| `fsPromises.watch(dir)`, first `next()` called, then a write    | event delivered                                        |
+| Aborting the signal of `fsPromises.watch`                       | the iterator throws an `AbortError`                    |
+
+Not measured: Windows, macOS, a network filesystem, and exhaustion of the
+inotify limits (`/proc/sys/fs/inotify/max_user_watches` reads 524288 on the
+machine used). For those the only source is Node's documentation, quoted below.
+
+## Caveats of `fs.watch`
+
+**The promise API arms the watch late.** `fsPromises.watch` is an async generator:
+the watch exists once the first `next()` has been called, not when `watch()`
+returns, and a missing path only throws then. A change made in between is lost
+(measured). The callback `fs.watch` arms and throws synchronously, so it is the
+one that can give "everything after this returns is seen".
+
+**A watch on a file dies when the file is replaced.** Node watches the inode. A
+program that saves by writing a temporary file and renaming it over the target
+replaces the inode, and the watch keeps following the old one. Measured: after one
+atomic save a later write produced nothing. Node documents the same for delete and
+recreate: "The watch will emit an event for the delete but will continue watching
+the _original_ inode. Events for the new inode will not be emitted"
+([Inodes](https://nodejs.org/docs/latest-v24.x/api/fs.html#inodes), Linux and
+macOS). Watching the parent directory and looking at the name survives it.
+
+**The watched directory itself behaves differently per platform.** On Linux its
+deletion gave two `rename` events and no error, and a recreated directory gave no
+events for its contents. On Windows Node documents: "no events will be emitted if
+the watched directory is moved or renamed. An `EPERM` error is reported when the
+watched directory is deleted"
+([Caveats](https://nodejs.org/docs/latest-v24.x/api/fs.html#caveats)). A move of
+the watched directory is therefore silent on Windows and visible on Linux.
+
+**One operation is several events, with temporary names in them.** A `writeFile`
+is two `change` events, and an atomic save reports the temporary name as well as
+the target. The event type only says "a name appeared or disappeared" (`rename`) or
+"contents changed" (`change`); the same `rename` is sent for a create and for a
+delete, so telling them apart means looking at the path afterwards.
+
+**Deleting a directory reports only the directory.** Without `recursive`, the
+files inside produced no events. With `recursive: true` Linux reports names
+relative to the root, which Node supports on Linux since v19.1.0 (Node's changelog
+entry for `fs.watch`); the other platforms' recursion was not measured.
+
+**`filename` is not always provided.** "Providing `filename` argument in the
+callback is only supported on Linux, macOS, Windows, and AIX. Even on supported
+platforms, `filename` is not always guaranteed to be provided"
+([Filename argument](https://nodejs.org/docs/latest-v24.x/api/fs.html#filename-argument)).
+It was never `null` in the measurements above.
+
+**Hardlinks report the name that was used.** A write through a link reported that
+link's name (measured, within one directory). Whether a write through a link in a
+different directory reaches a watcher on this one was not measured.
+
+**The promise API drops events past a queue size.** `fsPromises.watch` queues
+`maxQueue` events, default 2048, and with the default `overflow: 'ignore'` drops the
+rest after emitting a warning
+([`fsPromises.watch`](https://nodejs.org/docs/latest-v24.x/api/fs.html#fspromiseswatchfilename-options)).
+Nothing in the iterator tells the consumer that events were lost.
+
+**Node's watch gives no protection against file substitution.** "On Windows it is
+implemented by monitoring changes in a directory versus specific files. This allows
+substitution of a file and fs reporting changes on the new file with the same
+filename" ([Caveats](https://nodejs.org/docs/latest-v24.x/api/fs.html#caveats)).
+
+### Network and virtualized filesystems
+
+"Watching files or directories can be unreliable, and in some cases impossible, on
+network file systems (NFS, SMB, etc) or host file systems when using
+virtualization software such as Vagrant or Docker", and Node points to
+`fs.watchFile`, which polls with `stat` and is "slower and less reliable"
+([Availability](https://nodejs.org/docs/latest-v24.x/api/fs.html#availability)).
+
+The bad case is not an exception. A watch on such a filesystem can be established
+without error and then never see a change made by another machine or by the host,
+and nothing reports that.
+
+**Recognizing one on Linux.** `fs.statfs(path)` returns the filesystem's `f_type`
+magic number as `type` (read here: `0x9123683e` for btrfs, `0x1021994` for tmpfs).
+These values from `linux/magic.h` (checked against the header on a Linux machine)
+identify network and virtual filesystems:
+
+| Filesystem | `f_type`     |
+| ---------- | ------------ |
+| NFS        | `0x6969`     |
+| SMB (old)  | `0x517B`     |
+| SMB2       | `0xFE534D42` |
+| CIFS       | `0xFF534D42` |
+| FUSE       | `0x65735546` |
+| 9p         | `0x01021997` |
+| CephFS     | `0x00c36400` |
+| AFS        | `0x5346414F` |
+
+It is a lookup, not a guarantee: a network filesystem missing from the table is not
+recognized, and a FUSE mount is not necessarily remote. Not checked for Windows
+(a UNC path is recognizable by its prefix, a mapped drive letter is not) or macOS
+(`type` is a small id there with no remote/local meaning that was verified).
+
+## What a watcher can promise
+
+- **Events are hints about a path, not a record of what happened.** The sequence
+  differs per operation and platform, one operation is several events, and `rename`
+  covers both appearing and disappearing. The one reliable step is to look at the
+  path after the events have stopped.
+- **Create versus delete needs a `stat`.** The event type cannot say which it was.
+- **Nothing is guaranteed about completeness.** On a local disk with room in the
+  queue the events are complete as far as measured. On a network or virtualized
+  filesystem, and after a queue overflow, changes can be missed without any signal.
+  The only protection is to check the path again on a schedule, which gives
+  eventual consistency and says nothing about latency.
+- **A file is better watched through its directory.** Anything that replaces the
+  file with a rename ends a watch on the file itself.
+- **The watched directory is not a reliable source of its own removal.** Linux and
+  Windows differ, so a watcher has to check the directory itself.
+- **Arming is only knowable with the callback form.** The promise API does not say
+  when the watch exists.
+- **Events from a write do not mean the file is complete.** A writer that pauses
+  produces a quiet period in the middle of a write. Settling a burst reduces this
+  and can't remove it.
 
 ## Key Files
 

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Skyrim VR",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.4",
+  "description": "Support for The Elder Scrolls V: Skyrim VR",
+  "contributes": {
+    "games": {
+      "skyrimvr": {
+        "name": "Skyrim VR",
+        "nexusGameId": 1704,
+        "gameUid": "d88c5de7-353b-5d60-87be-bec5caa6244a"
+      }
+    }
+  }
+}

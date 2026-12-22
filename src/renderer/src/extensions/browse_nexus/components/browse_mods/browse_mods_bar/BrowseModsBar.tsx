@@ -20,16 +20,11 @@ import { useBrowseModsTracker } from "../../../hooks/browse_mods_tracking/Browse
 import type { IBrowseModsPanelRefs } from "../../../hooks/use_browse_mods_views/useBrowseModsViews.hook";
 import { useChangeModFilters } from "../../../hooks/use_change_mod_filters/useChangeModFilters.hook";
 import type { IModSearch } from "../../../hooks/use_mod_search/useModSearch.hook";
+import type { IModChoiceFilter, IModFilter } from "../../../util/mod_filters/modFilter.types";
 import { MOD_FILTERS } from "../../../util/mod_filters/modFilterList";
-import {
-  type IModFilters,
-  isPreset,
-  NO_FILTERS,
-  PRESET_FILTERS,
-  PRESET_SORTS,
-} from "../../../util/mod_views/modViews";
+import { type IModFilters, NO_FILTERS } from "../../../util/mod_views/modViews";
 import { ModFilterChip } from "../mod_filters/ModFilterChip";
-import { ModFilterMenu } from "../mod_filters/ModFilterMenu";
+import { ModFilterPanel } from "../mod_filters/ModFilterPanel";
 import { ModFilters } from "../mod_filters/ModFilters";
 import { ModSearchBox } from "../mod_search_box/ModSearchBox";
 import { ModSortOptions } from "../mod_sort_options/ModSortOptions";
@@ -64,14 +59,12 @@ export const BrowseModsBar = ({
   const split = useSplitRoom();
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
-  /** Puts one filter back as the open preset has it, counting it as a change from its reset. */
-  const resetFilter = (key: keyof IModFilters) => {
-    if (!isPreset(view)) {
-      return;
-    }
-
-    changeFilters({ [key]: PRESET_FILTERS[view][key] }, "filter_reset");
-  };
+  /**
+   * Puts one filter back as the open view has it, as it comes or as saved, counting it as a change
+   * from its reset.
+   */
+  const resetFilter = (key: keyof IModFilters) =>
+    changeFilters({ [key]: search.baseFilters[key] }, "filter_reset");
 
   const feedbackAction: IToolbarAction = {
     id: "feedback",
@@ -93,7 +86,9 @@ export const BrowseModsBar = ({
         canSeeAdult={search.canSeeAdult}
         changedFilters={search.changedFilters}
         filters={search.filters}
+        categories={search.categories}
         isLoggedIn={search.isLoggedIn}
+        isOwnView={view === "custom"}
         onChange={(change) => changeFilters(change, "filter_menu")}
         onReset={() => {
           search.resetFilters();
@@ -108,6 +103,7 @@ export const BrowseModsBar = ({
   const displayOptions = useDisplayOptionsAction({
     label: t("View options"),
     canReset: search.canResetSort,
+    resetLabel: view === "custom" ? t("Clear unsaved sort") : undefined,
     children: (
       <ModSortOptions
         sort={search.sort}
@@ -129,27 +125,31 @@ export const BrowseModsBar = ({
       />
     ),
     onReset: () => {
-      if (!isPreset(view)) {
-        return;
-      }
-
       search.resetSort();
       tracker.trackSortChanged({
         view,
-        sort_field: PRESET_SORTS[view].field,
-        sort_direction: PRESET_SORTS[view].direction,
+        sort_field: search.baseSort.field,
+        sort_direction: search.baseSort.direction,
         is_reset: true,
       });
     },
   });
 
-  /** The choice a filter has on, in brief, as its chip shows it. */
-  const shortChoice = (key: keyof IModFilters) =>
-    MOD_FILTERS.find((modFilter) => modFilter.key === key)
-      ?.choices(t)
-      .find(({ value }) => value === search.filters[key])?.short ?? "";
+  /** What a filter has on, in brief, as its chip shows it. */
+  const chipLabel = (modFilter: IModFilter) => {
+    if (modFilter.kind === "categories") {
+      return modFilter.chipLabel(t, search.filters.categories);
+    }
 
-  const lockedChips = MOD_FILTERS.filter(({ lockedReason }) => !!lockedReason?.(t, search));
+    return (
+      modFilter.choices(t).find(({ value }) => value === search.filters[modFilter.key])?.short ?? ""
+    );
+  };
+
+  const lockedChips = MOD_FILTERS.filter(
+    (modFilter): modFilter is IModChoiceFilter =>
+      modFilter.kind === "choice" && !!modFilter.lockedReason?.(t, search),
+  );
   const chips = MOD_FILTERS.filter(
     ({ key, lockedReason }) => search.activeFilters.includes(key) && !lockedReason?.(t, search),
   ).map(
@@ -157,11 +157,12 @@ export const BrowseModsBar = ({
       id: modFilter.key,
       name: modFilter.label(t),
       icon: modFilter.icon,
-      label: shortChoice(modFilter.key),
+      label: chipLabel(modFilter),
       removeLabel: modFilter.removeLabel(t),
       panel: ({ close }) => (
-        <ModFilterMenu
+        <ModFilterPanel
           canSeeAdult={search.canSeeAdult}
+          categories={search.categories}
           filter={modFilter}
           filters={search.filters}
           isLoggedIn={search.isLoggedIn}
@@ -201,7 +202,9 @@ export const BrowseModsBar = ({
               onMeasure={split.onSecondMeasure}
               leadingKey={[
                 hasSearchChip ? search.searchText : "",
-                ...lockedChips.map(({ key }) => `${key}:${shortChoice(key)}`),
+                ...lockedChips.map(
+                  (lockedFilter) => `${lockedFilter.key}:${chipLabel(lockedFilter)}`,
+                ),
               ].join("|")}
               moreLabel={(count) => t("+{{count}} more", { count })}
               moreMenuLabel={t("More filters")}

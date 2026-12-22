@@ -5,9 +5,22 @@ vi.mock("../modSource", () => ({
   getModSource: (id: string) => ({ id, options: { supportsModId: true } }),
 }));
 
+import { makeModRow } from "@/test-utils/builders";
+
 import { collectionsByMod } from "../../../collections/util/collectionsByMod";
 import type { IModWithState } from "../../types/IModProps";
-import { allModRows, availableViews, groupMods, sharedMods } from "./modsTableViews";
+import { NO_COLLECTION, NO_MODS_TABLE_FILTERS } from "../mods_table_filters/modsTableFilters";
+import {
+  allModRows,
+  availableViews,
+  filterGroups,
+  groupMods,
+  type IModRowState,
+  makeModRowCache,
+  NO_COLLECTION_GROUP,
+  modsInOtherGroups,
+  sharedMods,
+} from "./modsTableViews";
 
 const t = ((key: string) => key) as Parameters<typeof groupMods>[2];
 
@@ -59,6 +72,31 @@ describe("sharedMods", () => {
     const mods = { ...MODS, y: collection("y", "", ["c"]) };
 
     expect(sharedMods(group("x"), collectionsByMod(mods)).collections).toEqual(["y", "Zinc"]);
+  });
+});
+
+describe("modsInOtherGroups", () => {
+  const content = (id: string, rows: IModWithState[]) => ({
+    id: `content:${id}`,
+    label: id,
+    rows: rows.map((m) => makeModRow(m, { name: m.id })),
+  });
+  const [alpha, beta] = [MODS.a, MODS.b];
+  const meshes = content("Meshes", [alpha]);
+  const scripts = content("Scripts", [alpha]);
+  const textures = content("Textures", [alpha, beta]);
+
+  it("finds a group's mods other groups have too, and names those, by name", () => {
+    const shared = modsInOtherGroups(textures, [textures, scripts, meshes]);
+
+    expect(shared.rows.map(({ mod }) => mod.id)).toEqual(["a"]);
+    expect(shared.groups).toEqual(["Meshes", "Scripts"]);
+  });
+
+  it("finds none for a group whose mods are only in it", () => {
+    expect(modsInOtherGroups(content("Plugin", [beta]), [content("Music", [alpha])]).rows).toEqual(
+      [],
+    );
   });
 });
 
@@ -186,6 +224,32 @@ describe("groupMods by a column", () => {
     ]);
   });
 
+  it("puts a mod with several values in each of their groups, and one with none in no value", () => {
+    const content = {
+      id: "content",
+      header: "Content",
+      groupBy: ({ mod }: { mod: IModWithState }) =>
+        (mod.attributes?.content as string[] | undefined) ?? [],
+    };
+    const groups = groupMods(
+      {
+        a: mod("a", "Alpha", { attributes: { name: "Alpha", content: ["Meshes", "Textures"] } }),
+        b: mod("b", "Beta", { attributes: { name: "Beta", content: ["Textures", "Textures"] } }),
+        c: mod("c", "Gamma", { attributes: { name: "Gamma", content: [] } }),
+      },
+      "content",
+      t,
+      {},
+      content,
+    );
+
+    expect(groups.map(({ id, rows }) => [id, rows.map((row) => row.name)])).toEqual([
+      ["no-content", ["Gamma"]],
+      ["content:Meshes", ["Alpha"]],
+      ["content:Textures", ["Alpha", "Beta"]],
+    ]);
+  });
+
   it("leaves the mods ungrouped without the column it names", () => {
     expect(groupMods(CATEGORISED, "category", t, {})).toBeUndefined();
     expect(groupMods(CATEGORISED, "none", t, {}, category)).toBeUndefined();
@@ -239,5 +303,107 @@ describe("allModRows", () => {
     const rows = allModRows({ n: mod("n", ""), a: mod("a", "Alpha") });
 
     expect(rows.map(({ name }) => name)).toEqual(["Alpha", "n"]);
+  });
+});
+
+describe("makeModRowCache", () => {
+  const state = (extra: Partial<IModRowState> = {}): IModRowState => ({
+    enabled: true,
+    changing: false,
+    alternatives: undefined,
+    ...extra,
+  });
+
+  it("keeps a mod's row while the mod and what the table shows for it are the same", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state());
+
+    expect(rowFor(MODS.a, state())).toBe(first);
+  });
+
+  it("gives a mod a new row once it's switched off", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state());
+    const next = rowFor(MODS.a, state({ enabled: false }));
+
+    expect(next).not.toBe(first);
+    expect(next.enabled).toBe(false);
+  });
+
+  it("keeps a mod's row when its versions come in a new list of the same mods", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state({ alternatives: [MODS.a, MODS.b] }));
+
+    expect(rowFor(MODS.a, state({ alternatives: [MODS.a, MODS.b] }))).toBe(first);
+  });
+
+  it("gives a mod a new row, under its new name, once the mod changes", () => {
+    const rowFor = makeModRowCache();
+    rowFor(MODS.a, state());
+    const renamed = mod("a", "Aleph");
+
+    expect(rowFor(renamed, state())).toMatchObject({ mod: renamed, name: "Aleph" });
+  });
+
+  it("forgets the rows of mods no longer listed", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state());
+
+    rowFor.forget({});
+
+    expect(rowFor(MODS.a, state())).not.toBe(first);
+  });
+
+  it("keeps the rows of mods still listed", () => {
+    const rowFor = makeModRowCache();
+    const first = rowFor(MODS.a, state());
+
+    rowFor.forget({ a: MODS.a });
+
+    expect(rowFor(MODS.a, state())).toBe(first);
+  });
+});
+
+describe("filterGroups", () => {
+  const groups = groupMods(MODS, "collection", t, collectionsByMod(MODS));
+  const empty = { ...groups[0], id: "empty", rows: [] };
+  const ids = (shown: ReturnType<typeof filterGroups>) => shown?.map((g) => g.id);
+
+  it("keeps every group, empty ones too, while no filter narrows the mods", () => {
+    const all = [...groups, empty];
+
+    expect(
+      filterGroups({ groups: all, grouping: "collection", filters: NO_MODS_TABLE_FILTERS }),
+    ).toBe(all);
+  });
+
+  it("drops the groups a filter leaves empty", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, status: ["enabled" as const] };
+
+    expect(
+      ids(filterGroups({ groups: [...groups, empty], grouping: "collection", filters })),
+    ).toEqual(ids(groups));
+  });
+
+  it("grouped by collection, keeps only the ticked collections' groups", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, collection: ["y", NO_COLLECTION] };
+
+    expect(ids(filterGroups({ groups, grouping: "collection", filters }))).toEqual(
+      ids(groups).filter((id) => id === "y" || id === NO_COLLECTION_GROUP),
+    );
+  });
+
+  it("grouped by collection, keeps a ticked collection's group with no rows", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, collection: ["empty"] };
+
+    expect(
+      ids(filterGroups({ groups: [...groups, empty], grouping: "collection", filters })),
+    ).toEqual(["empty"]);
+  });
+
+  it("grouped by another column, keeps every group with rows", () => {
+    const filters = { ...NO_MODS_TABLE_FILTERS, collection: ["y"] };
+
+    expect(ids(filterGroups({ groups, grouping: "author", filters }))).toEqual(ids(groups));
   });
 });

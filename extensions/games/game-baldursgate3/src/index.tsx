@@ -261,12 +261,12 @@ async function getGameVersion(gamePath: string) {
   return Promise.resolve(getProductVersionLocalized(path.join(gamePath, "bin", "bg3.exe")));
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerReducer(["settings", "baldursgate3"], reducer);
 
   context.registerGame({
     id: GAME_ID,
-    name: "Baldur's Gate 3",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [

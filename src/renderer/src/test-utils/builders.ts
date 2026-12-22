@@ -111,6 +111,7 @@ import {
 } from "../extensions/mod_management/util/deploymentMethods";
 import type { InstallPhaseTracker } from "../extensions/mod_management/util/InstallPhaseTracker";
 import type { IGeneratedFile } from "../extensions/mod_management/util/lockfileContributions";
+import type { IModRow } from "../extensions/mod_management/util/mods_table_views/modsTableViews";
 import type { IModLookupInfo } from "../extensions/mod_management/util/testModReference";
 import { accountReducer as nexusAccountReducer } from "../extensions/nexus_integration/reducers/account";
 import { persistentReducer as nexusPersistentReducer } from "../extensions/nexus_integration/reducers/persistent";
@@ -232,6 +233,18 @@ export function makeMod(overrides: Partial<IMod> = {}): IMod {
     type: "",
     installationPath: "mods/mod-1",
     attributes: {},
+    ...overrides,
+  };
+}
+
+/** A Mods table row for a mod: on as the mod says, idle, with no other versions or actions. */
+export function makeModRow(mod: IModRow["mod"], overrides: Partial<IModRow> = {}): IModRow {
+  return {
+    mod,
+    name: mod.id,
+    enabled: !!mod.enabled,
+    changing: false,
+    alternatives: undefined,
     ...overrides,
   };
 }

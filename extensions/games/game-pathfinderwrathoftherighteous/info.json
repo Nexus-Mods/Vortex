@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Pathfinder: Wrath of the Righteous",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Pathfinder: Wrath of the Righteous",
+  "contributes": {
+    "games": {
+      "pathfinderwrathoftherighteous": {
+        "name": "Pathfinder: Wrath of the Righteous",
+        "nexusGameId": 3662,
+        "gameUid": "1c34b98a-85c4-5f11-9ba0-1fef7edee24f"
+      }
+    }
+  }
+}

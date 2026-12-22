@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: XCOM 2",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.1.5",
+  "description": "Support for XCOM 2 and XCOM 2: War of the Chosen",
+  "contributes": {
+    "games": {
+      "xcom2": {
+        "name": "XCOM 2",
+        "nexusGameId": 1271,
+        "gameUid": "9695f7eb-c85e-5174-bc09-a1d8f77413fe"
+      },
+      "xcom2-wotc": {
+        "name": "XCOM 2: War of the Chosen",
+        "nexusGameId": 1271,
+        "gameUid": "06794233-3817-5dc2-a845-aa1198a1ef92"
+      }
+    }
+  }
+}

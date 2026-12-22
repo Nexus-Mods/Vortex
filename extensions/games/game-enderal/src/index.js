@@ -54,10 +54,10 @@ let tools = [
   },
 ];
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "enderal",
-    name: "Enderal",
+    name: declaration.games.enderal.name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: tools,

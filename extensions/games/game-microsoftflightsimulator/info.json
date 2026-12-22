@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Microsoft Flight Simulator",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.3",
+  "description": "Support for Microsoft Flight Simulator",
+  "contributes": {
+    "games": {
+      "microsoftflightsimulator": {
+        "name": "Microsoft Flight Simulator",
+        "nexusGameId": 3400,
+        "gameUid": "83921d65-5510-5ec6-9458-f001ab45106f"
+      }
+    }
+  }
+}

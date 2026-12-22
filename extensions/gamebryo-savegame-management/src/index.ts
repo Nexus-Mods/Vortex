@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { actions, fs, log, selectors, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as _ from "lodash";
 import * as Redux from "redux";
 import { IniFile } from "vortex-parse-ini";
@@ -75,7 +75,7 @@ function saveDictEqual(
   return Object.keys(lhs).find((key) => !compareDate(key)) === undefined;
 }
 
-function updateSaves(store: Redux.Store<any>, savesPath: string): Promise<string[]> {
+function updateSaves(store: Redux.Store<any>, savesPath: string): Bluebird<string[]> {
   const newSavegames: ISavegame[] = [];
 
   return refreshSavegames(
@@ -87,7 +87,9 @@ function updateSaves(store: Redux.Store<any>, savesPath: string): Promise<string
     },
     true,
   )
-    .then(({ failedReads, truncated }) => Promise.resolve({ newSavegames, failedReads, truncated }))
+    .then(({ failedReads, truncated }) =>
+      Bluebird.resolve({ newSavegames, failedReads, truncated }),
+    )
     .then((result: { newSavegames: ISavegame[]; failedReads: string[]; truncated: boolean }) => {
       const savesDict: { [id: string]: ISavegame } = {};
       result.newSavegames.forEach((save: ISavegame) => {
@@ -100,14 +102,14 @@ function updateSaves(store: Redux.Store<any>, savesPath: string): Promise<string
       if (!saveDictEqual(oldSaves, savesDict)) {
         store.dispatch(setSavegames(savesDict, result.truncated));
       }
-      return Promise.resolve(result.failedReads);
+      return Bluebird.resolve(result.failedReads);
     });
 }
 
 function genUpdateSavegameHandler(api: types.IExtensionApi) {
   return (profileId: string, savesPath: string) => {
     if (!util.getApplication().isFocused) {
-      return Promise.resolve();
+      return Bluebird.resolve();
     }
 
     api.store.dispatch(actions.startActivity("savegames", "Loading"));
@@ -185,11 +187,11 @@ function updateSavegames(api: types.IExtensionApi, update: util.Debouncer) {
   const profile = selectors.activeProfile(state);
 
   if (profile === undefined) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   if (!gameSupported(profile.gameId)) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const savesPath = getSavesPath(profile);
@@ -276,7 +278,7 @@ function once(context: types.IExtensionContext, update: util.Debouncer) {
         const savesPath = path.join(mygamesPath(prof.gameId), savePath);
         update.schedule(undefined, prof.id, savesPath);
       }
-      return Promise.resolve(undefined);
+      return Bluebird.resolve(undefined);
     },
   );
 
@@ -321,7 +323,7 @@ function once(context: types.IExtensionContext, update: util.Debouncer) {
           }
         });
     } else {
-      return Promise.resolve();
+      return Bluebird.resolve();
     }
   });
 
@@ -346,13 +348,13 @@ function once(context: types.IExtensionContext, update: util.Debouncer) {
   }
 }
 
-function onLoadSaves(api: types.IExtensionApi, profileId: string): Promise<ISavegame[]> {
+function onLoadSaves(api: types.IExtensionApi, profileId: string): Bluebird<ISavegame[]> {
   const state = api.getState();
   const { profiles } = state.persistent;
   const currentProfile = selectors.activeProfile(state);
 
   if (profileId === undefined) {
-    return Promise.resolve([]);
+    return Bluebird.resolve([]);
   }
 
   const gameProfiles = mygamesPath(currentProfile.gameId);
@@ -462,7 +464,7 @@ function onRemoveSavegames(api: types.IExtensionApi, profileId: string, savegame
           "Please delete the file manually.",
         { allowReport: false },
       );
-      return Promise.resolve();
+      return Bluebird.resolve();
     }
   }
 
@@ -474,9 +476,9 @@ function onRemoveSavegames(api: types.IExtensionApi, profileId: string, savegame
 
   const sourceSavePath = path.join(gameProfiles, profilePath);
 
-  return Promise.map(savegameIds, (id) =>
+  return Bluebird.map(savegameIds, (id) =>
     !!id
-      ? Promise.map(saveFiles(currentProfile.gameId, id), (filePath) =>
+      ? Bluebird.map(saveFiles(currentProfile.gameId, id), (filePath) =>
           fs
             .removeAsync(path.join(sourceSavePath, filePath))
             .catch(util.UserCanceled, () => undefined)
@@ -491,15 +493,15 @@ function onRemoveSavegames(api: types.IExtensionApi, profileId: string, savegame
                   "The file is write protected.",
                   { allowReport: false },
                 );
-                return Promise.resolve();
+                return Bluebird.resolve();
               }
-              return Promise.reject(err);
+              return Bluebird.reject(err);
             })
             .then(() => {
               dispatch(removeSavegame(id));
             }),
         )
-      : Promise.reject(new Error("invalid savegame id")),
+      : Bluebird.reject(new Error("invalid savegame id")),
   )
     .then(() => updateSaves(api.store, sourceSavePath))
     .catch((err) => {
@@ -517,7 +519,7 @@ function onTransferSavegames(
   profileId: string,
   fileNames: string[],
   keepSource: boolean,
-): Promise<{ errors: string[]; allowReport: boolean }> {
+): Bluebird<{ errors: string[]; allowReport: boolean }> {
   const state = api.getState();
   const t = api.translate;
   const currentProfile = selectors.activeProfile(state);
@@ -535,7 +537,7 @@ function onTransferSavegames(
         },
         [{ label: "Continue" }],
       )
-      .then(() => Promise.reject(new util.ProcessCanceled("invalid profile")));
+      .then(() => Bluebird.reject(new util.ProcessCanceled("invalid profile")));
   }
 
   const sourceSavePath = path.resolve(
@@ -573,19 +575,19 @@ function onTransferSavegames(
     }));
 }
 
-function getInstalledPlugins(api: types.IExtensionApi): Promise<string[]> {
+function getInstalledPlugins(api: types.IExtensionApi): Bluebird<string[]> {
   const state = api.getState();
   const gameMode = selectors.activeGameId(state);
   const game = util.getGame(gameMode);
   const discovery = selectors.discoveryByGame(state, gameMode);
 
   if (game === undefined || discovery?.path === undefined) {
-    return Promise.resolve([]);
+    return Bluebird.resolve([]);
   }
 
   return fs
     .readdirAsync(game.getModPaths(discovery.path)[""])
-    .catch(() => Promise.resolve([]))
+    .catch(() => Bluebird.resolve([]))
     .then((files: string[]) => {
       return files
         .filter((fileName: string) => {

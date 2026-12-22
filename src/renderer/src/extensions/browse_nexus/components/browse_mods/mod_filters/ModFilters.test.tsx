@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -7,19 +7,28 @@ import { Popover } from "@/ui/components/popover/Popover";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 
+import type { IModCategories } from "../../../hooks/use_mod_search/useModSearch.hook";
 import { type IModFilters, NO_FILTERS } from "../../../util/mod_views/modViews";
 import { ModFilters } from "./ModFilters";
+
+/** The game's categories, loaded. */
+const CATEGORIES: IModCategories = {
+  status: "success",
+  list: [{ id: "1", game_scoped_id: "1", name: "Armour", parent_id: null }],
+  load: vi.fn(),
+};
 
 /**
  * The filters, hung off a trigger as the bar's filter button hangs them, and opened; those not
  * given are as no filter has them, those given narrow the mods, and the user is logged in and can
- * see adult content unless said otherwise.
+ * see adult content unless said otherwise. The open view is a built-in one unless said otherwise.
  */
 const openFilters = async (
   filters: Partial<IModFilters>,
   changedFilters: Array<keyof IModFilters> = [],
   canSeeAdult = true,
   isLoggedIn = true,
+  isOwnView = false,
 ) => {
   const onChange = vi.fn();
   const onReset = vi.fn();
@@ -33,9 +42,11 @@ const openFilters = async (
         {({ close }) => (
           <ModFilters
             canSeeAdult={canSeeAdult}
+            categories={CATEGORIES}
             changedFilters={changedFilters}
             filters={{ ...NO_FILTERS, ...filters }}
             isLoggedIn={isLoggedIn}
+            isOwnView={isOwnView}
             onChange={onChange}
             onReset={onReset}
             onResetFilter={onResetFilter}
@@ -99,6 +110,40 @@ describe("ModFilters", () => {
     expect(
       screen.getByRole("button", { name: "Reset {{count}} filters to default" }),
     ).toBeInTheDocument();
+  });
+
+  it("words the reset for all of them apart on the user's own view", async () => {
+    await openFilters({ timeRange: "7" }, ["timeRange"]);
+    const builtIn = screen.getByTestId("filter-menu-reset").textContent;
+    cleanup();
+
+    const { onReset } = await openFilters({ timeRange: "7" }, ["timeRange"], true, true, true);
+    const own = screen.getByTestId("filter-menu-reset");
+    await userEvent.click(own);
+
+    expect(own.textContent).not.toBe(builtIn);
+    expect(onReset).toHaveBeenCalled();
+  });
+
+  it("words a filter's reset apart on the user's own view", async () => {
+    await openFilters({ timeRange: "28" }, ["timeRange"]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Dates" }));
+    const builtIn = screen.getAllByTestId("filter-menu-reset").at(-1)?.textContent;
+    cleanup();
+
+    const { onResetFilter } = await openFilters(
+      { timeRange: "28" },
+      ["timeRange"],
+      true,
+      true,
+      true,
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Dates" }));
+    const own = screen.getAllByTestId("filter-menu-reset").at(-1);
+    await userEvent.click(own!);
+
+    expect(own?.textContent).not.toBe(builtIn);
+    expect(onResetFilter).toHaveBeenCalledWith("timeRange");
   });
 
   it("offers no reset while the filters are the view's", async () => {

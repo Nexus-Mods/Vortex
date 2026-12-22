@@ -1,15 +1,19 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { createPortal } from "react-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // jsdom loads no pictures, so every picture's colour is the same, known one.
 vi.mock("@/ui/components/image/useImageColour.hook", () => ({
   useImageColour: (src: string | undefined) => (src ? "rgb(1, 2, 3)" : undefined),
 }));
 
+import { Popover } from "@/ui/components/popover/Popover";
+import { PopoverButton } from "@/ui/components/popover/PopoverButton";
+import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
+import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 
 import { Table } from "./Table";
 import type { ITableColumn } from "./Table.types";
@@ -243,10 +247,10 @@ describe("Table sorted by a column", () => {
     );
 
     const [nameHeader, sizeHeader] = screen.getAllByRole("columnheader");
-    const arrow = () => nameHeader.querySelector("[data-symbol]")?.getAttribute("data-symbol");
+    const arrow = () => nameHeader.querySelector<HTMLElement>("[data-symbol]")?.style.rotate;
 
     expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
-    expect(arrow()).toBe("arrow_upward");
+    expect(arrow()).toBe("0deg");
     expect(sizeHeader).not.toHaveAttribute("aria-sort");
     expect(within(sizeHeader).queryByRole("button")).toBeNull();
     expect(names()).toEqual(["Alpha", "Beta"]);
@@ -254,7 +258,7 @@ describe("Table sorted by a column", () => {
     await userEvent.click(within(nameHeader).getByRole("button", { name: "Name" }));
 
     expect(nameHeader).toHaveAttribute("aria-sort", "descending");
-    expect(arrow()).toBe("arrow_downward");
+    expect(arrow()).toBe("180deg");
     expect(names()).toEqual(["Beta", "Alpha"]);
   });
 
@@ -296,6 +300,25 @@ describe("Table sorted by a column", () => {
     expect(nameHeader).toHaveAttribute("aria-sort", "none");
   });
 
+  it("keeps the rows a column calls blank last, whichever way it sorts", async () => {
+    const blank: IRow = { id: "c", name: "", size: 0 };
+    render(
+      <Table
+        columns={[{ ...SORTABLE[0], isBlank: (row) => !row.name }, COLUMNS[1]]}
+        defaultSort={{ columnId: "name", direction: "ascending" }}
+        getRowId={(row) => row.id}
+        label="Files"
+        rows={[blank, ROWS[1], ROWS[0]]}
+      />,
+    );
+
+    expect(names()).toEqual(["Alpha", "Beta", ""]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Name" }));
+
+    expect(names()).toEqual(["Beta", "Alpha", ""]);
+  });
+
   it("sorts each group's rows, leaving the groups in their order", () => {
     render(
       <Table
@@ -311,6 +334,43 @@ describe("Table sorted by a column", () => {
     );
 
     expect(names()).toEqual(["First", "Beta", "Alpha", "Second", "Alpha"]);
+  });
+});
+
+describe("Table drawing its rows", () => {
+  // The handlers inline, as a caller's usually are, so a row can't rely on them staying the
+  // same; the columns kept, as a caller does, since new ones draw every row again.
+  const renderRows = (rows: IRow[], columns: Array<ITableColumn<IRow>>) => (
+    <Table
+      selectable
+      columns={columns}
+      getRowId={(row) => row.id}
+      label="Files"
+      rowMenu={() => null}
+      rows={rows}
+      onRowDoubleClick={() => undefined}
+    />
+  );
+
+  it("draws a row again only when its own item changes", () => {
+    const cell = vi.fn((row: IRow) => row.name);
+    const columns = [{ id: "name", header: "Name", cell }];
+    const { rerender } = render(renderRows(ROWS, columns));
+    cell.mockClear();
+
+    rerender(renderRows([ROWS[0], { ...ROWS[1], name: "Bravo" }], columns));
+
+    expect(cell.mock.calls.map(([row]) => row.id)).toEqual(["b"]);
+  });
+
+  it("still shows a row as selected once it's ticked", async () => {
+    render(renderRows(ROWS, [{ id: "name", header: "Name", cell: (row) => row.name }]));
+    const [, alpha, beta] = screen.getAllByRole("row");
+
+    await userEvent.click(within(alpha).getByRole("checkbox"));
+
+    expect(alpha).toHaveAttribute("aria-selected", "true");
+    expect(beta).toHaveAttribute("aria-selected", "false");
   });
 });
 
@@ -336,6 +396,16 @@ describe("Table with selectable rows", () => {
     renderTable();
 
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+
+  it("takes focus from a click, out of the Tab order, only when its rows are selectable", () => {
+    const { rerender } = renderTable();
+    expect(layoutOf(screen.getByRole("grid"))).not.toHaveAttribute("tabindex");
+
+    rerender(
+      <Table selectable columns={COLUMNS} getRowId={(row) => row.id} label="Files" rows={ROWS} />,
+    );
+    expect(layoutOf(screen.getByRole("grid"))).toHaveAttribute("tabindex", "-1");
   });
 
   it("selects a row from its checkbox, leaving the header's part-ticked", async () => {
@@ -561,6 +631,424 @@ describe("Table with selectable rows", () => {
       expect(selected()).toEqual(["Alpha"]);
     });
 
+    const renderWithToolbarAndAside = () =>
+      render(
+        <Table
+          selectable
+          aside={
+            <>
+              <p>Notes</p>
+              <button type="button">Panel</button>
+            </>
+          }
+          columns={WITH_CONTROL}
+          getRowId={(row) => row.id}
+          label="Files"
+          rows={FIVE}
+          toolbar={
+            <>
+              <input aria-label="Filter" />
+              <button type="button" onMouseDown={(event) => event.preventDefault()}>
+                Clear
+              </button>
+              <input aria-label="Pinned only" type="checkbox" />
+              <Popover>
+                <PopoverButton>Options</PopoverButton>
+                <PopoverPanel>
+                  <button type="button">Inner action</button>
+                </PopoverPanel>
+              </Popover>
+            </>
+          }
+        />,
+      );
+
+    // Selects a row, then presses the key twice, the second as a repeat, which it says was let
+    // through or not.
+    const holdDown = async (key: { key: string; ctrlKey?: boolean }) => {
+      const onSelectedIdsChange = vi.fn();
+      render(
+        <Table
+          selectable
+          columns={COLUMNS}
+          getRowId={(row) => row.id}
+          label="Files"
+          rows={FIVE}
+          onSelectedIdsChange={onSelectedIdsChange}
+        />,
+      );
+
+      await userEvent.click(cell("Beta"));
+      onSelectedIdsChange.mockClear();
+      fireEvent.keyDown(document.activeElement!, key);
+      const repeatLetThrough = fireEvent.keyDown(document.activeElement!, { ...key, repeat: true });
+
+      return { onSelectedIdsChange, repeatLetThrough };
+    };
+
+    describe("with Ctrl+A", () => {
+      const onMacOS = () => {
+        const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+        Object.defineProperty(process, "platform", { value: "darwin" });
+        onTestFinished(() => {
+          Object.defineProperty(process, "platform", platform);
+        });
+      };
+
+      it("selects every row once a row is clicked", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("does the same with Cmd on macOS", async () => {
+        onMacOS();
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Meta>}a{/Meta}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("leaves Ctrl+A alone on macOS, where it moves to the line's start", async () => {
+        onMacOS();
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("changes nothing more while held down", async () => {
+        const { onSelectedIdsChange, repeatLetThrough } = await holdDown({
+          key: "a",
+          ctrlKey: true,
+        });
+
+        expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
+        expect(repeatLetThrough).toBe(false);
+      });
+
+      it("leaves out the rows of a collapsed group", async () => {
+        const onSelectedIdsChange = vi.fn();
+        render(
+          <Table
+            selectable
+            columns={COLUMNS}
+            getRowId={(row) => row.id}
+            groups={[
+              { id: "first", label: "First", rows: FIVE.slice(0, 2) },
+              { id: "second", label: "Second", rows: FIVE.slice(2) },
+            ]}
+            label="Files"
+            onSelectedIdsChange={onSelectedIdsChange}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole("button", { name: "Second" }));
+        await userEvent.click(cell("Beta"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(onSelectedIdsChange).toHaveBeenLastCalledWith(new Set(["alpha", "beta"]));
+      });
+
+      it("does the same with Caps Lock on", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        fireEvent.keyDown(document.activeElement!, { key: "A", ctrlKey: true });
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("does the same on a non-Latin layout", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        fireEvent.keyDown(document.activeElement!, { key: "ф", code: "KeyA", ctrlKey: true });
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("follows the letter, not the key, on a Latin layout", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        // AZERTY puts Q where QWERTY has A.
+        fireEvent.keyDown(document.activeElement!, { key: "q", code: "KeyA", ctrlKey: true });
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("selects every row after a Ctrl+click from a text field", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(screen.getByRole("textbox", { name: "Filter" }));
+        await clickWith("Beta", "Control");
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("selects every row from a control in a row", async () => {
+        renderFive();
+
+        await userEvent.click(screen.getByRole("button", { name: "Open Beta" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("selects every row from a checkbox, which has no text of its own", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(screen.getByRole("checkbox", { name: "Pinned only" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]);
+      });
+
+      it("leaves focus in a text field when a button that keeps it there is pressed", async () => {
+        renderWithToolbarAndAside();
+        const filter = screen.getByRole("textbox", { name: "Filter" });
+
+        await userEvent.click(filter);
+        await userEvent.pointer({
+          keys: "[MouseLeft>]",
+          target: screen.getByRole("button", { name: "Clear" }),
+        });
+
+        expect(filter).toHaveFocus();
+      });
+
+      it("leaves a text field's own Ctrl+A to it", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.type(screen.getByRole("textbox", { name: "Filter" }), "be");
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves the aside's Ctrl+A to it", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Panel" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves the aside's Ctrl+A to it after a click on its text", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByText("Notes"));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves a panel portalled out of the table to itself", async () => {
+        render(
+          <Table
+            selectable
+            columns={[
+              {
+                ...COLUMNS[0],
+                cell: (row) => (
+                  <>
+                    {row.name}
+                    {row.id === "alpha" &&
+                      createPortal(<button type="button">Portalled</button>, document.body)}
+                  </>
+                ),
+              },
+            ]}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Portalled" }));
+        await userEvent.keyboard("{Control>}a{/Control}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+    });
+
+    describe("with Escape", () => {
+      it("clears the selection", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await clickWith("Gamma", "Control");
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual([]);
+      });
+
+      it("clears it from a control in a row", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Open Gamma" }));
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual([]);
+      });
+
+      it("lets it through with nothing selected, held down too", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(cell("Beta"));
+
+        expect(fireEvent.keyDown(document.activeElement!, { key: "Escape" })).toBe(true);
+        expect(fireEvent.keyDown(document.activeElement!, { key: "Escape", repeat: true })).toBe(
+          true,
+        );
+      });
+
+      it("lets it through when the selection holds only rows the table doesn't have", async () => {
+        const onSelectedIdsChange = vi.fn();
+        render(
+          <Table
+            selectable
+            columns={WITH_CONTROL}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+            selectedIds={new Set(["removed"])}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />,
+        );
+
+        await userEvent.click(screen.getByRole("button", { name: "Open Beta" }));
+
+        expect(fireEvent.keyDown(document.activeElement!, { key: "Escape" })).toBe(true);
+        expect(onSelectedIdsChange).not.toHaveBeenCalled();
+      });
+
+      it("changes nothing more while held down, and keeps the repeats to itself", async () => {
+        const { onSelectedIdsChange, repeatLetThrough } = await holdDown({ key: "Escape" });
+
+        expect(onSelectedIdsChange).toHaveBeenCalledTimes(1);
+        expect(repeatLetThrough).toBe(false);
+      });
+
+      it("leaves the selection with a modifier held", async () => {
+        renderFive();
+
+        await userEvent.click(cell("Beta"));
+
+        for (const modifier of ["Shift", "Control", "Alt", "Meta"]) {
+          await userEvent.keyboard(`{${modifier}>}{Escape}{/${modifier}}`);
+        }
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      // A tooltip's trigger keeps Escape to itself, but one open over a row under the pointer
+      // closes from the same press that reaches the table.
+      it("closes an open tooltip first, then clears the selection", async () => {
+        render(
+          <Table
+            selectable
+            columns={[
+              COLUMNS[0],
+              {
+                id: "open",
+                header: "Open",
+                cell: (row) => (
+                  <Tooltip content={`Opens ${row.name}`}>
+                    <button type="button">Open {row.name}</button>
+                  </Tooltip>
+                ),
+              },
+            ]}
+            getRowId={(row) => row.id}
+            label="Files"
+            rows={FIVE}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.hover(screen.getByRole("button", { name: "Open Gamma" }));
+        await screen.findByRole("tooltip");
+
+        await userEvent.keyboard("{Escape}");
+
+        await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+        expect(selected()).toEqual(["Beta"]);
+
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual([]);
+      });
+
+      it("leaves a text field's Escape to it", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.type(screen.getByRole("textbox", { name: "Filter" }), "be");
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("leaves the aside's Escape to it", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Panel" }));
+        await userEvent.keyboard("{Escape}");
+
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("closes an open popover and keeps the selection", async () => {
+        renderWithToolbarAndAside();
+
+        await userEvent.click(cell("Beta"));
+        await userEvent.click(screen.getByRole("button", { name: "Options" }));
+        await userEvent.click(screen.getByRole("button", { name: "Inner action" }));
+        await userEvent.keyboard("{Escape}");
+
+        expect(screen.queryByRole("button", { name: "Inner action" })).toBeNull();
+        expect(selected()).toEqual(["Beta"]);
+      });
+
+      it("closes a row's menu and keeps the selection", async () => {
+        render(
+          <Table
+            selectable
+            columns={COLUMNS}
+            getRowId={(row) => row.id}
+            label="Files"
+            rowMenu={(row) => <button type="button">Menu for {row.name}</button>}
+            rows={FIVE}
+          />,
+        );
+
+        await userEvent.click(cell("Beta"));
+        fireEvent.contextMenu(cell("Beta"));
+        await userEvent.keyboard("{Escape}");
+
+        expect(screen.queryByRole("button", { name: "Menu for Beta" })).toBeNull();
+        expect(selected()).toEqual(["Beta"]);
+      });
+    });
+
     describe("double-clicked", () => {
       // FIVE's rows come after the header row.
       const rowOf = (index: number) => screen.getAllByRole("row")[index + 1];
@@ -710,12 +1198,19 @@ describe("Table with resizable columns", () => {
     vi.restoreAllMocks();
   });
 
-  it("gives a resizable column's header a handle, from its width", () => {
-    renderResizable();
+  it("gives a resizable column's header a handle, down to 60px or its own least", () => {
+    renderResizable({ columns: [{ ...COLUMNS[0], minWidth: 280 }, COLUMNS[1]] });
 
     const [nameHeader, sizeHeader] = screen.getAllByRole("columnheader");
+    expect(within(nameHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "280");
+    expect(within(sizeHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "60");
+  });
+
+  it("gives no handle to a column that can't be resized", () => {
+    renderResizable();
+
+    const [nameHeader] = screen.getAllByRole("columnheader");
     expect(within(nameHeader).queryByRole("separator")).toBeNull();
-    expect(within(sizeHeader).getByRole("separator")).toHaveAttribute("aria-valuemin", "80");
   });
 
   it("gives no handles, and no gap, to a table that doesn't resize its columns", () => {
@@ -742,7 +1237,7 @@ describe("Table with resizable columns", () => {
     expect(onColumnWidthsChange.mock.calls).toEqual([
       [{ size: 136 }],
       [{ size: 104 }],
-      [{ size: undefined }],
+      [{ size: 60 }],
       [{ size: 1000 }],
       [{ size: undefined }],
     ]);
@@ -785,16 +1280,30 @@ describe("Table with resizable columns", () => {
     expect(tracks()).toBe(kept);
   });
 
-  it("never drags a column below its width, and keeps nothing when it's dragged back to it", () => {
+  it("drags a column narrower than its width, but never below 60px", () => {
     const onColumnWidthsChange = renderResizable();
     const handle = screen.getByRole("separator");
 
     fireEvent.pointerDown(handle, { button: 0, clientX: 100 });
     fireEvent.pointerMove(handle, { clientX: 0 });
 
-    expect(tracks()).toContain("80px");
+    expect(tracks()).toContain("60px");
 
     fireEvent.pointerUp(handle, { clientX: 0 });
+
+    expect(onColumnWidthsChange.mock.calls).toEqual([[{ size: 60 }]]);
+  });
+
+  it("keeps nothing when a column is dragged back to its width", () => {
+    const onColumnWidthsChange = renderResizable();
+    const handle = screen.getByRole("separator");
+
+    fireEvent.pointerDown(handle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(handle, { clientX: 60 });
+
+    expect(tracks()).toContain("80px");
+
+    fireEvent.pointerUp(handle, { clientX: 60 });
 
     expect(onColumnWidthsChange).toHaveBeenCalledWith({ size: undefined });
   });
@@ -813,6 +1322,65 @@ describe("Table with resizable columns", () => {
     fireEvent.pointerUp(sizeHandle, { clientX: 120 });
 
     expect(onColumnWidthsChange.mock.calls).toEqual([[{ name: 500, size: 140 }]]);
+  });
+
+  it("holds nothing while a column is narrower, so the one that shares what's left takes it", () => {
+    drawWidths({ name: 500 });
+    const onColumnWidthsChange = renderResizable({ columns: COLUMNS });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 150 });
+
+    expect(tracks()).toContain("500px 170px");
+
+    fireEvent.pointerMove(sizeHandle, { clientX: 90 });
+
+    expect(tracks()).toContain("minmax(280px, 1fr) 110px");
+
+    fireEvent.pointerUp(sizeHandle, { clientX: 90 });
+    fireEvent.keyDown(sizeHandle, { key: "ArrowLeft" });
+
+    expect(onColumnWidthsChange.mock.calls).toEqual([[{ size: 110 }], [{ size: 104 }]]);
+  });
+
+  it("keeps one that shares what's left at least its saved width while a column is narrower", () => {
+    drawWidths({ name: 500, size: 170 });
+    const onColumnWidthsChange = renderResizable({
+      columns: COLUMNS,
+      columnWidths: { name: 500, size: 170 },
+    });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 80 });
+
+    expect(tracks()).toContain("minmax(500px, 1fr) 150px");
+
+    fireEvent.pointerUp(sizeHandle, { clientX: 80 });
+
+    expect(onColumnWidthsChange.mock.calls).toStrictEqual([[{ size: 150 }]]);
+  });
+
+  it("lets one that shares what's left do so again once a narrower column frees more than it overflowed", () => {
+    const widths = { name: 500, size: 170 };
+    drawWidths(widths);
+    const onColumnWidthsChange = renderResizable({
+      columns: COLUMNS,
+      columnWidths: { name: 500, size: 170 },
+    });
+    const [, sizeHandle] = screen.getAllByRole("separator");
+
+    fireEvent.pointerDown(sizeHandle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(sizeHandle, { clientX: 20 });
+    widths.name = 530;
+    fireEvent.pointerUp(sizeHandle, { clientX: 20 });
+    fireEvent.keyDown(sizeHandle, { key: "ArrowLeft" });
+
+    expect(onColumnWidthsChange.mock.calls).toStrictEqual([
+      [{ name: undefined, size: 90 }],
+      [{ name: undefined, size: 154 }],
+    ]);
   });
 
   it("holds nothing whose header can't be measured", () => {
@@ -1709,71 +2277,6 @@ describe("Table's context menus", () => {
 
       expect(onMenuOpen).toHaveBeenCalledWith("selection", "pointer");
     });
-  });
-});
-
-describe("Table's focused group", () => {
-  const GROUPS = [
-    { id: "first", label: "First", rows: [ROWS[0]] },
-    { id: "second", label: "Second", rows: [ROWS[1]] },
-  ];
-  const groupRow = (name: string) =>
-    screen.getByRole("button", { name }).closest('[role="row"]') as HTMLElement;
-  const scrollIntoView = vi.fn();
-
-  beforeEach(() => {
-    scrollIntoView.mockClear();
-    Element.prototype.scrollIntoView = scrollIntoView;
-  });
-
-  afterEach(() => {
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
-  });
-
-  const table = (props: {
-    groups?: typeof GROUPS;
-    focusGroupId?: string;
-    onGroupFocused?: () => void;
-  }) => (
-    <Table
-      columns={COLUMNS}
-      focusGroupId={props.focusGroupId}
-      getRowId={(r) => r.id}
-      groups={props.groups ?? GROUPS}
-      label="Files"
-      onGroupFocused={props.onGroupFocused}
-    />
-  );
-
-  it("opens the group, scrolls to its row and says so", async () => {
-    const onGroupFocused = vi.fn();
-    const { rerender } = render(table({}));
-    await userEvent.click(screen.getByRole("button", { name: "Second" }));
-    expect(screen.getByRole("button", { name: "Second" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-
-    rerender(table({ focusGroupId: "second", onGroupFocused }));
-
-    expect(screen.getByRole("button", { name: "Second" })).toHaveAttribute("aria-expanded", "true");
-    expect(onGroupFocused).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
-    expect(scrollIntoView.mock.contexts[0]).toBe(groupRow("Second"));
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", container: "nearest" });
-  });
-
-  it("waits for a group it doesn't have yet", () => {
-    const onGroupFocused = vi.fn();
-    const { rerender } = render(
-      table({ groups: [GROUPS[0]], focusGroupId: "second", onGroupFocused }),
-    );
-
-    expect(onGroupFocused).not.toHaveBeenCalled();
-
-    rerender(table({ focusGroupId: "second", onGroupFocused }));
-
-    expect(onGroupFocused).toHaveBeenCalledTimes(1);
   });
 });
 

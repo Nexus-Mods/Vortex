@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Palworld",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "0.1.0",
+  "description": "This is a stub of the Palworld extension. It will be downloaded the first time it's managed."
+}

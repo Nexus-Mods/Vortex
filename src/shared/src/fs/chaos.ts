@@ -3,7 +3,14 @@ import type { QualifiedPath } from "@nexusmods/paths";
 
 import type { VortexErrorData, VortexErrorKind } from "../errors/base";
 import { VortexError } from "../errors/base";
-import type { FileSystem, StatResult, Status } from "./filesystem";
+import type {
+  DirectoryWatchOptions,
+  FileSystem,
+  FileWatcher,
+  FileWatchOptions,
+  StatResult,
+  Status,
+} from "./filesystem";
 
 /**
  * Kinds a chaos rule can inject: every mechanical `fs:*` kind in the
@@ -36,7 +43,7 @@ export type ChaosRule = {
   /**
    * Chunked operations pass through `failAfter` units before failing: bytes
    * written for write streams, bytes read for read streams, entries yielded
-   * for directory iterators.
+   * for directory iterators, events delivered for watchers.
    */
   failAfter?: number;
 };
@@ -199,6 +206,24 @@ export class ChaosFS implements FileSystem {
     return this.#inner.setModifiedTime(path, modifiedTime);
   }
 
+  async watchDirectory(path: QualifiedPath, options?: DirectoryWatchOptions): Promise<FileWatcher> {
+    const rule = this.#match("watchDirectory", undefined, [path]);
+    if (rule === undefined) return this.#inner.watchDirectory(path, options);
+    if (rule.failAfter === undefined) return throwFault(rule, [path]);
+
+    const inner = await this.#inner.watchDirectory(path, options);
+    return failAfterEvents(inner, rule.failAfter, () => faultError(rule, [path]));
+  }
+
+  async watchFile(path: QualifiedPath, options?: FileWatchOptions): Promise<FileWatcher> {
+    const rule = this.#match("watchFile", undefined, [path]);
+    if (rule === undefined) return this.#inner.watchFile(path, options);
+    if (rule.failAfter === undefined) return throwFault(rule, [path]);
+
+    const inner = await this.#inner.watchFile(path, options);
+    return failAfterEvents(inner, rule.failAfter, () => faultError(rule, [path]));
+  }
+
   #match(
     op: keyof FileSystem,
     mode: string | undefined,
@@ -237,6 +262,48 @@ function faultError(rule: ChaosRule, paths: QualifiedPath[]): VortexError {
 
 function throwFault(rule: ChaosRule, paths: QualifiedPath[]): never {
   throw faultError(rule, paths);
+}
+
+/** Delivers `failAfter` events, then throws the fault from the next read and stops the watcher. */
+function failAfterEvents(
+  inner: FileWatcher,
+  failAfter: number,
+  fault: () => VortexError,
+): FileWatcher {
+  let delivered = 0;
+  let failed = false;
+
+  const watcher: FileWatcher = {
+    [Symbol.asyncIterator]() {
+      return watcher;
+    },
+    async next() {
+      if (failed) return { done: true, value: undefined };
+
+      if (delivered >= failAfter) {
+        failed = true;
+        await inner.close();
+        throw fault();
+      }
+
+      const step = await inner.next();
+      if (step.done !== true) delivered += step.value.length;
+      return step;
+    },
+    async return() {
+      failed = true;
+      await inner.close();
+      return { done: true, value: undefined };
+    },
+    close() {
+      failed = true;
+      return inner.close();
+    },
+    [Symbol.asyncDispose]() {
+      return watcher.close();
+    },
+  };
+  return watcher;
 }
 
 async function* failAfterEntries(

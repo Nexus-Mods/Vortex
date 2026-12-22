@@ -1,5 +1,7 @@
 import { VortexError } from "@vortex/shared";
 import type {
+  DirectoryWatchOptions,
+  FileWatcher,
   QualifiedPath,
   QualifiedPathWire,
   StatResult,
@@ -12,6 +14,7 @@ import type {
   EnumerateEntryWire,
   Serializable,
   TemporalWire,
+  WatchReply,
 } from "@vortex/shared/ipc";
 import type { PreloadWindow } from "@vortex/shared/preload";
 import type { PersistedHive } from "@vortex/shared/state";
@@ -344,6 +347,13 @@ try {
       createStream,
 
       enumerateDirectory,
+
+      watchDirectory(path, options) {
+        return openWatch(path, "directory", options);
+      },
+      watchFile(path, options) {
+        return openWatch(path, "file", options);
+      },
     },
   });
 } catch (err) {
@@ -460,6 +470,79 @@ async function openWriteStream(
       betterIpcRenderer.invoke("fs:stream-close", handle).catch(() => undefined);
     },
   });
+}
+
+async function openWatch(
+  path: QualifiedPath,
+  kind: "directory" | "file",
+  options?: DirectoryWatchOptions,
+): Promise<FileWatcher> {
+  const signal = options?.signal;
+  signal?.throwIfAborted();
+
+  const reconcile = options?.reconcileInterval;
+  const handle = await betterIpcRenderer.invoke("fs:watch-open", toWire(path), kind, {
+    include: options?.include,
+    settleMs: options?.settleTime?.total({ unit: "milliseconds" }),
+    reconcileMs:
+      reconcile === undefined || reconcile === false
+        ? reconcile
+        : reconcile.total({ unit: "milliseconds" }),
+  });
+
+  let closed = false;
+
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    signal?.removeEventListener("abort", onAbort);
+    // Main evicts on done, so an unknown handle here is normal.
+    await betterIpcRenderer.invoke("fs:watch-close", handle).catch(() => undefined);
+  };
+  const onAbort = () => void close();
+
+  if (signal?.aborted === true) {
+    await close();
+  } else {
+    signal?.addEventListener("abort", onAbort, { once: true });
+  }
+
+  const watcher: FileWatcher = {
+    [Symbol.asyncIterator]() {
+      return watcher;
+    },
+    async next() {
+      if (closed) return { done: true, value: undefined };
+
+      let reply: WatchReply;
+      try {
+        reply = await betterIpcRenderer.invoke("fs:watch-next", handle);
+      } catch (err) {
+        // Main evicted the session on failure, so the iterator is done after this.
+        closed = true;
+        signal?.removeEventListener("abort", onAbort);
+        throw err;
+      }
+
+      if (reply.done) {
+        closed = true;
+        signal?.removeEventListener("abort", onAbort);
+        return { done: true, value: undefined };
+      }
+
+      return {
+        done: false,
+        value: reply.events.map((e) => ({ kind: e.kind, path: fromWire(e.path) })),
+      };
+    },
+    async return() {
+      await close();
+      return { done: true, value: undefined };
+    },
+    close,
+    [Symbol.asyncDispose]: close,
+  };
+  return watcher;
 }
 
 function enumerateDirectory(

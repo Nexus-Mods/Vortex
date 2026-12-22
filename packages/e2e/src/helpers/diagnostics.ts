@@ -141,9 +141,10 @@ export async function instrumentVortexWindow(
       console.error("Failed to stop tracing:", e),
     );
     if (shouldDiagnose(testInfo, failed)) {
-      // capturePage() reads directly from the renderer and works while the window is
-      // hidden (VORTEX_E2E_HEADLESS=1); page.screenshot() would hang waiting for a
-      // compositor frame that a hidden BrowserWindow never produces.
+      // capturePage() reads directly from the renderer, so it works however the
+      // window is shown. A headless run shows its windows fully transparent
+      // (revealHiddenWindows in fixtures/vortex-app.ts); if that failed, the window
+      // was never shown and page.screenshot() would hang waiting for a frame.
       const base64 = await app
         .evaluate(async ({ BrowserWindow }) => {
           const win = BrowserWindow.getAllWindows().find((w) =>

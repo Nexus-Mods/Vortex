@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Legend of Grimrock",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Legend of Grimrock",
+  "contributes": {
+    "games": {
+      "grimrock": {
+        "name": "Legend of Grimrock",
+        "nexusGameId": 161,
+        "gameUid": "a871f3c8-a54b-5ae1-8db8-a6eb7f3d3895"
+      }
+    }
+  }
+}

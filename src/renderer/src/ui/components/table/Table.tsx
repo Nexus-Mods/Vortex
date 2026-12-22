@@ -1,6 +1,7 @@
 import React, {
   type CSSProperties,
   Fragment,
+  type KeyboardEvent,
   type MouseEvent,
   useCallback,
   useEffect,
@@ -20,6 +21,7 @@ import {
 import { Toolbar } from "@/ui/components/toolbar/Toolbar";
 import { ToolbarGroup } from "@/ui/components/toolbar/ToolbarGroup";
 import { ToolbarMenu } from "@/ui/components/toolbar/ToolbarMenu";
+import { hasOpenTooltip } from "@/ui/components/tooltip/Tooltip";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import type { ITableGroup, ITableProps, TableItem } from "./Table.types";
@@ -27,6 +29,7 @@ import {
   columnTracks,
   isResizable,
   keptWidth,
+  type ResizedWidth,
   sharesSpace,
 } from "./table_column_resize/tableColumnResize";
 import { TableGroup } from "./TableGroup";
@@ -38,7 +41,7 @@ import { TableRow } from "./TableRow";
 import { TableSpacer } from "./TableSpacer";
 import { useScrollableRight } from "./use_scrollable_right/useScrollableRight.hook";
 import { useTableCollapse } from "./use_table_collapse/useTableCollapse.hook";
-import { useTableSelection } from "./useTableSelection.hook";
+import { type ITableRowClick, useTableSelection } from "./useTableSelection.hook";
 import { useTableSort } from "./useTableSort.hook";
 import { useTableVirtualizer } from "./useTableVirtualizer.hook";
 
@@ -48,13 +51,50 @@ const GROUP_ROW_HEIGHT = 48;
 const GROUP_ROW_GAP = 4;
 
 /**
+ * A resized column's drawn width; the columns sharing what's left that it holds if it widens;
+ * and those sharing it that were resized before, kept at least that if it narrows.
+ */
+interface ResizeStart {
+  from: number;
+  held: { [columnId: string]: number };
+  floored: { [columnId: string]: number };
+}
+
+/** The other columns' widths in a resize to `width`: held if it's wider, else kept at least. */
+const othersAt = (
+  { from, held, floored }: ResizeStart,
+  width: number,
+): { [columnId: string]: ResizedWidth } =>
+  width > from
+    ? held
+    : Object.fromEntries(Object.entries(floored).map(([id, atLeast]) => [id, { atLeast }]));
+
+const isSelectAll = (event: KeyboardEvent) =>
+  // On macOS, Ctrl+A moves to the line's start; select-all is Cmd+A.
+  (process.platform === "darwin" ? event.metaKey : event.ctrlKey) &&
+  !event.shiftKey &&
+  !event.altKey &&
+  // A non-Latin layout reports its own letter, so fall back to where A is.
+  (event.key.toLowerCase() === "a" || (!/^[a-z]$/i.test(event.key) && event.code === "KeyA"));
+
+// Escape alone, so Shift+Escape or a window manager's chord leaves the selection be.
+const isClearSelection = (event: KeyboardEvent) =>
+  event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
+// Where Ctrl+A and Escape already mean something: a text field, or whatever the aside holds.
+const ownsSelectionKeys = (target: Element) =>
+  !!target.closest(
+    'input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"], [type="image"]), textarea, select, [contenteditable]:not([contenteditable="false"]), .nxm-table-aside',
+  );
+
+/**
  * A column-driven table drawn as one CSS grid: the columns' widths make its tracks, and
  * every row is a subgrid of them, so cells line up across rows without a `<table>`.
  * Carries the grid roles, so it reads as a table to assistive tech; grouped, it's a
  * treegrid whose group rows collapse. Only the rows in view render, against the page's
  * scroller, under a header that sticks to it. A right-click on a row offers its `rowMenu`, once
- * the row is selected, and a double-click opens it through `onRowDoubleClick`, selected alone;
- * one with Ctrl, Cmd or Shift held doesn't open it.
+ * the row is selected, and a double-click acts on it through `onRowDoubleClick`, selected alone;
+ * one with Ctrl, Cmd or Shift held doesn't.
  * Every selected row shows what's in it as a hovered one does, so a table that shows actions in
  * its rows decides itself what several selected rows show.
  *
@@ -68,12 +108,19 @@ const GROUP_ROW_GAP = 4;
  * The heading's toolbar counts every click through `groupTracking`, as a row's toolbar counts its
  * own; the built-ins say in `trackingProperties` which way they went.
  *
- * Given `focusGroupId`, it opens that group and scrolls it to the top once it has it; the group
- * opens while rendering, so its rows are counted before it's scrolled to. `focusRowId` does the
- * same for a row, opening the first group it's in, then selecting it alone.
+ * Given `focusRowId`, it opens the first group that row is in and scrolls the row into view once
+ * it has it, then selects it alone; the group opens while rendering, so its rows are counted
+ * before it's scrolled to.
  *
  * The grid role sits on a `display: contents` wrapper, so an `aside` shares the layout but not
  * the grid. A click on its empty space, not the head or the aside, clears the selection.
+ *
+ * With selectable rows, a click focuses the table, out of the Tab order, and Ctrl+A (Cmd+A on
+ * macOS) then selects every row on show, not those in a collapsed group, and Escape clears the
+ * selection, except from a text field or the aside, which keep their own. The aside is focusable,
+ * so a click on its plain text focuses it rather than the table. An open menu or tooltip takes
+ * Escape to close, and with none of the rows selected it's left to whatever else listens; held
+ * down, it stays the table's once it has cleared the selection, as Ctrl+A does.
  */
 export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   columns,
@@ -103,8 +150,6 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   rowMenu,
   groupMenu,
   groupTracking,
-  focusGroupId,
-  onGroupFocused,
   focusRowId,
   onRowFocused,
   onMenuOpen,
@@ -122,8 +167,6 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     [getRowId, groups, rows],
   );
 
-  const hasFocusGroup = !!focusGroupId && !!groups?.some((group) => group.id === focusGroupId);
-
   const focusRowGroup = focusRowId
     ? groups?.find((group) => group.rows.some((row) => getRowId(row) === focusRowId))
     : undefined;
@@ -131,10 +174,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   const { collapsed, toggle, setAllExpanded } = useTableCollapse({
     collapsed: givenCollapsed,
     onCollapsedChange,
-    opening: useMemo(
-      () => [hasFocusGroup ? focusGroupId : undefined, focusRowGroup?.id],
-      [focusGroupId, focusRowGroup?.id, hasFocusGroup],
-    ),
+    opening: useMemo(() => [focusRowGroup?.id], [focusRowGroup?.id]),
   });
 
   const [menu, setMenu] = useState<
@@ -241,20 +281,6 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
   const { ready, scrollToIndex } = virtual;
 
   useEffect(() => {
-    if (!hasFocusGroup || !ready) {
-      return;
-    }
-
-    const index = items.findIndex((item) => item.key === `group:${focusGroupId}`);
-    if (index === -1) {
-      return;
-    }
-
-    scrollToIndex(index);
-    onGroupFocused?.();
-  }, [focusGroupId, hasFocusGroup, items, onGroupFocused, ready, scrollToIndex]);
-
-  useEffect(() => {
     if (!focusRowId || !ready) {
       return;
     }
@@ -316,7 +342,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     }
   }, [onHeaderOffsetChange, tableRef, toolbarHeight]);
 
-  const template = (widths: { [columnId: string]: number | undefined }) =>
+  const template = (widths: { [columnId: string]: ResizedWidth | undefined }) =>
     [
       "var(--nxm-table-gutter-start)",
       ...columnTracks(columns, (columnId) => widths[columnId], resizes),
@@ -325,40 +351,121 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
 
   const savedTemplate = template(columnWidths ?? {});
 
-  /**
-   * The columns that share what's left, at the width they're drawn at, to hold them there while
-   * another is resized, so it pushes the columns after it along rather than taking their room.
-   * One whose header can't be measured isn't held.
-   */
-  const sharedWidths = (resizedId: string) => {
-    const headers = [
+  const drawnWidth = (columnId: string) =>
+    [
       ...(tableRef.current?.querySelectorAll<HTMLElement>(".nxm-table-header [data-column-id]") ??
         []),
-    ];
+    ]
+      .find((header) => header.dataset.columnId === columnId)
+      ?.getBoundingClientRect().width;
 
-    return Object.fromEntries(
-      columns.flatMap((column) => {
-        if (
-          column.id === resizedId ||
-          !isResizable(column) ||
-          !sharesSpace(column) ||
-          columnWidths?.[column.id] !== undefined
-        ) {
+  /**
+   * Where a resize starts: the resized column's drawn width, and the columns that share what's
+   * left at theirs, held there while it's wider so it pushes the columns after it along rather
+   * than taking their room. While it's narrower they take what it frees, those resized before
+   * once it has freed more than the table overflowed. One whose header can't be measured isn't
+   * held.
+   */
+  const resizeStart = (resizedId: string): ResizeStart => {
+    const sharing = columns.filter(
+      (column) => column.id !== resizedId && isResizable(column) && sharesSpace(column),
+    );
+
+    const held = Object.fromEntries(
+      sharing.flatMap((column) => {
+        if (columnWidths?.[column.id] !== undefined) {
           return [];
         }
 
-        const drawn = headers
-          .find((header) => header.dataset.columnId === column.id)
-          ?.getBoundingClientRect().width;
+        const drawn = drawnWidth(column.id);
         const width = drawn ? keptWidth(column, drawn) : undefined;
         return width === undefined ? [] : [[column.id, width]];
       }),
     );
+
+    const floored = Object.fromEntries(
+      sharing.flatMap((column) => {
+        const saved = columnWidths?.[column.id];
+        return saved === undefined ? [] : [[column.id, saved]];
+      }),
+    );
+
+    return { from: drawnWidth(resizedId) ?? 0, held, floored };
   };
 
-  // A drag's widths, with the columns it holds; drawn straight onto the grid as it goes, so the
-  // rows don't render for every move, and kept in one change once it's let go of.
-  const dragWidthsRef = useRef<{ [columnId: string]: number }>(undefined);
+  /**
+   * The other columns' widths to keep from a resize to `width`: if it narrowed, those kept at
+   * least their width share what's left again once drawn wider than it.
+   */
+  const keptOthers = (
+    start: ResizeStart,
+    resizedId: string,
+    width: number,
+  ): { [columnId: string]: number | undefined } => {
+    const element = tableRef.current;
+    if (width > start.from) {
+      return start.held;
+    }
+    if (!element) {
+      return {};
+    }
+
+    element.style.gridTemplateColumns = template({
+      ...columnWidths,
+      ...othersAt(start, width),
+      [resizedId]: width,
+    });
+    const freed = Object.entries(start.floored).flatMap(([id, saved]) =>
+      (drawnWidth(id) ?? 0) > saved + 0.5 ? [[id, undefined]] : [],
+    );
+    element.style.gridTemplateColumns = savedTemplate;
+    return Object.fromEntries(freed);
+  };
+
+  // Whether the Escape now held down cleared the selection, so its repeats are the table's too.
+  const escapeClearedRef = useRef(false);
+
+  // Where a drag started; its widths are drawn straight onto the grid as it goes, so the rows
+  // don't render for every move, and kept in one change once it's let go of.
+  const dragStartRef = useRef<ResizeStart>(undefined);
+
+  // What the row handlers below read, kept current so the handlers stay the same between
+  // renders and an unchanged row isn't drawn again.
+  const latest = useRef({ getRowId, selection, selectable, onMenuOpen, onRowDoubleClick });
+  latest.current = { getRowId, selection, selectable, onMenuOpen, onRowDoubleClick };
+
+  const checkRow = useCallback((key: string, id: string, checked: boolean) => {
+    latest.current.selection.checkbox({ key, id }).onChange(checked);
+  }, []);
+
+  const clickRow = useCallback((key: string, id: string, click: ITableRowClick) => {
+    latest.current.selection.click({ key, id }, click);
+  }, []);
+
+  const doubleClickRow = useCallback((key: string, row: T) => {
+    const { getRowId: idOf, selection: current, selectable: canSelect } = latest.current;
+    if (canSelect) {
+      current.only({ key, id: idOf(row) });
+    }
+    latest.current.onRowDoubleClick?.(row);
+  }, []);
+
+  const openRowMenu = useCallback((key: string, row: T, event: MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const {
+      getRowId: idOf,
+      selection: current,
+      selectable: canSelect,
+      onMenuOpen: opened,
+    } = latest.current;
+    const id = idOf(row);
+    const inSelection = canSelect && current.selected.has(id) && current.selected.size > 1;
+    opened?.(inSelection ? "selection" : "row", openedFromKeyboard(event) ? "keyboard" : "pointer");
+    if (canSelect) {
+      current.contextClick({ key, id });
+    }
+    setMenu({ position: contextMenuPosition(event), kind: "row", rowId: id });
+  }, []);
 
   const renderItem = (index: number) => {
     const item = items[index];
@@ -390,58 +497,28 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
       );
     }
 
+    const rowId = getRowId(item.row);
+    const box = selectable
+      ? selection.checkbox({ key: item.key, id: rowId }, getRowLabel?.(item.row))
+      : undefined;
+
     return (
       <TableRow
-        checkbox={
-          selectable
-            ? selection.checkbox({ key: item.key, id: getRowId(item.row) }, getRowLabel?.(item.row))
-            : undefined
-        }
+        checkboxLabel={box?.label}
+        checked={box?.checked}
         className={getRowClassName?.(item.row)}
         columns={columns}
         index={index}
         level={item.level}
         row={item.row}
-        rowId={getRowId(item.row)}
+        rowId={rowId}
         rowIndex={index + headRows + 1}
+        rowKey={item.key}
         sortedColumnId={sort?.columnId}
-        onClick={
-          selectable
-            ? (click) => selection.click({ key: item.key, id: getRowId(item.row) }, click)
-            : undefined
-        }
-        onDoubleClick={
-          onRowDoubleClick
-            ? () => {
-                if (selectable) {
-                  selection.only({ key: item.key, id: getRowId(item.row) });
-                }
-                onRowDoubleClick(item.row);
-              }
-            : undefined
-        }
-        onContextMenu={
-          rowMenu
-            ? (event) => {
-                event.preventDefault();
-                const id = getRowId(item.row);
-                const inSelection =
-                  selectable && selection.selected.has(id) && selection.selected.size > 1;
-                onMenuOpen?.(
-                  inSelection ? "selection" : "row",
-                  openedFromKeyboard(event) ? "keyboard" : "pointer",
-                );
-                if (selectable) {
-                  selection.contextClick({ key: item.key, id });
-                }
-                setMenu({
-                  position: contextMenuPosition(event),
-                  kind: "row",
-                  rowId: getRowId(item.row),
-                });
-              }
-            : undefined
-        }
+        onCheck={selectable ? checkRow : undefined}
+        onClick={selectable ? clickRow : undefined}
+        onContextMenu={rowMenu ? openRowMenu : undefined}
+        onDoubleClick={onRowDoubleClick ? doubleClickRow : undefined}
       />
     );
   };
@@ -451,6 +528,44 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
     stickyIndexes,
     starts,
   );
+
+  /** A row's Ctrl/Shift mousedown is prevented to keep text unselected, which also blocks focus. */
+  const focusOnRowPress = (event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (
+      selectable &&
+      event.defaultPrevented &&
+      event.currentTarget.contains(target) &&
+      !!target.closest(".nxm-table-row")
+    ) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
+  };
+
+  const handleSelectionKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (!selectable || !event.currentTarget.contains(target) || ownsSelectionKeys(target)) {
+      return;
+    }
+
+    if (isSelectAll(event)) {
+      event.preventDefault();
+      selection.allShown();
+    } else if (isClearSelection(event)) {
+      if (!event.repeat) {
+        escapeClearedRef.current =
+          !menu && !hasOpenTooltip(target.ownerDocument) && selection.count > 0;
+
+        if (escapeClearedRef.current) {
+          selection.clear();
+        }
+      }
+
+      if (escapeClearedRef.current) {
+        event.preventDefault();
+      }
+    }
+  };
 
   return (
     <div
@@ -471,6 +586,7 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           gridTemplateColumns: savedTemplate,
         } as CSSProperties
       }
+      tabIndex={selectable ? -1 : undefined}
       onClick={(event) => {
         const target = event.target as Element;
         if (
@@ -481,6 +597,8 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           selection.clear();
         }
       }}
+      onKeyDown={handleSelectionKey}
+      onMouseDown={focusOnRowPress}
     >
       <div
         aria-label={label}
@@ -499,21 +617,19 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
           onColumnDrag={(columnId, width) => {
             const element = tableRef.current;
             if (width === undefined) {
-              dragWidthsRef.current = undefined;
+              dragStartRef.current = undefined;
               if (element) {
                 element.style.gridTemplateColumns = savedTemplate;
               }
               return;
             }
 
-            dragWidthsRef.current = {
-              ...(dragWidthsRef.current ?? sharedWidths(columnId)),
-              [columnId]: width,
-            };
+            dragStartRef.current ??= resizeStart(columnId);
             if (element) {
               element.style.gridTemplateColumns = template({
                 ...columnWidths,
-                ...dragWidthsRef.current,
+                ...othersAt(dragStartRef.current, width),
+                [columnId]: width,
               });
             }
           }}
@@ -528,9 +644,10 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
                 onColumnWidthsChange({ [columnId]: undefined });
                 return;
               }
-              const { [columnId]: _dragged, ...held } =
-                dragWidthsRef.current ?? sharedWidths(columnId);
-              onColumnWidthsChange({ ...held, [columnId]: keptWidth(column, width) });
+              onColumnWidthsChange({
+                ...keptOthers(dragStartRef.current ?? resizeStart(columnId), columnId, width),
+                [columnId]: keptWidth(column, width),
+              });
             })
           }
           onSort={toggleSort}
@@ -614,7 +731,11 @@ export const Table = <T, G extends ITableGroup<T> = ITableGroup<T>>({
 
       {!!stickyEnd && <div aria-hidden className="nxm-table-end" />}
 
-      {!!aside && <div className="nxm-table-aside">{aside}</div>}
+      {!!aside && (
+        <div className="nxm-table-aside" tabIndex={-1}>
+          {aside}
+        </div>
+      )}
     </div>
   );
 };

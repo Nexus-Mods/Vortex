@@ -29,6 +29,7 @@ import React, {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -55,6 +56,10 @@ const ARROW_PADDING = 8;
 const TRANSITION_MS = 30;
 
 export type ITooltipPlacement = Placement;
+
+/** Whether a tooltip is up, which the next Escape closes wherever focus is. */
+export const hasOpenTooltip = (doc: Document) =>
+  doc.querySelector(`#${OVERLAY_HOST_ID} [role="tooltip"]`) !== null;
 
 export type ITooltipDelay = number | { close?: number; open?: number };
 
@@ -143,20 +148,55 @@ export const Tooltip = ({
     }
   }
 
+  // Until it first opens or its trigger is pressed, see useHover's `move` below.
+  const [opensOnMove, setOpensOnMove] = useState(!open);
+
+  if (open && opensOnMove) {
+    setOpensOnMove(false);
+  }
+
   const arrowRef = useRef<SVGSVGElement>(null);
   const referenceRef = useRef<HTMLElement | null>(null);
 
+  const focusCheckRef = useRef<number | null>(null);
+
+  const cancelFocusCheck = () => {
+    if (focusCheckRef.current !== null) {
+      cancelAnimationFrame(focusCheckRef.current);
+      focusCheckRef.current = null;
+    }
+  };
+
+  useEffect(() => cancelFocusCheck, []);
+
+  // Guarded despite the types, so an absent or empty body gives a bare trigger.
+  const body = customContent ?? content;
+  const canOpen = !disabled && Boolean(body);
+
+  // A check left pending across this would open it anyway, and unplaced, as wasDisabled says.
+  useLayoutEffect(() => {
+    if (!canOpen) {
+      cancelFocusCheck();
+    }
+  }, [canOpen]);
+
   // Headless UI refocuses its own trigger when its panel closes and the browser calls that
   // :focus-visible, so only its data-focus — React Aria's modality tracking — means keyboard.
+  // It's set by a render after the focus event, hence the wait of a frame before reading it.
   const handleOpenChange = (next: boolean, _event?: Event, reason?: OpenChangeReason) => {
+    cancelFocusCheck();
+
     const element = referenceRef.current;
 
-    if (
-      next &&
-      reason === "focus" &&
-      element?.hasAttribute("data-headlessui-state") === true &&
-      !element.hasAttribute("data-focus")
-    ) {
+    if (next && reason === "focus" && element?.hasAttribute("data-headlessui-state") === true) {
+      focusCheckRef.current = requestAnimationFrame(() => {
+        focusCheckRef.current = null;
+
+        if (element.hasAttribute("data-focus") && element.ownerDocument.activeElement === element) {
+          setOpen(true, reason);
+        }
+      });
+
       return;
     }
 
@@ -227,8 +267,9 @@ export const Tooltip = ({
       delay: hoverDelay,
       enabled: !disabled,
       handleClose: interactive ? safePolygon({ blockPointerEvents: false }) : null,
-      // Enter only, or nudging the pointer reopens what Escape just dismissed.
-      move: false,
+      // A move opens it too at first, for a trigger mounted under a resting pointer, which sees
+      // no enter. Then enter only, or a nudge reopens what Escape or a press just closed.
+      move: opensOnMove,
     }),
     useFocus(context, { enabled: !disabled }),
     // Escape stays either way: a tooltip with no way to dismiss it is a trap.
@@ -241,10 +282,7 @@ export const Tooltip = ({
   const trigger = children as ReactElement<Record<string, unknown>> & { ref?: Ref<unknown> };
   const triggerRef = useMergeRefs([refs.setReference, referenceRef, trigger.ref]);
 
-  // Guarded despite the types, so an absent or empty body gives a bare trigger.
-  const body = customContent ?? content;
-
-  if (disabled || !isValidElement(children) || !body) {
+  if (!canOpen || !isValidElement(children)) {
     // Kept as the reference so a tooltip re-enabled mid-close has somewhere to be placed.
     // cloneElement is the only way to put a ref on a caller's element before React 19.
     return isValidElement(children) ? cloneElement(trigger, { ref: triggerRef }) : children;
@@ -253,7 +291,7 @@ export const Tooltip = ({
   const referenceProps = interactions.getReferenceProps({ ref: triggerRef, ...trigger.props });
 
   // Close on press, so the tooltip never sits over a menu or popover the same
-  // trigger opens. `move: false` keeps it closed until the pointer re-enters.
+  // trigger opens. With `move` off it stays closed until the pointer re-enters.
   const handlePointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     (
       referenceProps.onPointerDown as ((event: ReactPointerEvent<HTMLElement>) => void) | undefined
@@ -263,7 +301,9 @@ export const Tooltip = ({
       return;
     }
 
-    setOpen(false, "reference-press");
+    setOpensOnMove(false);
+    // Through Floating UI, so a hover open still waiting out its delay is dropped too.
+    context.onOpenChange(false, event.nativeEvent, "reference-press");
   };
 
   return (

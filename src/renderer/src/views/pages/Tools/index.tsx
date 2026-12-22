@@ -1,7 +1,6 @@
 import React, { type FC, type PropsWithChildren, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "@/ui/components/button/Button";
 import { Icon, type IIconSource } from "@/ui/components/icon/Icon";
 import { getIconProps } from "@/ui/components/icon/utils/icon_props/iconProps.util";
 import { Typography } from "@/ui/components/typography/Typography";
@@ -11,8 +10,10 @@ import { PageScroll } from "@/views/components/Page/PageScroll";
 
 import EmptyPlaceholder from "../../../controls/EmptyPlaceholder";
 import ToolEditDialog from "../../../extensions/starter_dashlet/ToolEditDialog";
-import { ToolRow } from "./ToolRow";
-import { useToolsPage } from "./useToolsPage";
+import { AddToolMenu } from "./add_tool_menu/AddToolMenu";
+import { RemoveToolDialog } from "./remove_tool_dialog/RemoveToolDialog";
+import { ToolRow } from "./tool_row/ToolRow";
+import { useToolsPage } from "./use_tools_page/useToolsPage";
 
 const Panel = ({
   actions,
@@ -54,14 +55,20 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
     launcherTool,
     otherPinnedTools,
     unpinnedTools,
+    hiddenTools,
     isToolValid,
     isToolRunning,
+    isToolBuiltIn,
     pinnedCount,
     maxPinnedReached,
     MAX_PINNED_TOOLS,
     addNewTool,
     editTool,
     removeTool,
+    toolBeingRemoved,
+    confirmRemove,
+    cancelRemove,
+    restoreTool,
     startTool,
     setToolPrimary,
     togglePin,
@@ -92,6 +99,12 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
               <ToolEditDialog tool={toolBeingEdited} onClose={closeEditDialog} />
             )}
 
+            <RemoveToolDialog
+              tool={toolBeingRemoved}
+              onCancel={cancelRemove}
+              onConfirm={confirmRemove}
+            />
+
             {/* Default launcher & pinned tools - only shown when tools exist */}
             {(launcherTool || otherPinnedTools.length > 0 || unpinnedTools.length > 0) && (
               <>
@@ -106,6 +119,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
                       counter={counter}
                       isPinned={true}
                       isPrimary={true}
+                      isBuiltIn={isToolBuiltIn(launcherTool)}
                       isRunning={isToolRunning(launcherTool)}
                       isValid={isToolValid(launcherTool)}
                       starter={launcherTool}
@@ -139,6 +153,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
                         isLast={idx === otherPinnedTools.length - 1}
                         isPinned={true}
                         isPrimary={false}
+                        isBuiltIn={isToolBuiltIn(starter)}
                         isRunning={isToolRunning(starter)}
                         isValid={isToolValid(starter)}
                         key={starter.id}
@@ -165,12 +180,10 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
             {/* Tools section */}
             <Panel
               actions={() => (
-                <Button
-                  appearance="moderate"
-                  brand="neutral"
-                  leftIcon="add"
-                  title={t("Add tool")}
-                  onClick={addNewTool}
+                <AddToolMenu
+                  hiddenTools={hiddenTools}
+                  onAddNew={addNewTool}
+                  onRestore={restoreTool}
                 />
               )}
               heading={t("Tools")}
@@ -183,6 +196,7 @@ export const ToolsPage: FC<React.PropsWithChildren<{ active?: boolean }>> = ({ a
                     counter={counter}
                     isPinned={false}
                     isPrimary={false}
+                    isBuiltIn={isToolBuiltIn(starter)}
                     isRunning={isToolRunning(starter)}
                     isValid={isToolValid(starter)}
                     key={starter.id}

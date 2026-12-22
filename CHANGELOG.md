@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.12.0] - 2026-12-07
+
+_Stable 2.12 release. See the beta entries below for the full list of changes since 2.11._
+
+## [2.12.0-beta.2] - 2026-12-03
+
+### Changed
+
+- Stricter `contributes` in the extension `info.json` schema: `name` required, every game needs `nexusGameId` or `gameUid`, and the `vortex-` prefix reserved for Vortex game ids ([#25086](https://github.com/Nexus-Mods/Vortex/pull/25086))
+
+### Fixed
+
+- Retried download chunks starting again from zero instead of resuming from the bytes already written ([#25093](https://github.com/Nexus-Mods/Vortex/pull/25093))
+- Large downloads failing with "Network request failed" on network errors that weren't retried ([#25091](https://github.com/Nexus-Mods/Vortex/pull/25091))
+- Collection rules skipped on pause and for late-installed members ([#25074](https://github.com/Nexus-Mods/Vortex/pull/25074))
+- Collection binary patches lost or failing when a deploy ran before they finished, and a mod whose patch failed still recorded as patched so it was never retried ([#25070](https://github.com/Nexus-Mods/Vortex/pull/25070))
+- Extensions reinstalled on every launch when their `info.json` version differed from their Nexus Mods file ([#25048](https://github.com/Nexus-Mods/Vortex/pull/25048))
+- Accepted optional mods that were already installed but disabled not enabled when installing a collection ([#25044](https://github.com/Nexus-Mods/Vortex/pull/25044))
+- BG3: "No deployment method available" when the Script Extender folder didn't exist yet ([#25042](https://github.com/Nexus-Mods/Vortex/pull/25042))
+- Secrets left unredacted in more log lines ([#25018](https://github.com/Nexus-Mods/Vortex/pull/25018))
+
 ## [2.12.0-beta.1] - 2026-11-23
 
 _First beta of the 2.12 release._
@@ -2810,6 +2831,8 @@ _Yanked due to critical issue found with file overrides_
 - When providing feedback, users are treated as logged out if using OAuth
 - Changelog dashlet was incorrectly displaying markdown
 
+[2.12.0]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0
+[2.12.0-beta.2]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0-beta.2
 [2.12.0-beta.1]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0-beta.1
 [2.11.0]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.11.0
 [2.11.0-beta.5]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.11.0-beta.5

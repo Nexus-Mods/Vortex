@@ -35,6 +35,20 @@ export const Timeouts = {
   SNAPSHOT: min(5) * scalingFactor,
 } as const;
 
+/**
+ * For flows with no single page state to wait on, which poll instead (e.g. the
+ * Nexus download flow, which ends in an nxm:// request rather than a DOM change).
+ * Not scaled on CI: they pace a loop, they don't bound it.
+ */
+export const PollIntervals = {
+  /** Longest pause between checks of a polling loop. */
+  POLL: 250,
+  /** How long the download modal's Download control may still show after its click before it is pressed again. */
+  RECLICK_MODAL: sec(10),
+  /** The same for the "Slow download" button, whose own countdown is ~5 s. */
+  RECLICK_SLOW_DOWNLOAD: sec(20),
+} as const;
+
 function min(x: number): number {
   return x * 1000 * 60;
 }

@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { actions, fs, selectors, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import { generate as shortid } from "shortid";
 
 import { IModEntry } from "../types/nmmEntries";
@@ -24,7 +24,7 @@ function enhance(
   input: IModEntry,
   nmmCategories: { [id: string]: string },
   vortexCategory: (name: string) => string,
-): Promise<IModEntry> {
+): Bluebird<IModEntry> {
   // this id is currently identically to what we store as the vortexId but I don't want
   // to rely on that always being the case
   const id = path.basename(input.modFilename, path.extname(input.modFilename));
@@ -71,7 +71,7 @@ function importArchives(
   mods: IModEntry[],
   categories: { [id: string]: string },
   progress: (mod: string, idx: number) => void,
-): Promise<string[]> {
+): Bluebird<string[]> {
   const store = api.store;
   const state: types.IState = store.getState();
   const vortexCategories = state.persistent.categories[gameId];
@@ -118,13 +118,13 @@ function importArchives(
     dest: string,
     mod: IModEntry,
     size: number,
-  ): Promise<void> => {
+  ): Bluebird<void> => {
     return transferArchive(source, dest)
       .then(() => {
         const downloads = util.getSafe(state, ["persistent", "downloads", "files"], undefined);
         if (downloads === undefined) {
           // The user hasn't downloaded anything yet.
-          return Promise.resolve();
+          return Bluebird.resolve();
         }
 
         // Ensure we don't have any duplicate archive ids pointing
@@ -135,11 +135,11 @@ function importArchives(
           mod.archiveId = id;
           store.dispatch(actions.removeDownload(id));
         });
-        return Promise.resolve();
+        return Bluebird.resolve();
       })
       .then(() => {
         store.dispatch(actions.addLocalDownload(mod.archiveId, gameId, mod.modFilename, size));
-        return Promise.resolve();
+        return Bluebird.resolve();
       });
   };
 
@@ -149,10 +149,10 @@ function importArchives(
       const importedArchives: IModEntry[] = [];
       trace.log("info", "transfer archive files");
       const downloadPath = selectors.downloadPath(state);
-      return Promise.map(mods, (mod) =>
+      return Bluebird.map(mods, (mod) =>
         enhance(modsPath, mod, categories, makeVortexCategory),
       ).then((modsEx) =>
-        Promise.mapSeries(modsEx, (mod, idx) => {
+        Bluebird.mapSeries(modsEx, (mod, idx) => {
           trace.log("info", "transferring", JSON.stringify(mod.modFilename, undefined, 2));
           progress(mod.modName, idx);
           const archivePath = path.join(mod.archivePath, mod.modFilename);

@@ -12,10 +12,12 @@ import {
   fromWire,
   toWire,
   type FileSystem,
+  type FileWatcher,
   type QualifiedPath,
   type StatResult,
   type Status,
   type StatusTime,
+  type WatchEvent,
 } from "@vortex/shared/filesystem";
 import type {
   EnumerateEntryWire,
@@ -792,6 +794,102 @@ export function init(fs: FileSystem) {
 
   betterIpcMain.handle("fs:enumerate-close", (_event, handle: number) => {
     evictEnumeration(handle);
+  });
+
+  // Watchers: the FS API returns an async iterator that outlives any single
+  // call, so main holds it behind a numeric handle and the renderer
+  // long-polls fs:watch-next (one call in flight). A watcher holds an OS
+  // watch for as long as it lives, so besides exhaustion and explicit close
+  // it is also evicted when the sender is destroyed, its render process
+  // dies or it navigates (a reload drops the renderer's handles).
+  const watches = new Map<
+    number,
+    { watcher: FileWatcher; sender: WebContents; detach: () => void }
+  >();
+  let nextWatchHandle = 1;
+
+  const evictWatch = (handle: number) => {
+    const session = watches.get(handle);
+    if (session === undefined) return;
+
+    watches.delete(handle);
+    session.detach();
+
+    // Also resolves a pending fs:watch-next as done.
+    void session.watcher.close();
+  };
+
+  betterIpcMain.handle("fs:watch-open", async (event, inputPath, kind, options) => {
+    const watchOptions = {
+      settleTime:
+        options?.settleMs === undefined
+          ? undefined
+          : Temporal.Duration.from({ milliseconds: options.settleMs }),
+      reconcileInterval:
+        options?.reconcileMs === undefined || options.reconcileMs === false
+          ? options?.reconcileMs
+          : Temporal.Duration.from({ milliseconds: options.reconcileMs }),
+    };
+
+    const path = fromWire(inputPath);
+    const watcher =
+      kind === "file"
+        ? await fs.watchFile(path, watchOptions)
+        : await fs.watchDirectory(path, { ...watchOptions, include: options?.include });
+
+    const handle = nextWatchHandle++;
+    const sender = event.sender;
+
+    const onGone = () => evictWatch(handle);
+    const onNavigation = (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
+      if (details.isMainFrame && !details.isSameDocument) evictWatch(handle);
+    };
+    sender.once("destroyed", onGone);
+    sender.once("render-process-gone", onGone);
+    sender.on("did-start-navigation", onNavigation);
+
+    watches.set(handle, {
+      watcher,
+      sender,
+      detach: () => {
+        sender.removeListener("destroyed", onGone);
+        sender.removeListener("render-process-gone", onGone);
+        sender.removeListener("did-start-navigation", onNavigation);
+      },
+    });
+    return handle;
+  });
+
+  betterIpcMain.handle("fs:watch-next", async (_event, handle: number) => {
+    const session = watches.get(handle);
+    if (session === undefined) {
+      throw new VortexError(`No watch session for handle ${handle}`, {
+        kind: "argument-invalid",
+        argument: "handle",
+      });
+    }
+
+    let step: IteratorResult<readonly WatchEvent[], undefined>;
+    try {
+      step = await session.watcher.next();
+    } catch (err) {
+      evictWatch(handle);
+      throw err;
+    }
+
+    if (step.done === true) {
+      evictWatch(handle);
+      return { done: true, events: [] };
+    }
+
+    return {
+      done: false,
+      events: step.value.map((e) => ({ kind: e.kind, path: toWire(e.path) })),
+    };
+  });
+
+  betterIpcMain.handle("fs:watch-close", (_event, handle: number) => {
+    evictWatch(handle);
   });
 
   // Streams: the FS API returns web streams, which cannot cross IPC. Main

@@ -101,10 +101,10 @@ function install(files, destinationPath) {
   return Promise.resolve(result);
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Daggerfall Unity",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [],

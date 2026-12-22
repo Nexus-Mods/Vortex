@@ -18,7 +18,7 @@ import type { MixpanelEvent } from "@/extensions/analytics/mixpanel/MixpanelEven
 import type { IModsTableViewsState } from "@/extensions/mod_management/reducers/mods_table_views/modsTableViews";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 
-import { NO_CATEGORY } from "../../util/mods_table_filters/modsTableFilters";
+import { NO_CATEGORY, NO_COLLECTION } from "../../util/mods_table_filters/modsTableFilters";
 import { BY_NAME } from "../../util/mods_table_views/modsTableViews";
 import { useModsTableView } from "./useModsTableView.hook";
 
@@ -291,7 +291,12 @@ describe("useModsTableView", () => {
     it("starts every view unfiltered and unedited", () => {
       const result = renderView();
 
-      expect(result.current.filters).toEqual({ status: [], update: "all", category: [] });
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "all",
+        category: [],
+        collection: [],
+      });
       expect(result.current.isEdited).toBe(false);
     });
 
@@ -309,7 +314,12 @@ describe("useModsTableView", () => {
         },
       );
 
-      expect(result.current.filters).toEqual({ status: [], update: "all", category: [] });
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "all",
+        category: [],
+        collection: [],
+      });
       expect(result.current.isEdited).toBe(false);
     });
 
@@ -325,7 +335,12 @@ describe("useModsTableView", () => {
         { wrapper },
       );
 
-      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all", category: [] });
+      expect(result.current.filters).toEqual({
+        status: ["enabled"],
+        update: "all",
+        category: [],
+        collection: [],
+      });
       expect(result.current.changedFilters).toEqual(["status"]);
     });
 
@@ -333,11 +348,21 @@ describe("useModsTableView", () => {
       const result = renderView();
 
       act(() => result.current.setFilters({ update: "available" }));
-      expect(result.current.filters).toEqual({ status: [], update: "available", category: [] });
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "available",
+        category: [],
+        collection: [],
+      });
       expect(result.current.changedFilters).toEqual(["update"]);
 
       act(() => result.current.resetFilters("filter_menu", ["update"]));
-      expect(result.current.filters).toEqual({ status: [], update: "all", category: [] });
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "all",
+        category: [],
+        collection: [],
+      });
       expect(result.current.isEdited).toBe(false);
     });
 
@@ -345,23 +370,23 @@ describe("useModsTableView", () => {
       const result = renderView();
 
       act(() => result.current.setFilters({ status: ["enabled"] }));
-      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all", category: [] });
+      expect(result.current.filters).toEqual({
+        status: ["enabled"],
+        update: "all",
+        category: [],
+        collection: [],
+      });
       expect(result.current.changedFilters).toEqual(["status"]);
       expect(result.current.isEdited).toBe(true);
       expect(result.current.canReset).toBe(false);
 
       act(() => result.current.select("status"));
-      expect(result.current.filters).toEqual({ status: [], update: "all", category: [] });
-    });
-
-    it("never edits the user's own view", () => {
-      const result = renderView();
-      act(() => result.current.addView("Mine", "picker"));
-
-      act(() => result.current.setFilters({ status: ["enabled"] }));
-
-      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all", category: [] });
-      expect(result.current.isEdited).toBe(false);
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "all",
+        category: [],
+        collection: [],
+      });
     });
 
     it("puts filters back from a reset, keeping the grouping", () => {
@@ -371,7 +396,12 @@ describe("useModsTableView", () => {
 
       act(() => result.current.resetFilters("edited_strip"));
 
-      expect(result.current.filters).toEqual({ status: [], update: "all", category: [] });
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "all",
+        category: [],
+        collection: [],
+      });
       expect(result.current.isEdited).toBe(false);
       expect(result.current.grouping).toBe("author");
     });
@@ -381,63 +411,311 @@ describe("useModsTableView", () => {
       act(() => result.current.setFilters({ status: ["disabled"] }));
 
       act(() => result.current.addView("Mine", "edited_strip"));
-      expect(result.current.filters).toEqual({ status: ["disabled"], update: "all", category: [] });
+      expect(result.current.filters).toEqual({
+        status: ["disabled"],
+        update: "all",
+        category: [],
+        collection: [],
+      });
 
       act(() => result.current.select("all"));
-      expect(result.current.filters).toEqual({ status: [], update: "all", category: [] });
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "all",
+        category: [],
+        collection: [],
+      });
       expect(result.current.isEdited).toBe(false);
     });
   });
 
-  describe("category, per game", () => {
-    it("opens a view saved without a category with none ticked, unedited", () => {
+  describe.each(["category", "collection"] as const)("%s, per game", (key) => {
+    it("opens a view saved without one with none ticked, unedited", () => {
       const { result } = renderInGame({
         gameId: STARDEW,
         views: { changes: { all: { filters: { status: ["enabled"] } } }, custom: [] },
       });
 
-      expect(result.current.filters.category).toEqual([]);
-      expect(result.current.changedFilters).not.toContain("category");
+      expect(result.current.filters[key]).toEqual([]);
+      expect(result.current.changedFilters).not.toContain(key);
     });
 
-    it("keeps each game's ticked categories apart", () => {
+    it("keeps each game's ticked ids apart", () => {
       const stardew = renderInGame({ gameId: STARDEW });
-      act(() => stardew.result.current.setFilters({ category: ["1"] }));
+      act(() => stardew.result.current.setFilters({ [key]: ["1"] }));
 
       const skyrim = renderInGame({ gameId: SKYRIM, views: stardew.saved() });
-      expect(skyrim.result.current.filters.category).toEqual([]);
+      expect(skyrim.result.current.filters[key]).toEqual([]);
       expect(skyrim.result.current.isEdited).toBe(false);
 
       const back = renderInGame({ gameId: STARDEW, views: skyrim.saved() });
-      expect(back.result.current.filters.category).toEqual(["1"]);
+      expect(back.result.current.filters[key]).toEqual(["1"]);
       expect(back.result.current.isEdited).toBe(true);
     });
 
-    it("resets category for the active game only", () => {
+    it("resets it for the active game only", () => {
       const stardew = renderInGame({ gameId: STARDEW });
-      act(() => stardew.result.current.setFilters({ category: ["1"] }));
+      act(() => stardew.result.current.setFilters({ [key]: ["1"] }));
       const skyrim = renderInGame({ gameId: SKYRIM, views: stardew.saved() });
-      act(() => skyrim.result.current.setFilters({ category: ["7"] }));
+      act(() => skyrim.result.current.setFilters({ [key]: ["7"] }));
 
       const reset = renderInGame({ gameId: STARDEW, views: skyrim.saved() });
-      act(() => reset.result.current.resetFilters("filter_menu", ["category"]));
-      expect(reset.result.current.filters.category).toEqual([]);
+      act(() => reset.result.current.resetFilters("filter_menu", [key]));
+      expect(reset.result.current.filters[key]).toEqual([]);
 
       const after = renderInGame({ gameId: SKYRIM, views: reset.saved() });
-      expect(after.result.current.filters.category).toEqual(["7"]);
+      expect(after.result.current.filters[key]).toEqual(["7"]);
     });
 
-    it("keeps other games' categories when every filter is reset", () => {
+    it("keeps other games' ids when every filter is reset", () => {
       const stardew = renderInGame({ gameId: STARDEW });
-      act(() => stardew.result.current.setFilters({ category: ["1"] }));
+      act(() => stardew.result.current.setFilters({ [key]: ["1"] }));
       const skyrim = renderInGame({ gameId: SKYRIM, views: stardew.saved() });
-      act(() => skyrim.result.current.setFilters({ category: ["7"], status: ["enabled"] }));
+      act(() => skyrim.result.current.setFilters({ [key]: ["7"], status: ["enabled"] }));
       act(() => skyrim.result.current.resetFilters("edited_strip", undefined));
 
       const back = renderInGame({ gameId: STARDEW, views: skyrim.saved() });
-      expect(back.result.current.filters.category).toEqual(["1"]);
+      expect(back.result.current.filters[key]).toEqual(["1"]);
     });
 
+    it("gives a new view the open view's ids for every game", () => {
+      const stardew = renderInGame({ gameId: STARDEW });
+      act(() => stardew.result.current.setFilters({ [key]: ["1"] }));
+      const skyrim = renderInGame({ gameId: SKYRIM, views: stardew.saved() });
+      act(() => skyrim.result.current.setFilters({ [key]: ["7"] }));
+      act(() => skyrim.result.current.addView("Mine", "edited_strip"));
+      expect(skyrim.result.current.filters[key]).toEqual(["7"]);
+
+      const back = renderInGame({ gameId: STARDEW, views: skyrim.saved() });
+      expect(back.result.current.filters[key]).toEqual(["1"]);
+    });
+
+    it("leaves the built-in view's other games' ids when a new view is made from it", () => {
+      const stardew = renderInGame({ gameId: STARDEW });
+      act(() => stardew.result.current.setFilters({ [key]: ["1"] }));
+      const skyrim = renderInGame({ gameId: SKYRIM, views: stardew.saved() });
+      act(() => skyrim.result.current.setFilters({ [key]: ["7"] }));
+      act(() => skyrim.result.current.addView("Mine", "edited_strip"));
+      act(() => skyrim.result.current.select("all"));
+
+      expect(skyrim.result.current.filters[key]).toEqual([]);
+      const back = renderInGame({ gameId: STARDEW, views: skyrim.saved() });
+      expect(back.result.current.filters[key]).toEqual(["1"]);
+    });
+  });
+
+  describe("a view of the user's own", () => {
+    const MINE = "custom-mine";
+
+    /** A view of the user's own, open, saved with Enabled ticked and Stardew's category 1. */
+    const SAVED: IModsTableViewsState = {
+      selected: MINE,
+      changes: {
+        [MINE]: { filters: { status: ["enabled"], category: { [STARDEW]: ["1"] } } },
+      },
+      custom: [{ id: MINE, name: "Mine" }],
+    };
+
+    it("opens as it saved it, unedited", () => {
+      const { result } = renderInGame({ gameId: STARDEW, views: SAVED });
+
+      expect(result.current.filters.status).toEqual(["enabled"]);
+      expect(result.current.filters.category).toEqual(["1"]);
+      expect(result.current.isEdited).toBe(false);
+    });
+
+    it("shows a filter change as an edit, keeping what it saved", () => {
+      const { result, saved } = renderInGame({ gameId: STARDEW, views: SAVED });
+
+      act(() => result.current.setFilters({ status: ["disabled"] }));
+
+      expect(result.current.filters.status).toEqual(["disabled"]);
+      expect(result.current.changedFilters).toEqual(["status"]);
+      expect(saved().changes[MINE].filters?.status).toEqual(["enabled"]);
+    });
+
+    it("keeps its edits while another view is open", () => {
+      const { result } = renderInGame({ gameId: STARDEW, views: SAVED });
+      act(() => result.current.setFilters({ status: ["disabled"] }));
+
+      act(() => result.current.select("all"));
+      act(() => result.current.select(MINE));
+
+      expect(result.current.filters.status).toEqual(["disabled"]);
+      expect(result.current.isEdited).toBe(true);
+    });
+
+    it("clears its edits, back to what it saved", () => {
+      const { result, saved } = renderInGame({ gameId: STARDEW, views: SAVED });
+      act(() => result.current.setFilters({ status: ["disabled"], category: ["2"] }));
+
+      act(() => result.current.resetFilters("edited_strip", undefined));
+
+      expect(result.current.filters.status).toEqual(["enabled"]);
+      expect(result.current.filters.category).toEqual(["1"]);
+      expect(result.current.isEdited).toBe(false);
+      expect(saved().changes[MINE].unsaved).toBeUndefined();
+      expect(sent("app_mods_table_view_changes_cleared")).toEqual([{ source: "edited_strip" }]);
+      expect(sent("app_mods_table_view_changed")).toEqual([]);
+    });
+
+    it("clears one filter's edit from the Filter menu, keeping the others", () => {
+      const { result } = renderInGame({ gameId: STARDEW, views: SAVED });
+      act(() => result.current.setFilters({ status: ["disabled"], category: ["2"] }));
+
+      act(() => result.current.resetFilters("filter_menu", ["category"]));
+
+      expect(result.current.filters.category).toEqual(["1"]);
+      expect(result.current.changedFilters).toEqual(["status"]);
+    });
+
+    it("saves its edits when updated", () => {
+      const { result, saved } = renderInGame({ gameId: STARDEW, views: SAVED });
+      act(() => result.current.setFilters({ status: ["disabled"], category: ["2"] }));
+
+      act(() => result.current.updateView("edited_strip"));
+
+      expect(result.current.filters.status).toEqual(["disabled"]);
+      expect(result.current.filters.category).toEqual(["2"]);
+      expect(result.current.isEdited).toBe(false);
+      expect(saved().changes[MINE].unsaved).toBeUndefined();
+      expect(sent("app_mods_table_view_updated")).toEqual([{ source: "edited_strip" }]);
+    });
+
+    it("updates and clears the active game's categories alone", () => {
+      const skyrim = renderInGame({ gameId: SKYRIM, views: SAVED });
+      act(() => skyrim.result.current.setFilters({ category: ["7"] }));
+      const stardew = renderInGame({ gameId: STARDEW, views: skyrim.saved() });
+      act(() => stardew.result.current.setFilters({ category: ["2"] }));
+
+      act(() => stardew.result.current.updateView("edited_strip"));
+      const back = renderInGame({ gameId: SKYRIM, views: stardew.saved() });
+      expect(back.result.current.filters.category).toEqual(["7"]);
+      expect(back.result.current.isEdited).toBe(true);
+
+      act(() => back.result.current.resetFilters("edited_strip", undefined));
+      const after = renderInGame({ gameId: STARDEW, views: back.saved() });
+      expect(back.result.current.filters.category).toEqual([]);
+      expect(after.result.current.filters.category).toEqual(["2"]);
+    });
+
+    it("gives a new view made from it its edits, and clears them from it", () => {
+      const { result } = renderInGame({ gameId: STARDEW, views: SAVED });
+      act(() => result.current.setFilters({ status: ["disabled"] }));
+
+      act(() => result.current.addView("Mine too", "picker"));
+      expect(result.current.filters.status).toEqual(["disabled"]);
+      expect(result.current.filters.category).toEqual(["1"]);
+
+      act(() => result.current.select(MINE));
+      expect(result.current.filters.status).toEqual(["enabled"]);
+      expect(result.current.isEdited).toBe(false);
+    });
+  });
+
+  describe("no view selected", () => {
+    const MINE = "custom-mine";
+
+    /** A view of the user's own, open, saved with Enabled ticked, and Disabled ticked since. */
+    const EDITED: IModsTableViewsState = {
+      selected: MINE,
+      changes: {
+        [MINE]: {
+          filters: { status: ["enabled"] },
+          unsaved: { status: ["disabled"] },
+          grouping: "category",
+          sort: { columnId: "version", direction: "descending" },
+        },
+      },
+      custom: [{ id: MINE, name: "Mine" }],
+    };
+
+    it("shows what it's asked over no filters, looking as the open view did, unedited", () => {
+      const { result } = renderInGame({ gameId: STARDEW, views: EDITED });
+
+      act(() => result.current.showUnselected({ filters: { collection: ["gate"] } }));
+
+      expect(result.current.selectedViewId).toBeUndefined();
+      expect(result.current.filters).toEqual({
+        status: [],
+        update: "all",
+        category: [],
+        collection: ["gate"],
+      });
+      expect(result.current.grouping).toBe("category");
+      expect(result.current.sort).toEqual({ columnId: "version", direction: "descending" });
+      expect(result.current.isEdited).toBe(false);
+    });
+
+    it("saves nothing to the view it came from, which picking it shows as it was left", () => {
+      const { result, saved } = renderInGame({ gameId: STARDEW, views: EDITED });
+      act(() => result.current.showUnselected({ filters: {} }));
+
+      act(() => result.current.setFilters({ update: "available" }));
+      act(() => result.current.setSort({ columnId: "name", direction: "ascending" }));
+      act(() => result.current.setGrouping("none"));
+      expect(saved().changes[MINE]).toEqual(EDITED.changes[MINE]);
+
+      act(() => result.current.select(MINE));
+      expect(result.current.selectedViewId).toBe(MINE);
+      expect(result.current.filters.status).toEqual(["disabled"]);
+      expect(result.current.filters.update).toBe("all");
+      expect(result.current.grouping).toBe("category");
+      expect(result.current.changedFilters).toEqual(["status"]);
+    });
+
+    it("keeps a built-in view's filter changes", () => {
+      const { result } = renderInGame({ gameId: STARDEW });
+      act(() => result.current.setFilters({ status: ["disabled"] }));
+
+      act(() => result.current.showUnselected({ filters: {} }));
+      expect(result.current.filters.status).toEqual([]);
+
+      act(() => result.current.select("all"));
+      expect(result.current.filters.status).toEqual(["disabled"]);
+      expect(result.current.isEdited).toBe(true);
+    });
+
+    it("saves what's shown as a new view, leaving the view it came from as it was", () => {
+      const { result, saved } = renderInGame({ gameId: STARDEW, views: EDITED });
+      act(() => result.current.showUnselected({ filters: { collection: ["gate"] } }));
+
+      act(() => result.current.addView("Gate", "picker"));
+
+      expect(result.current.selectedViewId).not.toBe(MINE);
+      expect(result.current.selectedViewId).toBeDefined();
+      expect(result.current.filters.collection).toEqual(["gate"]);
+      expect(result.current.filters.status).toEqual([]);
+      expect(saved().changes[MINE]).toEqual(EDITED.changes[MINE]);
+    });
+
+    it("opens the group it's asked to", () => {
+      const { result } = renderInGame({
+        gameId: STARDEW,
+        views: { ...EDITED, changes: { [MINE]: { collapsed: ["gate", "moat"] } } },
+      });
+
+      act(() => result.current.showUnselected({ filters: {}, expand: "gate" }));
+
+      expect(result.current.collapsed).toEqual(["moat"]);
+    });
+
+    it("reports only the filters it's told the user chose", () => {
+      const { result } = renderInGame({ gameId: STARDEW });
+
+      act(() => result.current.showUnselected({ filters: { status: ["enabled"] } }));
+      act(() =>
+        result.current.showUnselected({ filters: { collection: ["gate"] }, track: ["collection"] }),
+      );
+
+      expect(sent("app_mods_table_filter_changed")).toEqual([]);
+      expect(sent("app_mods_table_collection_filter_changed")).toEqual([
+        { count: 1, no_collection: false },
+      ]);
+    });
+  });
+
+  describe("analytics for per-game filters", () => {
     it("reports how many categories are ticked, and whether No category is, never which", () => {
       const { result } = renderInGame({ gameId: STARDEW });
       act(() => result.current.setFilters({ category: ["1"] }));
@@ -449,78 +727,31 @@ describe("useModsTableView", () => {
       ]);
     });
 
-    it("gives a new view the open view's categories for every game", () => {
-      const stardew = renderInGame({ gameId: STARDEW });
-      act(() => stardew.result.current.setFilters({ category: ["1"] }));
-      const skyrim = renderInGame({ gameId: SKYRIM, views: stardew.saved() });
-      act(() => skyrim.result.current.setFilters({ category: ["7"] }));
-      act(() => skyrim.result.current.addView("Mine", "edited_strip"));
-      expect(skyrim.result.current.filters.category).toEqual(["7"]);
+    it("reports how many collections are ticked, and whether Not in a collection is, never which", () => {
+      const { result } = renderInGame({ gameId: STARDEW });
+      act(() => result.current.setFilters({ collection: ["sovngarde"] }));
+      act(() => result.current.setFilters({ collection: ["sovngarde", NO_COLLECTION] }));
 
-      const back = renderInGame({ gameId: STARDEW, views: skyrim.saved() });
-      expect(back.result.current.filters.category).toEqual(["1"]);
+      expect(sent("app_mods_table_collection_filter_changed")).toEqual([
+        { count: 1, no_collection: false },
+        { count: 2, no_collection: true },
+      ]);
     });
 
-    it("leaves the built-in view's other games' categories when a new view is made from it", () => {
-      const stardew = renderInGame({ gameId: STARDEW });
-      act(() => stardew.result.current.setFilters({ category: ["1"] }));
-      const skyrim = renderInGame({ gameId: SKYRIM, views: stardew.saved() });
-      act(() => skyrim.result.current.setFilters({ category: ["7"] }));
-      act(() => skyrim.result.current.addView("Mine", "edited_strip"));
-      act(() => skyrim.result.current.select("all"));
+    it("reports only the filters it's told the user chose, not others the change clears", () => {
+      const { result } = renderInGame({ gameId: STARDEW });
+      act(() => result.current.setFilters({ status: ["enabled"], category: ["1"] }));
+      act(() =>
+        result.current.setFilters(
+          { status: [], category: [], collection: ["sovngarde"] },
+          { track: ["collection"] },
+        ),
+      );
 
-      expect(skyrim.result.current.filters.category).toEqual([]);
-      const back = renderInGame({ gameId: STARDEW, views: skyrim.saved() });
-      expect(back.result.current.filters.category).toEqual(["1"]);
-    });
-  });
-
-  describe("filters suspended for a visit", () => {
-    it("shows every mod without changing what the view saves, until the view changes", () => {
-      const result = renderView();
-      act(() => result.current.setFilters({ status: ["disabled"] }));
-
-      act(() => result.current.suspendFilters());
-      expect(result.current.filters).toEqual({ status: [], update: "all", category: [] });
-      expect(result.current.isEdited).toBe(false);
-
-      act(() => result.current.select("status"));
-      act(() => result.current.select("all"));
-      expect(result.current.filters).toEqual({ status: ["disabled"], update: "all", category: [] });
-    });
-
-    it("makes a new view from what's shown, leaving the built-in view's saved filters", () => {
-      const result = renderView();
-      act(() => result.current.setFilters({ status: ["disabled"] }));
-      act(() => result.current.suspendFilters());
-
-      act(() => result.current.addView("Mine", "picker"));
-      expect(result.current.filters).toEqual({ status: [], update: "all", category: [] });
-
-      act(() => result.current.select("all"));
-      expect(result.current.filters).toEqual({ status: ["disabled"], update: "all", category: [] });
-    });
-
-    it("keeps the other filter cleared when the user next picks one", () => {
-      const result = renderView();
-      act(() => result.current.setFilters({ update: "available" }));
-      act(() => result.current.suspendFilters());
-
-      act(() => result.current.setFilters({ status: ["enabled"] }));
-
-      expect(result.current.filters).toEqual({ status: ["enabled"], update: "all", category: [] });
-    });
-
-    it("reports a tick against what's shown", () => {
-      const result = renderView();
-      act(() => result.current.setFilters({ status: ["disabled"] }));
-      act(() => result.current.suspendFilters());
-      emit.mockReset();
-
-      act(() => result.current.setFilters({ status: ["disabled"] }));
-
-      expect(sent("app_mods_table_filter_changed")).toEqual([
-        { filter: "status", values: ["disabled"] },
+      expect(sent("app_mods_table_filter_changed")).toHaveLength(1);
+      expect(sent("app_mods_table_category_filter_changed")).toHaveLength(1);
+      expect(sent("app_mods_table_collection_filter_changed")).toEqual([
+        { count: 1, no_collection: false },
       ]);
     });
   });

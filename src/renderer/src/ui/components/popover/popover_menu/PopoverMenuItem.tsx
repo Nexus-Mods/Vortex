@@ -1,12 +1,14 @@
 import React, { forwardRef } from "react";
 
 import { dropdownItemBrandClass } from "@/ui/components/dropdown/dropdownItemBrand";
+import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { joinClasses } from "@/ui/utils/joinClasses";
 
 import type { IPopoverMenuItemProps } from "./PopoverMenu.types";
 import { PopoverMenuItemContent } from "./PopoverMenuItemContent";
 import { PopoverMenuPanelItem } from "./PopoverMenuPanelItem";
 import { PopoverMenuSplitItem } from "./PopoverMenuSplitItem";
+import { useRowHover } from "./safe_area/safeArea";
 import { menuInputOf, takeFocus } from "./takeFocus";
 
 /** The row's role: a checkbox, one of a choice, or a plain item. */
@@ -25,7 +27,7 @@ const roleOf = ({ checked, selected }: { checked?: boolean; selected?: boolean }
 /**
  * One row of a {@link PopoverMenu}. A plain action runs and dismisses the menu; a checkbox row
  * runs and leaves it open; one with a panel opens it alongside instead; one with a `menu` runs
- * and has a "…" opening more actions.
+ * and has a "…" opening more actions. A `tooltip` shows while the row's hovered or focused.
  */
 export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemProps>(
   (
@@ -42,8 +44,10 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
     ref,
   ) => {
     const disabled = !!action.disabled || !!action.isLoading;
-    // A disabled row with a pin stays reachable, so it can still be pinned: only its action is off.
-    const keepsPin = disabled && !!action.pin;
+    // A disabled row with a pin or tooltip stays reachable, so it can still be pinned or explain
+    // itself: only its action is off.
+    const staysReachable = disabled && (!!action.pin || !!action.tooltip);
+    const rowHover = useRowHover((row) => takeFocus({ row, onTakeFocus }));
 
     if (action.menu) {
       return (
@@ -79,11 +83,11 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
       );
     }
 
-    return (
+    const row = (
       <button
         aria-checked={action.selected ?? action.checked}
         aria-current={action.isCurrent || undefined}
-        aria-disabled={keepsPin || undefined}
+        aria-disabled={staysReachable || undefined}
         aria-posinset={setPosition?.posInSet}
         aria-setsize={setPosition?.setSize}
         className={joinClasses(["nxm-dropdown-item", dropdownItemBrandClass(action.brand)], {
@@ -94,13 +98,13 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
         })}
         data-shows-box-on-hover={action.showsBoxOnHover || undefined}
         data-testid={action.testId}
-        disabled={disabled && !keepsPin}
+        disabled={disabled && !staysReachable}
         ref={ref}
         role={roleOf(action)}
         tabIndex={tabIndex}
         type="button"
         onClick={() => {
-          if (keepsPin) {
+          if (staysReachable) {
             return;
           }
           action.onClick?.();
@@ -114,7 +118,7 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
             event.preventDefault();
           }
         }}
-        onMouseEnter={(event) => takeFocus({ row: event.currentTarget, onTakeFocus })}
+        {...rowHover}
       >
         <PopoverMenuItemContent
           action={action}
@@ -124,6 +128,17 @@ export const PopoverMenuItem = forwardRef<HTMLButtonElement, IPopoverMenuItemPro
           onSelect={onSelect}
         />
       </button>
+    );
+
+    if (!action.tooltip) {
+      return row;
+    }
+
+    // A disabled row's press does nothing, so its tooltip is still the answer.
+    return (
+      <Tooltip closeOnPress={!disabled} content={action.tooltip}>
+        {row}
+      </Tooltip>
     );
   },
 );

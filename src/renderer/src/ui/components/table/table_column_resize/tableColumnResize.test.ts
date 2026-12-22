@@ -10,30 +10,21 @@ import {
 } from "./tableColumnResize";
 
 describe("minColumnWidth", () => {
-  it("is a fixed column's width", () => {
-    expect(minColumnWidth({ width: "160px" })).toBe(160);
+  it("is the column's own least", () => {
+    expect(minColumnWidth({ width: "160px", minWidth: 120 })).toBe(120);
   });
 
-  it("is the least of a minmax", () => {
-    expect(minColumnWidth({ width: "minmax(120px, 1fr)" })).toBe(120);
-  });
-
-  it("is the default's least for a column without a width", () => {
-    expect(minColumnWidth({})).toBe(280);
-  });
-
-  it("is unknown for a width whose least isn't in px", () => {
-    expect(minColumnWidth({ width: "minmax(min-content, 200px)" })).toBeUndefined();
-    expect(minColumnWidth({ width: "minmax(10rem, 1fr)" })).toBeUndefined();
-    expect(minColumnWidth({ width: "1fr" })).toBeUndefined();
+  it("is 60px for a column without one, whatever its width", () => {
+    expect(minColumnWidth({ width: "160px" })).toBe(60);
+    expect(minColumnWidth({ width: "minmax(120px, 1fr)" })).toBe(60);
+    expect(minColumnWidth({})).toBe(60);
   });
 });
 
 describe("isResizable", () => {
-  it("is any column whose least is known, unless it says not", () => {
-    expect(isResizable({ width: "160px" })).toBe(true);
-    expect(isResizable({ width: "160px", resizable: false })).toBe(false);
-    expect(isResizable({ width: "minmax(10rem, 1fr)" })).toBe(false);
+  it("is any column, unless it says not", () => {
+    expect(isResizable({})).toBe(true);
+    expect(isResizable({ resizable: false })).toBe(false);
   });
 });
 
@@ -51,8 +42,14 @@ describe("columnTrack", () => {
     expect(columnTrack({}, 400)).toBe("400px");
   });
 
+  it("keeps a column kept at least a width sharing what's left above it", () => {
+    expect(columnTrack({}, { atLeast: 500 })).toBe("minmax(500px, 1fr)");
+    expect(columnTrack({ minWidth: 280 }, { atLeast: 100 })).toBe("minmax(280px, 1fr)");
+  });
+
   it("never goes below the column's least", () => {
-    expect(columnTrack({ width: "160px" }, 100)).toBe("160px");
+    expect(columnTrack({ width: "160px" }, 40)).toBe("60px");
+    expect(columnTrack({ width: "160px", minWidth: 100 }, 80)).toBe("100px");
   });
 });
 
@@ -97,17 +94,22 @@ describe("columnTracks", () => {
 });
 
 describe("keptWidth", () => {
-  it("keeps a width past the column's least, rounded", () => {
+  it("keeps a width either side of the column's own, rounded", () => {
     expect(keptWidth({ width: "160px" }, 200.4)).toBe(200);
+    expect(keptWidth({ width: "160px" }, 90.4)).toBe(90);
+  });
+
+  it("keeps no narrower than the column's least", () => {
+    expect(keptWidth({ width: "160px" }, 20)).toBe(60);
+    expect(keptWidth({ width: "160px", minWidth: 100 }, 80)).toBe(100);
+  });
+
+  it("keeps nothing for a fixed column back at its own width", () => {
+    expect(keptWidth({ width: "160px" }, 160.3)).toBeUndefined();
   });
 
   it("keeps a column that shares what's left at its least, as its own would fill the table", () => {
-    expect(keptWidth({}, 280)).toBe(280);
-    expect(keptWidth({}, 200)).toBe(280);
-  });
-
-  it("keeps nothing for a fixed column once it's down to the least", () => {
-    expect(keptWidth({ width: "160px" }, 160)).toBeUndefined();
-    expect(keptWidth({ width: "160px" }, 90)).toBeUndefined();
+    expect(keptWidth({ minWidth: 280 }, 280)).toBe(280);
+    expect(keptWidth({ minWidth: 280 }, 200)).toBe(280);
   });
 });

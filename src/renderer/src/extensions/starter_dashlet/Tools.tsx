@@ -1,4 +1,4 @@
-import { getErrorMessageOrDefault, unknownToError } from "@vortex/shared";
+import { getErrorMessageOrDefault, unknownToError, VortexGameId } from "@vortex/shared";
 import type PromiseBB from "bluebird";
 import * as React from "react";
 import { Media } from "react-bootstrap";
@@ -80,7 +80,7 @@ const welcomeScreenStateReducer = (state: IWelcomeScreenState, actions: IReducer
 
 interface IActionProps {
   onAddDiscoveredTool: (gameId: string, toolId: string, result: IDiscoveredTool) => void;
-  onSetToolVisible: (gameId: string, toolId: string, visible: boolean) => void;
+  onSetToolVisible: (gameId: VortexGameId, toolId: string, visible: boolean) => void;
   onShowError: (message: string, details?: any, allowReport?: boolean) => void;
   onShowDialog: (
     type: DialogType,
@@ -187,7 +187,7 @@ export default function Tools(props: IStarterProps) {
   const removeTool = React.useCallback(
     (starter: StarterInfo) => {
       context.api.events.emit("analytics-track-click-event", "Tools", "Removed tool");
-      onSetToolVisible(starter.gameId, starter.id, false);
+      onSetToolVisible(VortexGameId(starter.gameId), starter.id, false);
     },
     [onSetToolVisible],
   );
@@ -478,7 +478,7 @@ function mapDispatchToProps(dispatch: ThunkDispatch<any, null, Redux.Action>): I
     onAddDiscoveredTool: (gameId: string, toolId: string, result: IDiscoveredTool) => {
       dispatch(addDiscoveredTool(gameId, toolId, result, true));
     },
-    onSetToolVisible: (gameId: string, toolId: string, visible: boolean) => {
+    onSetToolVisible: (gameId: VortexGameId, toolId: string, visible: boolean) => {
       dispatch(setToolVisible(gameId, toolId, visible));
     },
     onShowError: (message: string, details?: any, allowReport?: boolean) =>

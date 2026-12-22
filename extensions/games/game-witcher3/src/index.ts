@@ -201,11 +201,11 @@ function prepareForModding(api: types.IExtensionApi) {
 
 // let modLimitPatcher: ModLimitPatcher;
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerReducer(["settings", "witcher3"], W3Reducer);
   context.registerGame({
     id: GAME_ID,
-    name: "The Witcher 3",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "Mods",

@@ -153,6 +153,39 @@ An extension that enhances every game published on Fallout New Vegas (130):
 }
 ```
 
+### Reading `contributes` from your extension
+
+Vortex passes your extension its own `contributes` as the second argument of the init function, after the context, so the ids and names you declared don't have to be written again in code:
+
+```ts
+import { VortexGameId } from "@nexusmods/vortex-api";
+import type { types } from "@nexusmods/vortex-api";
+
+const GAME_ID = VortexGameId("stardewvalley");
+
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
+    const game = declaration.games[GAME_ID];
+
+    context.registerGame({
+        id: GAME_ID,
+        name: game.name,
+        // everything else a game needs is still yours to provide
+    });
+
+    return true;
+}
+
+export default main;
+```
+
+- It is only what your `info.json` declares, parsed and validated by Vortex. Values Vortex works out later, such as a game's current `GameUid` or its Nexus Mods domain, aren't in it.
+- `games` and `gameEnhancements` are always there, empty if you didn't declare any.
+- `nexusGameId` and `gameUid` keep the types and the lowercasing described above. A `gameUid` is a `RecordedGameUid`, because the catalogue may have retired it since you wrote it.
+- It is read-only. Changing it has no effect on what Vortex checks `registerGame` calls against.
+- It doesn't replace the game object you pass to `registerGame`, which still carries everything it does today. One declared id can be registered more than once.
+
+An extension without `contributes`, or with an invalid one, gets `undefined`. Vortex versions before this was added don't pass it at all, so an extension that also has to run on them checks for `undefined` before using it.
+
 ## `gameId` (deprecated)
 
 `gameId` is superseded by `contributes.games`. Vortex doesn't read it, but the Nexus Mods data platform still does, so leave it in place if your extension already has it.

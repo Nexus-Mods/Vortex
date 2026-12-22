@@ -1,3 +1,4 @@
+import type { VortexGameId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 
 import type { ITableGroup, ITableSort } from "@/ui/components/table/Table.types";
@@ -5,20 +6,79 @@ import type { ITableGroup, ITableSort } from "@/ui/components/table/Table.types"
 import { MOD_TYPE as COLLECTION_TYPE } from "../../../collections/constants";
 import type { IMod } from "../../types/IMod";
 import type { IModWithState } from "../../types/IModProps";
+import { sameItems } from "../keep_same_lists/keepSameLists";
 import { modHasUpdate } from "../mod_has_update/modHasUpdate";
 import modName from "../modName";
 import {
   type IModsTableFilters,
+  isFilteringMods,
+  NO_COLLECTION,
   NO_MODS_TABLE_FILTERS,
 } from "../mods_table_filters/modsTableFilters";
 import { uploaderAvatar } from "../uploaderAvatar";
 
-export interface IModRow {
+/** What the table shows for a mod beyond the mod itself, which changes without it. */
+export interface IModRowState {
+  /** Whether it's on, as its switch shows it: at once, before the mod catches up. */
+  enabled: boolean;
+  /** Whether its switch is busy, turning it on or off. */
+  changing: boolean;
+  /** Its versions, the mod first and alone when it has only the one; unset without grouping. */
+  alternatives: IModWithState[] | undefined;
+}
+
+export interface IModRow extends IModRowState {
   /** The mod the row shows. */
   mod: IModWithState;
   /** Its display name, which the rows sort by. */
   name: string;
 }
+
+/** Builds a mod's row from what the table shows for it. */
+export type ModRowFor = (mod: IModWithState) => IModRow;
+
+/** A row with nothing but the mod: on as the mod says, idle, with no other versions. */
+const plainRow: ModRowFor = (mod) => ({
+  mod,
+  name: displayName(mod),
+  enabled: !!mod.enabled,
+  changing: false,
+  alternatives: undefined,
+});
+
+/**
+ * Each mod's row, kept as the same object while the mod and what's shown for it are, so a row
+ * draws again only when it changes. Its versions are compared item by item, as they come in a
+ * new list each time the mods are rebuilt. `forget` drops the rows of mods no longer listed.
+ */
+export const makeModRowCache = () => {
+  const rows = new Map<string, IModRow>();
+
+  const rowFor = (mod: IModWithState, state: IModRowState): IModRow => {
+    const kept = rows.get(mod.id);
+    if (
+      kept?.mod === mod &&
+      kept.enabled === state.enabled &&
+      kept.changing === state.changing &&
+      sameItems(kept.alternatives, state.alternatives)
+    ) {
+      return kept;
+    }
+    const row = { ...state, mod, name: kept?.mod === mod ? kept.name : displayName(mod) };
+    rows.set(mod.id, row);
+    return row;
+  };
+
+  const forget = (listed: { [modId: string]: unknown }) => {
+    for (const id of rows.keys()) {
+      if (!listed[id]) {
+        rows.delete(id);
+      }
+    }
+  };
+
+  return Object.assign(rowFor, { forget });
+};
 
 export interface IModGroup extends ITableGroup<IModRow> {
   /** The collection the group is for, if it's one; its picture goes on the group's row. */
@@ -34,8 +94,8 @@ export type ModsTableGrouping = string;
 export interface IModsTableGroupingColumn {
   id: string;
   header: string;
-  /** The value a row is grouped under, which keys its group; "" for none. */
-  groupBy: (row: IModRow) => string;
+  /** The values a row is grouped under, each keying a group; "" or [] for none. */
+  groupBy: (row: IModRow) => string | readonly string[];
   /** Values whose groups come first, in this order; the rest follow by name. */
   groupOrder?: readonly string[];
   /** The name a value's group shows, for values that are ids; the value itself, without one. */
@@ -66,6 +126,27 @@ export interface IModsTableView {
   isCustom?: boolean;
 }
 
+/**
+ * What the table shows while no view is selected: what it was asked to show, as the view it came
+ * from looked, and changes since, none of them saved to any view.
+ */
+export interface IModsTableUnselectedView {
+  /** The game it's for; another game's opens its selected view. */
+  gameId: VortexGameId;
+  /** Which mods it shows, the active game's categories and collections among them. */
+  filters: IModsTableFilters;
+  /** How its mods are sorted. */
+  sort: ITableSort;
+  /** What it groups by. */
+  grouping: ModsTableGrouping;
+  /** Whether each of the table's columns is shown. */
+  columns: { [columnId: string]: boolean };
+  /** The columns' widths. */
+  widths: { [columnId: string]: number };
+  /** The collapsed groups' ids. */
+  collapsed: string[];
+}
+
 /** A built-in view, which is only offered while it has something to show. */
 interface IBuiltInModsTableView extends IModsTableView {
   /** Whether to offer it for these mods; always, without one. */
@@ -84,6 +165,10 @@ export const NEW_VIEW_DEFAULTS: IModsTableViewDefaults = {
   grouping: "none",
   columns: BASE_COLUMNS,
 };
+
+/** Whether the game has a collection, installed or being made in the workshop. */
+export const hasCollections = (mods: { [id: string]: IModWithState }): boolean =>
+  Object.values(mods).some((mod) => mod.type === COLLECTION_TYPE);
 
 /** The views every user has, in order, each offered while it has anything to show. */
 export const MODS_TABLE_VIEWS: IBuiltInModsTableView[] = [
@@ -138,7 +223,7 @@ export const MODS_TABLE_VIEWS: IBuiltInModsTableView[] = [
       grouping: "collection",
       columns: ["version", "collection", "installTime"],
     },
-    isAvailable: (mods) => Object.values(mods).some((mod) => mod.type === COLLECTION_TYPE),
+    isAvailable: hasCollections,
   },
 ];
 
@@ -154,12 +239,15 @@ export const displayName = (mod: IMod): string => modName(mod) ?? mod.id;
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-const toRows = (mods: IModWithState[]): IModRow[] =>
-  mods.map((mod) => ({ mod, name: displayName(mod) })).sort(byName);
+const toRows = (mods: IModWithState[], rowFor: ModRowFor): IModRow[] =>
+  mods.map(rowFor).sort(byName);
 
 // Every view's rows; a collection heads its group instead, so it's never one.
-const installedMods = (mods: { [id: string]: IModWithState }) =>
-  toRows(Object.values(mods).filter((mod) => mod.type !== COLLECTION_TYPE));
+const installedMods = (mods: { [id: string]: IModWithState }, rowFor: ModRowFor) =>
+  toRows(
+    Object.values(mods).filter((mod) => mod.type !== COLLECTION_TYPE),
+    rowFor,
+  );
 
 // Pushes rather than copies, so a large group costs one pass, not a copy per row.
 const addRow = (groups: Map<string, IModRow[]>, key: string, row: IModRow) => {
@@ -177,6 +265,9 @@ const addRow = (groups: Map<string, IModRow[]>, key: string, row: IModRow) => {
 const ungroupedFirst = (id: string, label: string, rows: IModRow[]): IModGroup[] =>
   rows.length > 0 ? [{ id, label, rows }] : [];
 
+/** The id of the Collection grouping's group of mods in no collection. */
+export const NO_COLLECTION_GROUP = "no-collection";
+
 /**
  * The mods from no collection, then the mods grouped by the collections they came from.
  * Without a collection there's nothing to group by, so that's undefined.
@@ -185,11 +276,12 @@ const groupByCollection = (
   mods: { [id: string]: IModWithState },
   t: TFunction,
   memberships: { [modId: string]: IMod[] },
+  rowFor: ModRowFor,
 ): IModGroup[] | undefined => {
   const byCollection = new Map<string, IModRow[]>();
   const ungrouped: IModRow[] = [];
 
-  installedMods(mods).forEach((row) => {
+  installedMods(mods, rowFor).forEach((row) => {
     const members = memberships[row.mod.id] ?? [];
 
     if (members.length === 0) {
@@ -218,7 +310,7 @@ const groupByCollection = (
   }
 
   return [
-    ...ungroupedFirst("no-collection", t("modsTable::groups::noCollection"), ungrouped),
+    ...ungroupedFirst(NO_COLLECTION_GROUP, t("modsTable::groups::noCollection"), ungrouped),
     ...collectionGroups,
   ];
 };
@@ -243,11 +335,15 @@ const authorAvatar = (author: string, rows: IModRow[]): string | undefined => {
 };
 
 /** The mods with no author, then the mods grouped by author, by name. */
-const groupByAuthor = (mods: { [id: string]: IModWithState }, t: TFunction): IModGroup[] => {
+const groupByAuthor = (
+  mods: { [id: string]: IModWithState },
+  t: TFunction,
+  rowFor: ModRowFor,
+): IModGroup[] => {
   const byAuthor = new Map<string, IModRow[]>();
   const unknown: IModRow[] = [];
 
-  installedMods(mods).forEach((row) => {
+  installedMods(mods, rowFor).forEach((row) => {
     const author = row.mod.attributes?.author?.trim();
 
     if (!author) {
@@ -276,25 +372,29 @@ const groupByAuthor = (mods: { [id: string]: IModWithState }, t: TFunction): IMo
 
 /**
  * The mods with no value for the column first, then the mods by its values: those in its
- * `groupOrder` in that order, then the rest by name.
+ * `groupOrder` in that order, then the rest by name. A mod with several values is in each.
  */
 const groupByColumn = (
   mods: { [id: string]: IModWithState },
   column: IModsTableGroupingColumn,
   t: TFunction,
+  rowFor: ModRowFor,
 ): IModGroup[] => {
   const byValue = new Map<string, IModRow[]>();
   const none: IModRow[] = [];
 
-  installedMods(mods).forEach((row) => {
-    const value = column.groupBy(row).trim();
+  installedMods(mods, rowFor).forEach((row) => {
+    const values = ([] as string[])
+      .concat(column.groupBy(row))
+      .map((value) => value.trim())
+      .filter(Boolean);
 
-    if (!value) {
+    if (!values.length) {
       none.push(row);
       return;
     }
 
-    addRow(byValue, value, row);
+    new Set(values).forEach((value) => addRow(byValue, value, row));
   });
 
   const order = column.groupOrder ?? [];
@@ -320,7 +420,8 @@ const groupByColumn = (
 /**
  * The groups for a grouping, or undefined for a flat list of every mod. Collections and
  * authors have groups of their own, with pictures; any other column groups by its values.
- * Collections group by `memberships`, from collectionsByMod, worked out once by the caller.
+ * Collections group by `memberships`, from collectionsByMod, worked out once by the caller;
+ * `rowFor` builds each row, from the cache the table keeps.
  */
 export const groupMods = (
   mods: { [id: string]: IModWithState },
@@ -328,24 +429,28 @@ export const groupMods = (
   t: TFunction,
   memberships: { [modId: string]: IMod[] },
   column?: IModsTableGroupingColumn,
+  rowFor: ModRowFor = plainRow,
 ): IModGroup[] | undefined => {
   if (grouping === "collection") {
-    return groupByCollection(mods, t, memberships);
+    return groupByCollection(mods, t, memberships, rowFor);
   }
 
   if (grouping === "author") {
-    return groupByAuthor(mods, t);
+    return groupByAuthor(mods, t, rowFor);
   }
 
   if (column !== undefined && column.id === grouping) {
-    return groupByColumn(mods, column, t);
+    return groupByColumn(mods, column, t, rowFor);
   }
 
   return undefined;
 };
 
 /** Every mod but the collections, which head groups rather than list as rows, by name. */
-export const allModRows = (mods: { [id: string]: IModWithState }): IModRow[] => installedMods(mods);
+export const allModRows = (
+  mods: { [id: string]: IModWithState },
+  rowFor: ModRowFor = plainRow,
+): IModRow[] => installedMods(mods, rowFor);
 
 export interface ISharedMods {
   /** The group's mods other collections have too. */
@@ -373,4 +478,74 @@ export const sharedMods = (
   });
 
   return { rows, collections: Array.from(collections.values()).sort((a, b) => a.localeCompare(b)) };
+};
+
+/** A group's mods that other groups of the same grouping have too, and those groups. */
+export interface IModsInOtherGroups {
+  /** The group's mods that are in another group as well. */
+  rows: IModRow[];
+  /** The names of those other groups, by name. */
+  groups: string[];
+}
+
+/**
+ * The group's mods that are in other groups too, as a column with several values per mod puts
+ * them, and those groups: what disabling the group would also turn off there.
+ */
+export const modsInOtherGroups = (
+  group: IModGroup,
+  groups: readonly IModGroup[],
+): IModsInOtherGroups => {
+  const groupsByMod = new Map<string, IModGroup[]>();
+  groups
+    .filter((other) => other.id !== group.id)
+    .forEach((other) =>
+      other.rows.forEach(({ mod }) => {
+        const list = groupsByMod.get(mod.id);
+        if (list) {
+          list.push(other);
+          return;
+        }
+        groupsByMod.set(mod.id, [other]);
+      }),
+    );
+
+  const names = new Map<string, string>();
+  const rows = group.rows.filter(({ mod }) => {
+    const others = groupsByMod.get(mod.id) ?? [];
+    others.forEach((other) => names.set(other.id, other.label));
+    return !!others.length;
+  });
+
+  return { rows, groups: Array.from(names.values()).sort((a, b) => a.localeCompare(b)) };
+};
+
+/** The groups to filter, and what by. */
+export interface IFilterGroupsOptions {
+  /** The table's groups for the filtered mods; undefined for a flat list. */
+  groups: IModGroup[] | undefined;
+  /** What the table is grouped by. */
+  grouping: ModsTableGrouping;
+  /** The open view's filters. */
+  filters: IModsTableFilters;
+}
+
+/**
+ * The groups to show: while a filter narrows the mods, those it leaves rows in. Grouped by
+ * collection with collections ticked, only theirs, Not in a collection's being the no-collection
+ * group, as others list only the ticked collections' mods they share; a ticked collection's group
+ * stays with no rows, so one not yet installed still shows.
+ */
+export const filterGroups = ({ groups, grouping, filters }: IFilterGroupsOptions) => {
+  if (!groups || !isFilteringMods(filters)) {
+    return groups;
+  }
+
+  if (grouping === "collection" && !!filters.collection.length) {
+    return groups.filter((group) =>
+      filters.collection.includes(group.id === NO_COLLECTION_GROUP ? NO_COLLECTION : group.id),
+    );
+  }
+
+  return groups.filter((group) => !!group.rows.length);
 };

@@ -2,7 +2,7 @@ import { access, constants } from "fs";
 import { mkdir, stat as fsStat } from "fs/promises";
 import * as path from "path";
 
-import { getErrorMessageOrDefault } from "@vortex/shared";
+import { getErrorMessageOrDefault, VortexGameId } from "@vortex/shared";
 import { VortexError } from "@vortex/shared/errors";
 import Bluebird from "bluebird";
 import type I18next from "i18next";
@@ -1244,11 +1244,13 @@ function init(context: IExtensionContextExt) {
             const state = context.api.getState<IStateWithGamebryo>();
             const flushed: Promise<void> =
               pluginPersistor !== undefined
-                ? pluginPersistor.syncFromState(gameId, state.loadOrder ?? {}).catch((err) => {
-                    log("error", "failed to sync plugin state after collection install", {
-                      error: getErrorMessageOrDefault(err),
-                    });
-                  })
+                ? pluginPersistor
+                    .syncFromState(VortexGameId(gameId), state.loadOrder ?? {})
+                    .catch((err) => {
+                      log("error", "failed to sync plugin state after collection install", {
+                        error: getErrorMessageOrDefault(err),
+                      });
+                    })
                 : Promise.resolve();
             void flushed.then(() => onDidDeploy(context.api, profileId));
           },

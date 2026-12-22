@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Monster Hunter: World",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.3",
+  "description": "Support for Monster Hunter: World",
+  "contributes": {
+    "games": {
+      "monsterhunterworld": {
+        "name": "Monster Hunter: World",
+        "nexusGameId": 2531,
+        "gameUid": "a4e34a18-7035-5dd0-9877-60d0d4318d23"
+      }
+    }
+  }
+}

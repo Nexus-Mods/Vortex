@@ -134,7 +134,11 @@ export const QuickLauncher: React.FC<React.PropsWithChildren<unknown>> = () => {
       const foundDiscoveredTool = primaryToolId
         ? Object.values(discoveredTools).find((tool) => tool.id === primaryToolId)
         : undefined;
-      if (primaryToolId == undefined || (!foundGameSupportedTools && !foundDiscoveredTool)) {
+      if (
+        primaryToolId == undefined ||
+        (!foundGameSupportedTools && !foundDiscoveredTool) ||
+        foundDiscoveredTool?.hidden === true
+      ) {
         return new StarterInfo(game, gameDiscovery);
       } else {
         try {

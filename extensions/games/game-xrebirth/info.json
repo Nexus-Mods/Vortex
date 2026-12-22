@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: X Rebirth",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for X Rebirth",
+  "contributes": {
+    "games": {
+      "xrebirth": {
+        "name": "X Rebirth",
+        "nexusGameId": 154,
+        "gameUid": "be487f8b-1209-5816-8e80-4f131b61b93b"
+      }
+    }
+  }
+}

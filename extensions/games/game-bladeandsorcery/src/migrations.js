@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const semver = require("semver");
 
@@ -16,7 +16,7 @@ const { actions, fs, log, selectors, util } = require("@nexusmods/vortex-api");
 let _SHOULD_MIGRATE = true;
 function migrate010(api, oldVersion) {
   if (semver.gte(oldVersion, "0.1.0")) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   // If the user had not updated to 0.1.X yet, then his mods
@@ -26,7 +26,7 @@ function migrate010(api, oldVersion) {
 
 async function migrate0212(api, oldVersion) {
   if (semver.gte(oldVersion, "0.2.12")) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const state = api.getState();
@@ -34,7 +34,7 @@ async function migrate0212(api, oldVersion) {
   const mods = util.getSafe(state, ["persistent", "mods", GAME_ID], {});
   const modKeys = Object.keys(mods).filter((id) => mods[id].modType === "bas-legacy-modtype");
   if (discovery?.path === undefined || modKeys.length === 0) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   let gameVer;
@@ -47,7 +47,7 @@ async function migrate0212(api, oldVersion) {
     ? "bas-official-modtype"
     : "bas-legacy-modtype";
   if (modType !== "bas-official-modtype") {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   let batched = [actions.setDeploymentNecessary(GAME_ID, true)];
@@ -58,19 +58,19 @@ async function migrate0212(api, oldVersion) {
     batched.push(actions.setModType(GAME_ID, key, "bas-official-modtype"));
   }
   util.batchDispatch(api.store, batched);
-  return Promise.resolve();
+  return Bluebird.resolve();
 }
 
 function migrate020(api, oldVersion) {
   if (semver.gte(oldVersion, "0.2.0") || !_SHOULD_MIGRATE) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const state = api.getState();
   const mods = util.getSafe(state, ["persistent", "mods", GAME_ID], {});
   const modKeys = Object.keys(mods);
   if (modKeys.length === 0) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   const activatorId = util.getSafe(state, ["settings", "mods", "activator", GAME_ID], undefined);
@@ -84,7 +84,7 @@ function migrate020(api, oldVersion) {
   if (gameDiscovery?.path === undefined || activatorId === undefined) {
     // we can't migrate if this game is not discovered or has an no deployment method
     log("debug", "skipping blade and sorcery migration because no deployment set up for it");
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   // Holds mod ids of mods we failed to migrate.
@@ -105,20 +105,20 @@ function migrate020(api, oldVersion) {
         }
         return accum;
       }, []);
-      return Promise.resolve({ modTypes, deployedModTypes });
+      return Bluebird.resolve({ modTypes, deployedModTypes });
     })
     .then((res) =>
-      Promise.each(res.deployedModTypes, (modType) =>
+      Bluebird.each(res.deployedModTypes, (modType) =>
         api.emitAndAwait("purge-mods-in-path", GAME_ID, modType, res.modTypes[modType]),
       ),
     )
     .then(() => {
       const officialMods = modKeys.filter((key) => isOfficialModType(mods[key].type));
-      return Promise.each(officialMods, (mod) =>
+      return Bluebird.each(officialMods, (mod) =>
         migrateMod020(api, mods[mod]).catch((err) => {
           log("error", "failed to migrate BaS mod", err.message);
           failedToMigrate.push(mod);
-          return Promise.resolve();
+          return Bluebird.resolve();
         }),
       );
     })
@@ -178,7 +178,7 @@ function migrateMod020(api, mod) {
         //  mod's installationPath, then we assume that the mod is already installed
         //  correctly - which is possible if the user updates from a very old version
         //  of this extension.
-        return Promise.reject(
+        return Bluebird.reject(
           new util.ProcessCanceled(`Cannot migrate: ${path.basename(modPath)}`),
         );
       }
@@ -201,23 +201,23 @@ function migrateMod020(api, mod) {
           }));
         let newDirs = [];
         let newFiles = [];
-        return Promise.each(directories, (dir) =>
+        return Bluebird.each(directories, (dir) =>
           fs.ensureDirWritableAsync(dir.dest).tap(() => newDirs.push(dir.dest)),
         )
           .then(() =>
-            Promise.each(files, (file) =>
+            Bluebird.each(files, (file) =>
               fs.linkAsync(file.src, file.dest).tap(() => newFiles.push(file.dest)),
             ),
           )
           .catch((err) => {
             // migration failed, cleanup all newly created dirs and files
             const dirs = newDirs.sort((a, b) => b.length - a.length);
-            return Promise.each([...newFiles, ...dirs], (entry) =>
-              fs.removeAsync(entry).catch(() => Promise.resolve()),
-            ).then(() => Promise.reject(err));
+            return Bluebird.each([...newFiles, ...dirs], (entry) =>
+              fs.removeAsync(entry).catch(() => Bluebird.resolve()),
+            ).then(() => Bluebird.reject(err));
           })
-          .then(() => Promise.each(files, (file) => fs.removeAsync(file.src)))
-          .then(() => Promise.each(directories, (dir) => fs.removeAsync(dir.src)));
+          .then(() => Bluebird.each(files, (file) => fs.removeAsync(file.src)))
+          .then(() => Bluebird.each(directories, (dir) => fs.removeAsync(dir.src)));
       });
     });
 }

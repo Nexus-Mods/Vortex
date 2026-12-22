@@ -265,12 +265,12 @@ function applyInstaller4GBPatch(api: types.IExtensionApi) {
   };
 }
 
-function main(context: types.IExtensionContext): boolean {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration): boolean {
   context.requireExtension("Fallout New Vegas Sanity Checks", undefined, true);
 
   context.registerGame({
     id: GAME_ID,
-    name: "Fallout:\tNew Vegas",
+    name: declaration.games[GAME_ID].name,
     setup: (discovery) => prepareForModding(context.api, discovery) as any,
     shortName: "New Vegas",
     mergeMods: true,

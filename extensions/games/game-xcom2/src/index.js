@@ -90,10 +90,10 @@ function supportedTools(game) {
   ];
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: XCOM2_ID,
-    name: "XCOM 2",
+    name: declaration.games[XCOM2_ID].name,
     logo: "gameart-xcom2.jpg",
     mergeMods: true,
     queryPath: findGame,
@@ -124,7 +124,7 @@ function main(context) {
 
   context.registerGame({
     id: WOTC_ID,
-    name: "XCOM 2: War of the Chosen",
+    name: declaration.games[WOTC_ID].name,
     logo: "gameart-wotc.jpg",
     mergeMods: true,
     queryPath: findGame,

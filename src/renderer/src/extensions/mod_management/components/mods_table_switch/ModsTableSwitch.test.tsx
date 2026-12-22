@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { VortexModId } from "@vortex/shared";
+import { VortexGameId, VortexModId } from "@vortex/shared";
 import React from "react";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,12 +44,14 @@ vi.mock("../../hooks/use_mod_properties/useModProperties.hook", async (importOri
 
 import type { ITableRowAction } from "@/controls/Table";
 import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
-import { makeModsTableStore } from "@/test-utils/modsTableStore";
+import { makeMod } from "@/test-utils/builders";
+import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
 
-import { focusModsTableGroup } from "../../actions/session";
+import { addMod } from "../../actions/mods";
 import type * as ModProperties from "../../hooks/use_mod_properties/useModProperties.hook";
 import { useModProperties } from "../../hooks/use_mod_properties/useModProperties.hook";
 import type { IModWithState } from "../../types/IModProps";
+import { NO_COLLECTION } from "../../util/mods_table_filters/modsTableFilters";
 import { MODS_TABLE_FEEDBACK_URL } from "../mods_table_toolbar/ModsTableToolbar";
 import { ModsTableSwitch } from "./ModsTableSwitch";
 
@@ -143,6 +145,123 @@ describe("ModsTableSwitch", () => {
     expect(
       within(first).getByRole("checkbox", { name: "modsTable::rowActions::enabled" }),
     ).toHaveAttribute("aria-checked", "true");
+  });
+
+  // Some conditions scan every mod, so asking them for every mod on each change is quadratic.
+  it("asks a row action's condition only about the mods whose rows it draws", () => {
+    // jsdom has no layout: give the page's scroller a height, so only some rows are drawn.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === "page" ? 400 : 0;
+      },
+    );
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const mods = Object.fromEntries(
+      Array.from({ length: 200 }, (_, index) => [
+        `m${index}`,
+        mod(`m${index}`, `Mod ${index}`, true),
+      ]),
+    );
+    render(
+      <Provider store={makeModsTableStore()}>
+        <div data-testid="page" style={{ overflowY: "auto" }}>
+          <ModsTableSwitch
+            legacy={null}
+            mods={mods}
+            rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+            onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+          />
+        </div>
+      </Provider>,
+    );
+
+    const drawn = new Set(bodyRows(screen.getByRole("grid")).map((row) => row.dataset.testid));
+    vi.restoreAllMocks();
+    // A row's actions are asked about its one mod; the selection's about none.
+    const asked = condition.mock.calls
+      .filter(([ids]) => ids.length === 1)
+      .map(([[id]]) => `table-row-${id}`);
+    expect(drawn.size).toBeLessThan(200);
+    expect(asked.filter((id) => !drawn.has(id))).toEqual([]);
+  });
+
+  // Its conditions read the store, so a shown row's actions follow it, though its mod is the same.
+  it("asks a shown row's actions again once the store changes", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    await hoverRow(bodyRows(screen.getByRole("grid"))[0]);
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+
+    expect(before).toBeGreaterThan(0);
+    expect(asked()).toBeGreaterThan(before);
+  });
+
+  it("stops asking a row's actions once the pointer has left it", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    const row = bodyRows(screen.getByRole("grid"))[0];
+    await hoverRow(row);
+    await userEvent.unhover(row);
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+
+    expect(asked()).toBe(before);
+  });
+
+  it("asks a row's actions again once it's pointed at again", async () => {
+    const condition = vi.fn<(ids: string[]) => boolean>(() => true);
+    const store = makeModsTableStore({ mods: { a: mod("a", "Alpha", true) } });
+    render(
+      <Provider store={store}>
+        <ModsTableSwitch
+          legacy={null}
+          mods={{ a: mod("a", "Alpha", true) }}
+          rowActions={[{ title: "Reinstall", icon: "refresh", condition }]}
+          onSetModsEnabled={vi.fn<(modIds: string[], enabled: boolean) => void>()}
+        />
+      </Provider>,
+    );
+    const row = bodyRows(screen.getByRole("grid"))[0];
+    await hoverRow(row);
+    await userEvent.unhover(row);
+    act(() => {
+      store.dispatch(addMod(VortexGameId("other"), makeMod({ id: "z" })));
+    });
+    const asked = () => condition.mock.calls.filter(([ids]) => ids.length === 1).length;
+    const before = asked();
+
+    await hoverRow(row);
+
+    expect(asked()).toBeGreaterThan(before);
   });
 
   it("leaves a collection's own row out of the flat list", () => {
@@ -482,13 +601,85 @@ describe("ModsTableSwitch", () => {
     await showView("modsTable::views::collections");
 
     const rows = bodyRows(screen.getByRole("treegrid"));
-    expect(rows.map(cellText)).toEqual([
-      "modsTable::groups::noCollection1",
-      "Alpha",
-      "Xenon2",
-      "Beta",
-      "Gamma",
+    expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2", "1", "2", "2"]);
+    expect(rows[2]).toHaveTextContent("Xenon");
+    expect(rows.map((row) => row.dataset.testid)).toEqual([
+      undefined,
+      "table-row-a",
+      undefined,
+      "table-row-b",
+      "table-row-c",
     ]);
+  });
+
+  it("leaves out the groups a filter empties, as a search does", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b"]),
+        y: collection("y", "Yttrium", ["c"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: { collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: ["x"] } } } },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map(cellText)).toEqual(["Xenon1", "Beta"]);
+  });
+
+  it("shows only the ticked collections' groups, not others sharing their mods", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+        y: collection("y", "Yttrium", ["c"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: { collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: ["x"] } } } },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map(cellText)).toEqual(["Xenon2", "Beta", "Gamma"]);
+  });
+
+  it("shows the group of mods in no collection while Not in a collection is ticked", async () => {
+    renderSwitch(
+      {
+        a: mod("a", "Alpha", true),
+        b: mod("b", "Beta", false),
+        x: collection("x", "Xenon", ["b"]),
+      },
+      undefined,
+      {
+        views: {
+          selected: "collections",
+          changes: {
+            collections: { filters: { collection: { [MODS_TABLE_TEST_GAME]: [NO_COLLECTION] } } },
+          },
+          custom: [],
+        },
+      },
+    );
+
+    const rows = bodyRows(screen.getByRole("treegrid"));
+    expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2"]);
+    expect(rows[1]).toHaveAttribute("data-testid", "table-row-a");
   });
 
   it("shows a collection's switch as part on while only some of its mods are", async () => {
@@ -596,6 +787,80 @@ describe("ModsTableSwitch", () => {
       expect(onSetModsEnabled).toHaveBeenCalledWith(["a"], false);
     });
 
+    // The change never settles, so each switch keeps the state it was pressed to.
+    const renderUnsettled = (mods: { [id: string]: IModWithState }) =>
+      render(
+        <Provider store={makeModsTableStore()}>
+          <ModsTableSwitch
+            legacy={<div />}
+            mods={mods}
+            onSetModsEnabled={vi.fn(() => new Promise<void>(() => {}))}
+          />
+        </Provider>,
+      );
+
+    it("says what a mod's switch will do, and updates once it's pressed", async () => {
+      renderUnsettled({ a: mod("a", "Alpha", true) });
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      await hoverRow(row);
+      const modSwitch = within(row).getByRole("checkbox", {
+        name: "modsTable::rowActions::enabled",
+      });
+      await userEvent.hover(modSwitch);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableMod",
+      );
+
+      await userEvent.click(modSwitch);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("modsTable::rowActions::enableMod");
+    });
+
+    // Pointing at the row first swaps its resting switch for the toolbar's, under the pointer.
+    it("says what a mod's switch will do when pointed at before its row", async () => {
+      renderUnsettled({ a: mod("a", "Alpha", true) });
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      const name = { name: "modsTable::rowActions::enabled" };
+      await userEvent.hover(within(row).getByRole("checkbox", name));
+      fireEvent.mouseMove(within(row).getByRole("checkbox", name));
+
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableMod",
+      );
+    });
+
+    it("says what a group's switch will do, and updates once it's pressed", async () => {
+      renderUnsettled({
+        b: mod("b", "Beta", true),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+      });
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::disableGroup",
+      );
+
+      await userEvent.click(groupSwitch("Xenon"));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("modsTable::rowActions::enableGroup");
+    });
+
+    it("offers to enable all of a group whose mods are only part on", async () => {
+      renderSwitch({
+        b: mod("b", "Beta", false),
+        c: mod("c", "Gamma", true),
+        x: collection("x", "Xenon", ["b", "c"]),
+      });
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::enableGroup",
+      );
+    });
+
     it("installs a mod only downloaded from the button in its switch's place", async () => {
       renderSwitch({ a: mod("a", "Alpha", false, { state: "downloaded" }) }, [], {
         downloads: { a: { state: "finished" } },
@@ -626,6 +891,36 @@ describe("ModsTableSwitch", () => {
       await userEvent.hover(button.parentElement!);
 
       expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+    });
+
+    // Pressing Install closes its tooltip; the switch that replaces it once installed still opens.
+    it("says what a mod's switch will do once it's installed under the pointer", async () => {
+      const store = makeModsTableStore({
+        downloads: { a: { state: "finished" } },
+        mods: { a: {} },
+      });
+      const view = (mods: { [id: string]: IModWithState }) => (
+        <Provider store={store}>
+          <ModsTableSwitch legacy={<div />} mods={mods} onSetModsEnabled={vi.fn()} />
+        </Provider>
+      );
+      const { rerender } = render(view({ a: mod("a", "Alpha", false, { state: "downloaded" }) }));
+
+      const [row] = bodyRows(screen.getByRole("grid"));
+      await hoverRow(row);
+      // A bare press, as a mouse's: a click's focus would reopen the tooltip, which a mouse's doesn't.
+      fireEvent.pointerDown(
+        within(row).getByRole("button", { name: "modsTable::rowActions::installMod" }),
+      );
+
+      rerender(view({ a: mod("a", "Alpha", false, { state: "installed" }) }));
+      fireEvent.mouseMove(
+        within(row).getByRole("checkbox", { name: "modsTable::rowActions::enabled" }),
+      );
+
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "modsTable::rowActions::enableMod",
+      );
     });
 
     const installButton = (row: HTMLElement) =>
@@ -802,6 +1097,19 @@ describe("ModsTableSwitch", () => {
       expect(
         within(screen.getByRole("dialog")).getByText("modsTable::disableShared::shared"),
       ).toBeInTheDocument();
+    });
+
+    it("closes a group switch's tooltip once it asks about shared mods", async () => {
+      renderSwitch(sharedMods());
+      await showView("modsTable::views::collections");
+
+      await userEvent.hover(groupSwitch("Xenon"));
+      expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+
+      await userEvent.click(groupSwitch("Xenon"));
+
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     });
 
     it("keeps the shared mods on, if asked to", async () => {
@@ -1006,6 +1314,120 @@ describe("ModsTableSwitch", () => {
         const [row] = bodyRows(screen.getByRole("grid"));
         expect(row).toHaveClass("mod-modtype-dinput");
       });
+
+      describe("sorting and grouping", () => {
+        const DEPLOY_ORDER = {
+          id: "loadOrder",
+          name: "Deploy Order",
+          placement: "table",
+          isToggleable: true,
+          isDefaultVisible: true,
+          isSortable: true,
+          calc: (row: IModWithState) => row.attributes?.order,
+          edit: {},
+        };
+
+        const ORDERED = {
+          a: mod("a", "Alpha", true, { attributes: { name: "Alpha", order: 2 } }),
+          b: mod("b", "Beta", true),
+          c: mod("c", "Gamma", true, { attributes: { name: "Gamma", order: 1 } }),
+        };
+
+        const header = (name: string) =>
+          screen.getAllByRole("columnheader").find((cell) => cell.textContent === name)!;
+        const names = () => bodyRows(screen.getByRole("grid")).map(cellText);
+
+        it("sorts by it from its header, mods without a value last either way", async () => {
+          mocks.registeredColumns = [DEPLOY_ORDER];
+          renderSwitch(ORDERED);
+
+          await userEvent.click(within(header("Deploy Order")).getByRole("button"));
+          expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
+
+          await userEvent.click(within(header("Deploy Order")).getByRole("button"));
+          expect(names()).toEqual(["Alpha", "Gamma", "Beta"]);
+        });
+
+        it("sorts by name while its sorted column is hidden, keeping its sort for after", async () => {
+          mocks.registeredColumns = [DEPLOY_ORDER];
+          renderSwitch(ORDERED);
+          const toggle = async () => {
+            await userEvent.click(
+              screen.getByRole("button", { name: "modsTable::toolbar::viewOptions" }),
+            );
+            const toggles = screen.getByRole("group", {
+              name: "modsTable::displayOptions::toggleColumns",
+            });
+            await userEvent.click(within(toggles).getByRole("button", { name: "Deploy Order" }));
+            await userEvent.keyboard("{Escape}");
+          };
+
+          await userEvent.click(within(header("Deploy Order")).getByRole("button"));
+          await toggle();
+
+          expect(screen.getAllByRole("columnheader")[0]).toHaveAttribute("aria-sort", "ascending");
+          expect(names()).toEqual(["Alpha", "Beta", "Gamma"]);
+
+          await toggle();
+
+          expect(header("Deploy Order")).toHaveAttribute("aria-sort", "ascending");
+          expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
+        });
+
+        const CONTENT = {
+          id: "content",
+          name: "Content",
+          placement: "table",
+          isToggleable: true,
+          isGroupable: true,
+          calc: (row: IModWithState) => row.attributes?.content,
+          edit: {},
+        };
+
+        // Alpha is in Meshes and Textures, Beta only in Textures.
+        const BY_CONTENT = {
+          a: mod("a", "Alpha", true, {
+            attributes: { name: "Alpha", content: ["Meshes", "Textures"] },
+          }),
+          b: mod("b", "Beta", true, { attributes: { name: "Beta", content: ["Textures"] } }),
+        };
+
+        it("groups by it, a mod with several values in each of their groups", async () => {
+          mocks.registeredColumns = [CONTENT];
+          renderSwitch(BY_CONTENT);
+
+          await groupBy("Content");
+
+          expect(bodyRows(screen.getByRole("treegrid")).map(cellText)).toEqual([
+            "Meshes1",
+            "Alpha",
+            "Textures2",
+            "Alpha",
+            "Beta",
+          ]);
+        });
+
+        it("asks before a group's switch disables mods its other groups have, keeping them if asked", async () => {
+          mocks.registeredColumns = [CONTENT];
+          const onSetModsEnabled = renderSwitch(BY_CONTENT);
+          await groupBy("Content");
+
+          await userEvent.click(
+            within(
+              screen
+                .getByRole("button", { name: "Textures" })
+                .closest('[role="row"]') as HTMLElement,
+            ).getByRole("checkbox"),
+          );
+
+          expect(onSetModsEnabled).not.toHaveBeenCalled();
+          await userEvent.click(
+            screen.getByRole("button", { name: "modsTable::disableShared::keepShared" }),
+          );
+
+          expect(onSetModsEnabled).toHaveBeenCalledWith(["b"], false);
+        });
+      });
     });
 
     it("adds a column chosen from the display options", async () => {
@@ -1044,6 +1466,23 @@ describe("ModsTableSwitch", () => {
       expect(nameHeader()).toHaveAttribute("aria-sort", "descending");
     });
 
+    it("lets Name and Version shrink only as far as their content needs, others to 60px", () => {
+      renderSwitch({ a: mod("a", "Alpha", true) });
+      const handleOf = (columnId: string) => {
+        const header = screen
+          .getAllByRole("columnheader")
+          .find((candidate) => candidate.dataset.columnId === columnId);
+        if (!header) {
+          throw new Error(`no ${columnId} header`);
+        }
+        return within(header).getByRole("separator");
+      };
+
+      expect(handleOf("name")).toHaveAttribute("aria-valuemin", "280");
+      expect(handleOf("version")).toHaveAttribute("aria-valuemin", "110");
+      expect(handleOf("installTime")).toHaveAttribute("aria-valuemin", "60");
+    });
+
     describe("group by", () => {
       const CATEGORISED = {
         a: mod("a", "Alpha", true, { attributes: { name: "Alpha", author: "Ada" } }),
@@ -1079,7 +1518,12 @@ describe("ModsTableSwitch", () => {
         await groupBy("modsTable::columns::category");
 
         const rows = bodyRows(screen.getByRole("treegrid"));
-        expect(rows.map(cellText)).toEqual(["modsTable::groups::noCategory2", "Alpha", "Beta"]);
+        expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2", "2"]);
+        expect(rows.map((row) => row.dataset.testid)).toEqual([
+          undefined,
+          "table-row-a",
+          "table-row-b",
+        ]);
         expect(pressedViews()).toEqual(["true", "false", "false"]);
       });
 
@@ -1159,17 +1603,21 @@ describe("ModsTableSwitch", () => {
         expect(picker()).toBeEnabled();
       });
 
-      it("shows what a view groups by", async () => {
+      it("shows what a view groups by, as the picker names that column", async () => {
         renderSwitch(CATEGORISED);
+        const viewOptions = () =>
+          screen.getByRole("button", { name: "modsTable::toolbar::viewOptions" });
+        const picker = () =>
+          screen.getByRole("button", { name: /modsTable::displayOptions::groupBy/ });
+
+        await groupBy("modsTable::columns::category");
+        const category = picker().textContent;
+        await userEvent.click(viewOptions());
 
         await showView("modsTable::views::categories");
-        await userEvent.click(
-          screen.getByRole("button", { name: "modsTable::toolbar::viewOptions" }),
-        );
+        await userEvent.click(viewOptions());
 
-        expect(
-          screen.getByRole("button", { name: /modsTable::displayOptions::groupBy/ }),
-        ).toHaveTextContent("modsTable::columns::category");
+        expect(picker().textContent).toBe(category);
       });
 
       it("doesn't show the edited bar for a change of grouping", async () => {
@@ -1356,7 +1804,7 @@ describe("ModsTableSwitch", () => {
       expect(screen.queryByRole("region")).toBeNull();
     });
 
-    it("shows a mod a saved filter hides when asked to, leaving the filter saved", async () => {
+    it("shows a mod a saved filter hides when asked to with no view selected, until one is picked", async () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", false) }, undefined, {
         ...filteredView("custom-1"),
         focusedModId: VortexModId("a"),
@@ -1364,8 +1812,9 @@ describe("ModsTableSwitch", () => {
 
       expect(shownIds()).toEqual(["a", "b"]);
       expect(screen.queryByTestId("filter-chip-status")).toBeNull();
+      expect(pressedViews()).not.toContain("true");
+      expect(screen.queryByTestId("edited-view-reset")).toBeNull();
 
-      await userEvent.click(viewButtons()[0]);
       await lastView();
 
       expect(shownIds()).toEqual(["b"]);
@@ -2012,14 +2461,26 @@ describe("ModsTableSwitch", () => {
       expect(propertiesOpened()).toEqual([opened("double_click")]);
     });
 
-    it("doesn't report a double-click while Properties is open", async () => {
+    it("closes on a second double-click, reporting only the open", async () => {
       renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) });
-      await userEvent.dblClick(rowAt(BETA));
       mocks.emit.mockClear();
 
-      await userEvent.dblClick(rowAt(ALPHA));
+      await userEvent.dblClick(rowAt(BETA));
+      await userEvent.dblClick(rowAt(BETA));
+      slideShut();
 
-      expect(propertiesOpened()).toHaveLength(0);
+      expect(panel()).toBeNull();
+      expect(propertiesOpened()).toEqual([opened("double_click")]);
+    });
+
+    it("closes on a double-click on another mod, like the classic table", async () => {
+      renderSwitch({ a: mod("a", "Alpha", true), b: mod("b", "Beta", true) });
+      await userEvent.dblClick(rowAt(BETA));
+
+      await userEvent.dblClick(rowAt(ALPHA));
+      slideShut();
+
+      expect(panel()).toBeNull();
       expect(rowAt(ALPHA)).toHaveAttribute("aria-selected", "true");
     });
 
@@ -2538,85 +2999,6 @@ describe("ModsTableSwitch", () => {
         }),
       );
       expect(menuItems()).toEqual(["Collapse", "Collapse all", "Select all in group"]);
-    });
-
-    describe("asked to show it", () => {
-      beforeEach(() => {
-        Element.prototype.scrollIntoView = vi.fn();
-      });
-
-      afterEach(() => {
-        delete (Element.prototype as Partial<Element>).scrollIntoView;
-      });
-
-      const renderAsked = () => {
-        const store = makeModsTableStore({
-          views: { selected: "collections", changes: {}, custom: [] },
-          focusedGroupId: "x",
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-        return store;
-      };
-
-      it("opens its group and drops the request", async () => {
-        const store = renderAsked();
-
-        expect(screen.getByRole("button", { name: "Xenon" })).toHaveAttribute(
-          "aria-expanded",
-          "true",
-        );
-        await waitFor(() => expect(store.getState().session.mods.focusedGroupId).toBeUndefined());
-      });
-
-      it("drops a request no group answers, leaving the table as it was", async () => {
-        const store = makeModsTableStore({
-          views: { selected: "all", changes: {}, custom: [] },
-          focusedGroupId: "x",
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-
-        await waitFor(() => expect(store.getState().session.mods.focusedGroupId).toBeUndefined());
-        expect(screen.queryByRole("button", { name: "Xenon" })).toBeNull();
-      });
-
-      it("lets the user search once the request is honoured", async () => {
-        renderAsked();
-        await userEvent.click(screen.getByRole("button", { name: "modsTable::toolbar::search" }));
-        await userEvent.keyboard("Alpha");
-
-        expect(screen.getByRole("textbox", { name: "modsTable::toolbar::search" })).toHaveValue(
-          "Alpha",
-        );
-      });
-
-      it("clears a search that would hide it", async () => {
-        const store = makeModsTableStore({
-          views: { selected: "collections", changes: {}, custom: [] },
-        });
-        render(
-          <Provider store={store}>
-            <ModsTableSwitch legacy={<div />} mods={withCollection()} onSetModsEnabled={vi.fn()} />
-          </Provider>,
-        );
-        await userEvent.click(screen.getByRole("button", { name: "modsTable::toolbar::search" }));
-        await userEvent.keyboard("Alpha");
-        expect(screen.queryByRole("button", { name: "Xenon" })).toBeNull();
-
-        act(() => {
-          store.dispatch(focusModsTableGroup("x"));
-        });
-
-        expect(await screen.findByRole("button", { name: "Xenon" })).toBeInTheDocument();
-        expect(screen.getByRole("textbox", { name: "modsTable::toolbar::search" })).toHaveValue("");
-      });
     });
   });
 

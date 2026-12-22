@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Neverwinter Nights 2",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for Neverwinter Nights 2",
+  "contributes": {
+    "games": {
+      "neverwinter2": {
+        "name": "Neverwinter Nights 2",
+        "nexusGameId": 181,
+        "gameUid": "63ef53de-2e25-534a-9ec6-7fd164a7667d"
+      }
+    }
+  }
+}

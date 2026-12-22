@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Fallout 3",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.4",
+  "description": "Support for Fallout 3",
+  "contributes": {
+    "games": {
+      "fallout3": {
+        "name": "Fallout 3",
+        "nexusGameId": 120,
+        "gameUid": "afa8cb9e-ab10-5252-bcb6-6a3ad78069e2"
+      }
+    }
+  }
+}
