@@ -30,6 +30,7 @@ import {
   getErrorMessageOrDefault,
   parseError,
   unknownToError,
+  type VortexGameId,
 } from "@vortex/shared";
 import { AlreadyDownloaded } from "@vortex/shared/errors";
 import Bluebird from "bluebird";
@@ -40,6 +41,7 @@ import { resolveCategoryName } from "@/extensions/category_management";
 import { SITE_ID } from "@/extensions/gamemode_management/constants";
 import type { IGameStoredExt } from "@/extensions/gamemode_management/types/IGameStored";
 import { setUpdatingMods } from "@/extensions/mod_management/actions/session";
+import { modDownloadGame } from "@/extensions/mod_management/util/mod_download_game/modDownloadGame";
 import type { IModListItem } from "@/extensions/news_dashlet/types";
 import { log } from "@/logging";
 import type { IExtensionApi, StateChangeCallback } from "@/types/IExtensionContext";
@@ -434,7 +436,7 @@ function downloadFile(
 }
 
 export function onModsUpdate(api: IExtensionApi, nexus: Nexus) {
-  return async (gameId: string, modIds: string[]) => {
+  return async (gameId: VortexGameId, modIds: string[]) => {
     api.sendNotification({
       type: "activity",
       message: "Updating mods",
@@ -469,7 +471,7 @@ export function onModsUpdate(api: IExtensionApi, nexus: Nexus) {
         continue;
       }
       const numericModId = mod.attributes?.modId;
-      const downloadGame = mod.attributes?.downloadGame ?? gameId;
+      const downloadGame = modDownloadGame(mod, gameId);
       onModUpdate(api, nexus)(downloadGame, numericModId, newestFileId, "nexus");
     }
 

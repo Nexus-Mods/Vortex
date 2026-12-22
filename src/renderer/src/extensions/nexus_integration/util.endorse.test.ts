@@ -6,7 +6,7 @@ import { makeGameStored, makeMod, makeProfile } from "@/test-utils/builders";
 import { type IHarnessFixtures, test } from "@/test-utils/harnessTest";
 import type { IApiHarness } from "@/test-utils/harnessTypes";
 
-import { endorseThing } from "./util";
+import { endorseThing, refreshEndorsements } from "./util";
 import { endorseCollection, endorseMod } from "./util/endorseMod";
 
 vi.mock("./util/endorseMod", () => ({ endorseMod: vi.fn(), endorseCollection: vi.fn() }));
@@ -74,6 +74,47 @@ describe("endorseThing", () => {
     expect(endorseCollection).toHaveBeenCalledWith(nexus, "skyrimspecialedition", 7, "Undecided");
   });
 
+  test("asks about the first game of a mod's legacy array download game", ({ makeApi }) => {
+    vi.mocked(endorseMod).mockReturnValue(new PromiseBB(() => undefined));
+    const harness = setup(makeApi, {
+      modId: 42,
+      version: "1.0",
+      endorsed: "Undecided",
+      downloadGame: ["skyrimse"],
+    });
+
+    endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Undecided");
+
+    expect(endorseMod).toHaveBeenCalledWith(nexus, "skyrimspecialedition", 42, "1.0", "Undecided");
+  });
+
+  test("asks about the first game of a collection's legacy array download game", ({ makeApi }) => {
+    vi.mocked(endorseCollection).mockReturnValue(new PromiseBB(() => undefined));
+    const harness = setup(makeApi, {
+      collectionId: 7,
+      endorsed: "Undecided",
+      downloadGame: ["skyrimse"],
+    });
+
+    endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Undecided");
+
+    expect(endorseCollection).toHaveBeenCalledWith(nexus, "skyrimspecialedition", 7, "Undecided");
+  });
+
+  test("asks about the managed game for a mod with an empty download game", ({ makeApi }) => {
+    vi.mocked(endorseMod).mockReturnValue(new PromiseBB(() => undefined));
+    const harness = setup(makeApi, {
+      modId: 42,
+      version: "1.0",
+      endorsed: "Undecided",
+      downloadGame: "",
+    });
+
+    endorseThing(harness.api, nexus, "skyrimvr", "mod-1", "Undecided");
+
+    expect(endorseMod).toHaveBeenCalledWith(nexus, "skyrimvr", 42, "1.0", "Undecided");
+  });
+
   test("puts a mod's status from before the request back when it fails", async ({ makeApi }) => {
     vi.mocked(endorseMod).mockReturnValue(PromiseBB.reject(offline()));
     const harness = setup(makeApi, { modId: 42, version: "1.0", endorsed: "Endorsed" });
@@ -108,6 +149,24 @@ describe("endorseThing", () => {
     fail(offline());
 
     await vi.waitFor(() => expect(harness.errorNotifications).toHaveLength(1));
+    expect(endorsedOf(harness)).toBe("Endorsed");
+  });
+});
+
+describe("refreshEndorsements", () => {
+  test("keeps the endorsement of a mod with a legacy array download game", async ({ makeApi }) => {
+    const harness = setup(makeApi, {
+      modId: 42,
+      endorsed: "Endorsed",
+      downloadGame: ["skyrimse", "skyrimvr"],
+    });
+    const withEndorsement = {
+      getEndorsements: () =>
+        Promise.resolve([{ domain_name: "skyrimspecialedition", mod_id: 42, status: "Endorsed" }]),
+    } as unknown as Nexus;
+
+    await refreshEndorsements(harness.api.store, withEndorsement);
+
     expect(endorsedOf(harness)).toBe("Endorsed");
   });
 });

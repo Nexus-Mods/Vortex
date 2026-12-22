@@ -22,14 +22,12 @@ import {
   reportInstallFailure,
 } from "@/extensions/browse_nexus/util/install_nexus_file/installNexusFile";
 import { mainFilesOf } from "@/extensions/browse_nexus/util/main_files/mainFiles";
-import {
-  type ModInstallState,
-  modDownloadGame,
-} from "@/extensions/browse_nexus/util/mod_install_state/modInstallState";
+import type { ModInstallState } from "@/extensions/browse_nexus/util/mod_install_state/modInstallState";
 import {
   oneClickFileInstallsKey,
   oneClickInstallKey,
 } from "@/extensions/browse_nexus/util/one_click_install/oneClickInstall";
+import { modDownloadGame } from "@/extensions/mod_management/util/mod_download_game/modDownloadGame";
 import { showModOnModsPage } from "@/extensions/mod_management/util/show_mod_on_mods_page/showModOnModsPage";
 import { updateMod } from "@/extensions/mod_management/util/update_mod/updateMod";
 import type { ModMainFileVersion } from "@/extensions/nexus_integration/queries/mod/mod.query";
