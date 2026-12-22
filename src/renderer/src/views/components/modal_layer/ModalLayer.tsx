@@ -25,7 +25,6 @@ import { Html } from "@/ui/components/prose/html/Html";
 import { Markdown } from "@/ui/components/prose/markdown/Markdown";
 import { PlainText } from "@/ui/components/prose/plain_text/PlainText";
 import { TypographyLink } from "@/ui/components/typography/TypographyLink";
-import { joinClasses } from "@/ui/utils/joinClasses";
 import { canRenderWithModal } from "@/views/utils/can_render_with_modal/canRenderWithModal.util";
 import { translateMessageParts } from "@/views/utils/translate_message_parts/translateMessageParts.util";
 
@@ -73,15 +72,8 @@ const hasTable = (content: IDialogContent) =>
   /\[table\b/i.test(fillParameters(content.bbcode ?? "", content.parameters)) ||
   /<table\b/i.test(content.htmlText ?? "");
 
-// A long message, such as a log, gets the large modal so fewer of its lines wrap.
-const MAX_MESSAGE_LINES_IN_MEDIUM = 10;
-
-const showsLongMessage = (content: IDialogContent) =>
-  content.options?.hideMessage !== true &&
-  (content.message ?? "").trimEnd().split("\n").length > MAX_MESSAGE_LINES_IN_MEDIUM;
-
 const modalSize = (content: IDialogContent, needsRoom: boolean, textLength: number) => {
-  if (hasTable(content) || showsLongMessage(content)) {
+  if (hasTable(content)) {
     return "lg";
   }
 
@@ -175,8 +167,6 @@ export const ModalLayer = () => {
     });
 
   const text = content.text ? translateBody(content.text) : "";
-
-  const isMessageFilling = showsLongMessage(content);
 
   const translateMessage = (message: string) => translateMessageParts(message, translateBody);
 
@@ -301,14 +291,13 @@ export const ModalLayer = () => {
     sections.push({
       id: "message",
       node: (
-        <div className={joinClasses(["mt-3"], { "flex min-h-0 flex-col": isMessageFilling })}>
+        <div className="mt-3">
           <MessageBox
             copyLabel={t("Copy message")}
             hideLabel={t("Hide Details")}
             isCollapsible={content.options?.hideMessage === true}
             message={translateMessage(content.message)}
             onCopied={() => toast.success(t("Copied to clipboard"))}
-            shouldFill={isMessageFilling}
             shouldWrap={content.options?.wrap === true}
             showLabel={t("Show Details")}
           />
@@ -480,10 +469,7 @@ export const ModalLayer = () => {
     >
       <ModalPanel className="flex flex-col" showCloseButton={false} title={translateBody(title)}>
         <div
-          className={joinClasses(
-            ["-m-1 min-h-0 overflow-y-auto p-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0"],
-            { "flex flex-col": isMessageFilling },
-          )}
+          className="-m-1 min-h-0 overflow-y-auto p-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0"
           data-testid="dialog-body"
         >
           {orderedSections(sections, content.options?.order).map((section) => (

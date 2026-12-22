@@ -12,7 +12,6 @@ const renderBox = (props: Partial<React.ComponentProps<typeof MessageBox>> = {})
       hideLabel="Hide Details"
       isCollapsible={false}
       message={"first line\nsecond line"}
-      shouldFill={false}
       shouldWrap={false}
       showLabel="Show Details"
       {...props}
@@ -65,15 +64,6 @@ describe("MessageBox", () => {
 
     renderBox({ shouldWrap: false });
     expect(screen.getByTestId("dialog-message")).toHaveAttribute("wrap", "off");
-  });
-
-  it("fills the height its parent gives it only when asked to", () => {
-    const { container, unmount } = renderBox({ shouldFill: true });
-    expect(container.firstElementChild).toHaveClass("nxm-message-box-fill");
-    unmount();
-
-    const { container: capped } = renderBox({ shouldFill: false });
-    expect(capped.firstElementChild).not.toHaveClass("nxm-message-box-fill");
   });
 
   it("has no margin of its own, so its parent places it", () => {

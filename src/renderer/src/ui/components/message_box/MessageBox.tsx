@@ -3,7 +3,6 @@ import React, { useEffect, useState } from "react";
 import { Button } from "@/ui/components/button/Button";
 import { Icon } from "@/ui/components/icon/Icon";
 import { Tooltip } from "@/ui/components/tooltip/Tooltip";
-import { joinClasses } from "@/ui/utils/joinClasses";
 
 /** How long the copy button shows a tick after the message has been copied. */
 const COPIED_MS = 2000;
@@ -15,8 +14,6 @@ interface IMessageBoxProps {
   isCollapsible: boolean;
   /** Wraps long lines instead of scrolling sideways. */
   shouldWrap: boolean;
-  /** Fills the height its parent can give it, such as for a log, instead of stopping at a set height. */
-  shouldFill: boolean;
   /** The toggle's label while the box is open. */
   hideLabel: string;
   /** The toggle's label while the box is closed. */
@@ -39,7 +36,6 @@ export const MessageBox = ({
   isCollapsible,
   message,
   onCopied,
-  shouldFill,
   shouldWrap,
   showLabel,
 }: IMessageBoxProps) => {
@@ -64,7 +60,7 @@ export const MessageBox = ({
   };
 
   return (
-    <div className={joinClasses(["nxm-message-box"], { "nxm-message-box-fill": shouldFill })}>
+    <div className="nxm-message-box">
       {isCollapsible && (
         <button
           aria-expanded={isOpen}

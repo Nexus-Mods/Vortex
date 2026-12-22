@@ -13,11 +13,6 @@ const DETAILS =
   "    at readFile (fs.js:327:11)\n" +
   "    at installMod (installer.js:88:5)";
 
-const LOG = Array.from(
-  { length: 40 },
-  (_, line) => `[12:00:${String(line).padStart(2, "0")} INFO  SMAPI] Loaded mod ${line + 1}`,
-).join("\n");
-
 export const MessageBoxDemo = () => (
   <div className="space-y-8">
     <div className="rounded-sm bg-surface-mid p-4">
@@ -37,7 +32,6 @@ export const MessageBoxDemo = () => (
         hideLabel="Hide Details"
         isCollapsible={false}
         message={DETAILS}
-        shouldFill={false}
         shouldWrap={false}
         showLabel="Show Details"
       />
@@ -60,30 +54,6 @@ export const MessageBoxDemo = () => (
         hideLabel="Hide Details"
         isCollapsible
         message={DETAILS}
-        shouldFill={false}
-        shouldWrap
-        showLabel="Show Details"
-      />
-    </div>
-
-    <div className="rounded-sm bg-surface-mid p-4">
-      <Typography as="h3" typographyType="heading-sm">
-        Filling its parent
-      </Typography>
-
-      <Typography appearance="subdued">
-        A filling box, such as for a log, has no maximum height of its own. It takes the room its
-        flex parent leaves it and scrolls within it.
-      </Typography>
-    </div>
-
-    <div className="flex h-64 max-w-md flex-col">
-      <MessageBox
-        copyLabel="Copy message"
-        hideLabel="Hide Details"
-        isCollapsible={false}
-        message={LOG}
-        shouldFill
         shouldWrap
         showLabel="Show Details"
       />

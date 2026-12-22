@@ -39,9 +39,6 @@ const dialogWith = (id: string, content: IDialogContent): IDialog => ({
   actions: ["Cancel", "Delete"],
 });
 
-const linesOf = (count: number, line: (index: number) => string) =>
-  Array.from({ length: count }, (_, index) => line(index)).join("\n");
-
 // The prose that draws a dialog's bbcode or markdown, which has no test id of its own.
 const proseOf = (dialog: HTMLElement) => dialog.querySelector(".nxm-prose") as HTMLElement;
 
@@ -512,78 +509,6 @@ describe("ModalLayer", () => {
 
     it("uses the medium modal even when the text is short", async () => {
       renderLayer([dialogWith("one", { text: "Short.", message: "details" })]);
-
-      expect(screen.getByRole("dialog")).toHaveClass("nxm-modal-md");
-
-      await settleTransitions();
-    });
-
-    it("uses the large modal for a message longer than ten lines, such as a log", async () => {
-      const log = linesOf(11, (line) => `[INFO] line ${line}`);
-
-      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
-
-      expect(screen.getByRole("dialog")).toHaveClass("nxm-modal-lg");
-
-      await settleTransitions();
-    });
-
-    it("keeps the medium modal for a message of ten lines", async () => {
-      const log = linesOf(10, (line) => `[INFO] line ${line}`);
-
-      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
-
-      expect(screen.getByRole("dialog")).toHaveClass("nxm-modal-md");
-
-      await settleTransitions();
-    });
-
-    it("lets a message longer than ten lines fill the height of the modal", async () => {
-      const log = linesOf(11, (line) => `[INFO] line ${line}`);
-
-      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
-
-      expect(screen.getByTestId("dialog-body")).toHaveClass("flex", "flex-col");
-      expect(screen.getByTestId("dialog-message").closest(".nxm-message-box")).toHaveClass(
-        "nxm-message-box-fill",
-      );
-
-      await settleTransitions();
-    });
-
-    it("keeps a message of ten lines at the message box's own height", async () => {
-      const log = linesOf(10, (line) => `[INFO] line ${line}`);
-
-      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
-
-      expect(screen.getByTestId("dialog-body")).not.toHaveClass("flex");
-      expect(screen.getByTestId("dialog-message").closest(".nxm-message-box")).not.toHaveClass(
-        "nxm-message-box-fill",
-      );
-
-      await settleTransitions();
-    });
-
-    it("keeps the medium modal for a message of ten lines that ends in a line break", async () => {
-      const log = `${linesOf(10, (line) => `[INFO] line ${line}`)}\r\n`;
-
-      renderLayer([dialogWith("one", { text: "Your log:", message: log })]);
-
-      expect(screen.getByRole("dialog")).toHaveClass("nxm-modal-md");
-
-      await settleTransitions();
-    });
-
-    it("keeps the medium modal for a long message hidden behind details, such as a stack trace", async () => {
-      const stack = linesOf(11, (line) => `    at frame${line} (file.js:1:1)`);
-
-      renderLayer([
-        dialogWith("one", {
-          text: "Something went wrong",
-          message: stack,
-          options: { hideMessage: true },
-        }),
-      ]);
 
       expect(screen.getByRole("dialog")).toHaveClass("nxm-modal-md");
 
