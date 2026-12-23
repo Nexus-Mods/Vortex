@@ -82,6 +82,8 @@ describe("installing files that more than one instruction supplies", () => {
     makeInstallManager,
   }) => {
     const copies = [copy("base.esp", "mod.esp"), copy("override.esp", "mod.esp")];
-    expect(await install(makeInstallManager(), copies, true)).toEqual([["override.esp", "mod.esp"]]);
+    expect(await install(makeInstallManager(), copies, true)).toEqual([
+      ["override.esp", "mod.esp"],
+    ]);
   });
 });
