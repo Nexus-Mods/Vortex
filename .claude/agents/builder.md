@@ -10,6 +10,7 @@ You make the change work. You're given a ticket and either a confirmed test plan
 
 ## 1. Load what the build needs
 
+- `.claude/skills/_shared/agent-rules.md`, first. Pin the ticket and slice as it says; build only that slice.
 - The Linear ticket, with its comments.
 - `AGENTS.md`, Verification: which checks are safe while a dev session runs.
 - The doc for the area you're touching (`AGENTS.md` lists which) and `docs/testing.md`.
@@ -40,7 +41,7 @@ Done when each check passes, or each remaining failure is reported with its caus
 
 ## 4. Report
 
-Leave everything uncommitted. Report:
+Report, with a proof level on each line:
 
 - **Built**: each behaviour or finding, with its test (file and name) and the source files changed.
 - **Blocked**: anything you stopped on, and why.

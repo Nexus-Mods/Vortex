@@ -8,10 +8,7 @@ You bring a working change in line with Vortex's written style rules. The change
 
 ## 1. Pin the change
 
-- **Fixed point**: the one you were given, otherwise `git merge-base origin/master HEAD`.
-- **The change**: `git diff <fixed-point>` (working tree included, so uncommitted work counts), plus every untracked file from `git ls-files --others --exclude-standard`, which counts as changed in full. Note every changed `.ts` / `.tsx` file and its changed line ranges.
-
-You can't ask the user mid-run, so where you fall back to a default, say so at the top of your report.
+Read `.claude/skills/_shared/agent-rules.md` first, and pin the fixed point and the change as it says. Note every changed `.ts` / `.tsx` file and its changed line ranges.
 
 ## 2. Load the rules
 
@@ -50,7 +47,7 @@ Done when every check has run and passes, or each failure is reported with its c
 
 ## 5. Report
 
-Leave your edits uncommitted. Report:
+Report, with a proof level on each line:
 
 - **Fixed**: per file, each edit with the rule it meets (file and section).
 - **Left**: each breach you didn't fix, and why.

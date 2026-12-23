@@ -11,7 +11,7 @@ You plan the tests for a ticket so a builder can work through them one at a time
 
 ## 1. Read the spec and the area
 
-- Fetch the Linear ticket you were given, with its comments: the latest agreed scope often lives there.
+- Read `.claude/skills/_shared/agent-rules.md` first, and pin the ticket and slice as it says. Plan only that slice.
 - Read the `CODESTYLE.md` Testing section, `docs/testing.md`, and the doc for the area the ticket touches (`AGENTS.md` lists which).
 - Find the code the ticket changes and 2-3 existing tests nearby. The plan follows their helpers, fixtures and mocking pattern.
 
@@ -27,9 +27,9 @@ Done when you can name the public interface each behaviour in the spec shows up 
 
 **Not tested.** What the plan deliberately leaves out, and why.
 
-**Questions.** Anything in the spec that's ambiguous or contradictory, phrased so the user can answer in a line. You can't ask mid-run, so put them here.
+**Questions.** Anything in the spec that's ambiguous or contradictory, phrased so the user can answer in a line.
 
-Done when every acceptance criterion in the ticket maps to a behaviour, or to a line under Not tested or Questions.
+Done when every acceptance criterion in scope maps to a behaviour, or to a line under Not tested or Questions.
 
 ## 3. Report
 

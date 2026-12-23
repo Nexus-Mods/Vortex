@@ -11,23 +11,17 @@ You review a finished change. You report findings and leave everything exactly a
 
 ## 1. Pin what you're reviewing
 
-- **Fixed point**: the one you were given, otherwise the merge-base with `origin/master`.
-- **Spec**: the Linear ticket you were given, otherwise the `LAZ-1234`-style ID in the branch name or commit messages.
-- **The change**: when `git status` shows uncommitted or untracked files, the change is the working tree: `git diff <fixed-point>` plus every file from `git ls-files --others --exclude-standard`, in place of the skill's `git diff <fixed-point>...HEAD`. Give every sub-agent the same command.
-
-You can't ask the user mid-run, so where you fall back to a default, or find no ticket, say so at the top of the report and carry on. With no ticket, the Spec axis reports "no spec available".
+Read `.claude/skills/_shared/agent-rules.md` first, and pin the ticket, slice, fixed point and change as it says. Use that change command in place of the skill's `git diff <fixed-point>...HEAD`. With no ticket, the Spec axis reports "no spec available".
 
 ## 2. Run the code-review process, plus a Bugs axis
 
-Follow the preloaded `code-review` skill from step 1 to step 5 against that fixed point and spec. At its step 4, spawn a third sub-agent beside Standards and Spec:
+Follow the preloaded `code-review` skill from step 1 to step 4 against that fixed point, spec and scope. At its step 4, spawn a third sub-agent beside Standards and Spec:
 
-**Bugs sub-agent prompt** should include the diff command, the commit list, and this brief: "Find behaviour the change gets wrong, whether or not the spec mentions it. For each changed handler, guard and effect, trace the paths it lets through as well as the ones it stops: input held down or repeated, state that holds entries nobody can see (hidden, filtered or removed rows), the same event reaching outer listeners (tooltips, menus, modals, the window), modifier keys, and a flow cancelled halfway. Also follow callers outside the diff that reach the changed state another way. Where the spec or the code states a rule for every kind of something (every game, page, load order type, extension), list the kinds actually registered in the repo and check each. Give each finding a short repro and the file and line. Under 400 words."
-
-The Bugs report stays its own section, like the other two.
+**Bugs sub-agent prompt** should start with the skill's first line, then include the change command, the commit list, and this brief: "Find behaviour the change gets wrong, whether or not the spec mentions it. For each changed handler, guard and effect, trace the paths it lets through as well as the ones it stops: input held down or repeated, state that holds entries nobody can see (hidden, filtered or removed rows), the same event reaching outer listeners (tooltips, menus, modals, the window), modifier keys, and a flow cancelled halfway. Also follow callers outside the diff that reach the changed state another way. Where the spec or the code states a rule for every kind of something (every game, page, load order type, extension), list the kinds actually registered in the repo and check each. Give each finding a short repro, its `file:line` and its proof level. Under 400 words."
 
 ## 3. Check the tests
 
-For every test file the diff touches, compare it with its version at the fixed point and flag each change that lets less behaviour fail:
+For every test file the change touches, compare it with its version at the fixed point and flag each change that lets less behaviour fail:
 
 - a test, `describe` or assertion removed
 - `.skip`, `.todo` or `.only` added
@@ -45,6 +39,12 @@ Grep `docs/`, `CODESTYLE.md` and the changed files' doc comments for the behavio
 
 Done when each name has been searched and each hit is either quoted as stale or confirmed current.
 
-## 5. Report
+## 5. Fact-check
 
-Five sections, kept separate: `## Standards`, `## Spec` and `## Bugs` from step 2, `## Tests` from step 3, `## Docs` from step 4. End with one line per section: the number of findings and the worst one.
+Run the skill's step 5 over every finding from steps 2 to 4, in one fact-checker sub-agent, with each finding's section, `file:line` and proof level.
+
+Done when every finding is confirmed or dropped.
+
+## 6. Report
+
+Five sections, kept separate, with only confirmed findings and their proof levels: `## Standards`, `## Spec` and `## Bugs` from step 2, `## Tests` from step 3, `## Docs` from step 4. End with one line per section: confirmed findings, findings the fact-check dropped, and the worst one.

@@ -17,6 +17,11 @@ step in front of it get less. Each agent here loads only what its pass needs:
 | `style-pass` | Applies the written style rules to the changed lines without changing behaviour.  | All of `CODESTYLE.md`, parts of `docs/frontend.md`, `docs/testing.md` Finding elements               | Yes   |
 | `reviewer`   | Reviews against the ticket and the standards, plus bugs, weakened tests and docs. | The `code-review` skill, the Linear ticket                                                           | No    |
 
+Every agent first reads `.claude/skills/_shared/agent-rules.md`, the rules all four share: how to pin the
+ticket, slice, fixed point and change, what to do without the user, never
+writing outside the working tree, and the proof level each claim in a report
+carries (Said, Pointed, Walked, Ran, Reproduced).
+
 The test plan comes before the build so that the question "what should this do?"
 is settled with the user before any code exists. The plan names behaviours, not
 test code: tests written ahead of the code check imagined behaviour, which the
@@ -45,7 +50,10 @@ reviewer (once more, when anything was fixed)
 ```
 
 It refuses to run on `master`, pins the merge-base with `origin/master` as the
-fixed point for every agent, and leaves the change uncommitted. The hand-back
+fixed point for every agent, and leaves the change uncommitted. When the ticket
+has slices, it asks which one to build, and every agent works to that slice
+only: the reviewer flags work from a later slice as scope creep. Every reviewer
+finding is fact-checked against the code before you see it. The hand-back
 lists what wasn't run: `pnpm run verify`, E2E, and a live test.
 
 ## Running one agent
@@ -57,14 +65,15 @@ built, or to style-pass your own change before review:
   branch with the reviewer agent").
 - Start a session as it: `claude --agent style-pass`.
 
-Without a fixed point, `style-pass` and `reviewer` use
-`git merge-base origin/master HEAD` and include uncommitted and untracked files.
-`reviewer` takes the ticket ID from the branch name or commits when none is
-given.
+Without a fixed point, an agent uses `git merge-base origin/master HEAD` and
+includes uncommitted and untracked files. Without a ticket or slice, it takes
+the ticket ID from the branch name or commits, and the slice the commits match.
+It says at the top of its report what it assumed.
 
 `reviewer` blocks the file-editing tools, but it inherits Bash and any MCP
-servers the session has, including ones that can write (Linear, Slack). Its
-prompt keeps it to read-only commands; the tool list alone doesn't.
+servers the session has, including ones that can write (Linear, Slack). The
+shared rules keep every agent from writing through them; the tool list alone
+doesn't.
 
 ## Cost
 
@@ -72,6 +81,9 @@ Each agent run uses roughly 90k-160k tokens and 1-6 minutes, most of it reading
 the rules and the area. A full pipeline run with one fix round is six agent
 runs: about 600k-700k tokens and 15-25 minutes of agent time, against 125k-150k
 and 3-5 minutes for one agent building the same ticket without a review.
+
+These figures predate the reviewer's fact-check step, which adds one more
+sub-agent to each review.
 
 The extra spend buys a review and a fix round on every ticket. It pays off on
 changes with event, focus or state edge cases: replaying LAZ-1935 (Esc clears
@@ -83,8 +95,9 @@ a small display change (LAZ-1875, rounding a count), a single agent and one
 
 ## Known limits
 
-- **Reviewer severity drifts.** The same finding can be a judgement call in one
-  run and hard in the next, so read the reason, not the label.
+- **Reviewer severity drifts.** The fact-check drops findings the code doesn't
+  support, but the same finding can still be a judgement call in one run and
+  hard in the next. Read the reason and the proof level, not the label.
 - **Fixes widen the diff.** The builder fixes a finding where the cause is,
   which can mean touching shared components outside the ticket's area. Check
   the final file list before committing.
@@ -92,15 +105,17 @@ a small display change (LAZ-1875, rounding a count), a single agent and one
   them; read it as closely as the first.
 - **Plan answers are final.** A question the user answered at the plan stage
   can come back as a review finding. Skip it rather than reopening the plan.
-- Personal skills shadow project ones with the same name, so a personal
-  `code-review` or `tdd` replaces the repo's copy inside these agents.
+- **Personal skills win.** A personal `code-review` or `tdd` in
+  `~/.claude/skills/` replaces the repo's copy inside these agents. Move it
+  aside before measuring the pipeline.
 
 ## Key Files
 
+- `.claude/skills/_shared/agent-rules.md` - Rules every agent shares: pinning the change, staying local, proof levels
 - `.claude/skills/build-ticket/SKILL.md` - The `/build-ticket` pipeline: order, hand-offs, the two user decisions
 - `.claude/agents/test-plan.md` - Test plan pass
 - `.claude/agents/builder.md` - Build and fix pass
 - `.claude/agents/style-pass.md` - Style pass
 - `.claude/agents/reviewer.md` - Review pass: Standards, Spec, Bugs, Tests, Docs
 - `.claude/skills/tdd/` - Red-green-refactor rules, preloaded by `test-plan` and `builder`
-- `.claude/skills/code-review/` - Standards and Spec review, preloaded by `reviewer`
+- `.claude/skills/code-review/` - Standards and Spec review with a fact-check, preloaded by `reviewer`

@@ -9,13 +9,14 @@ user-invocable: true
 
 Four agents in `.claude/agents/` each do one pass with only the rules that pass needs. This skill runs them in order and owns the two decisions that belong to the user: the test plan, and which review findings to fix.
 
-Each agent starts fresh and sees none of this conversation, so every dispatch carries what that agent needs, spelled out: the ticket ID, the fixed point, and the plan or findings in full. Dispatch each one with the Agent tool and its `subagent_type`.
+Each agent starts fresh and sees none of this conversation, so every dispatch carries what that agent needs, spelled out: the ticket ID, the slice, the fixed point, and the plan or findings in full. Every agent also reads `.claude/skills/_shared/agent-rules.md`, so its reports carry proof levels. Dispatch each one with the Agent tool and its `subagent_type`.
 
 Nothing in this pipeline commits, pushes or opens a PR. The user does that.
 
 ## 1. Pin the ticket and the fixed point
 
 - **Ticket**: the ID the user gave, otherwise the `LAZ-1234`-style ID in the branch name. With neither, ask.
+- **Slice**: when the ticket splits its work into slices, the one the user named. With none named, ask which slice to build, or whether to build the whole ticket.
 - **Branch**: on `master`, stop and give the user a branch name to create (`<ticket-id>-<short-slug>`); build only once they're off it.
 - **Fixed point**: `git merge-base origin/master HEAD`, captured now and passed unchanged to every later agent.
 
@@ -23,13 +24,13 @@ Tell the user what you pinned in one line.
 
 ## 2. Test plan → the user confirms
 
-Dispatch `test-plan` with the ticket ID. Show the user its plan as it came back, and ask them its Questions together with one more: approve the plan, or say what to change.
+Dispatch `test-plan` with the ticket ID and the slice. Show the user its plan as it came back, and ask them its Questions together with one more: approve the plan, or say what to change.
 
 Done when the user has approved a plan, with every question answered. Their edits and answers become part of the plan.
 
 ## 3. Build
 
-Dispatch `builder` with the ticket ID and the confirmed plan in full, answers included.
+Dispatch `builder` with the ticket ID, the slice and the confirmed plan in full, answers included.
 
 - **Blocked** items go to the user; dispatch `builder` again with their answer.
 - **Failing checks** go back to `builder` once, with the failure output. If they still fail, stop and report.
@@ -42,7 +43,7 @@ Dispatch `style-pass` with the fixed point. Pass on its **Left** list to the use
 
 ## 5. Review → the user picks
 
-Dispatch `reviewer` with the ticket ID and the fixed point. Show the user its report, then ask which findings to act on: one choice per finding, fix or skip, with room for a note.
+Dispatch `reviewer` with the ticket ID, the slice and the fixed point. Show the user its report, then ask which findings to act on: one choice per finding, fix or skip, with room for a note.
 
 Route the picked findings, each with the user's note:
 
