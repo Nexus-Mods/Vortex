@@ -15,7 +15,6 @@
     "@types/react-redux": "catalog:",
     "@types/redux": "catalog:",
     "@types/which": "catalog:",
-    "bluebird": "catalog:",
     "copyfiles": "catalog:",
     "redux": "catalog:",
     "typescript": "catalog:",

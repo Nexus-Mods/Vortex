@@ -17,7 +17,6 @@
     "@types/react-dom": "catalog:",
     "@types/react-redux": "catalog:",
     "@types/react-router": "catalog:",
-    "bluebird": "catalog:",
     "copyfiles": "catalog:",
     "i18next": "catalog:",
     "immutability-helper": "catalog:",
