@@ -57,14 +57,14 @@ function NexusId(props: INexusIdProps) {
   }, []);
 
   const checkForUpdate = React.useCallback(() => {
-    checkModVersion(api.store, nexus(), fileGameId, mod).catch((err) => {
+    checkModVersion(api.store, nexus(), gameMode, mod).catch((err) => {
       if (err.statusCode === 403) {
-        return queryResetSource(api, fileGameId, mod);
+        return queryResetSource(api, gameMode, mod);
       } else {
         api.showErrorNotification("Query failed", err, { allowReport: false });
       }
     });
-  }, [fileGameId, mod]);
+  }, [gameMode, mod]);
 
   return (
     <NexusModIdDetail
@@ -139,13 +139,12 @@ function createEndorsedIcon(
     endorseFunc = undefined;
   }
 
-  const gameId = modDownloadGame(mod, activeGameId(store.getState()));
   if (endorsed !== undefined) {
     return (
       <EndorseModButton
         endorsedStatus={endorsed}
         t={t}
-        gameId={gameId}
+        gameId={activeGameId(store.getState())}
         modId={mod.id}
         restriction={restriction}
         onEndorseMod={endorseFunc}

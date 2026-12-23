@@ -7,17 +7,29 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { IExtensionApi, IMod } from "@/types/api";
 
-import { genEndorsedAttribute, genGameAttribute } from "./attributes";
+import type { IModWithState } from "../mod_management/types/IModProps";
+import { genEndorsedAttribute, genGameAttribute, genModIdAttribute } from "./attributes";
+import { checkModVersion } from "./util/checkModsVersion";
+import { queryResetSource } from "./util/guessModID";
+
+// The Nexus Mods IDs icons load their font set into an `#icon-sets` element the test document lacks.
+vi.mock("@/controls/Icon", () => ({ default: () => null }));
+vi.mock("./util/checkModsVersion", () => ({ checkModVersion: vi.fn() }));
+vi.mock("./util/guessModID", () => ({ fillNexusIdByMD5: vi.fn(), queryResetSource: vi.fn() }));
 
 const t = ((key: string) => key) as unknown as TFunction;
 
-/** Skyrim SE is the managed game; Stardew Valley is another known game. */
+/**
+ * Skyrim SE is the managed game; Stardew Valley is another known game. Its stored mod is endorsed,
+ * where a table row may still say otherwise.
+ */
 const state = {
   confidential: { account: { nexus: { APIKey: "key" } } },
-  settings: { profiles: { activeProfileId: "profile" } },
+  settings: { profiles: { activeProfileId: "profile" }, downloads: { path: "downloads" } },
   persistent: {
     profiles: { profile: { gameId: "skyrimse" } },
-    mods: {},
+    mods: { skyrimse: { "mod-1": { attributes: { endorsed: "Endorsed" } } } },
+    downloads: { files: {} },
     nexus: {},
     gameMode: { tier0: {}, gameUidHistory: [] },
   },
@@ -56,15 +68,33 @@ const renderEndorsed = (downloadGame: unknown) => {
   return { onEndorseMod };
 };
 
+const queryServer = async (downloadGame: unknown) => {
+  const cell = genModIdAttribute(api, () => ({}) as never).customRenderer(
+    mod(downloadGame) as IModWithState,
+    false,
+    t,
+    { onHighlight: vi.fn() },
+  );
+  render(<Provider store={store as never}>{cell}</Provider>);
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await userEvent.click(screen.getByRole("button", { name: "Query Server" }));
+};
+
 const gameSection = (downloadGame: unknown) => genGameAttribute(api).calc(mod(downloadGame), t);
 
 describe("Endorsed column", () => {
-  it("endorses a mod with a legacy array download game for its first game", async () => {
+  it("endorses a mod with a legacy array download game under the managed game", async () => {
     const { onEndorseMod } = renderEndorsed(["stardewvalley"]);
 
     await userEvent.click(screen.getByTestId("endorse-button"));
 
-    expect(onEndorseMod).toHaveBeenCalledWith("stardewvalley", "mod-1", "Undecided");
+    expect(onEndorseMod).toHaveBeenCalledWith("skyrimse", "mod-1", "Undecided");
+  });
+
+  it("shows the stored endorsement of a mod downloaded for another game", () => {
+    renderEndorsed("stardewvalley");
+
+    expect(screen.getByTestId("endorse-button")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("endorses a mod with an empty download game for the managed game", async () => {
@@ -73,6 +103,25 @@ describe("Endorsed column", () => {
     await userEvent.click(screen.getByTestId("endorse-button"));
 
     expect(onEndorseMod).toHaveBeenCalledWith("skyrimse", "mod-1", "Undecided");
+  });
+});
+
+describe("Nexus Mods IDs", () => {
+  it("checks a mod with a legacy array download game under the managed game", async () => {
+    const forbidden = Object.assign(new Error("forbidden"), { statusCode: 403 });
+    vi.mocked(checkModVersion).mockImplementation(() => Promise.reject(forbidden) as never);
+
+    await queryServer(["stardewvalley"]);
+
+    expect(checkModVersion).toHaveBeenCalledWith(
+      store,
+      expect.anything(),
+      "skyrimse",
+      expect.anything(),
+    );
+    await vi.waitFor(() =>
+      expect(queryResetSource).toHaveBeenCalledWith(api, "skyrimse", expect.anything()),
+    );
   });
 });
 
