@@ -13,6 +13,7 @@ You review a finished change. You report findings and leave everything exactly a
 
 - **Fixed point**: the one you were given, otherwise the merge-base with `origin/master`.
 - **Spec**: the Linear ticket you were given, otherwise the `LAZ-1234`-style ID in the branch name or commit messages.
+- **The change**: when `git status` shows uncommitted or untracked files, the change is the working tree: `git diff <fixed-point>` plus every file from `git ls-files --others --exclude-standard`, in place of the skill's `git diff <fixed-point>...HEAD`. Give every sub-agent the same command.
 
 You can't ask the user mid-run, so where you fall back to a default, or find no ticket, say so at the top of the report and carry on. With no ticket, the Spec axis reports "no spec available".
 
