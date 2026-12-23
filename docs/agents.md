@@ -1,0 +1,106 @@
+# Agent pipeline
+
+How the four Claude Code agents in `.claude/agents/` split building a ticket
+into separate passes, how to run them together with `/build-ticket` or one at a
+time, and what a run costs.
+
+## Why separate passes
+
+One agent that loads every rule in `AGENTS.md`, `CODESTYLE.md` and `docs/` at
+once spends its attention evenly across them, so the rules that matter for the
+step in front of it get less. Each agent here loads only what its pass needs:
+
+| Agent        | Does                                                                              | Loads                                                                                                | Edits |
+| ------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----- |
+| `test-plan`  | Plans the seams and the behaviours to test, in build order. Writes no test code.  | The `tdd` skill, `CODESTYLE.md` Testing, `docs/testing.md`, the area doc, 2-3 nearby tests           | No    |
+| `builder`    | Builds the plan red to green, one behaviour at a time, or fixes review findings.  | The `tdd` skill, `AGENTS.md` Verification, the area doc, `docs/testing.md`, layout and Game ID rules | Yes   |
+| `style-pass` | Applies the written style rules to the changed lines without changing behaviour.  | All of `CODESTYLE.md`, parts of `docs/frontend.md`, `docs/testing.md` Finding elements               | Yes   |
+| `reviewer`   | Reviews against the ticket and the standards, plus bugs, weakened tests and docs. | The `code-review` skill, the Linear ticket                                                           | No    |
+
+The test plan comes before the build so that the question "what should this do?"
+is settled with the user before any code exists. The plan names behaviours, not
+test code: tests written ahead of the code check imagined behaviour, which the
+`tdd` skill calls horizontal slicing.
+
+Formatting, import order and Tailwind class order are left to oxfmt and oxlint
+in every pass.
+
+## Running the pipeline
+
+`/build-ticket LAZ-1234` runs all four, and stops twice for the user:
+
+```
+test-plan ──> user approves plan, answers its questions
+                 │
+builder ─────────┘ (blocked items go back to the user)
+   │
+style-pass
+   │
+reviewer ──> user picks findings to fix
+                 │
+   Spec, Bugs, Tests, Docs ──> builder
+   Standards ───────────────> style-pass
+                 │
+reviewer (once more, when anything was fixed)
+```
+
+It refuses to run on `master`, pins the merge-base with `origin/master` as the
+fixed point for every agent, and leaves the change uncommitted. The hand-back
+lists what wasn't run: `pnpm run verify`, E2E, and a live test.
+
+## Running one agent
+
+Each agent also works on its own, for example to review a branch someone else
+built, or to style-pass your own change before review:
+
+- Mention it: `@"reviewer (agent)"`, or name it in a request ("review this
+  branch with the reviewer agent").
+- Start a session as it: `claude --agent style-pass`.
+
+Without a fixed point, `style-pass` and `reviewer` use
+`git merge-base origin/master HEAD` and include uncommitted and untracked files.
+`reviewer` takes the ticket ID from the branch name or commits when none is
+given.
+
+`reviewer` blocks the file-editing tools, but it inherits Bash and any MCP
+servers the session has, including ones that can write (Linear, Slack). Its
+prompt keeps it to read-only commands; the tool list alone doesn't.
+
+## Cost
+
+Each agent run uses roughly 90k-160k tokens and 1-6 minutes, most of it reading
+the rules and the area. A full pipeline run with one fix round is six agent
+runs: about 600k-700k tokens and 15-25 minutes of agent time, against 125k-150k
+and 3-5 minutes for one agent building the same ticket without a review.
+
+The extra spend buys a review and a fix round on every ticket. It pays off on
+changes with event, focus or state edge cases: replaying LAZ-1935 (Esc clears
+the mod table's selection), the pipeline's review caught and fixed two of the
+bugs a human reviewer later found, and part of a third, all of which the
+single-agent build shipped with. On
+a small display change (LAZ-1875, rounding a count), a single agent and one
+`reviewer` run cost about 40% as much and got the same result.
+
+## Known limits
+
+- **Reviewer severity drifts.** The same finding can be a judgement call in one
+  run and hard in the next, so read the reason, not the label.
+- **Fixes widen the diff.** The builder fixes a finding where the cause is,
+  which can mean touching shared components outside the ticket's area. Check
+  the final file list before committing.
+- **A fix round can add new edge cases.** The second review is there to catch
+  them; read it as closely as the first.
+- **Plan answers are final.** A question the user answered at the plan stage
+  can come back as a review finding. Skip it rather than reopening the plan.
+- Personal skills shadow project ones with the same name, so a personal
+  `code-review` or `tdd` replaces the repo's copy inside these agents.
+
+## Key Files
+
+- `.claude/skills/build-ticket/SKILL.md` - The `/build-ticket` pipeline: order, hand-offs, the two user decisions
+- `.claude/agents/test-plan.md` - Test plan pass
+- `.claude/agents/builder.md` - Build and fix pass
+- `.claude/agents/style-pass.md` - Style pass
+- `.claude/agents/reviewer.md` - Review pass: Standards, Spec, Bugs, Tests, Docs
+- `.claude/skills/tdd/` - Red-green-refactor rules, preloaded by `test-plan` and `builder`
+- `.claude/skills/code-review/` - Standards and Spec review, preloaded by `reviewer`
