@@ -125,6 +125,7 @@ import type { IProfile, IProfileMod } from "../extensions/profile_management/typ
 import { profilePath } from "../extensions/profile_management/util/manage";
 import type { IPCDownloadAdapter } from "../IPCDownloadAdapter";
 import trackingReducer from "../reducers/collectionInstallTracking";
+import { downloadsReducer } from "../reducers/downloads";
 import { addToTree, Decision, deriveReducer } from "../reducers/index";
 import ReduxWatcher from "../store/ReduxWatcher";
 import type {
@@ -1771,7 +1772,9 @@ export function makeDownloadAdapterHarness(
     ...opts.download,
   });
 
-  const base = makeApiHarness({ downloads: { [downloadId]: download } });
+  const base = makeApiHarness({ downloads: { [downloadId]: download } }, [
+    { path: ["persistent", "downloads"], reducer: downloadsReducer },
+  ]);
   base.setState((draft) => {
     // the collection harness only seeds session.collections; the adapter also reads knownGames
     // (session.gameMode.known), the automation setting, and the checkpoints slice

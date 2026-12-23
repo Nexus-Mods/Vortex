@@ -145,30 +145,92 @@ describe("runtime restore", () => {
     expect(h.start).toHaveBeenCalledWith(h.dest, expect.any(Number), h.downloadId);
   });
 
-  test("resumes normally when the checkpoint has completed ranges", async ({
+  test("resumes a download paused in this session and keeps its completion callback", async ({
+    makeDownloadAdapter,
+  }) => {
+    const h = makeDownloadAdapter();
+    const finished = vi.fn();
+    // With no checkpoint the first resume starts a fresh transfer under the seeded id.
+    h.events.emit("resume-download", h.downloadId, finished);
+    await h.started.promise;
+    h.getStates.mockResolvedValue({ [h.downloadId]: wireState("running", 25) });
+    await vi.advanceTimersByTimeAsync(200);
+
+    vi.mocked(window.api.downloader.pause).mockResolvedValue({
+      ...checkpoint([{ start: 0, end: 24 }]),
+      downloadId: h.downloadId,
+    });
+    await new Promise<void>((resolve) =>
+      h.events.emit("pause-download", h.downloadId, () => resolve()),
+    );
+    expect(h.getState().persistent.downloads.files[h.downloadId].state).toBe("paused");
+
+    const resumed = vi.fn();
+    h.events.emit("resume-download", h.downloadId, resumed);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.getState().persistent.downloads.files[h.downloadId]).toMatchObject({
+      state: "started",
+      received: 25,
+    });
+    expect(resumed).toHaveBeenCalledWith(null, h.downloadId);
+    expect(finished).not.toHaveBeenCalled();
+
+    h.getStates.mockResolvedValue({ [h.downloadId]: wireState("completed", 100) });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(finished).toHaveBeenCalledWith(null, h.downloadId);
+    expect(resumed).toHaveBeenCalledTimes(1);
+  });
+
+  test("polls a download resumed from a previous session's checkpoint", async ({
     makeDownloadAdapter,
   }) => {
     const h = makeDownloadAdapter({
-      download: { state: "paused" },
-      checkpoint: {
-        downloadId: "",
-        resource: "https://cdn.example/file.bin",
-        dest: "d",
-        completedRanges: [{ start: 0, end: 1023 }],
-        etag: "etag-1",
-      },
+      download: { state: "paused", received: 25 },
+      checkpoint: checkpoint([{ start: 0, end: 24 }]),
     });
+    h.adapter.hydrateFromState();
 
-    const resumed = new Promise<void>((resolve) => {
-      h.events.emit("resume-download", h.downloadId, () => resolve());
-    });
-    await resumed;
+    const resumed = vi.fn();
+    h.events.emit("resume-download", h.downloadId, resumed);
+    await vi.advanceTimersByTimeAsync(0);
 
-    // usable checkpoint -> resume, not restart
     expect(h.resume).toHaveBeenCalledWith(
-      expect.objectContaining({ completedRanges: [{ start: 0, end: 1023 }] }),
+      h.getState().persistent.downloads.checkpoints[h.downloadId],
     );
     expect(h.start).not.toHaveBeenCalled();
+    expect(h.getState().persistent.downloads.files[h.downloadId]).toMatchObject({
+      state: "started",
+      received: 25,
+    });
+
+    h.getStates.mockResolvedValue({ [h.downloadId]: wireState("running", 60) });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(h.getState().persistent.downloads.files[h.downloadId].received).toBe(60);
+
+    // The first speed sample excludes the 25 bytes already on disk.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.getState().persistent.downloads.speed).toBe(35);
+
+    h.getStates.mockResolvedValue({ [h.downloadId]: wireState("completed", 100) });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(h.getState().persistent.downloads.files[h.downloadId].state).toBe("finished");
+    expect(resumed).toHaveBeenCalledTimes(1);
+  });
+
+  test("leaves the download paused if main rejects the resume", async ({ makeDownloadAdapter }) => {
+    const h = makeDownloadAdapter({
+      download: { state: "paused", received: 25 },
+      checkpoint: checkpoint([{ start: 0, end: 24 }]),
+    });
+    const error = new Error("resume failed");
+    h.resume.mockRejectedValueOnce(error);
+    const callback = vi.fn();
+    h.events.emit("resume-download", h.downloadId, callback);
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(callback).toHaveBeenCalledWith(error);
+    expect(h.getState().persistent.downloads.files[h.downloadId].state).toBe("paused");
+    expect(h.getStates).not.toHaveBeenCalled();
   });
 
   test("reconstructs the nxm source url when the stored urls were wiped", async ({
