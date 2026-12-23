@@ -137,6 +137,28 @@ describe("useCollectionRevision", () => {
     expect(result.current.updating).toBe(false);
   });
 
+  it("updates a collection with a legacy array download game on its first game", async () => {
+    api.events.emit.mockImplementation((...args: unknown[]) => (args.at(-1) as () => void)());
+    const coll = collection({
+      version: "112",
+      newestVersion: "113",
+      downloadGame: ["skyrimse", "stardewvalley"],
+    });
+    const { result } = renderHook(() => useCollectionRevision(coll));
+
+    await act(() => result.current.update());
+
+    expect(api.events.emit).toHaveBeenCalledWith(
+      "collection-update",
+      "skyrimse",
+      coll.attributes.collectionSlug,
+      "113",
+      "nexus",
+      "coll",
+      expect.any(Function),
+    );
+  });
+
   it("leaves saying the update failed to the update, which does", async () => {
     const coll = collection({ version: "112", newestVersion: "113" });
     const { result } = renderHook(() => useCollectionRevision(coll));

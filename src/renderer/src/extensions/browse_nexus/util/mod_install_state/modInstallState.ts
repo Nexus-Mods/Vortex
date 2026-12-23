@@ -4,6 +4,7 @@ import { MOD_TYPE as COLLECTION_TYPE } from "@/extensions/collections/constants"
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
 import type { IMod } from "@/extensions/mod_management/types/IMod";
 import type { IModWithState } from "@/extensions/mod_management/types/IModProps";
+import { modDownloadGame } from "@/extensions/mod_management/util/mod_download_game/modDownloadGame";
 import { offersUpdate } from "@/extensions/mod_management/util/mod_has_update/modHasUpdate";
 import groupMods from "@/extensions/mod_management/util/modGrouping";
 import updateState, { type UpdateState } from "@/extensions/mod_management/util/modUpdateState";
@@ -92,16 +93,6 @@ export const downloadKey = (
   const domain = ids.gameId ? NexusGameDomain(ids.gameId) : game && domainOf(VortexGameId(game));
 
   return domain ? modKey(domain, Number(ids.modId)) : undefined;
-};
-
-/** The game a mod was downloaded for, a legacy array's first; the active game's where that's empty. */
-export const modDownloadGame = (mod: IMod, gameId: VortexGameId): VortexGameId => {
-  const stored: unknown = mod.attributes?.downloadGame;
-  const [downloadGame]: unknown[] = Array.isArray(stored) ? stored : [stored];
-
-  return typeof downloadGame === "string" && downloadGame !== ""
-    ? VortexGameId(downloadGame)
-    : gameId;
 };
 
 /**

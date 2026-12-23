@@ -29,7 +29,8 @@ export function nexusGameId(
     game &&
     game.details !== undefined &&
     "nexusPageId" in game.details &&
-    typeof game.details.nexusPageId === "string"
+    typeof game.details.nexusPageId === "string" &&
+    game.details.nexusPageId !== ""
   ) {
     return NexusGameDomain(game.details.nexusPageId);
   }

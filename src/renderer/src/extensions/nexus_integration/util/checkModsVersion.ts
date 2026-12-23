@@ -9,6 +9,7 @@ import type {
   NexusError,
 } from "@nexusmods/nexus-api";
 import type NexusT from "@nexusmods/nexus-api";
+import type { VortexGameId } from "@vortex/shared";
 import PromiseBB from "bluebird";
 import type { TFunction } from "i18next";
 import type * as Redux from "redux";
@@ -21,6 +22,7 @@ import { batchDispatch, truthy } from "../../../util/util";
 import { gameById } from "../../gamemode_management/selectors";
 import { setModAttribute } from "../../mod_management/actions/mods";
 import type { IMod } from "../../mod_management/types/IMod";
+import { modDownloadGame } from "../../mod_management/util/mod_download_game/modDownloadGame";
 import { setLastUpdateCheck } from "../actions/session";
 import { isRateLimited, notifyRateLimited } from "../rateLimit";
 import { nexusGameId } from "./convertGameId";
@@ -101,7 +103,7 @@ export function fetchRecentUpdates(
 export function checkModVersion(
   store: Redux.Store<any>,
   nexus: NexusT,
-  gameMode: string,
+  gameMode: VortexGameId,
   mod: IMod,
 ): PromiseBB<void> {
   const nexusModId: number = parseInt(getSafe(mod.attributes, ["modId"], undefined), 10);
@@ -110,7 +112,7 @@ export function checkModVersion(
     return PromiseBB.resolve();
   }
 
-  const gameId = getSafe(mod.attributes, ["downloadGame"], undefined) || gameMode;
+  const gameId = modDownloadGame(mod, gameMode);
   const game = gameById(store.getState(), gameId);
   const fallBackGameId = gameId === "site" ? "site" : gameId;
 
@@ -364,7 +366,7 @@ function errorFromNexus(err: NexusError): Error {
 export function retrieveModInfo(
   nexus: NexusT,
   api: IExtensionApi,
-  gameMode: string,
+  gameMode: VortexGameId,
   mod: IMod,
   t: TFunction,
 ): PromiseBB<void> {
@@ -373,7 +375,7 @@ export function retrieveModInfo(
   if (nexusModId === undefined || nexusModId.length === 0) {
     return PromiseBB.resolve();
   }
-  const gameId = getSafe(mod.attributes, ["downloadGame"], gameMode);
+  const gameId = modDownloadGame(mod, gameMode);
   const nexusIdNum = parseInt(nexusModId, 10);
   // if the endorsement state is unknown, request it
   return PromiseBB.resolve(
