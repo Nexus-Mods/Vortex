@@ -42,14 +42,17 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
     return set;
   }, [allProfiles]);
 
-  // Filter to only managed games (have a profile and are discovered)
+  // Filter to only managed games (have a profile and are discovered), sorted by
+  // name. knownGames follows extension load order, which has no meaning to users.
   const managedGames = useMemo(() => {
-    return knownGames.filter((game) => {
-      const discovery = discoveredGames[game.id];
-      return (
-        profileGameIds.has(game.id) && discovery?.path !== undefined && discovery?.hidden !== true
-      );
-    });
+    return knownGames
+      .filter((game) => {
+        const discovery = discoveredGames[game.id];
+        return (
+          profileGameIds.has(game.id) && discovery?.path !== undefined && discovery?.hidden !== true
+        );
+      })
+      .sort((lhs, rhs) => lhs.name.localeCompare(rhs.name));
   }, [knownGames, discoveredGames, profileGameIds]);
 
   return (
