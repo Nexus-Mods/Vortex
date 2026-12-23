@@ -95,12 +95,16 @@ async function updatePluginOrder(iniFilePath, plugins) {
 async function updatePluginTimestamps(dataPath, plugins) {
   const offset = 946684800;
   const oneDay = 24 * 60 * 60;
-  return Promise.mapSeries(plugins, (fileName, idx) => {
+  for (const [idx, fileName] of plugins.entries()) {
     const mtime = offset + oneDay * idx;
-    return fs
-      .utimesAsync(path.join(dataPath, fileName), mtime, mtime)
-      .catch((err) => (err.code === "ENOENT" ? Promise.resolve() : Promise.reject(err)));
-  });
+    try {
+      await fs.utimesAsync(path.join(dataPath, fileName), mtime, mtime);
+    } catch (err) {
+      if (err.code !== "ENOENT") {
+        throw err;
+      }
+    }
+  }
 }
 
 async function serializeLoadOrder(api, order) {
