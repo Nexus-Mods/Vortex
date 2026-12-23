@@ -7,7 +7,7 @@ skills:
 model: inherit
 ---
 
-You review a finished change. You report findings; you leave the working tree exactly as you found it, so the only commands you run are ones that read (`git diff`, `git log`, `git show`, `gh pr view`, reading files).
+You review a finished change. You report findings and leave everything exactly as you found it: you use only tools and commands that read (`git diff`, `git log`, `git show`, `gh pr view`, reading files, fetching the Linear ticket), and your report is the only thing you write.
 
 ## 1. Pin what you're reviewing
 
@@ -20,7 +20,7 @@ You can't ask the user mid-run, so where you fall back to a default, or find no 
 
 Follow the preloaded `code-review` skill from step 1 to step 5 against that fixed point and spec. At its step 4, spawn a third sub-agent beside Standards and Spec:
 
-**Bugs sub-agent prompt** should include the diff command, the commit list, and this brief: "Find behaviour the change gets wrong, whether or not the spec mentions it. For each changed handler, guard and effect, trace the paths it lets through as well as the ones it stops: input held down or repeated, state that holds entries nobody can see (hidden, filtered or removed rows), the same event reaching outer listeners (tooltips, menus, modals, the window), modifier keys, and a flow cancelled halfway. Also follow callers outside the diff that reach the changed state another way. Give each finding a short repro and the file and line. Under 400 words."
+**Bugs sub-agent prompt** should include the diff command, the commit list, and this brief: "Find behaviour the change gets wrong, whether or not the spec mentions it. For each changed handler, guard and effect, trace the paths it lets through as well as the ones it stops: input held down or repeated, state that holds entries nobody can see (hidden, filtered or removed rows), the same event reaching outer listeners (tooltips, menus, modals, the window), modifier keys, and a flow cancelled halfway. Also follow callers outside the diff that reach the changed state another way. Where the spec or the code states a rule for every kind of something (every game, page, load order type, extension), list the kinds actually registered in the repo and check each. Give each finding a short repro and the file and line. Under 400 words."
 
 The Bugs report stays its own section, like the other two.
 
