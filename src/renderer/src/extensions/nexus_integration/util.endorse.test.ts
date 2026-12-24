@@ -1,8 +1,9 @@
 import type Nexus from "@nexusmods/nexus-api";
+import { NexusError } from "@nexusmods/nexus-api";
 import PromiseBB from "bluebird";
 import { beforeEach, describe, expect, vi } from "vitest";
 
-import { makeGameStored, makeMod, makeProfile } from "@/test-utils/builders";
+import { collectMixpanelEvents, makeGameStored, makeMod, makeProfile } from "@/test-utils/builders";
 import { type IHarnessFixtures, test } from "@/test-utils/harnessTest";
 import type { IApiHarness } from "@/test-utils/harnessTypes";
 
@@ -133,6 +134,64 @@ describe("endorseThing", () => {
     endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Endorsed");
 
     await vi.waitFor(() => expect(endorsedOf(harness)).toBe("Endorsed"));
+  });
+
+  test("tells the user to wait, not that something broke, when they change an endorsement again too soon", async ({
+    makeApi,
+  }) => {
+    vi.mocked(endorseMod).mockReturnValue(
+      PromiseBB.reject(
+        new NexusError("CHANGED_TOO_RECENTLY", 403, "https://api/abstain", "CHANGED_TOO_RECENTLY"),
+      ),
+    );
+    const harness = setup(makeApi, { modId: 42, version: "1.0", endorsed: "Endorsed" });
+
+    endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Endorsed");
+
+    await vi.waitFor(() => expect(harness.notifications).toHaveLength(1));
+    expect(harness.notifications[0].type).toBe("info");
+    expect(endorsedOf(harness)).toBe("Endorsed");
+  });
+
+  test("reports an endorse Nexus Mods accepted to Mixpanel under the website's event name", async ({
+    makeApi,
+  }) => {
+    vi.mocked(endorseMod).mockReturnValue(PromiseBB.resolve("Endorsed"));
+    const harness = setup(makeApi, { modId: 42, version: "1.0", endorsed: "Undecided" });
+    const mixpanelEvents = collectMixpanelEvents(harness.api);
+
+    endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Undecided");
+
+    await vi.waitFor(() => expect(endorsedOf(harness)).toBe("Endorsed"));
+    expect(mixpanelEvents.map((event) => event.eventName)).toEqual(["mods_endorsement_given"]);
+  });
+
+  test("reports an abstain Nexus Mods accepted to Mixpanel as a removed endorsement", async ({
+    makeApi,
+  }) => {
+    vi.mocked(endorseMod).mockReturnValue(PromiseBB.resolve("Abstained"));
+    const harness = setup(makeApi, { modId: 42, version: "1.0", endorsed: "Endorsed" });
+    const mixpanelEvents = collectMixpanelEvents(harness.api);
+
+    endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Endorsed");
+
+    await vi.waitFor(() => expect(endorsedOf(harness)).toBe("Abstained"));
+    expect(mixpanelEvents.map((event) => event.eventName)).toEqual(["mods_endorsement_removed"]);
+  });
+
+  test("reports nothing to Mixpanel when Nexus Mods refuses the change", async ({ makeApi }) => {
+    vi.mocked(endorseMod).mockReturnValue(
+      PromiseBB.reject(
+        new NexusError("CHANGED_TOO_RECENTLY", 403, "https://api/abstain", "CHANGED_TOO_RECENTLY"),
+      ),
+    );
+    const harness = setup(makeApi, { modId: 42, version: "1.0", endorsed: "Endorsed" });
+    const mixpanelEvents = collectMixpanelEvents(harness.api);
+
+    endorseThing(harness.api, nexus, "skyrimse", "mod-1", "Endorsed");
+
+    await vi.waitFor(() => expect(harness.notifications).toHaveLength(1));
+    expect(mixpanelEvents).toEqual([]);
   });
 
   test("leaves an answer a refresh wrote alone when the request fails late", async ({
