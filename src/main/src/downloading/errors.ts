@@ -1,6 +1,8 @@
-import { VortexError, parseError } from "@vortex/shared";
+import { VortexError, parseError, redactUrlForLog } from "@vortex/shared";
 import type { ResolvedEndpoint } from "@vortex/shared/download";
 import { HTTPError, RequestError, TimeoutError } from "got";
+
+import { redactUrlsInError } from "../transfer/redactError";
 
 /**
  * Classifies an error thrown by the downloader network code path into the
@@ -9,10 +11,15 @@ import { HTTPError, RequestError, TimeoutError } from "got";
  * the FS backend uses drives the network fallback (network POSIX codes with
  * a URL context collapse to `http:generic`, everything else to `os:generic`
  * or `unknown`).
+ *
+ * The error carries the URL redacted: a signed CDN link's `md5` and `user_id` are a working
+ * download link, and the error ends up in the log and in dialogs. Nothing reads the URL back
+ * from the error to retry with.
  */
 export function toNetworkError(endpoint: URL | ResolvedEndpoint, err: unknown): VortexError {
   const url = endpoint instanceof URL ? endpoint : endpoint.url;
-  const urlString = url.toString();
+  const urlString = redactUrlForLog(url);
+  redactUrlsInError(err);
 
   if (err instanceof TimeoutError) {
     return new VortexError(
