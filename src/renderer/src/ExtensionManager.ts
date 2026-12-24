@@ -112,6 +112,7 @@ import type { i18n } from "./util/i18n";
 import { TString } from "./util/i18n";
 import lazyRequire from "./util/lazyRequire";
 import { MAX_TOAST_MS, showError } from "./util/message";
+import { openFile, openUrl } from "./util/open_target/openTarget";
 import { deregisterProtocolHandler, registerProtocolHandler } from "./util/protocolRegistration";
 import runElevatedCustomTool from "./util/runElevatedCustomTool";
 import { savePathFromDialogResult } from "./util/savePathFromDialogResult";
@@ -794,6 +795,8 @@ class ExtensionManager {
       saveFile: this.saveFile,
       selectExecutable: this.selectExecutable,
       selectDir: this.selectDir,
+      openUrl,
+      openFile,
       events: this.mEventEmitter,
       translate: (input, options?) => {
         if (this.mTranslator == null) {
