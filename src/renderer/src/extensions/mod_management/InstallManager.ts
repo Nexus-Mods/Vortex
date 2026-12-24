@@ -123,6 +123,7 @@ import {
   withTrackedActivity,
 } from "../../util/errorHandling";
 import * as fs from "../../util/fs";
+import getNormalizeFunc from "../../util/getNormalizeFunc";
 import type { TFunction } from "../../util/i18n";
 import { prettifyNodeErrorMessage } from "../../util/message";
 import {
@@ -7786,13 +7787,15 @@ class InstallManager {
   ): Promise<void> {
     const now = Date.now();
     // Strategy:
+    //  - keep only the last instruction for each file, since the transfers finish in any order
     //  - dedupe and pre-create parent directories once
     //  - link files in parallel with a bounded concurrency
     //  - if link fails (different fs, permission) fallback to copying
     //  - unlink sources in parallel after successful transfers
-    const sorted = copies.slice().sort((a, b) => a.destination.length - b.destination.length);
-    const dirs = new Set<string>();
-    const jobs: Array<{ src: string; dst: string; rel: string }> = [];
+    // Installers can spell one path in several ways, such as "Meshes" and "meshes", which are the same
+    // folder on a case-insensitive drive.
+    const normalize = await getNormalizeFunc(destinationPath);
+    const lastByFile = new Map<string, IInstruction>();
     const missingFiles = new Set<string>();
 
     const copyAsyncWrap = async (src: string, dst: string) => {
@@ -7810,16 +7813,18 @@ class InstallManager {
     };
 
     const folderCopies: string[] = [];
-    for (const copy of sorted) {
+    for (const copy of copies) {
       if (copy.source.endsWith("/") || copy.source.endsWith("\\")) {
         folderCopies.push(copy.source);
         continue;
       }
-      const src = path.join(tempPath, copy.source);
-      const dst = path.join(destinationPath, copy.destination);
-      dirs.add(path.dirname(dst));
-      jobs.push({ src, dst, rel: copy.destination });
+      lastByFile.set(normalize(copy.destination), copy);
     }
+    const jobs = Array.from(lastByFile.values(), (copy) => ({
+      src: path.join(tempPath, copy.source),
+      dst: path.join(destinationPath, copy.destination),
+    }));
+    const dirs = new Set(jobs.map((job) => path.dirname(job.dst)));
     if (folderCopies.length > 0) {
       log("warn", "installer generated copy instructions for directories, these will be skipped", {
         directories: folderCopies,

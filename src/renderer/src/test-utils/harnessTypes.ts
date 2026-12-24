@@ -4,7 +4,7 @@
  * in each other's runtime code.
  */
 import type NexusT from "@nexusmods/nexus-api";
-import type { VortexProfileId } from "@vortex/shared";
+import type { VortexGameId, VortexProfileId } from "@vortex/shared";
 import type { WireDownloadCheckpoint } from "@vortex/shared/ipc";
 import type { LootAsync } from "loot";
 import type { Mock } from "vitest";
@@ -36,6 +36,7 @@ import type {
   IDeployedFile,
   IDeploymentMethod,
 } from "../extensions/mod_management/types/IDeploymentMethod";
+import type { IInstruction } from "../extensions/mod_management/types/IInstallResult";
 import type { IMod, IModRule } from "../extensions/mod_management/types/IMod";
 import type { InstallPhaseTracker } from "../extensions/mod_management/util/InstallPhaseTracker";
 import type { IValidateKeyDataV2 } from "../extensions/nexus_integration/types/IValidateKeyData";
@@ -317,6 +318,14 @@ export interface IInstallManagerHarness extends IApiHarness {
  * IExtensionApi.
  */
 export interface IManagerInternals {
+  extractArchive: (
+    api: unknown,
+    archivePath: string,
+    tempPath: string,
+    destinationPath: string,
+    copies: IInstruction[],
+    gameId: VortexGameId,
+  ) => Promise<void>;
   reQueueDownloadedMods: (
     api: unknown,
     sourceModId: string,
