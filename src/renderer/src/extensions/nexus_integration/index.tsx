@@ -97,6 +97,7 @@ import { accountReducer } from "./reducers/account";
 import { persistentReducer } from "./reducers/persistent";
 import { sessionReducer } from "./reducers/session";
 import { settingsReducer } from "./reducers/settings";
+import { formatRequestArgs } from "./requestLogArgs";
 import * as sel from "./selectors";
 import type { INexusAPIExtension } from "./types/INexusAPIExtension";
 import type { IRemoteInfo, UserInfoRead } from "./util";
@@ -338,12 +339,14 @@ const requestLog = {
       .then(() => null);
   }, 500),
   log(prop: string, args: any[], caller: string) {
-    this.requests.push(`success - (${Date.now()}) ${prop} (${args.join(", ")}) from ${caller}`);
+    this.requests.push(
+      `success - (${Date.now()}) ${prop} (${formatRequestArgs(prop, args)}) from ${caller}`,
+    );
     this.debouncer.schedule();
   },
   logErr(prop: string, args: any[], caller: string, err: Error) {
     this.requests.push(
-      `failed - (${Date.now()}) ${prop} (${args.join(", ")}) from ${caller}: ${err.message}`,
+      `failed - (${Date.now()}) ${prop} (${formatRequestArgs(prop, args)}) from ${caller}: ${err.message}`,
     );
     this.debouncer.schedule();
   },
@@ -361,24 +364,14 @@ const requestLog = {
           }
           return prom
             .then((res) => {
-              if (prop === "setKey") {
-                // don't log sensitive data
-                this.log(prop, [], caller);
-              } else {
-                this.log(prop, args || [], caller);
-              }
+              this.log(prop, args, caller);
               return PromiseBB.resolve(res);
             })
             .catch((err) => {
               if (typeof err === "string") {
                 err = new Error(err);
               }
-              if (prop === "setKey") {
-                // don't log sensitive data
-                this.logErr(prop, [], caller, err);
-              } else {
-                this.logErr(prop, args || [], caller, err);
-              }
+              this.logErr(prop, args, caller, err);
               err.stack +=
                 "\n\nCalled from:\n\n" +
                 stack
