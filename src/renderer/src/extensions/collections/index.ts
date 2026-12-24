@@ -78,13 +78,12 @@ import type { IExtendedInterfaceProps } from "./types/IExtendedInterfaceProps";
 import { applyCollectionRules } from "./util/apply_collection_rules/applyCollectionRules";
 import { waitForPendingPatches } from "./util/binaryPatching";
 import { cloneCollection } from "./util/cloneCollection";
-import { collectionsByMod } from "./util/collectionsByMod";
+import { collectionsMapFunc } from "./util/collectionsByMod";
 import { createCollection } from "./util/createCollection";
 import { genDefaultsAction } from "./util/defaults";
 import { addExtension } from "./util/extension";
 import InstallDriver from "./util/InstallDriver";
 import { canLinkProfile, findLinkedCollection, linkProfileToCollection } from "./util/profileLink";
-import { makeCollectionModsResolver } from "./util/resolveCollectionMods/resolveCollectionMods";
 import { getActiveInstallSession } from "./util/selectors";
 import { makeCollectionId } from "./util/transformCollection";
 import { bbProm, getUnfulfilledNotificationId } from "./util/util";
@@ -592,39 +591,6 @@ function genAttributeExtractor(api: IExtensionApi) {
     return Bluebird.resolve(result);
   };
 }
-
-interface IModTable {
-  [modId: string]: IMod;
-}
-
-function collectionListEqual(lArgs: IModTable[], rArgs: IModTable[]): boolean {
-  const lhs = lArgs[0];
-  const rhs = rArgs[0];
-
-  if (lhs === rhs) {
-    return true;
-  }
-
-  const keys = Object.keys(lhs);
-
-  if (!_.isEqual(keys, Object.keys(rhs))) {
-    return false;
-  }
-
-  const ruleDiff = keys.find(
-    (modId) => lhs[modId].state !== rhs[modId].state || lhs[modId].rules !== rhs[modId].rules,
-  );
-
-  return ruleDiff === undefined;
-}
-
-// kept for the session so each change of mods only retests the mods that changed
-const resolveCollectionMembers = makeCollectionModsResolver();
-/** The installed collections each mod belongs to, by mod id (see collectionsByMod). */
-const collectionsMapFunc = memoize(
-  (mods: { [modId: string]: IMod }) => collectionsByMod(mods, resolveCollectionMembers),
-  collectionListEqual,
-);
 
 function generateCollectionOptions(mods: {
   [modId: string]: IMod;
@@ -1324,13 +1290,19 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
     const collections = allIds.filter(
       (id) => prevG[id]?.type === MOD_TYPE || curG[id]?.type === MOD_TYPE,
     );
-    const changed = collections.find(
+    const installChanged = allIds.some((id) => {
+      const before = prevG[id]?.attributes;
+      const after = curG[id]?.attributes;
+      return (
+        before?.installerChoices !== after?.installerChoices ||
+        before?.fileList !== after?.fileList ||
+        before?.patches !== after?.patches
+      );
+    });
+    const nameChanged = collections.some(
       (modId) =>
         prevG[modId]?.attributes?.customFileName !== curG[modId]?.attributes?.customFileName,
     );
-    if (changed !== undefined) {
-      collectionChangedCB?.();
-    }
 
     const foundRuleChanges: boolean =
       collections.find((id) => {
@@ -1344,12 +1316,9 @@ function once(api: IExtensionApi, collectionsCB: () => ICallbackMap) {
 
     if (foundRuleChanges) {
       applyCollectionModDefaults.schedule();
-      if (changed === undefined) {
-        // The collectionChanged callback hasn't been called; yet
-        //  the mod entries had been changed - we need to call the CB
-        //  in order for the collection column on the mods page to rerender
-        collectionChangedCB?.();
-      }
+    }
+    if (nameChanged || installChanged || foundRuleChanges) {
+      collectionChangedCB?.();
     }
   });
 

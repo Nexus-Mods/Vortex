@@ -1,7 +1,12 @@
 import { modRuleId } from "../../../../util/collectionInstallSession";
 import type { IMod, IModRule } from "../../../mod_management/types/IMod";
 import { findModByRef } from "../../../mod_management/util/findModByRef";
-import { isDependencyRule, modReferenceTags } from "../../../mod_management/util/testModReference";
+import {
+  isDependencyRule,
+  modMatchesInstallSpec,
+  modReferenceTags,
+  ruleInstallSpec,
+} from "../../../mod_management/util/testModReference";
 
 /** each dependency rule's installed mod, and the inputs it was resolved from */
 export interface ResolvedMods {
@@ -32,20 +37,16 @@ export function resolveCollectionMods(
     return previous;
   }
 
-  // Built once so each rule resolves in O(1) instead of scanning every mod. Installed mods are
-  // keyed by every reference tag they satisfy and by content hash (fileMD5). First entry wins on
-  // the (rare) duplicate, matching findModByRef's first-match.
-  const modByTag = new Map<string, IMod>();
-  const modByMd5 = new Map<string, IMod>();
+  // Index mods by tag and archive hash, keeping variants in lookup order.
+  const modsByTag = new Map<string, IMod[]>();
+  const modsByMd5 = new Map<string, IMod[]>();
   for (const mod of Object.values(mods)) {
     for (const tag of modReferenceTags(mod)) {
-      if (!modByTag.has(tag)) {
-        modByTag.set(tag, mod);
-      }
+      indexMod(modsByTag, tag, mod);
     }
     const md5 = mod.attributes?.fileMD5;
-    if (typeof md5 === "string" && !modByMd5.has(md5)) {
-      modByMd5.set(md5, mod);
+    if (typeof md5 === "string") {
+      indexMod(modsByMd5, md5, mod);
     }
   }
 
@@ -60,14 +61,14 @@ export function resolveCollectionMods(
       continue;
     }
     const id = modRuleId(rule);
-    // Match priority mirrors testModReference's exact-identity markers. A collection member's
-    // installed mod carries the rule's referenceTag (authoritative), and is also keyed by content
-    // hash so a member whose tag drifted, or that was matched by hash rather than tag, is still
-    // recognised - a hash match is the same file, so there are no false positives.
-    const { tag, fileMD5 } = rule.reference;
-    let mod = tag !== undefined ? modByTag.get(tag) : undefined;
+    // Variants can share a tag or archive hash and have different install specs.
+    const spec = ruleInstallSpec(rule);
+    const { id: pinnedId, tag, fileMD5 } = rule.reference;
+    const matches = (candidate: IMod) =>
+      (pinnedId == null || candidate.id === pinnedId) && modMatchesInstallSpec(candidate, spec);
+    let mod = tag !== undefined ? modsByTag.get(tag)?.find(matches) : undefined;
     if (mod === undefined && fileMD5 !== undefined) {
-      mod = modByMd5.get(fileMD5);
+      mod = modsByMd5.get(fileMD5)?.find(matches);
     }
     // Neither index resolved the mod (e.g. a fuzzy/latest member whose tag drifted across
     // collections and has no fileMD5), so fall back to findModByRef.
@@ -75,12 +76,12 @@ export function resolveCollectionMods(
       const priorMod = prior?.byRule.get(id);
       if (prior !== undefined && priorMod === undefined) {
         changedMods ??= modsChangedSince(prior.mods, mods);
-        mod = findModByRef(rule.reference, changedMods);
+        mod = findModByRef(rule.reference, changedMods, undefined, spec);
       } else if (priorMod !== undefined && mods[priorMod.id] === priorMod) {
         mod = priorMod;
       } else {
         // no prior result, or the mod it matched was changed or removed
-        mod = findModByRef(rule.reference, mods);
+        mod = findModByRef(rule.reference, mods, undefined, spec);
       }
     }
     if (mod !== undefined) {
@@ -88,6 +89,15 @@ export function resolveCollectionMods(
     }
   }
   return { rules, mods, byRule };
+}
+
+function indexMod(index: Map<string, IMod[]>, key: string, mod: IMod) {
+  const candidates = index.get(key);
+  if (candidates === undefined) {
+    index.set(key, [mod]);
+  } else {
+    candidates.push(mod);
+  }
 }
 
 /** the mods added or replaced since `before` */

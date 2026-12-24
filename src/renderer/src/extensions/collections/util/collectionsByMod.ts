@@ -1,3 +1,5 @@
+import memoize from "memoize-one";
+
 import { modRuleId } from "../../../util/collectionInstallSession";
 import { setdefault } from "../../../util/util";
 import type { IMod } from "../../mod_management/types/IMod";
@@ -27,18 +29,20 @@ export function collectionsByMod(
   collections.forEach((coll) => {
     const resolved = resolve(coll.rules, mods);
     (coll.rules ?? []).forEach((rule) => {
-      if (rule.reference.id !== undefined) {
-        setdefault(result, rule.reference.id, []).push(coll);
-      } else {
-        const installed = isDependencyRule(rule)
-          ? resolved.byRule.get(modRuleId(rule))
-          : findModByRef(rule.reference, mods);
-        if (installed !== undefined) {
-          setdefault(result, installed.id, []).push(coll);
-        }
+      const id = isDependencyRule(rule)
+        ? resolved.byRule.get(modRuleId(rule))?.id
+        : (rule.reference.id ?? findModByRef(rule.reference, mods)?.id);
+      if (id !== undefined) {
+        setdefault(result, id, []).push(coll);
       }
     });
   });
 
   return result;
 }
+
+// Cache by the immutable mods table. Attribute-only edits can change the matching variant.
+const resolveCollectionMembers = makeCollectionModsResolver();
+export const collectionsMapFunc = memoize((mods: Record<string, IMod>) =>
+  collectionsByMod(mods, resolveCollectionMembers),
+);

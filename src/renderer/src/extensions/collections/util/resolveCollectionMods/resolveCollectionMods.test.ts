@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { makeMod, makeRule } from "../../../../test-utils/builders";
 import { modRuleId } from "../../../../util/collectionInstallSession";
-import type { IMod, IModRule } from "../../../mod_management/types/IMod";
+import type { IChoiceType, IMod, IModRule } from "../../../mod_management/types/IMod";
 import { makeCollectionModsResolver, resolveCollectionMods } from "./resolveCollectionMods";
 
 vi.mock("../../../../util/log", () => ({ log: vi.fn() }));
@@ -13,6 +13,11 @@ const requiresRule = (over: Partial<IModRule> = {}): IModRule =>
 
 const installedMod = (id: string): IMod =>
   makeMod({ id, installationPath: `mods/${id}`, attributes: { name: id } });
+
+const fomodChoices = (name: string, idx: number): IChoiceType => ({
+  type: "fomod",
+  options: [{ name: "Install", groups: [{ name: "Plugins", choices: [{ name, idx }] }] }],
+});
 
 describe("resolveCollectionMods", () => {
   it("maps each installed dependency rule to its mod and leaves the rest out", () => {
@@ -70,6 +75,43 @@ describe("resolveCollectionMods", () => {
 
     expect(resolved.byRule.get(modRuleId(rule))?.id).toBe("mod-1");
   });
+
+  it.each(["tag", "archive hash", "version"])(
+    "requires the saved FOMOD choices when the %s matches",
+    (match) => {
+      const tag = match === "tag" ? "shared-tag" : undefined;
+      const fileMD5 = match === "archive hash" ? "shared-archive" : undefined;
+      const installerChoices = fomodChoices("Four plugins", 0);
+      const rule = requiresRule({
+        reference: { tag, fileMD5, logicalFileName: "Shared mod", versionMatch: "1.0.0" },
+        installerChoices,
+      });
+      const attributes = {
+        referenceTag: tag,
+        fileMD5,
+        logicalFileName: "Shared mod",
+        version: "1.0.0",
+      };
+      const wrongVariant = makeMod({
+        id: "eight-plugins",
+        attributes: { ...attributes, installerChoices: fomodChoices("Eight plugins", 1) },
+      });
+      const matchingVariant = makeMod({
+        id: "four-plugins",
+        attributes: { ...attributes, installerChoices },
+      });
+
+      const resolve = makeCollectionModsResolver();
+      const rules = [rule];
+      const mods = { [wrongVariant.id]: wrongVariant };
+      const bothVariants = { ...mods, [matchingVariant.id]: matchingVariant };
+      const id = modRuleId(rule);
+      expect(resolve(rules, mods).byRule.has(id)).toBe(false);
+      expect(resolve(rules, bothVariants).byRule.get(id)).toBe(matchingVariant);
+      expect(resolveCollectionMods(rules, bothVariants).byRule.get(id)).toBe(matchingVariant);
+      expect(resolve(rules, mods).byRule.has(id)).toBe(false);
+    },
+  );
 });
 
 describe("makeCollectionModsResolver", () => {
