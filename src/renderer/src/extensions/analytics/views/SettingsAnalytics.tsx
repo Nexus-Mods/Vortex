@@ -11,7 +11,6 @@ import { HELP_ARTICLE, PRIVACY_POLICY } from "../constants";
 
 interface IConnectedProps {
   analytics: boolean;
-  userInfo: any;
 }
 
 interface IActionProps {
@@ -22,19 +21,19 @@ type IProps = IActionProps & IConnectedProps;
 
 class SettingsAnalytics extends ComponentEx<IProps, {}> {
   public render(): JSX.Element {
-    const { t, analytics, userInfo } = this.props;
+    const { t, analytics } = this.props;
     return (
       <form>
         <FormGroup controlId="analytics">
           <ControlLabel>{t("Data & Privacy")}</ControlLabel>
 
-          <Toggle checked={analytics} disabled={!userInfo} onToggle={this.toggleAnalytics}>
+          <Toggle checked={analytics} onToggle={this.toggleAnalytics}>
             {t("Allow this app to collect usage data to improve your experience")}
           </Toggle>
 
           <HelpBlock>
             {t(
-              "Help us provide you with the best modding experience. With your permission, we will collect analytics information and send it to our team to help us improve quality and performance. This information is sent anonymously and will never be shared with a 3rd party.",
+              "Help us provide you with the best modding experience. With your permission, we will collect analytics information and send it to our team to help us improve quality and performance. This information will never be shared with a 3rd party.",
             )}
             <br />
             <br />
@@ -69,7 +68,6 @@ class SettingsAnalytics extends ComponentEx<IProps, {}> {
 function mapStateToProps(state: any): IConnectedProps {
   return {
     analytics: state.settings.analytics.enabled,
-    userInfo: state.persistent.nexus.userInfo,
   };
 }
 

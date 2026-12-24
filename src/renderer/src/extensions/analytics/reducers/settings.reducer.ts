@@ -6,6 +6,8 @@ import * as actions from "../actions/analytics.action";
 export interface ISettingsAnalytics {
   // undefined until the user has answered
   enabled?: boolean;
+  // created on first consent and kept, so consented periods stay linked
+  installId?: string;
 }
 
 declare module "@/types/IState" {
@@ -24,6 +26,7 @@ const settingsReducer = actionsToReducerSpec<ISettingsAnalytics, typeof actions>
   actions,
   {
     setAnalytics: (state, payload) => ({ ...state, enabled: payload }),
+    setAnalyticsInstallId: (state, payload) => ({ ...state, installId: payload }),
   },
 );
 
