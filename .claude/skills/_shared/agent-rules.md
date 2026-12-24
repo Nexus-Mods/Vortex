@@ -7,7 +7,7 @@ The agents in `.claude/agents/`, and the sub-agents they start, follow these rul
 - **Ticket**: the one you were given, otherwise the `LAZ-1234`-style ID in the branch name or commit messages. Fetch it with its comments: the latest agreed scope often lives there.
 - **Slice**: the one you were given. A ticket can split its work into slices (a Slices section, or a slice plan in its comments), and a branch often builds only one. With no slice given, match the branch's commits and diff to the slice list; when no single slice fits, take the whole ticket.
 - **Fixed point**: the one you were given, otherwise `git merge-base origin/master HEAD`.
-- **The change**: `git diff <fixed-point>`, which includes commits and uncommitted work, plus every untracked file from `git ls-files --others --exclude-standard`, counted as changed in full. Give every sub-agent this same command.
+- **The change**: the diff command you were given, otherwise `git diff <fixed-point>`, which includes commits and uncommitted work, plus every untracked file from `git ls-files --others --exclude-standard`, counted as changed in full. Give every sub-agent this same command.
 
 ## Work without the user
 

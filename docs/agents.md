@@ -34,19 +34,14 @@ in every pass.
 
 `/build-ticket LAZ-1234` runs all four, and stops twice for the user:
 
-```
-test-plan ──> user approves plan, answers its questions
-                 │
-builder ─────────┘ (blocked items go back to the user)
-   │
+```text
+test-plan  -> you approve the plan and answer its questions
+builder
 style-pass
-   │
-reviewer ──> user picks findings to fix
-                 │
-   Spec, Bugs, Tests, Docs ──> builder
-   Standards ───────────────> style-pass
-                 │
-reviewer (once more, when anything was fixed)
+reviewer   -> you pick which findings to fix
+  Spec, Bugs, Tests, Docs -> builder
+  Standards               -> style-pass
+reviewer   (once more, only if something was fixed)
 ```
 
 It refuses to run on `master`, pins the merge-base with `origin/master` as the
@@ -80,18 +75,17 @@ doesn't.
 Each agent run uses roughly 90k-160k tokens and 1-6 minutes, most of it reading
 the rules and the area. A full pipeline run with one fix round is six agent
 runs: about 600k-700k tokens and 15-25 minutes of agent time, against 125k-150k
-and 3-5 minutes for one agent building the same ticket without a review.
-
-These figures predate the reviewer's fact-check step, which adds one more
-sub-agent to each review.
+and 3-5 minutes for one agent building the same ticket without a review. These
+figures were measured before the reviewer's fact-check step, which adds one
+more sub-agent to each review.
 
 The extra spend buys a review and a fix round on every ticket. It pays off on
 changes with event, focus or state edge cases: replaying LAZ-1935 (Esc clears
 the mod table's selection), the pipeline's review caught and fixed two of the
 bugs a human reviewer later found, and part of a third, all of which the
-single-agent build shipped with. On
-a small display change (LAZ-1875, rounding a count), a single agent and one
-`reviewer` run cost about 40% as much and got the same result.
+single-agent build shipped with. On a small display change (LAZ-1875, rounding
+a count), a single agent and one `reviewer` run cost about 40% as much and got
+the same result.
 
 ## Known limits
 
