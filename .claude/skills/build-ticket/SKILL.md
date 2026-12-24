@@ -19,6 +19,7 @@ Nothing in this pipeline commits, pushes or opens a PR. The user does that.
 - **Slice**: when the ticket splits its work into slices, the one the user named. With none named, ask which slice to build, or whether to build the whole ticket.
 - **Branch**: on `master`, stop and give the user a branch name to create (`<ticket-id>-<short-slug>`); build only once they're off it.
 - **Fixed point**: `git merge-base origin/master HEAD`, captured now and passed unchanged to every later agent.
+- **Route**: when the ticket is a small display or copy change with no event, focus or state logic, the full pipeline rarely pays off. Say so and offer the light route: build it in this session as usual, then go straight to step 5. Run the full pipeline if the user prefers it.
 
 Tell the user what you pinned in one line.
 
@@ -50,7 +51,7 @@ Route the picked findings, each with the user's note:
 - Spec, Bugs, Tests and Docs findings → `builder`, as findings to fix.
 - Standards findings → `style-pass`, as findings to fix alongside its usual pass.
 
-When anything was fixed, dispatch `reviewer` once more and show that report. Further rounds happen only if the user asks.
+When anything was fixed, dispatch `reviewer` once more for a re-review, with the fixed point, the findings that were fixed and the files the fix round changed (from the `builder` and `style-pass` reports). Show that report. Further rounds happen only if the user asks.
 
 ## 6. Hand back
 

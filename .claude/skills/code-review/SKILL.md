@@ -82,7 +82,7 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 
 ### 5. Fact-check
 
-Reviewers report findings the code doesn't support. Before the user sees a finding, a **fact-checker** sub-agent with fresh context checks it against the code. Start it in the foreground with:
+Reviewers report findings the code doesn't support. Before the user sees a finding, a **fact-checker** sub-agent with fresh context checks it against the code. Start it in the foreground on the `sonnet` model, which is enough for checking cited lines, with:
 
 - The diff command, and every finding from both reports with its axis, `file:line` and proof level.
 - The brief: "Check each finding against the code. Read the cited lines and trace what the finding claims. Return each one as confirmed, with its new proof level and the evidence, or dropped, with one line on what the code shows instead. Confirm only what the code shows."

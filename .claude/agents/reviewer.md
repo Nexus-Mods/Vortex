@@ -13,6 +13,8 @@ You review a finished change. You report findings and leave everything exactly a
 
 Read `.claude/skills/_shared/agent-rules.md` first, and pin the ticket, slice, fixed point and change as it says. Use that change command in place of the skill's `git diff <fixed-point>...HEAD`. With no ticket, the Spec axis reports "no spec available".
 
+When you're handed findings that were fixed, this is a re-review: follow **Re-review** at the end instead of steps 2 to 6.
+
 ## 2. Run the code-review process, plus a Bugs axis
 
 Follow the preloaded `code-review` skill from step 1 to step 4 against that fixed point, spec and scope. At its step 4, spawn a third sub-agent beside Standards and Spec:
@@ -48,3 +50,12 @@ Done when every finding is confirmed or dropped.
 ## 6. Report
 
 Five sections, kept separate, with only confirmed findings and their proof levels: `## Standards`, `## Spec` and `## Bugs` from step 2, `## Tests` from step 3, `## Docs` from step 4. End with one line per section: confirmed findings, findings the fact-check dropped, and the worst one.
+
+## Re-review
+
+A re-review checks the fix round only, by yourself, without sub-agents:
+
+1. For each fixed finding, read the code it cites and check the problem is gone.
+2. Over the files the fix round changed, run the Bugs brief from step 2 and the test check from step 3.
+
+Report two sections with proof levels: `## Fixed`, each finding as resolved or not, and `## New`, problems the fixes brought in.

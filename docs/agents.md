@@ -41,15 +41,22 @@ style-pass
 reviewer   -> you pick which findings to fix
   Spec, Bugs, Tests, Docs -> builder
   Standards               -> style-pass
-reviewer   (once more, only if something was fixed)
+reviewer   (re-review of the fixes, only if something was fixed)
 ```
 
 It refuses to run on `master`, pins the merge-base with `origin/master` as the
 fixed point for every agent, and leaves the change uncommitted. When the ticket
 has slices, it asks which one to build, and every agent works to that slice
 only: the reviewer flags work from a later slice as scope creep. Every reviewer
-finding is fact-checked against the code before you see it. The hand-back
-lists what wasn't run: `pnpm run verify`, E2E, and a live test.
+finding is fact-checked against the code before you see it. The re-review only
+checks that each fixed finding is gone and looks for bugs and weakened tests in
+the files the fixes touched. The hand-back lists what wasn't run:
+`pnpm run verify`, E2E, and a live test.
+
+For a small display or copy change with no event, focus or state logic,
+`/build-ticket` offers a light route instead: you build in your own session,
+then it runs `reviewer` once. That's about 40% of the full pipeline's cost (see
+Cost).
 
 ## Running one agent
 
@@ -76,8 +83,9 @@ Each agent run uses roughly 90k-160k tokens and 1-6 minutes, most of it reading
 the rules and the area. A full pipeline run with one fix round is six agent
 runs: about 600k-700k tokens and 15-25 minutes of agent time, against 125k-150k
 and 3-5 minutes for one agent building the same ticket without a review. These
-figures were measured before the reviewer's fact-check step, which adds one
-more sub-agent to each review.
+figures were measured before two later changes: the fact-check step, which adds
+one sub-agent (on Sonnet) to each review, and the re-review, which replaces a
+second full review with a check of the fixes only.
 
 The extra spend buys a review and a fix round on every ticket. It pays off on
 changes with event, focus or state edge cases: replaying LAZ-1935 (Esc clears
