@@ -907,6 +907,17 @@ export class IPCDownloadAdapter {
 
       log("debug", "resuming download", { downloadId });
       await window.api.downloader.resume(checkpoint);
+      // hydrateFromState skips paused downloads. After a restart they need a poll entry,
+      // but a download paused in this session still has its original completion callback.
+      if (!this.#activeDownloads.has(downloadId)) {
+        this.#activeDownloads.set(downloadId, {
+          allowInstall: normalizeAllowInstall(options?.allowInstall),
+          lastBytesReceived: state.persistent.downloads.files[downloadId]?.received ?? 0,
+          lastProgressDispatch: 0,
+          startedEventEmitted: false,
+        });
+      }
+      this.#api.store.dispatch(pauseDownload(downloadId, false));
       callback?.(null, downloadId);
     } catch (err) {
       callback?.(unknownToError(err));
