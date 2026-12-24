@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { GameStoreId } from "@vortex/shared";
 import React from "react";
 import type * as ReactReduxTypes from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,14 +85,14 @@ describe("GameCard", () => {
 
   // A game whose extension isn't installed has never been through discovery.
   it("names the detected store for a game discovery hasn't found", () => {
-    render(<GameCard detectedStore="steam" game={skyrim} section="detected" />);
+    render(<GameCard detectedStore={GameStoreId.Steam} game={skyrim} section="detected" />);
 
     expect(screen.getByTestId("game-tile")).toHaveAttribute("data-store", "steam");
   });
 
   it("names the store discovery found over the detected one", () => {
     state.current.settings.gameMode.discovered = { skyrimse: { store: "gog" } };
-    render(<GameCard detectedStore="steam" game={skyrim} section="detected" />);
+    render(<GameCard detectedStore={GameStoreId.Steam} game={skyrim} section="detected" />);
 
     expect(screen.getByTestId("game-tile")).toHaveAttribute("data-store", "gog");
   });
@@ -100,7 +101,7 @@ describe("GameCard", () => {
   // path the user set by hand and left on "Other".
   it("names the detected store when discovery found the game but not its store", () => {
     state.current.settings.gameMode.discovered = { skyrimse: { path: "C:/Games/Skyrim" } };
-    render(<GameCard detectedStore="steam" game={skyrim} section="detected" />);
+    render(<GameCard detectedStore={GameStoreId.Steam} game={skyrim} section="detected" />);
 
     expect(screen.getByTestId("game-tile")).toHaveAttribute("data-store", "steam");
   });
@@ -205,7 +206,7 @@ describe("GameCard", () => {
     });
 
     it("reports a menu row with the key the menu named it by", () => {
-      render(<GameCard detectedStore="steam" game={skyrim} section="detected" />);
+      render(<GameCard detectedStore={GameStoreId.Steam} game={skyrim} section="detected" />);
 
       cardActions.onMenuAction?.("Stop Managing");
 

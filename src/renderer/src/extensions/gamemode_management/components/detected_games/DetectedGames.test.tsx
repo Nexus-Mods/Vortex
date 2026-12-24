@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { GameStoreId } from "@vortex/shared";
 import React from "react";
 import type * as ReactReduxTypes from "react-redux";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -166,7 +167,11 @@ describe("DetectedGames", () => {
   });
 
   it("hands the grid the store each game was detected on", () => {
-    renderComponent({ count: "1", detectedStores: { skyrim: "steam" }, games: [game("skyrim")] });
+    renderComponent({
+      count: "1",
+      detectedStores: { skyrim: GameStoreId.Steam },
+      games: [game("skyrim")],
+    });
 
     expect(screen.getByTestId("games-grid")).toHaveAttribute(
       "data-stores",

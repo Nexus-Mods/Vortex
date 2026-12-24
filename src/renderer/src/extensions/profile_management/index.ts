@@ -19,6 +19,7 @@
 import * as path from "path";
 
 import {
+  type GameStoreId,
   getErrorMessageOrDefault,
   isEnvironmentalError,
   VortexError,
@@ -47,6 +48,7 @@ import {
 } from "../../util/CustomErrors";
 import { withTrackedActivity } from "../../util/errorHandling";
 import * as fs from "../../util/fs";
+import { gameStoreIdFrom } from "../../util/gameStoreId";
 import getVortexPath from "../../util/getVortexPath";
 import { showError } from "../../util/message";
 import onceCB from "../../util/onceCB";
@@ -618,7 +620,7 @@ function manageGameDiscovered(api: IExtensionApi, gameId: VortexGameId) {
 }
 
 /** The store the user picked this game from, if they picked one while adding it. */
-function pickedStore(state: IState, gameId: VortexGameId): string | undefined {
+function pickedStore(state: IState, gameId: VortexGameId): GameStoreId | undefined {
   const picked = state.session.gameMode.gameAddStore;
   return picked?.gameId === gameId ? picked.store : undefined;
 }
@@ -631,7 +633,7 @@ function pickedStore(state: IState, gameId: VortexGameId): string | undefined {
 export async function discoverPickedGame(
   api: IExtensionApi,
   gameId: VortexGameId,
-  store: string | undefined,
+  store: GameStoreId | undefined,
 ): Promise<void> {
   await api.emitAndAwait("discover-game", gameId, store);
 
@@ -658,7 +660,7 @@ export async function discoverPickedGame(
 function offerGameExtension(
   api: IExtensionApi,
   extension: IExtensionDownloadInfo,
-  store: string | undefined,
+  store: GameStoreId | undefined,
 ): PromiseBB<void> {
   return api
     .showDialog(
@@ -1265,7 +1267,11 @@ function init(context: IExtensionContext): boolean {
           // "Game not discovered" dialog even though discovery would have
           // succeeded.
           const gameId = VortexGameId(game.id);
-          discoverPickedGame(context.api, gameId, commandLine.gameStore)
+          discoverPickedGame(
+            context.api,
+            gameId,
+            gameStoreIdFrom(commandLine.gameStore, "command line"),
+          )
             .then(() => manageGame(context.api, gameId))
             .catch((err) => {
               context.api.showErrorNotification("Failed to manage game", err, {

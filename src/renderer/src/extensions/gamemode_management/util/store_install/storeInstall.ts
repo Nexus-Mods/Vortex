@@ -15,7 +15,7 @@ export type InstallBlock = SteamInstallBlock | GogInstallBlock;
 /** The stores whose install files Vortex reads for the store_game_version event. */
 export type StoreId = typeof GameStoreId.Steam | typeof GameStoreId.Gog;
 
-export const isInstallStore = (store: string | undefined): store is StoreId =>
+export const isInstallStore = (store: GameStoreId | undefined): store is StoreId =>
   store === GameStoreId.Steam || store === GameStoreId.Gog;
 
 /** Everything a game's store install contributes except the two game versions,

@@ -1,4 +1,4 @@
-import { NexusGameDomain, NexusGameId, VortexGameId } from "@vortex/shared";
+import { GameStoreId, NexusGameDomain, NexusGameId, VortexGameId } from "@vortex/shared";
 import { assert, describe, it, expect, afterEach } from "vitest";
 
 import type { IGame } from "@/types/IGame";
@@ -50,7 +50,7 @@ function makeStoreEntry(
     appid: "app-1",
     name: "Some Game",
     gamePath: "C:\\Games\\SomeGame",
-    gameStoreId: "steam",
+    gameStoreId: GameStoreId.Steam,
     ...overrides,
   };
 }
@@ -141,7 +141,7 @@ describe("makeTierZeroGame queryArgs", () => {
       gameStores: [
         makeStore("epic", [
           makeStoreEntry({
-            gameStoreId: "epic",
+            gameStoreId: GameStoreId.Epic,
             appid: "Ginger",
             catalogNamespace: "ns1",
             catalogItemId: "item1",
@@ -161,7 +161,7 @@ describe("makeTierZeroGame queryArgs", () => {
     $.gameModeManager = {
       gameStores: [
         makeStore("epic", [
-          makeStoreEntry({ gameStoreId: "epic", appid: "Ginger", name: "Some Game" }),
+          makeStoreEntry({ gameStoreId: GameStoreId.Epic, appid: "Ginger", name: "Some Game" }),
         ]),
       ],
     };
@@ -182,7 +182,7 @@ describe("makeTierZeroGame queryArgs", () => {
       gameStores: [
         makeStore("epic", [
           makeStoreEntry({
-            gameStoreId: "epic",
+            gameStoreId: GameStoreId.Epic,
             appid: "Ginger",
             catalogNamespace: "ns1",
             catalogItemId: "item1",
@@ -201,7 +201,7 @@ describe("makeTierZeroGame requiresLauncher", () => {
       makeEntry({ storeIDs: { steam: ["638970"], gog: [], epic: [] } }),
     );
 
-    await expect(game.requiresLauncher("C:\\Games\\SomeGame", "steam")).resolves.toEqual({
+    await expect(game.requiresLauncher("C:\\Games\\SomeGame", GameStoreId.Steam)).resolves.toEqual({
       launcher: "steam",
       addInfo: "638970",
     });
@@ -212,7 +212,7 @@ describe("makeTierZeroGame requiresLauncher", () => {
       makeEntry({ storeIDs: { steam: [], gog: ["1207658"], epic: [] } }),
     );
 
-    await expect(game.requiresLauncher("C:\\Games\\SomeGame", "gog")).resolves.toEqual({
+    await expect(game.requiresLauncher("C:\\Games\\SomeGame", GameStoreId.Gog)).resolves.toEqual({
       launcher: "gog",
       addInfo: "1207658",
     });
@@ -223,7 +223,7 @@ describe("makeTierZeroGame requiresLauncher", () => {
       gameStores: [
         makeStore("epic", [
           makeStoreEntry({
-            gameStoreId: "epic",
+            gameStoreId: GameStoreId.Epic,
             appid: "Ginger",
             catalogNamespace: "ns1",
             catalogItemId: "item1",
@@ -236,7 +236,7 @@ describe("makeTierZeroGame requiresLauncher", () => {
       makeEntry({ storeIDs: { steam: [], gog: [], epic: ["ns1:item1"] } }),
     );
 
-    await expect(game.requiresLauncher("C:\\Games\\SomeGame", "epic")).resolves.toEqual({
+    await expect(game.requiresLauncher("C:\\Games\\SomeGame", GameStoreId.Epic)).resolves.toEqual({
       launcher: "epic",
       addInfo: "Ginger",
     });
@@ -256,7 +256,9 @@ describe("makeTierZeroGame requiresLauncher", () => {
       makeEntry({ storeIDs: { steam: ["111", "222"], gog: [], epic: [] } }),
     );
 
-    await expect(game.requiresLauncher("C:\\Games\\EditionTwo\\", "steam")).resolves.toEqual({
+    await expect(
+      game.requiresLauncher("C:\\Games\\EditionTwo\\", GameStoreId.Steam),
+    ).resolves.toEqual({
       launcher: "steam",
       addInfo: "222",
     });
@@ -265,7 +267,9 @@ describe("makeTierZeroGame requiresLauncher", () => {
   it("resolves undefined for games not recorded through a supported store", async () => {
     const game = makeTierZeroGame(makeEntry());
     await expect(game.requiresLauncher("C:\\Games\\SomeGame", undefined)).resolves.toBeUndefined();
-    await expect(game.requiresLauncher("C:\\Games\\SomeGame", "xbox")).resolves.toBeUndefined();
+    await expect(
+      game.requiresLauncher("C:\\Games\\SomeGame", GameStoreId.Xbox),
+    ).resolves.toBeUndefined();
   });
 });
 

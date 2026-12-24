@@ -1,3 +1,4 @@
+import type { GameStoreId } from "@vortex/shared";
 import React from "react";
 
 import type { IGameStored } from "../types/IGameStored";
@@ -6,7 +7,7 @@ import { GameCard } from "./GameCard";
 
 interface IGamesGridProps {
   /** The store each game was detected on, by game id, for cards discovery hasn't labelled. */
-  detectedStores?: Record<string, string>;
+  detectedStores?: Record<string, GameStoreId>;
   games: IGameStored[];
   section: IGameSection;
   onRefreshGameInfo: (gameId: string) => PromiseLike<void>;

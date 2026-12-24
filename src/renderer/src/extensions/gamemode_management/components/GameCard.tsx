@@ -1,4 +1,4 @@
-import { VortexGameId } from "@vortex/shared";
+import { type GameStoreId, VortexGameId } from "@vortex/shared";
 import React, { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
@@ -37,7 +37,7 @@ export interface IGameCardProps {
    * The store the detected-games response matched the game on, named until discovery
    * finds the game and names the store itself.
    */
-  detectedStore?: string;
+  detectedStore?: GameStoreId;
   /** A tile for a game nothing is registered for carries the catalog's extension for it */
   game: IGameStored & { extension?: IAvailableExtension };
   section: IGameSection;

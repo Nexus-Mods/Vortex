@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { GameStoreId } from "@vortex/shared";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -69,12 +70,12 @@ describe("GameTile", () => {
   });
 
   it.each([
-    ["steam", "Steam"],
-    ["gog", "GOG"],
-    ["epic", "Epic"],
-    ["origin", "Origin"],
-    ["uplay", "Ubisoft"],
-    ["xbox", "Xbox"],
+    [GameStoreId.Steam, "Steam"],
+    [GameStoreId.Gog, "GOG"],
+    [GameStoreId.Epic, "Epic"],
+    [GameStoreId.Origin, "Origin"],
+    [GameStoreId.Uplay, "Ubisoft"],
+    [GameStoreId.Xbox, "Xbox"],
   ])('names the %s store as "%s", with its icon', (store, label) => {
     const { container } = render(<GameTile name="Skyrim Special Edition" store={store} />);
 
@@ -84,7 +85,11 @@ describe("GameTile", () => {
 
   // Better a bare id than nothing: the game still says where it came from.
   it("shows a store it doesn't know, capitalised and without an icon", () => {
-    const { container } = render(<GameTile name="Skyrim Special Edition" store="tesco" />);
+    const { container } = render(
+      // the type rules this out, but persisted state from elsewhere can still hold it
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      <GameTile name="Skyrim Special Edition" store={"tesco" as unknown as GameStoreId} />,
+    );
 
     expect(screen.getByText("Tesco")).toBeInTheDocument();
     expect(container.querySelector(".nxm-pill-icon")).not.toBeInTheDocument();

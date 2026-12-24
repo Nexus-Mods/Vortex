@@ -1,10 +1,12 @@
+import type { GameStoreId } from "@vortex/shared";
+
 import type { IGameStore } from "@/types/IGameStore";
 import getNormalizeFunc from "@/util/getNormalizeFunc";
 
 export async function identifyStore(
   gamePath: string,
   stores: IGameStore[],
-): Promise<string | undefined> {
+): Promise<GameStoreId | undefined> {
   const normalizePromise = getNormalizeFunc(gamePath);
 
   const fallback = async (gamePath: string, store: IGameStore): Promise<boolean> => {
