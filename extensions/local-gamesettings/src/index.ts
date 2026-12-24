@@ -1,6 +1,7 @@
 import * as path from "path";
 
 import { fs, log, selectors, types, util } from "@nexusmods/vortex-api";
+import { parseError } from "@vortex/shared";
 import PromiseBB from "bluebird";
 import * as Redux from "redux";
 
@@ -348,11 +349,12 @@ function init(context: types.IExtensionContext): boolean {
                   : PromiseBB.resolve(success),
               )
               .then(() => bakeSettings(context.api, newProfile))
-              .catch(util.CycleError, (err) => {
-                // this should be reported to the user elsewhere
-                log("warn", "settings couldn't be baked because mod rules contain cycles", err);
-              })
               .catch((err) => {
+                if (parseError(err).data.kind === "cycle-error") {
+                  // this should be reported to the user elsewhere
+                  log("warn", "settings couldn't be baked because mod rules contain cycles", err);
+                  return;
+                }
                 const usercanceled = err instanceof util.UserCanceled;
                 context.api.showErrorNotification("failed to swap game settings file", err, {
                   allowReport: !usercanceled,
