@@ -9,6 +9,7 @@ import { Spine } from "../components/Spine/Spine";
 import { SpineProvider } from "../components/Spine/SpineContext";
 import { DialogLayer } from "./DialogLayer";
 import { LayoutContainer } from "./LayoutContainer";
+import { markStartupPageChosen } from "./MainLayout";
 import { Menu } from "./menu/Menu";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { PurgeNotifications } from "./purge_notifications/PurgeNotifications";
@@ -19,6 +20,7 @@ export const ModernLayout: FC<React.PropsWithChildren<unknown>> = () => {
   const switchingProfile = useSwitchingProfile();
 
   useEffect(() => watchScrollActivity(document), []);
+  useEffect(() => markStartupPageChosen(), []);
 
   return (
     <SpineProvider>

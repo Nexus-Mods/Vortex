@@ -5,6 +5,7 @@
  */
 import type NexusT from "@nexusmods/nexus-api";
 import type { VortexProfileId } from "@vortex/shared";
+import type { IParameters } from "@vortex/shared/cli";
 import type { WireDownloadCheckpoint } from "@vortex/shared/ipc";
 import type { LootAsync } from "loot";
 import type { Mock } from "vitest";
@@ -399,6 +400,11 @@ export interface IProfileSwitchOpts {
   savedSettings?: Record<string, string>;
   // the error a profile's deployment fails with, keyed by profileId
   failingDeploys?: Record<VortexProfileId, Error>;
+  // what Vortex was launched with; a --game or --profile request announces no startup profile,
+  // so the harness doesn't wait for one
+  commandLine?: IParameters;
+  // where each game was found, over the harness's default install, keyed by gameId
+  discovered?: Record<string, { path: string; store?: string }>;
 }
 
 export interface IProfileSwitchHarness extends IApiHarness {
