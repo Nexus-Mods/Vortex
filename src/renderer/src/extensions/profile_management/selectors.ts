@@ -53,14 +53,15 @@ export const knownGameForName = (state: IState, name: string): IGameStored | und
   );
 };
 
-export const commandLineGameId = (state: IState): string | undefined => {
+export const commandLineGameId = (state: IState): VortexGameId | undefined => {
   const { commandLine } = state.session.base;
+  let gameId: string | undefined;
   if (commandLine?.profile !== undefined) {
-    return state.persistent.profiles[commandLine.profile]?.gameId;
+    gameId = state.persistent.profiles[commandLine.profile]?.gameId;
+  } else if (commandLine?.game !== undefined) {
+    gameId = knownGameForName(state, commandLine.game)?.id;
   }
-  return commandLine?.game !== undefined
-    ? knownGameForName(state, commandLine.game)?.id
-    : undefined;
+  return gameId ? VortexGameId(gameId) : undefined;
 };
 
 const profileByIdImpl = createCachedSelector(

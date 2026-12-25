@@ -31,7 +31,7 @@ import { generate as shortid } from "shortid";
 
 import type { IDialogResult } from "../../actions/notifications";
 import { addNotification, dismissNotification, showDialog } from "../../actions/notifications";
-import { clearUIBlocker, setProgress, setUIBlocker } from "../../actions/session";
+import { clearUIBlocker, setCommandLine, setProgress, setUIBlocker } from "../../actions/session";
 import { FlagService } from "../../FlagService";
 import { log } from "../../logging";
 import type { IExtensionDownloadInfo, IRegisteredExtension } from "../../types/extensions";
@@ -342,6 +342,14 @@ function deploy(
   });
 }
 
+/** Forgets a --game or --profile request that won't activate, so startup stops waiting for it. */
+function dropLaunchRequest(api: IExtensionApi) {
+  const { commandLine } = (api.store.getState() as IState).session.base;
+  if (commandLine.game !== undefined || commandLine.profile !== undefined) {
+    api.store.dispatch(setCommandLine({ ...commandLine, game: undefined, profile: undefined }));
+  }
+}
+
 /* generates a profile change handler.
  * that is: it reacts to the "next profile" being changed, which triggers the
  * "active profile" being updated. "onFinishProfileSwitch" registers a callback
@@ -374,6 +382,8 @@ function genOnProfileChange(
       store.dispatch(setCurrentProfile(undefined, undefined));
     }
     store.dispatch(setNextProfile(undefined));
+    // last, so nothing takes the outgoing game for the one startup ended up on
+    dropLaunchRequest(api);
   };
 
   const confirmProfile = (gameId: string, current: string) => {
@@ -1264,6 +1274,13 @@ function init(context: IExtensionContext): boolean {
               context.api.showErrorNotification("Failed to manage game", err, {
                 allowReport: !(err instanceof VortexError && err.data.kind === "game-not-found"),
               });
+            })
+            .finally(() => {
+              // a cancelled dialog resolves like a started switch does, so ask the state
+              const { nextProfileId } = context.api.getState().settings.profiles;
+              if (profileById(context.api.getState(), nextProfileId)?.gameId !== gameId) {
+                dropLaunchRequest(context.api);
+              }
             });
         } else {
           log("warn", "game specified on command line not found", {
@@ -1381,14 +1398,20 @@ function init(context: IExtensionContext): boolean {
       // because that can cause problems all over the application
       if (truthy(activeProfileId)) {
         const profile = state.persistent.profiles[activeProfileId];
-        if (profile === undefined) {
-          return;
-        }
-        const discovery = state.settings.gameMode.discovered[profile.gameId];
-        if (discovery === undefined || discovery.path === undefined) {
+        const discovery = state.settings.gameMode.discovered[profile?.gameId];
+        if (profile !== undefined && discovery?.path === undefined) {
           log("info", "active game no longer discovered, deactivate");
           store.dispatch(setNextProfile(undefined));
         }
+      }
+
+      // --profile may have been refused, or overridden by the checks above
+      const requestedProfileId = state.session.base.commandLine.profile;
+      if (
+        requestedProfileId !== undefined &&
+        (store.getState() as IState).settings.profiles.nextProfileId !== requestedProfileId
+      ) {
+        dropLaunchRequest(context.api);
       }
     }
   });

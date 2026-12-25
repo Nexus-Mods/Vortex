@@ -15,6 +15,11 @@ import { ContentPane, Sidebar } from "./index";
 
 let startupPageChosen = false;
 
+/** Keeps the classic layout from navigating when it's switched to after startup. */
+export const markStartupPageChosen = () => {
+  startupPageChosen = true;
+};
+
 /**
  * Provides main layout with a Sidebar and ContentPane.
  * For Classic layout.
