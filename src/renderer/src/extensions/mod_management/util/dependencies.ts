@@ -310,8 +310,7 @@ export function findDownloadByRef(
   if (!reference) {
     return undefined;
   }
-  const latest = isLatestMemberRef(reference as IModReference);
-  if (reference["md5Hint"] !== undefined && !latest) {
+  if (reference["md5Hint"] !== undefined && !isLatestMemberRef(reference as IModReference)) {
     const result = Object.keys(downloads).find(
       (dlId) => downloads[dlId].fileMD5 === reference["md5Hint"],
     );
@@ -365,14 +364,6 @@ export function findDownloadByRef(
               testRefByIdentifiers(identifiers, reference);
       })
       .sort((lhs, rhs) => newerSort(downloads[lhs], downloads[rhs]));
-    if (latest) {
-      // other files of the mod page can carry the same tag, so the file's own name goes first
-      const untagged = _.omit(reference, ["tag"]);
-      const named = existing.find((dlId) =>
-        testModReference(lookupFromDownload(downloads[dlId]), untagged, undefined, true),
-      );
-      return named ?? existing[0];
-    }
     return existing[0];
   } catch (err) {
     return undefined;
@@ -406,14 +397,10 @@ async function gatherDependenciesGraph(
   const mods = state.persistent.mods[gameMode] ?? {};
 
   const mod = findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule));
-  let downloadId: string | undefined;
-  if (!isLatestMemberRef(rule.reference)) {
-    downloadId = findDownloadByRef(rule.reference, downloads);
-  } else if (mod !== undefined && downloads[mod.archiveId] !== undefined) {
-    downloadId = mod.archiveId;
-  }
-  // else: a "Latest" member that has to be installed goes through the update lookup, which reuses
-  // the newest file if it's already downloaded
+  const downloadId =
+    mod === undefined && isLatestMemberRef(rule.reference)
+      ? undefined
+      : findDownloadByRef(rule.reference, downloads);
   if (!downloadId) {
     log("debug", "no download found", { ref: rule.reference.logicalFileName });
   } else {

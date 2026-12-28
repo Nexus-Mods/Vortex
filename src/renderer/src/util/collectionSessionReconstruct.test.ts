@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { IMod, IModRule } from "../extensions/mod_management/types/IMod";
-import { makeMod, makeModInstallInfo, makeRule } from "../test-utils/builders";
+import { makeDownload, makeMod, makeModInstallInfo, makeRule } from "../test-utils/builders";
 import type { ICollectionModInstallInfo } from "../types/collections/ICollectionInstallSession";
 import { modRuleId } from "./collectionInstallSession";
 import { planSessionResync, reconstructSessionMods } from "./collectionSessionReconstruct";
@@ -70,6 +70,38 @@ describe("reconstructSessionMods", () => {
     const info = result[modRuleId(rule)];
     expect(info.status).toBe("pending");
     expect(info.modId).toBeUndefined();
+  });
+
+  it("doesn't take an archive on disk for the newest file of a Latest member", () => {
+    const reference = {
+      tag: "member-tag",
+      gameId: "skyrimse",
+      logicalFileName: "Main File",
+      md5Hint: "md5-old",
+      repo: { repository: "nexus", gameId: "skyrimse", modId: "100", fileId: "5" },
+    };
+    const latest = makeRule({ reference: { ...reference, versionMatch: "*" } });
+    const prefer = makeRule({
+      reference: { ...reference, tag: "other-tag", versionMatch: ">=1.0.0+prefer" },
+    });
+    const downloads = {
+      "dl-old": makeDownload({
+        id: "dl-old",
+        state: "finished",
+        game: ["skyrimse"],
+        fileMD5: "md5-old",
+        modInfo: {
+          source: "nexus",
+          name: "Main File",
+          nexus: { ids: { modId: 100, fileId: 5 } },
+        },
+      }),
+    };
+
+    const result = reconstructSessionMods({ rules: [latest, prefer], mods: {}, downloads });
+
+    expect(result[modRuleId(latest)].status).toBe("pending");
+    expect(result[modRuleId(prefer)].status).toBe("downloaded");
   });
 
   it("ignores rules that are not requires/recommends", () => {

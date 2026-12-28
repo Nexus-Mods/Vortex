@@ -10,7 +10,6 @@ import {
   makeFuzzyRef,
   makeInstallState,
   makeMod,
-  makeModInstallInfo,
   makeProfile,
   makeRule,
   makeSession,
@@ -19,7 +18,9 @@ import {
 import type { IDriverHarnessState, IInstallManagerHarness } from "../../test-utils/harnessTypes";
 import { test as imTest } from "../../test-utils/installManagerTest";
 import { generateCollectionSessionId, modRuleId } from "../../util/collectionInstallSession";
+import { reconstructSessionMods } from "../../util/collectionSessionReconstruct";
 import { MOD_TYPE } from "../collections/constants";
+import type { IDependency } from "./types/IDependency";
 import gatherDependencies from "./util/dependencies";
 
 vi.mock("../../logging", () => ({ log: vi.fn() }));
@@ -52,7 +53,7 @@ const archiveOf = (fileId: number) =>
     modInfo: {
       source: "nexus",
       name: "Main File",
-      // both revisions of the collection gave the member the same tag
+      // the collection was installed before, so the archive carries the member's tag
       referenceTag: TAG,
       nexus: { ids: { modId: 100, fileId } },
     },
@@ -60,7 +61,9 @@ const archiveOf = (fileId: number) =>
 
 function makeLatestInstall(
   makeInstallManager: (overrides?: Partial<IDriverHarnessState>) => IInstallManagerHarness,
+  archives = [archiveOf(5)],
 ) {
+  const downloads = Object.fromEntries(archives.map((archive) => [archive.id, archive]));
   const h = makeInstallManager({
     profiles: { [PROFILE]: makeProfile({ id: PROFILE, gameId: GAME }) },
     mods: {
@@ -73,24 +76,16 @@ function makeLatestInstall(
         }),
       },
     },
-    downloads: { "dl-5": archiveOf(5) },
+    downloads,
     session: makeInstallState({
       activeSession: makeSession({
         sessionId: generateCollectionSessionId(COLLECTION, PROFILE),
         collectionId: COLLECTION,
         profileId: PROFILE,
         gameId: GAME,
-        mods: {
-          // what the old archive being on disk reconstructs to
-          [modRuleId(latestRule)]: makeModInstallInfo({
-            rule: latestRule,
-            type: "requires",
-            status: "downloaded",
-            phase: 0,
-          }),
-        },
+        // as an install builds it when it starts
+        mods: reconstructSessionMods({ rules: [latestRule], mods: {}, downloads }),
         totalRequired: 1,
-        downloadedCount: 1,
       }),
     }),
   });
@@ -115,25 +110,36 @@ function makeLatestInstall(
   return h;
 }
 
-/** Runs an install round with a requeue pass and returns the archives queued for installation. */
-async function installedArchives(
+interface IInstallRound {
+  /** Archives whose installation started. */
+  started: string[];
+  /** Archives whose installation started or waits for its turn. */
+  queued: string[];
+  /** The member's status in the install session after the round. */
+  status: string | undefined;
+}
+
+/** Runs an install round with a requeue pass, until `done` or, without it, until the lookup ran. */
+async function installRound(
   h: IInstallManagerHarness,
   updateLookup: () => Promise<unknown[]>,
-  expected: number,
-): Promise<string[]> {
+  done?: (round: IInstallRound) => boolean,
+): Promise<IInstallRound> {
   const lookup = vi.fn(updateLookup);
   h.api.emitAndAwait = ((event: string) =>
     event === "start-download-update" ? lookup() : Promise.resolve([])) as never;
   const started: string[] = [];
   const manager = internals(h.manager);
-  manager.startQueuedInstallation = (_api: unknown, _dep: unknown, downloadId: string) => {
+  manager.startQueuedInstallation = (_api: unknown, dep: IDependency, downloadId: string) => {
     started.push(downloadId);
+    // registered like a real one, or the passes queue it again
+    manager.mPendingInstalls.set(`${COLLECTION}:${downloadId}`, dep);
   };
-  // an install starts right away or waits for its phase, depending on where the round is
-  const queued = () => [
-    ...started,
-    ...Array.from(manager.mPendingInstalls.keys(), (key) => key.replace(`${COLLECTION}:`, "")),
-  ];
+  const round = (): IInstallRound => ({
+    started,
+    queued: Array.from(manager.mPendingInstalls.keys(), (key) => key.replace(`${COLLECTION}:`, "")),
+    status: h.api.getState().session.collections.activeSession?.mods[modRuleId(latestRule)]?.status,
+  });
 
   const dependencies = await gatherDependencies([latestRule], h.api, false);
   const installing = manager.doInstallDependencies(
@@ -145,12 +151,16 @@ async function installedArchives(
     true,
   );
   try {
-    await vi.waitFor(() => expect(lookup.mock.calls.length + queued().length).toBeGreaterThan(0));
+    await vi.waitFor(() =>
+      expect(lookup.mock.calls.length + round().queued.length).toBeGreaterThan(0),
+    );
     // the completion poll's backstop, which runs while the lookup may still be waiting
     const status = manager.checkCollectionPhaseStatus(h.api, COLLECTION, 0);
     manager.reQueueDownloadedMods(h.api, COLLECTION, status.allMods, 0);
-    await vi.waitFor(() => expect(queued().length).toBeGreaterThanOrEqual(expected));
-    return queued();
+    if (done !== undefined) {
+      await vi.waitFor(() => expect(done(round())).toBe(true));
+    }
+    return round();
   } finally {
     manager.mDependencyInstalls[COLLECTION]?.();
     delete manager.mDependencyInstalls[COLLECTION];
@@ -172,16 +182,53 @@ describe("a Latest collection member with an old archive on disk", () => {
       });
       return Promise.resolve([{ error: null, dlId: "dl-6" }]);
     };
-    const archives = await installedArchives(h, updateLookup, 1);
+    const { queued } = await installRound(h, updateLookup, (round) => round.queued.length > 0);
 
-    expect(archives).toEqual(["dl-6"]);
+    expect(queued).toEqual(["dl-6"]);
   });
+
+  imTest(
+    "starts the install if the newest file is on disk and installs wait for all downloads",
+    async ({ makeInstallManager }) => {
+      const h = makeLatestInstall(makeInstallManager, [archiveOf(5), archiveOf(6)]);
+      h.setState((draft) => {
+        draft.settings.downloads = {
+          ...draft.settings.downloads,
+          collectionsInstallWhileDownloading: false,
+        };
+      });
+
+      const { started, status } = await installRound(
+        h,
+        () => Promise.resolve([{ error: null, dlId: "dl-6" }]),
+        (round) => round.started.length > 0,
+      );
+
+      expect(started).toEqual(["dl-6"]);
+      expect(status).toBe("downloaded");
+    },
+  );
 
   imTest("installs nothing while the update lookup runs", async ({ makeInstallManager }) => {
     const h = makeLatestInstall(makeInstallManager);
 
-    const archives = await installedArchives(h, () => new Promise(() => undefined), 0);
+    const { queued } = await installRound(h, () => new Promise(() => undefined));
 
-    expect(archives).toEqual([]);
+    expect(queued).toEqual([]);
   });
+
+  imTest(
+    "fails like any download if Nexus Mods can't be reached",
+    async ({ makeInstallManager }) => {
+      const h = makeLatestInstall(makeInstallManager);
+
+      const { queued } = await installRound(
+        h,
+        () => Promise.resolve([{ error: new Error("getaddrinfo ENOTFOUND") }]),
+        (round) => round.status === "failed",
+      );
+
+      expect(queued).toEqual([]);
+    },
+  );
 });

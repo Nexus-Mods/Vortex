@@ -78,7 +78,6 @@ describe("gatherDependencies", () => {
   });
 });
 
-// two versions of one file, and another file of the same mod page
 const archiveOf = (fileId: number, name: string, overrides = {}) =>
   makeDownload({
     id: `dl-${fileId}`,
@@ -109,9 +108,10 @@ describe("findDownloadByRef", () => {
     expect(findDownloadByRef(preferRef, { "dl-5": old, "dl-6": newer })).toBe("dl-5");
   });
 
-  test("tells a Latest member from another file of its page that shares its tag", () => {
-    const sibling = archiveOf(7, "Optional File", { referenceTag: "member-tag" });
-    expect(findDownloadByRef(latestRef, { "dl-5": old, "dl-7": sibling })).toBe("dl-5");
+  test("resolves a Latest member to the newest archive after its file was renamed", () => {
+    const tagged = archiveOf(5, "Main File", { referenceTag: "member-tag" });
+    const renamed = archiveOf(6, "Main File v2", { referenceTag: "member-tag" });
+    expect(findDownloadByRef(latestRef, { "dl-5": tagged, "dl-6": renamed })).toBe("dl-6");
   });
 });
 

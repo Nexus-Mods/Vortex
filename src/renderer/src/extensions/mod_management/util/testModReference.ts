@@ -138,8 +138,8 @@ export function idOnlyRef(ref: IModReference) {
 }
 
 /**
- * Whether the reference is a collection member set to "Latest": any version of a file on a mod
- * page. Its md5Hint is the file the curator had, so it doesn't say which archive to install.
+ * Whether the reference is a collection member set to "Latest". An archive found for it on disk may
+ * be an old version, only the update lookup of the install knows the newest file.
  */
 export function isLatestMemberRef(ref: IModReference): boolean {
   return ref.versionMatch === "*" && ref.repo !== undefined;
