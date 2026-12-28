@@ -38,6 +38,9 @@ function toLookupInfo(mod: types.IMod): IModLookupInfo {
     name: attributes["name"],
     referenceTag: attributes["referenceTag"],
     version: util.coerceToSemver(attributes["version"]) ?? attributes["version"],
+    source: attributes["source"],
+    modId: attributes["modId"]?.toString(),
+    fileId: attributes["fileId"]?.toString(),
   };
 }
 

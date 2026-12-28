@@ -16,6 +16,7 @@ import type {
 } from "../../mod_management/types/IMod";
 import { coerceToSemver } from "../../mod_management/util/coerceToSemver";
 import { findModByRef } from "../../mod_management/util/findModByRef";
+import { isFuzzyVersion } from "../../mod_management/util/isFuzzyVersion";
 import renderModName from "../../mod_management/util/modName";
 import { makeModReference } from "../../mod_management/util/modReference";
 import { findRuleByRef } from "../../mod_management/util/testModReference";
@@ -167,6 +168,19 @@ export function makeBiDirRule(source: IModReference, rule: IModRule): ICollectio
   };
 }
 
+/** The Nexus Mods page and file an installed mod came from, if known. */
+function nexusRepo(mod: IMod): IModReference["repo"] {
+  const { source, modId, fileId } = mod.attributes ?? {};
+  if (source !== "nexus" || modId === undefined || fileId === undefined) {
+    return undefined;
+  }
+  return {
+    repository: "nexus",
+    modId: modId.toString(),
+    fileId: fileId.toString(),
+  };
+}
+
 export function makeTransferrable(
   mods: Record<string, IMod>,
   collection: IMod,
@@ -195,6 +209,12 @@ export function makeTransferrable(
     }
 
     newRef = makeModReference(mod);
+    if (isFuzzyVersion(rule.reference.versionMatch)) {
+      // keep the curator's choice to order any or a compatible version of the mod. The file hash
+      // no longer identifies it then, so name its mod page or any file of that name would match
+      newRef.versionMatch = rule.reference.versionMatch;
+      newRef.repo = nexusRepo(mod);
+    }
   }
 
   // ok, this gets a bit complex now. If the referenced mod gets updated, also make sure
