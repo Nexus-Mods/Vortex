@@ -21,6 +21,7 @@ import { isFuzzyVersion } from "./isFuzzyVersion";
 import { rulePhase } from "./rulePhase";
 import testModReference, {
   downloadReferenceTags,
+  isLatestMemberRef,
   isOptionalRule,
   ruleInstallSpec,
   testRefByIdentifiers,
@@ -309,7 +310,8 @@ export function findDownloadByRef(
   if (!reference) {
     return undefined;
   }
-  if (reference["md5Hint"] !== undefined) {
+  const latest = isLatestMemberRef(reference as IModReference);
+  if (reference["md5Hint"] !== undefined && !latest) {
     const result = Object.keys(downloads).find(
       (dlId) => downloads[dlId].fileMD5 === reference["md5Hint"],
     );
@@ -363,6 +365,14 @@ export function findDownloadByRef(
               testRefByIdentifiers(identifiers, reference);
       })
       .sort((lhs, rhs) => newerSort(downloads[lhs], downloads[rhs]));
+    if (latest) {
+      // other files of the mod page can carry the same tag, so the file's own name goes first
+      const untagged = _.omit(reference, ["tag"]);
+      const named = existing.find((dlId) =>
+        testModReference(lookupFromDownload(downloads[dlId]), untagged, undefined, true),
+      );
+      return named ?? existing[0];
+    }
     return existing[0];
   } catch (err) {
     return undefined;
@@ -395,7 +405,15 @@ async function gatherDependenciesGraph(
   const downloads = state.persistent.downloads.files;
   const mods = state.persistent.mods[gameMode] ?? {};
 
-  const downloadId = findDownloadByRef(rule.reference, downloads);
+  const mod = findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule));
+  let downloadId: string | undefined;
+  if (!isLatestMemberRef(rule.reference)) {
+    downloadId = findDownloadByRef(rule.reference, downloads);
+  } else if (mod !== undefined && downloads[mod.archiveId] !== undefined) {
+    downloadId = mod.archiveId;
+  }
+  // else: a "Latest" member that has to be installed goes through the update lookup, which reuses
+  // the newest file if it's already downloaded
   if (!downloadId) {
     log("debug", "no download found", { ref: rule.reference.logicalFileName });
   } else {
@@ -410,7 +428,6 @@ async function gatherDependenciesGraph(
       fileSize: rule.reference.fileSize,
     });
   }
-  const mod = findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule));
 
   let urlFromHint: IBrowserResult | undefined;
 

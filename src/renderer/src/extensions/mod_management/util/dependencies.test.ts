@@ -5,14 +5,24 @@
  *
  * Also covers gatherDependencies' session addressing: the install session tracks the collection's
  * OWN rules, so only a top-level node carries its rule's session key.
+ *
+ * And which archive on disk a member resolves to: a "Latest" member must not settle for the file the
+ * curator had, which its md5Hint names.
  */
 import { describe, expect, vi } from "vitest";
 
-import { makeMod, makeReference, makeRule } from "../../../test-utils/builders";
+import {
+  makeDownload,
+  makeFuzzyRef,
+  makeMod,
+  makeProfile,
+  makeReference,
+  makeRule,
+} from "../../../test-utils/builders";
 import { test } from "../../../test-utils/harnessTest";
 import { modRuleId } from "../../../util/collectionInstallSession";
 import type { IMod } from "../types/IMod";
-import gatherDependencies, { selectedOptionalRules } from "./dependencies";
+import gatherDependencies, { findDownloadByRef, selectedOptionalRules } from "./dependencies";
 
 vi.mock("../../../util/log", () => ({ log: vi.fn() }));
 
@@ -65,5 +75,82 @@ describe("gatherDependencies", () => {
     expect(member?.sessionRuleId).toBe(modRuleId(memberRule));
     expect(sub).toBeDefined();
     expect(sub?.sessionRuleId).toBeUndefined();
+  });
+});
+
+// two versions of one file, and another file of the same mod page
+const archiveOf = (fileId: number, name: string, overrides = {}) =>
+  makeDownload({
+    id: `dl-${fileId}`,
+    state: "finished",
+    fileMD5: `md5-${fileId}`,
+    fileTime: fileId,
+    modInfo: { source: "nexus", name, nexus: { ids: { modId: 100, fileId } }, ...overrides },
+  });
+
+const latestRef = makeFuzzyRef({
+  tag: "member-tag",
+  gameId: "skyrimse",
+  logicalFileName: "Main File",
+  fileMD5: "md5-5",
+  md5Hint: "md5-5",
+});
+
+describe("findDownloadByRef", () => {
+  const old = archiveOf(5, "Main File");
+  const newer = archiveOf(6, "Main File");
+
+  test("resolves a Latest member to the newest archive, not the curator's", () => {
+    expect(findDownloadByRef(latestRef, { "dl-5": old, "dl-6": newer })).toBe("dl-6");
+  });
+
+  test("keeps the curator's archive for a Prefer exact member", () => {
+    const preferRef = { ...latestRef, versionMatch: ">=1.0.0+prefer" };
+    expect(findDownloadByRef(preferRef, { "dl-5": old, "dl-6": newer })).toBe("dl-5");
+  });
+
+  test("tells a Latest member from another file of its page that shares its tag", () => {
+    const sibling = archiveOf(7, "Optional File", { referenceTag: "member-tag" });
+    expect(findDownloadByRef(latestRef, { "dl-5": old, "dl-7": sibling })).toBe("dl-5");
+  });
+});
+
+describe("gatherDependencies for a Latest member with an old archive on disk", () => {
+  const rule = makeRule({ type: "requires", reference: latestRef });
+  const downloads = { "dl-5": archiveOf(5, "Main File") };
+  const lookups = {
+    lookupModReference: vi.fn().mockResolvedValue([]),
+    lookupModMeta: vi.fn().mockResolvedValue([]),
+  };
+
+  test("leaves the archive open until the update lookup", async ({ makeApi }) => {
+    const h = makeApi({ downloads });
+    Object.assign(h.api, lookups);
+
+    const [dep] = await gatherDependencies([rule], h.api, false);
+
+    expect(dep.download).toBeUndefined();
+  });
+
+  test("keeps the archive of a member that is installed", async ({ makeApi }) => {
+    const installed = makeMod({
+      id: "m-old",
+      archiveId: "dl-5",
+      attributes: { referenceTag: "member-tag", source: "nexus", modId: 100, fileId: 5 },
+    });
+    const h = makeApi({
+      downloads,
+      mods: { skyrimse: { "m-old": installed } },
+      profiles: { "prof-1": makeProfile({ id: "prof-1" }) },
+    });
+    Object.assign(h.api, lookups);
+    h.setState((draft) => {
+      draft.settings.profiles.activeProfileId = "prof-1";
+    });
+
+    const [dep] = await gatherDependencies([rule], h.api, false);
+
+    expect(dep.mod?.id).toBe("m-old");
+    expect(dep.download).toBe("dl-5");
   });
 });

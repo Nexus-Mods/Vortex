@@ -222,6 +222,7 @@ import testModReference, {
   downloadToModRef,
   idOnlyRef,
   isDependencyRule,
+  isLatestMemberRef,
   isRequiredRule,
   lookupToModRef,
   modMatchesInstallSpec,
@@ -324,7 +325,9 @@ function findDownloadByReferenceTag(
     Object.keys(downloads).find(
       (id) =>
         downloadHasReferenceTag(downloads[id], reference.tag) ||
-        (reference.md5Hint && downloads[id].fileMD5 === reference.md5Hint),
+        (reference.md5Hint &&
+          !isLatestMemberRef(reference) &&
+          downloads[id].fileMD5 === reference.md5Hint),
     ) || null
   );
 }
@@ -4111,7 +4114,9 @@ class InstallManager {
         if (collectionMod?.rules) {
           collectionMod.rules.forEach((rule: any) => {
             const phase = rulePhase(rule);
-            if (phase === curr && rule.reference?.tag) {
+            // a "Latest" member is queued once its update lookup has run, any other archive found
+            // for it may be an old version
+            if (phase === curr && rule.reference?.tag && !isLatestMemberRef(rule.reference)) {
               const downloadId = getReadyDownloadId(downloads, rule.reference, (id) =>
                 this.hasActiveOrPendingInstallation(sourceModId, id),
               );
@@ -6460,6 +6465,10 @@ class InstallManager {
         const downloads = state.persistent.downloads.files;
         let foundCount = 0;
         dependencies.forEach((dep: IDependency) => {
+          if (isLatestMemberRef(dep.reference)) {
+            // already queued with the archive its update lookup picked
+            return;
+          }
           const downloadId = getReadyDownloadId(downloads, dep.reference, (id) =>
             this.hasActiveOrPendingInstallation(sourceModId, id),
           );
@@ -7023,6 +7032,20 @@ class InstallManager {
       phaseNumbers.forEach((phase) => {
         phaseState.downloadsFinished.add(phase);
       });
+
+      // An archive left from an earlier install shows a "Latest" member as downloaded, though it
+      // may be an old version. Mark the member as downloading until its update lookup has run, or a
+      // requeue pass installs that archive while the member waits for its turn.
+      dependencies
+        .filter((dep) => dep.mod === undefined && isLatestMemberRef(dep.reference))
+        .forEach((dep) =>
+          this.writeCollectionSession(
+            dep.reference,
+            { type: "status", status: "downloading" },
+            dep.sessionRuleId,
+            sourceModId,
+          ),
+        );
     }
 
     const abort = new AbortController();

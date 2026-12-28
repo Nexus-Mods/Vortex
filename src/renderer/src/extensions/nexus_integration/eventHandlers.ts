@@ -1112,7 +1112,7 @@ export function onDownloadUpdate(
         // check if the file is already downloaded. If not, download before starting the install
         const existingId = Object.keys(downloads).find((downloadId) => {
           return (
-            getFileId(downloads[downloadId]) === fileIdNum &&
+            getFileId(downloads[downloadId]) === updateFileId &&
             downloads[downloadId].state !== "failed"
           );
         });
