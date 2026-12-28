@@ -161,9 +161,10 @@ export function scanForDiffs(
 }
 
 /**
- * The installed mods that a new revision of a collection patches differently than the old one. The
- * rules can't tell: they hold the checksum of the file before patching, which is the same for both.
- * So this compares the patches themselves, in the folders of the two revisions.
+ * The installed mods that a new revision of a collection patches differently than the old one
+ * (`changed`) or no longer patches (`dropped`). The rules can't tell the changed ones: they hold the
+ * checksum of the file before patching, which is the same for both. So this compares the patches
+ * themselves, in the folders of the two revisions.
  *
  * Optional members are left out because an update doesn't install them again, and so are mods that
  * another collection patches too, because that would silently change the other collection's install.
@@ -174,7 +175,7 @@ export async function findRepatchedMembers(
   newRules: IModRule[],
   oldPath: string,
   newPath: string,
-): Promise<IMod[]> {
+): Promise<{ changed: IMod[]; dropped: IMod[] }> {
   const patchedFiles = (rule: IModRule) => Object.keys(ruleInstallSpec(rule).patches ?? {});
   const patchCRC = async (collectionPath: string, rule: IModRule, filePath: string) => {
     try {
@@ -192,7 +193,8 @@ export async function findRepatchedMembers(
     .flatMap((collection) => collection.rules ?? [])
     .filter((rule) => rule.ignored !== true && patchedFiles(rule).length > 0);
 
-  const result: IMod[] = [];
+  const changed: IMod[] = [];
+  const dropped: IMod[] = [];
   for (const oldRule of oldRules.filter((rule) => patchedFiles(rule).length > 0)) {
     // with the install spec, because an unpatched copy of the mod can be installed next to this one
     const mod = findModByRef(oldRule.reference, mods, undefined, ruleInstallSpec(oldRule));
@@ -200,15 +202,18 @@ export async function findRepatchedMembers(
     if (newRule === undefined || findRuleByRef(otherPatchRules, mod) !== undefined) {
       continue;
     }
+    if (patchedFiles(newRule).length === 0) {
+      dropped.push(mod);
+    }
     for (const filePath of patchedFiles(newRule)) {
       const newCRC = await patchCRC(newPath, newRule, filePath);
       if (newCRC !== undefined && newCRC !== (await patchCRC(oldPath, oldRule, filePath))) {
-        result.push(mod);
+        changed.push(mod);
         break;
       }
     }
   }
-  return result;
+  return { changed, dropped };
 }
 
 /**

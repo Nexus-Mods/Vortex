@@ -1,16 +1,18 @@
 import * as path from "path";
 
 import type { ICollection, IDownloadURL, IRevision } from "@nexusmods/nexus-api";
-import { unknownToError } from "@vortex/shared";
+import { getErrorMessageOrDefault, unknownToError } from "@vortex/shared";
 import Bluebird from "bluebird";
 import SevenZip from "node-7z";
 
 import * as actions from "../../actions";
 import { emitModStateChanged } from "../../extensions/analytics/mixpanel/modChangeAnalytics";
-import type { IModRule } from "../../extensions/mod_management/types/IMod";
+import type { IMod, IModRule } from "../../extensions/mod_management/types/IMod";
 import renderModName from "../../extensions/mod_management/util/modName";
+import { log } from "../../logging";
 import type { IDialogResult } from "../../types/IDialog";
 import type { IExtensionApi } from "../../types/IExtensionContext";
+import { getBatchContext, withBatchContext } from "../../util/BatchContext";
 import { ProcessCanceled, UserCanceled } from "../../util/CustomErrors";
 import * as fs from "../../util/fs";
 import getVortexPath from "../../util/getVortexPath";
@@ -29,6 +31,38 @@ import type InstallDriver from "./util/InstallDriver";
 import { readCollection } from "./util/readCollection";
 import { collectionModToRule } from "./util/transformCollection";
 import showChangelog from "./views/InstallDialog/InstallChangelogDialog";
+
+/** Replaces an installed mod by a fresh install of its archive, which has none of the patches. */
+async function reinstallWithoutPatches(api: IExtensionApi, gameId: string, mod: IMod) {
+  const isOnlyCopy =
+    Object.values(api.getState().persistent.mods[gameId]).filter(
+      (iter) => iter.archiveId === mod.archiveId,
+    ).length === 1;
+  if (!isOnlyCopy) {
+    // the install would ask the user which of the copies to replace
+    return;
+  }
+  try {
+    await withBatchContext("install-mod", [mod.archiveId], () => {
+      // the answer to "replace or variant"; replacing keeps the mod's rules and enabled state
+      getBatchContext("install-mod", mod.archiveId)?.set("replace-or-variant", "replace");
+      return toPromise((cb) =>
+        api.events.emit(
+          "start-install-download",
+          mod.archiveId,
+          { choices: mod.attributes?.installerChoices, unattended: true, allowAutoEnable: false },
+          cb,
+        ),
+      );
+    });
+    api.store.dispatch(actions.setModAttribute(gameId, mod.id, "patches", undefined));
+  } catch (err) {
+    log("warn", "failed to reinstall a mod without its patches", {
+      modId: mod.id,
+      error: getErrorMessageOrDefault(err),
+    });
+  }
+}
 
 async function collectionUpdate(
   api: IExtensionApi,
@@ -225,7 +259,9 @@ async function collectionUpdate(
     // install below replaces it and applies the new patches
     batchDispatch(
       api.store,
-      repatched.map((mod) => actions.setModAttribute(gameMode, mod.id, "patches", undefined)),
+      repatched.changed.map((mod) =>
+        actions.setModAttribute(gameMode, mod.id, "patches", undefined),
+      ),
     );
 
     // Snapshot which optional mods are enabled before removing the old collection
@@ -240,6 +276,11 @@ async function collectionUpdate(
         reason: "collection_update",
       }),
     );
+
+    // a rule without patches accepts a patched mod, so the install below wouldn't replace these
+    for (const mod of repatched.dropped) {
+      await reinstallWithoutPatches(api, gameMode, mod);
+    }
 
     // Install the new revision — did-install-mod will start the driver
     // cleanly since cleanup is already done

@@ -268,7 +268,7 @@ async function repatchedIds(
     oldRevision.collectionPath,
     newRevision.collectionPath,
   );
-  return result.map((mod) => mod.id);
+  return result.changed.map((mod) => mod.id);
 }
 
 test.for([
@@ -327,4 +327,27 @@ test("picks the patched copy when an unpatched copy of the mod is installed too"
   const others = [makeMod({ id: "unpatched", attributes: { referenceTag: "member" } })];
 
   expect(await repatchedIds(oldRevision, newRevision, { others })).toEqual(["patched"]);
+});
+
+test("lists a member that the new revision no longer patches as dropped", async () => {
+  const { collectionPath, rule } = await makePatchingRevision("one");
+  const collection = makeInstalledCollection({ rules: [rule] });
+  const newRule = makePatchRule({}, { patches: undefined });
+  const find = (mods: IMod[], newRules: IModRule[]) =>
+    findRepatchedMembers(
+      Object.fromEntries(mods.map((mod) => [mod.id, mod])),
+      collection.id,
+      newRules,
+      collectionPath,
+      collectionPath,
+    );
+
+  const members = [collection, patchedMember];
+  expect(await find(members, [newRule])).toEqual({ changed: [], dropped: [patchedMember] });
+  expect(await find(members, [rule])).toEqual({ changed: [], dropped: [] });
+  // removed from the collection
+  expect(await find(members, [])).toEqual({ changed: [], dropped: [] });
+  // another collection still patches it
+  const other = makeInstalledCollection({ id: "collection-2", rules: [rule] });
+  expect(await find([...members, other], [newRule])).toEqual({ changed: [], dropped: [] });
 });
