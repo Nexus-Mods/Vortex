@@ -1,6 +1,6 @@
 import { unknownToError } from "@vortex/shared";
 
-import type { IMod, IModRule } from "../../../extensions/mod_management/types/IMod";
+import type { IMod } from "../../../extensions/mod_management/types/IMod";
 import { findModByRef } from "../../../extensions/mod_management/util/findModByRef";
 import renderModName, { renderModReference } from "../../../extensions/mod_management/util/modName";
 import { isDependencyRule } from "../../../extensions/mod_management/util/testModReference";
@@ -63,12 +63,11 @@ export async function uploadCollection(
 
   api.events.emit("analytics-track-click-event", "Collections", "Upload collection");
 
-  // Look members up as the export does: by id if the rule has one. Such a rule keeps the version the
-  // mod had when it was added, which no longer matches once the mod was updated.
-  const memberMod = ({ reference }: IModRule): IMod | undefined =>
-    reference.id !== undefined ? mods[reference.id] : findModByRef(reference, mods);
   const missing = (mods[collectionId]?.rules ?? []).filter(
-    (rule) => isDependencyRule(rule) && memberMod(rule) === undefined,
+    // by id first, as in the export: the rule can hold the version the mod had before an update
+    (rule) =>
+      isDependencyRule(rule) &&
+      (mods[rule.reference.id] ?? findModByRef(rule.reference, mods)) === undefined,
   );
   if (missing.length > 0) {
     await api.showDialog(

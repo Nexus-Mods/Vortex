@@ -20,7 +20,7 @@ const GAME = "skyrimse";
 const PROFILE = "prof-1";
 const COLLECTION = "col-1";
 
-// a draft names its members by id and keeps the version they had when they were added
+// a draft made by Quick Collections or cloning: members by id, with the version they had then
 const draftRef = (id: string, versionMatch: string): IModReference => ({
   id,
   archiveId: "dl-1",
