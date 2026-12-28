@@ -16,6 +16,7 @@ import * as fs from "../../util/fs";
 import getVortexPath from "../../util/getVortexPath";
 import * as selectors from "../../util/selectors";
 import { batchDispatch, sanitizeFilename, toPromise } from "../../util/util";
+import { findRepatchedMembers } from "./util/binaryPatching";
 import {
   findEnabledOptionalMembers,
   findInstalledDependencyMembers,
@@ -147,6 +148,13 @@ async function collectionUpdate(
     // decision and the enabled-optional snapshot
     const candidates = findInstalledDependencyMembers(oldRules, mods);
     const obsolete = findObsoleteMembers(candidates, newRules, mods, oldModId);
+    const repatched = await findRepatchedMembers(
+      mods,
+      oldModId,
+      newRules,
+      path.join(selectors.installPathForGame(state, gameMode), oldMod?.installationPath ?? ""),
+      tempDir,
+    );
 
     await fs.removeAsync(tempDir).catch(() => undefined);
 
@@ -211,6 +219,13 @@ async function collectionUpdate(
       ops.keep.map((modId) =>
         actions.setModAttribute(gameMode, modId, "installedAsDependency", false),
       ),
+    );
+
+    // without its patch record, a mod counts as not installed the way the new revision asks, so the
+    // install below replaces it and applies the new patches
+    batchDispatch(
+      api.store,
+      repatched.map((mod) => actions.setModAttribute(gameMode, mod.id, "patches", undefined)),
     );
 
     // Snapshot which optional mods are enabled before removing the old collection
