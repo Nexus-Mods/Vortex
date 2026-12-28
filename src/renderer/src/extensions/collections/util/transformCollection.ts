@@ -168,19 +168,6 @@ export function makeBiDirRule(source: IModReference, rule: IModRule): ICollectio
   };
 }
 
-/** The Nexus Mods page and file an installed mod came from, if known. */
-function nexusRepo(mod: IMod): IModReference["repo"] {
-  const { source, modId, fileId } = mod.attributes ?? {};
-  if (source !== "nexus" || modId === undefined || fileId === undefined) {
-    return undefined;
-  }
-  return {
-    repository: "nexus",
-    modId: modId.toString(),
-    fileId: fileId.toString(),
-  };
-}
-
 export function makeTransferrable(
   mods: Record<string, IMod>,
   collection: IMod,
@@ -209,11 +196,20 @@ export function makeTransferrable(
     }
 
     newRef = makeModReference(mod);
-    if (isFuzzyVersion(rule.reference.versionMatch)) {
-      // keep the curator's choice to order any or a compatible version of the mod. The file hash
-      // no longer identifies it then, so name its mod page or any file of that name would match
-      newRef.versionMatch = rule.reference.versionMatch;
-      newRef.repo = nexusRepo(mod);
+
+    const { source, modId, fileId } = mod.attributes ?? {};
+    const versionMatch = rule.reference.versionMatch ?? "*";
+    if (
+      source === "nexus" &&
+      modId !== undefined &&
+      isFuzzyVersion(versionMatch) &&
+      findRuleByRef(collection.rules, mod) === undefined
+    ) {
+      // The mod isn't in the collection, so the user may have another version than the curator. Keep
+      // the versions the curator chose, and name the mod page, because different mods can have files
+      // of the same name.
+      newRef.versionMatch = versionMatch;
+      newRef.repo = { repository: source, modId: `${modId}`, fileId: `${fileId}` };
     }
   }
 

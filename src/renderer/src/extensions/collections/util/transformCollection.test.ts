@@ -748,18 +748,26 @@ describe("makeTransferrable", () => {
       outside(version, { fileId: 2, fileMD5: "md5-user", ...overrides });
 
     // the rule as the conflict editor stores it, exported by the curator and read by the user
-    const readRule = (versionMatch: string) => {
-      const exported = makeTransferrable({ "target-mod": outside("1.0.0") }, makeCollection(), {
+    const exportRule = (versionMatch: string | undefined, target: IMod, rules: IModRule[] = []) =>
+      makeTransferrable({ [target.id]: target }, makeCollection(rules), {
         type: "after",
-        reference: { id: "target-mod", versionMatch },
-      });
-      return postProcessRule({ ...exported, source: { fileMD5: "md5-member" } }).reference;
-    };
-    const applies = (versionMatch: string, installed: IMod) =>
+        reference: { id: target.id, versionMatch },
+      }).reference;
+    const readRule = (versionMatch: string | undefined) =>
+      postProcessRule({
+        type: "after",
+        reference: exportRule(versionMatch, outside("1.0.0")),
+        source: { fileMD5: "md5-member" },
+      }).reference;
+    const applies = (versionMatch: string | undefined, installed: IMod) =>
       findModByRef(readRule(versionMatch), { [installed.id]: installed }) !== undefined;
 
     it("applies a rule for any version to another version", () => {
       expect(applies("*", newer("2.0.0"))).toBe(true);
+    });
+
+    it("applies a rule without a version to another version", () => {
+      expect(applies(undefined, newer("2.0.0"))).toBe(true);
     });
 
     it("applies a rule for compatible versions to those only", () => {
@@ -774,6 +782,27 @@ describe("makeTransferrable", () => {
 
     it("doesn't apply a rule for any version to another mod's file of the same name", () => {
       expect(applies("*", newer("2.0.0", { modId: 200 }))).toBe(false);
+    });
+
+    describe("keeps the curator's version", () => {
+      const pinned = { versionMatch: "1.0.0", fileMD5: "md5-curator" };
+
+      it("if the mod is a member", () => {
+        const member: IModRule = {
+          type: "requires",
+          reference: { id: "target-mod", versionMatch: "1.0.0" },
+        };
+        expect(exportRule("*", outside("1.0.0"), [member])).toMatchObject(pinned);
+      });
+
+      it("if the mod isn't from Nexus Mods", () => {
+        const manual = outside("1.0.0", { source: undefined, modId: undefined, fileId: undefined });
+        expect(exportRule("*", manual)).toMatchObject(pinned);
+      });
+
+      it("if the mod's page isn't known", () => {
+        expect(exportRule("*", outside("1.0.0", { modId: undefined }))).toMatchObject(pinned);
+      });
     });
   });
 });
