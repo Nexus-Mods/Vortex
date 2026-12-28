@@ -10,7 +10,7 @@ import type { ICollectionConfig } from "./types/ICollectionConfig";
 import { parseConfig } from "./util/collectionConfig";
 import { REFERENCE_TAG_SCHEME } from "./util/deterministicReferenceTag";
 import { readCollection } from "./util/readCollection";
-import { collectionModToRule } from "./util/transformCollection";
+import { collectionModsToRules } from "./util/transformCollection";
 
 /**
  * installer function to be used with registerInstaller
@@ -91,14 +91,11 @@ export function makeInstall(api: IExtensionApi) {
           source: filePath,
           destination: filePath,
         })),
-        ...collection.mods.map((mod) => ({
-          type: "rule" as any,
-          rule: collectionModToRule(
-            knownGames,
-            mod,
-            config.referenceTagScheme === REFERENCE_TAG_SCHEME,
-          ),
-        })),
+        ...collectionModsToRules(
+          knownGames,
+          collection.mods,
+          config.referenceTagScheme === REFERENCE_TAG_SCHEME,
+        ).map((rule) => ({ type: "rule" as any, rule })),
       ],
     });
   };

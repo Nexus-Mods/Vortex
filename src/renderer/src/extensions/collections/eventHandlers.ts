@@ -26,7 +26,7 @@ import {
 import { REFERENCE_TAG_SCHEME } from "./util/deterministicReferenceTag";
 import type InstallDriver from "./util/InstallDriver";
 import { readCollection } from "./util/readCollection";
-import { collectionModToRule } from "./util/transformCollection";
+import { collectionModsToRules } from "./util/transformCollection";
 import showChangelog from "./views/InstallDialog/InstallChangelogDialog";
 
 async function collectionUpdate(
@@ -132,9 +132,7 @@ async function collectionUpdate(
       const knownGames = selectors.knownGames(api.getState());
       const deterministic =
         newCollectionData.collectionConfig?.referenceTagScheme === REFERENCE_TAG_SCHEME;
-      newRules = newCollectionData.mods.map((mod) =>
-        collectionModToRule(knownGames, mod, deterministic),
-      );
+      newRules = collectionModsToRules(knownGames, newCollectionData.mods, deterministic);
     } catch (err) {
       await fs.removeAsync(tempDir).catch(() => undefined);
       throw err;

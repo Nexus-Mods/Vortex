@@ -1,10 +1,11 @@
 import type { ILookupResult } from "modmeta-db";
 import { describe, expect, it } from "vitest";
 
-import { makeCollectionMod, makeGameStored } from "../../../test-utils/builders";
+import { makeCollectionMod, makeGameStored, makeMod } from "../../../test-utils/builders";
 import type { IDialogContent } from "../../../types/IDialog";
 import type { TFunction } from "../../../util/i18n";
 import type { IMod, IModReference, IModRule } from "../../mod_management/types/IMod";
+import { findModByRef } from "../../mod_management/util/findModByRef";
 import { rulePhase } from "../../mod_management/util/rulePhase";
 import type {
   ICollectionInfo,
@@ -15,6 +16,7 @@ import type {
 import { deterministicReferenceTag } from "./deterministicReferenceTag";
 import {
   collectionModInstallSpec,
+  collectionModsToRules,
   collectionModToRule,
   deduceSource,
   generateCollection,
@@ -787,5 +789,89 @@ describe("collectionModToRule deterministic referenceTag", () => {
     expect(a.reference.tag).toBe(b.reference.tag);
     // md5 hex (deterministic) is 32 chars; a shortid fallback would not match this
     expect(a.reference.tag).toMatch(/^[0-9a-f]{32}$/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// collectionModsToRules
+// ---------------------------------------------------------------------------
+
+describe("collectionModsToRules", () => {
+  const knownGames = [makeGameStored({ id: "skyrimse" })];
+
+  // every member is a file of mod page 100
+  const member = (
+    logicalFilename: string,
+    fileId: number,
+    updatePolicy: ICollectionSourceInfo["updatePolicy"] = "latest",
+  ) =>
+    makeCollectionMod({
+      name: logicalFilename,
+      source: {
+        ...makeCollectionMod().source,
+        logicalFilename,
+        fileId,
+        md5: `md5-${fileId}`,
+        updatePolicy,
+      },
+    });
+  const tagsOf = (...mods: ICollectionMod[]) =>
+    collectionModsToRules(knownGames, mods, true).map((rule) => rule.reference.tag);
+
+  it.each(["latest", "prefer"] as const)(
+    "doesn't let one installed file satisfy the rule of another file of its page (%s)",
+    (updatePolicy) => {
+      const [main, patch] = collectionModsToRules(
+        knownGames,
+        [member("Main", 1, updatePolicy), member("Patch", 2, updatePolicy)],
+        true,
+      );
+      const installed = makeMod({
+        id: "main",
+        attributes: {
+          referenceTag: main.reference.tag,
+          logicalFileName: "Main",
+          source: "nexus",
+          modId: 100,
+          fileId: 1,
+          fileMD5: "md5-1",
+          version: "1.2.3",
+        },
+      });
+
+      expect(findModByRef(main.reference, { main: installed })?.id).toBe("main");
+      expect(findModByRef(patch.reference, { main: installed })).toBeUndefined();
+    },
+  );
+
+  it("still recognises a file installed while its page shared one tag", () => {
+    const mods = [member("Main", 1), member("Patch", 2)];
+    const sharedTag = collectionModToRule(knownGames, mods[0], true).reference.tag;
+    const [main, patch] = collectionModsToRules(knownGames, mods, true);
+    const installed = makeMod({
+      id: "main",
+      attributes: {
+        referenceTag: sharedTag,
+        logicalFileName: "Main",
+        source: "nexus",
+        modId: 100,
+        fileId: 1,
+      },
+    });
+
+    expect(findModByRef(main.reference, { main: installed })?.id).toBe("main");
+    expect(findModByRef(patch.reference, { main: installed })).toBeUndefined();
+  });
+
+  it("keeps the tags of files that share a page stable across their versions", () => {
+    expect(tagsOf(member("Main", 1), member("Patch", 2))).toEqual(
+      tagsOf(member("Main", 3), member("Patch", 4)),
+    );
+  });
+
+  it("leaves the tag of the only fuzzy file of a page as it was", () => {
+    const main = member("Main", 1);
+    const [tag] = tagsOf(main, member("Patch", 2, "exact"));
+    expect(tag).toBe(collectionModToRule(knownGames, main, true).reference.tag);
   });
 });

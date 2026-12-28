@@ -54,6 +54,15 @@ export function deterministicReferenceTag(
 }
 
 /**
+ * Tell apart members of one collection that share a deterministic tag: a fuzzy rule's identity is
+ * its mod page, so several files of one page would otherwise satisfy each other's rules. The file's
+ * name is the only identity they have left that a new version usually keeps.
+ */
+export function tagWithFileName(tag: string, logicalFileName: string): string {
+  return checksum(Buffer.from(stableStringify({ tag, logicalFileName })));
+}
+
+/**
  * Collapse an absent, empty-object, or empty-array value to null so a serialized-empty install
  * spec is treated identically to an omitted one. Non-empty values pass through unchanged.
  */

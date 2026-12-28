@@ -1,5 +1,6 @@
 import * as path from "path";
 
+import _ from "lodash";
 import type { ILookupResult } from "modmeta-db";
 import { generate as shortid } from "shortid";
 
@@ -16,6 +17,7 @@ import type {
 } from "../../mod_management/types/IMod";
 import { coerceToSemver } from "../../mod_management/util/coerceToSemver";
 import { findModByRef } from "../../mod_management/util/findModByRef";
+import { isFuzzyVersion } from "../../mod_management/util/isFuzzyVersion";
 import renderModName from "../../mod_management/util/modName";
 import { makeModReference } from "../../mod_management/util/modReference";
 import { findRuleByRef } from "../../mod_management/util/testModReference";
@@ -29,7 +31,7 @@ import type {
   ICollectionSourceInfo,
   SourceType,
 } from "../types/ICollection";
-import { deterministicReferenceTag } from "./deterministicReferenceTag";
+import { deterministicReferenceTag, tagWithFileName } from "./deterministicReferenceTag";
 
 // the source types that carry a download hint (a URL/instructions to fetch the
 // mod), as opposed to "nexus"/"bundle" which are resolved differently
@@ -341,6 +343,31 @@ export function collectionModToRule(
   }
 
   return res;
+}
+
+/**
+ * The rules for all members of a collection. Always convert the whole list: whether a member's
+ * deterministic tag needs its file name depends on the other members.
+ */
+export function collectionModsToRules(
+  knownGames: IGameStored[],
+  mods: ICollectionMod[],
+  deterministic: boolean,
+): IModRule[] {
+  const rules = mods.map((mod) => collectionModToRule(knownGames, mod, deterministic));
+  if (!deterministic) {
+    return rules;
+  }
+
+  const tagUses = _.countBy(rules, (rule) => rule.reference.tag);
+  return rules.map((rule) => {
+    const { tag, logicalFileName, repo, versionMatch } = rule.reference;
+    // only a fuzzy rule's tag stands for a whole mod page
+    const sharesPage = tagUses[tag] > 1 && repo !== undefined && isFuzzyVersion(versionMatch);
+    return sharesPage && logicalFileName !== undefined
+      ? { ...rule, reference: { ...rule.reference, tag: tagWithFileName(tag, logicalFileName) } }
+      : rule;
+  });
 }
 
 export function validateName(t: TFunction, content: IDialogContent): IConditionResult[] {
