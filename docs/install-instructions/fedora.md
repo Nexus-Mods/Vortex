@@ -18,7 +18,7 @@ sudo dnf makecache --refresh
 ```bash
 # Install dependencies.
 sudo dnf group install development-tools
-sudo dnf install git python3 python3-setuptools dotnet-sdk-9.0 gcc g++ fontconfig-devel
+sudo dnf install git python3 python3-setuptools nodejs dotnet-sdk-9.0 gcc g++ fontconfig-devel
 ```
 
 ## Verify Install
@@ -26,6 +26,7 @@ sudo dnf install git python3 python3-setuptools dotnet-sdk-9.0 gcc g++ fontconfi
 ```bash
 python3 --version
 gcc --version
+node --version
 dotnet --list-sdks
 ```
 
