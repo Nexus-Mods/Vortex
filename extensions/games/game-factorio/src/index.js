@@ -1,5 +1,5 @@
 const path = require("path");
-const { fs, log, util } = require("@nexusmods/vortex-api");
+const { fs, util } = require("@nexusmods/vortex-api");
 
 function findGame() {
   return util.GameStoreHelper.findByName("Factorio", "steam").then((game) => game.gamePath);

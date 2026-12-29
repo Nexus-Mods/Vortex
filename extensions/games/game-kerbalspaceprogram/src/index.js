@@ -1,5 +1,5 @@
 const path = require("path");
-const { fs, log, selectors, util } = require("@nexusmods/vortex-api");
+const { fs, util } = require("@nexusmods/vortex-api");
 
 const WINDOWS_EXEC = "KSP_x64.exe";
 const LINUX_EXEC = "KSP.x86_64";
