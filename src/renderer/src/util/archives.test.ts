@@ -42,12 +42,15 @@ describe("Archive", () => {
   it.each(methods)(
     "forwards %s to a Bluebird handler and returns its Bluebird promise",
     async (method, args, value) => {
-      const impl = vi.fn<(...args: string[]) => Promise<unknown>>(() => Promise.resolve(value));
-      const archive = new Archive(handlerWith(method, toBlue(impl)));
+      const impl = vi.fn(toBlue((..._args: string[]) => Promise.resolve(value)));
+      const handler = handlerWith(method, impl);
+      const archive = new Archive(handler);
 
       const result = (archive[method] as (...args: string[]) => PromiseLike<unknown>)(...args);
 
       expect(impl).toHaveBeenCalledWith(...args);
+      // the bundled BA2, BSA and ARC handlers are class instances that use `this`
+      expect(impl.mock.contexts[0]).toBe(handler);
       expect(isBluebird(result)).toBe(true);
       await expect(result).resolves.toEqual(value);
     },
@@ -70,10 +73,12 @@ describe("Archive", () => {
   it("forwards readFile and returns the handler's stream", () => {
     const stream = new PassThrough();
     const readFile = vi.fn<(filePath: string) => NodeJS.ReadableStream>(() => stream);
-    const archive = new Archive({ ...required, readFile });
+    const handler: IArchiveHandler = { ...required, readFile };
+    const archive = new Archive(handler);
 
     expect(archive.readFile?.("a.txt")).toBe(stream);
     expect(readFile).toHaveBeenCalledWith("a.txt");
+    expect(readFile.mock.contexts[0]).toBe(handler);
   });
 
   it.each(["readFile", "extractFile", "create", "addFile", "write"] as const)(
