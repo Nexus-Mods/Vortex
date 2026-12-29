@@ -6,5 +6,8 @@
     "openModsFolder": "Open mods folder",
     "viewOnNexusMods": "View on Nexus Mods",
     "stopManaging": "Stop managing"
+  },
+  "spine": {
+    "gameMoved": "Moved {{game}} to position {{position}} of {{total}}"
   }
 }

@@ -1,11 +1,9 @@
 import { render } from "@testing-library/react";
-import { NexusGameId } from "@vortex/shared";
+import { NexusGameId, VortexGameId } from "@vortex/shared";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
-const spine = vi.hoisted((): { selection: SpineSelection } => ({
-  selection: { type: "game", gameId: "skyrimse" },
-}));
+const spine = vi.hoisted((): { selection: SpineSelection } => ({ selection: { type: "home" } }));
 const games = vi.hoisted(() => ({ hasHero: true }));
 const settings = vi.hoisted((): { showGameArt?: boolean } => ({}));
 
@@ -37,14 +35,14 @@ const artSrc = (container: HTMLElement) =>
 
 describe("GameArt", () => {
   it("draws the open game's hero art", () => {
-    spine.selection = { type: "game", gameId: "skyrimse" };
+    spine.selection = { type: "game", gameId: VortexGameId("skyrimse") };
     games.hasHero = true;
     const { container } = renderArt();
     expect(artSrc(container)).toBe("https://images.nexusmods.com/images/games/v2/1704/hero.jpg");
   });
 
   it("draws nothing while the user has it turned off", () => {
-    spine.selection = { type: "game", gameId: "skyrimse" };
+    spine.selection = { type: "game", gameId: VortexGameId("skyrimse") };
     games.hasHero = true;
     const { container } = renderArt({ showGameArt: false });
     expect(container.querySelector(".nxm-game-art")).toBeNull();
@@ -57,7 +55,7 @@ describe("GameArt", () => {
   });
 
   it("draws nothing for a game with no Nexus art", () => {
-    spine.selection = { type: "game", gameId: "homebrew" };
+    spine.selection = { type: "game", gameId: VortexGameId("homebrew") };
     games.hasHero = false;
     const { container } = renderArt();
     expect(container.querySelector(".nxm-game-art")).toBeNull();

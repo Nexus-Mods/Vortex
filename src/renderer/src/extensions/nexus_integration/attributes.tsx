@@ -1,5 +1,4 @@
 import type Nexus from "@nexusmods/nexus-api";
-import { VortexGameId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 import * as React from "react";
 import { useSelector } from "react-redux";
@@ -8,16 +7,11 @@ import type * as Redux from "redux";
 import { setModAttribute } from "../../actions";
 import type { IExtensionApi, IMod, IState, ITableAttribute } from "../../types/api";
 import { laterT } from "../../util/i18n";
-import {
-  activeGameId,
-  currentGame,
-  downloadPathForGame,
-  gameById,
-  knownGames,
-} from "../../util/selectors";
+import { activeGameId, downloadPathForGame, gameById, knownGames } from "../../util/selectors";
 import { getSafe } from "../../util/storeHelper";
 import { truthy } from "../../util/util";
 import type { IModWithState } from "../mod_management/types/IModProps";
+import { modDownloadGame } from "../mod_management/util/mod_download_game/modDownloadGame";
 import NXMUrl from "./NXMUrl";
 import { nexusGames } from "./util";
 import { checkModVersion } from "./util/checkModsVersion";
@@ -45,7 +39,7 @@ function NexusId(props: INexusIdProps) {
 
   const gameMode = useSelector(activeGameId);
 
-  const fileGameId = mod.attributes?.downloadGame || gameMode;
+  const fileGameId = modDownloadGame(mod, gameMode);
 
   const downloadPath = useSelector((state: IState) => downloadPathForGame(state, fileGameId));
   const downloads = useSelector((state: IState) => state.persistent.downloads.files ?? {});
@@ -63,14 +57,14 @@ function NexusId(props: INexusIdProps) {
   }, []);
 
   const checkForUpdate = React.useCallback(() => {
-    checkModVersion(api.store, nexus(), fileGameId, mod).catch((err) => {
+    checkModVersion(api.store, nexus(), gameMode, mod).catch((err) => {
       if (err.statusCode === 403) {
-        return queryResetSource(api, fileGameId, mod);
+        return queryResetSource(api, gameMode, mod);
       } else {
         api.showErrorNotification("Query failed", err, { allowReport: false });
       }
     });
-  }, [fileGameId, mod]);
+  }, [gameMode, mod]);
 
   return (
     <NexusModIdDetail
@@ -145,14 +139,12 @@ function createEndorsedIcon(
     endorseFunc = undefined;
   }
 
-  const downloadGame: string | undefined = mod.attributes?.downloadGame;
-  const gameId = downloadGame ? VortexGameId(downloadGame) : activeGameId(store.getState());
   if (endorsed !== undefined) {
     return (
       <EndorseModButton
         endorsedStatus={endorsed}
         t={t}
-        gameId={gameId}
+        gameId={activeGameId(store.getState())}
         modId={mod.id}
         restriction={restriction}
         onEndorseMod={endorseFunc}
@@ -250,17 +242,11 @@ export function genGameAttribute(api: IExtensionApi): ITableAttribute<IMod> {
       if (getSafe(mod.attributes, ["source"], undefined) !== "nexus") {
         return undefined;
       }
-      let downloadGame: string | string[] = getSafe(mod.attributes, ["downloadGame"], undefined);
-      if (Array.isArray(downloadGame)) {
-        downloadGame = downloadGame[0];
-      }
-      const game =
-        downloadGame !== undefined
-          ? gameById(api.store.getState(), downloadGame)
-          : currentGame(api.store.getState());
-      const nexusId = nexusGameId(game) || downloadGame;
-      const gameEntry = nexusGames().find((iter) => iter.domain_name === nexusId);
-      return gameEntry !== undefined ? gameEntry.name : nexusId;
+      const state = api.store.getState();
+      const downloadGame = modDownloadGame(mod, activeGameId(state));
+      // not convertId yet: bundled games without a nexusPageId store no Nexus Mods game
+      const nexusId = nexusGameId(gameById(state, downloadGame)) || downloadGame;
+      return nexusGames().find((entry) => entry.domain_name === nexusId)?.name ?? nexusId;
     },
     placement: "detail",
     help: api.laterT(

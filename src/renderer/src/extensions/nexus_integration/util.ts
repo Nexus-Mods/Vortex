@@ -30,6 +30,7 @@ import {
   getErrorMessageOrDefault,
   getErrorStatusCode,
   unknownToError,
+  VortexGameId,
 } from "@vortex/shared";
 import { redactUrlForLog, VortexError } from "@vortex/shared";
 import { AlreadyDownloaded } from "@vortex/shared/errors";
@@ -70,6 +71,7 @@ import { batchDispatch, toPromise, truthy } from "../../util/util";
 import type { RedownloadMode } from "../download_management/types/IDownload";
 import { SITE_ID } from "../gamemode_management/constants";
 import { gameById, knownGames } from "../gamemode_management/selectors";
+import { modDownloadGame } from "../mod_management/util/mod_download_game/modDownloadGame";
 import modName from "../mod_management/util/modName";
 import { setUserInfo } from "./actions/persistent";
 import { setLoginId, setOauthPending } from "./actions/session";
@@ -1279,13 +1281,13 @@ function convertCollectionEndorseStatus(input: string): string {
 function endorseCollectionImpl(
   api: IExtensionApi,
   nexus: Nexus,
-  gameMode: string,
+  gameMode: VortexGameId,
   mod: IMod,
   endorsedStatus: string,
 ) {
   const { store } = api;
 
-  const gameId = mod.attributes?.downloadGame;
+  const gameId = modDownloadGame(mod, gameMode);
 
   const nexusCollectionId: number | undefined = mod.attributes?.collectionId
     ? parseInt(String(mod.attributes.collectionId), 10)
@@ -1321,13 +1323,13 @@ function endorseCollectionImpl(
 function endorseModImpl(
   api: IExtensionApi,
   nexus: Nexus,
-  gameMode: string,
+  gameMode: VortexGameId,
   mod: IMod,
   endorsedStatus: string,
 ) {
   const { store } = api;
 
-  const gameId = mod.attributes?.downloadGame;
+  const gameId = modDownloadGame(mod, gameMode);
 
   const nexusModId: number | undefined = mod.attributes?.modId
     ? parseInt(String(mod.attributes.modId), 10)
@@ -1388,8 +1390,8 @@ function processInstallError(
   }
 }
 
-function nexusLink(state: IState, mod: IMod, gameMode: string) {
-  const vortexGameId = getSafe(mod.attributes, ["downloadGame"], undefined) || gameMode;
+function nexusLink(state: IState, mod: IMod, gameMode: VortexGameId) {
+  const vortexGameId = modDownloadGame(mod, gameMode);
   const domain = nexusGameId(gameById(state, vortexGameId), vortexGameId);
   if (mod.attributes?.collectionSlug !== undefined) {
     return `https://www.nexusmods.com/${domain}/mods/${mod.attributes?.collectionSlug}`;
@@ -1434,7 +1436,7 @@ export function refreshEndorsements(store: Redux.Store<any>, nexus: Nexus) {
     const allMods = state.persistent.mods;
     Object.keys(allMods).forEach((gameId) => {
       Object.keys(allMods[gameId]).forEach((modId) => {
-        const dlGame = getSafe(allMods, [gameId, modId, "attributes", "downloadGame"], gameId);
+        const dlGame = modDownloadGame(allMods[gameId][modId], VortexGameId(gameId));
         const nexModId = getSafe(allMods, [gameId, modId, "attributes", "modId"], undefined);
         const oldEndorsed = getSafe(
           allMods,
@@ -1453,10 +1455,10 @@ export function refreshEndorsements(store: Redux.Store<any>, nexus: Nexus) {
 function filterByUpdateList(
   store: Redux.Store<any>,
   nexus: Nexus,
-  gameId: string,
+  gameId: VortexGameId,
   input: IMod[],
 ): BluebirdPromise<IMod[]> {
-  const getGameId = (mod: IMod) => getSafe(mod.attributes, ["downloadGame"], undefined) || gameId;
+  const getGameId = (mod: IMod) => modDownloadGame(mod, gameId);
 
   // all game ids for which we have mods installed
   const gameIds = Array.from(new Set(input.map(getGameId)));
@@ -1527,7 +1529,7 @@ function filterByUpdateList(
 export function checkForCollectionUpdates(
   store: Redux.Store<any>,
   nexus: Nexus,
-  gameId: string,
+  gameId: VortexGameId,
   mods: { [modId: string]: IMod },
 ): BluebirdPromise<{ errorMessages: string[]; updatedIds: string[] }> {
   const collectionIds = Object.keys(mods).filter(
@@ -1591,7 +1593,7 @@ export function checkForCollectionUpdates(
 function checkForModUpdates(
   store: Redux.Store<any>,
   nexus: Nexus,
-  gameId: string,
+  gameId: VortexGameId,
   modsList: IMod[],
   forceFull: boolean | "silent",
   now: number,
@@ -1604,7 +1606,7 @@ function checkForModUpdates(
 function checkForModUpdatesImpl(
   store: Redux.Store<any>,
   nexus: Nexus,
-  gameId: string,
+  gameId: VortexGameId,
   modsList: IMod[],
   filteredMods: IMod[],
   forceFull: boolean | "silent",
@@ -1759,7 +1761,7 @@ function checkForModUpdatesImpl(
 export function checkModVersionsImpl(
   store: Redux.Store<any>,
   nexus: Nexus,
-  gameId: string,
+  gameId: VortexGameId,
   mods: { [modId: string]: IMod },
   forceFull: boolean | "silent",
 ): BluebirdPromise<{ errors: string[]; modIds: string[] }> {

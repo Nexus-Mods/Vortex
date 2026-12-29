@@ -5,6 +5,7 @@ import type { IExtensionApi } from "@/types/IExtensionContext";
 import { activeGameId } from "@/util/selectors";
 
 import type { IMod } from "../../types/IMod";
+import { modDownloadGame } from "../../util/mod_download_game/modDownloadGame";
 import { collectionRevisions } from "../../util/mod_has_update/modHasUpdate";
 
 /** A revision's changelog, by collection slug and revision; "" for one that has none. */
@@ -48,7 +49,7 @@ export const useCollectionRevision = (collection: IMod) => {
       await new Promise<void>((resolve, reject) =>
         api.events.emit(
           "collection-update",
-          attributes?.downloadGame ?? activeGameId(api.getState()),
+          modDownloadGame(collection, activeGameId(api.getState())),
           attributes?.collectionSlug,
           attributes?.newestVersion,
           attributes?.source,
@@ -61,7 +62,7 @@ export const useCollectionRevision = (collection: IMod) => {
     } finally {
       setUpdating(collection.id, false);
     }
-  }, [api, attributes, collection.id]);
+  }, [api, attributes, collection]);
 
   return { ...collectionRevisions(collection), update, updating: isUpdating };
 };

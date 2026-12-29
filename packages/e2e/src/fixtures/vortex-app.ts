@@ -28,6 +28,7 @@ import { Timeouts } from "../helpers/timeouts";
 import type { NexusUser } from "../helpers/users";
 import {
   cleanupVortexInstance,
+  isHeadless,
   prepareVortexInstance,
   resolveElectronBinary,
   resolveMainDir,
@@ -131,16 +132,31 @@ async function setupMainWindow(app: ElectronApplication, timeoutMs: number): Pro
   // other remote images from the server.
   await stubRemoteImages(mainWindow);
 
+  // The renderer first mounts the transient #loading-screen into #content, then
+  // swaps it for the app layout once the extensions have loaded. Waiting for
+  // #loading-screen itself raced that swap: on a quick start it was already gone
+  // by the time the routes above were set up, and the wait hung for the whole
+  // timeout with the app fully loaded. Wait for whatever the renderer mounted
+  // first, then for the loading screen to be gone, so tests start on the app UI.
+  const deadline = Date.now() + timeoutMs;
+  const pastLoadingScreen = async (): Promise<void> => {
+    await mainWindow.waitForSelector("#content > *", { state: "attached", timeout: timeoutMs });
+    await mainWindow.waitForSelector("#loading-screen", {
+      state: "detached",
+      timeout: Math.max(deadline - Date.now(), 1),
+    });
+  };
+
   // Race against process exit so a crash produces a clear error rather than
   // the generic "Target page, context or browser has been closed".
   await Promise.race([
-    mainWindow.waitForSelector("#loading-screen", { timeout: timeoutMs }),
+    pastLoadingScreen(),
     new Promise<never>((_, reject) => {
       app.process().once("exit", (code, signal) => {
         reject(
           new Error(
             `Vortex process exited (code=${code ?? "null"} signal=${signal ?? "null"}) ` +
-              `before the LoadingScreen mounted.`,
+              `before the app finished loading.`,
           ),
         );
       });
@@ -216,6 +232,42 @@ export type VortexOptions = {
   nexusUser: NexusUser | null;
 };
 
+/** Chromium switches that stop a hidden window being throttled (as Playwright's Chromium launch uses). */
+const UNTHROTTLE_SWITCHES = [
+  "--disable-background-timer-throttling",
+  "--disable-backgrounding-occluded-windows",
+  "--disable-renderer-backgrounding",
+];
+
+/**
+ * VORTEX_E2E_HEADLESS keeps Vortex's windows hidden, and Chromium produces no
+ * frames for a window that was never shown, whatever its throttling settings.
+ * Playwright then falls back to ~1 fps for its "stable" checks. Show each window
+ * instead, but fully transparent, click-through and off the taskbar, so a
+ * headless run still puts nothing in front of the person at the machine.
+ *
+ * Electron's setOpacity does nothing on Linux, so there the windows do show.
+ * CI's Linux job runs under xvfb, where nobody sees them; on a Linux desktop,
+ * expect Vortex's windows to appear during a headless run.
+ */
+async function revealHiddenWindows(app: ElectronApplication): Promise<void> {
+  await app
+    .evaluate(({ app: electronApp, BrowserWindow }) => {
+      const reveal = (win: Electron.BrowserWindow): void => {
+        if (win.isDestroyed() || win.isVisible()) return;
+        win.setOpacity(0);
+        win.setIgnoreMouseEvents(true);
+        win.setSkipTaskbar(true);
+        win.showInactive();
+      };
+      for (const win of BrowserWindow.getAllWindows()) reveal(win);
+      electronApp.on("browser-window-created", (_event, win) => {
+        win.once("ready-to-show", () => reveal(win));
+      });
+    })
+    .catch((e: unknown) => console.warn("Could not reveal the hidden Vortex windows:", e));
+}
+
 /** Launch a Vortex Electron app against the given user-data dir. */
 async function launchVortexApp(
   userDataDir: string,
@@ -228,7 +280,13 @@ async function launchVortexApp(
     args: [
       // Disable the GPU process in headless runs, E2E tests don't need GPU
       // rendering there, and the GPU subprocess can easily crash on CI.
-      ...(!process.env.VORTEX_E2E_HEADED ? ["--disable-gpu"] : []),
+      ...(isHeadless ? ["--disable-gpu"] : []),
+      // The window is hidden in headless runs (VORTEX_E2E_HEADLESS), and Chromium
+      // throttles hidden/occluded windows: timers clamp to 1s and frames stop. Every
+      // Playwright action waits for the element to be stable across frames, so each
+      // click or hover then costs ~2s (and more under load). Playwright's own
+      // Chromium launches pass the same switches.
+      ...UNTHROTTLE_SWITCHES,
       // When inspecting, open a fixed CDP endpoint so Chrome DevTools MCP can attach
       // on 127.0.0.1:9222 alongside Playwright's own connection. Only one process can
       // own the port, so inspect runs must use --workers=1.
@@ -239,6 +297,8 @@ async function launchVortexApp(
     cwd: mainDir,
     timeout: opts.timeout,
   });
+
+  if (isHeadless) await revealHiddenWindows(app);
 
   const proc = app.process();
   proc.on("error", (err) => {
@@ -354,8 +414,15 @@ export const test = base.extend<VortexTestFixtures & VortexOptions, VortexWorker
 
       await use(instance);
 
+      // Best-effort: this runs when the worker shuts down (including after a test
+      // timed out and the worker is replaced), and a failure here is reported
+      // against whichever test happens to be running — an unrelated one.
       for (const dir of snapshotDirs) {
-        cleanupVortexInstance(dir);
+        try {
+          cleanupVortexInstance(dir);
+        } catch (e) {
+          console.warn(`Could not remove auth snapshot ${dir}:`, e);
+        }
       }
     },
     { scope: "worker", timeout: Timeouts.SNAPSHOT },

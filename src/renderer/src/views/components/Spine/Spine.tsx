@@ -2,10 +2,7 @@ import { VortexGameId } from "@vortex/shared";
 import React, { type FC, useCallback, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 
-import {
-  contextMenuPosition,
-  type IContextMenuPosition,
-} from "@/ui/components/context_menu/ContextMenu";
+import type { IContextMenuPosition } from "@/ui/components/context_menu/ContextMenu";
 import { TooltipDelayGroup } from "@/ui/components/tooltip/TooltipDelayGroup";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import { useScrollFade } from "@/ui/utils/scroll_fade/useScrollFade.hook";
@@ -17,12 +14,12 @@ import {
 } from "../../../util/selectors";
 import { DownloadButton } from "./download_button/DownloadButton";
 import { GameContextMenu } from "./game_context_menu/GameContextMenu";
-import { GameButton } from "./GameButton";
+import { useSpineGameOrder } from "./game_order/useSpineGameOrder.hook";
 import { Notifications } from "./notifications/Notifications";
 import { usePlayGame } from "./play_game/usePlayGame.hook";
+import { SpineGameList } from "./spine_game_list/SpineGameList";
 import { SpineButton } from "./SpineButton";
 import { useSpineContext } from "./SpineContext";
-import { formatGameDisplayName, getGameImageUrls } from "./utils";
 
 export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
   const { selection, selectHome, selectGame, selectGlobalPage } = useSpineContext();
@@ -47,24 +44,34 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
   );
 
   const profileGameIds = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<VortexGameId>();
     for (const profile of Object.values(allProfiles)) {
-      set.add(profile.gameId);
+      if (profile.gameId) {
+        set.add(VortexGameId(profile.gameId));
+      }
     }
     return set;
   }, [allProfiles]);
 
   // Filter to only managed games (have a profile and are discovered)
-  const managedGames = useMemo(() => {
-    return knownGames.filter((game) => {
-      const discovery = discoveredGames[game.id];
-      return (
-        profileGameIds.has(game.id) && discovery?.path !== undefined && discovery?.hidden !== true
-      );
-    });
-  }, [knownGames, discoveredGames, profileGameIds]);
+  const managedGames = useMemo(
+    () =>
+      knownGames
+        .map((game) => ({ gameId: VortexGameId(game.id), game }))
+        .filter(({ gameId }) => {
+          const discovery = discoveredGames[gameId];
+          return (
+            profileGameIds.has(gameId) &&
+            discovery?.path !== undefined &&
+            discovery?.hidden !== true
+          );
+        }),
+    [knownGames, discoveredGames, profileGameIds],
+  );
 
-  const contextGame = managedGames.find((game) => game.id === contextMenu?.gameId);
+  const { games: orderedGames, moveGame } = useSpineGameOrder(managedGames, profileGameIds);
+
+  const contextGame = managedGames.find(({ gameId }) => gameId === contextMenu?.gameId);
 
   return (
     <TooltipDelayGroup
@@ -79,50 +86,31 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
         onClick={selectHome}
       />
 
-      <div className="relative mt-2 mb-3 flex min-h-0 w-full grow">
+      <div className="relative mt-1 mb-3 flex min-h-0 w-full grow">
         <div
-          className={joinClasses(["min-h-0 w-full overflow-y-auto pt-1 pl-3 scroll-fade"], {
+          className={joinClasses(["min-h-0 w-full overflow-y-auto pt-2 pl-3 scroll-fade"], {
             "scroll-fade-top": isScrolledDown,
           })}
           ref={scrollRef}
         >
-          <div className="flex flex-col gap-y-3 pb-6">
-            {managedGames.map((game) => {
-              const { cacheKey, sources, preferred } = getGameImageUrls(
-                game,
-                discoveredGames[game.id],
-              );
-              return (
-                <GameButton
-                  cacheKey={cacheKey}
-                  isActive={selection.type === "game" && selection.gameId === game.id}
-                  key={game.id}
-                  preferred={preferred}
-                  sources={sources}
-                  store={discoveredGames[game.id]?.store}
-                  title={formatGameDisplayName(game.name)}
-                  onClick={() => {
-                    cancelPlay();
-                    selectGame(VortexGameId(game.id));
-                  }}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    setContextMenu({
-                      gameId: VortexGameId(game.id),
-                      position: contextMenuPosition(event),
-                    });
-                  }}
-                />
-              );
-            })}
-
+          <SpineGameList
+            activeGameId={selection.type === "game" ? selection.gameId : undefined}
+            discovered={discoveredGames}
+            games={orderedGames}
+            onMove={moveGame}
+            onContextMenu={(gameId, position) => setContextMenu({ gameId, position })}
+            onSelect={(gameId) => {
+              cancelPlay();
+              selectGame(gameId);
+            }}
+          >
             <SpineButton
               border="hidden"
               icon="add"
               title="Games"
               onClick={() => handleGlobalPageClick("Games")}
             />
-          </div>
+          </SpineGameList>
         </div>
       </div>
 
@@ -134,8 +122,8 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
 
       {contextMenu !== undefined && contextGame !== undefined && (
         <GameContextMenu
-          discovery={discoveredGames[contextGame.id]}
-          game={contextGame}
+          discovery={discoveredGames[contextGame.gameId]}
+          game={contextGame.game}
           isPlayDisabled={isPlayDisabled(contextMenu.gameId)}
           position={contextMenu.position}
           onClose={() => setContextMenu(undefined)}

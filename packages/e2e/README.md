@@ -158,6 +158,6 @@ Available configs: `stardewvalley`, `skyrimse`. Add more in `fixtures/game-setup
 
 E2E tests run as part of the `e2e.yml` GitHub Actions workflow:
 
-- **Windows**: required (blocks PRs on failure)
-- **Linux**: allowed to fail (`continue-on-error: true`)
-- Linux uses `xvfb-run` for a virtual display
+- It runs on Windows and on Linux. Linux uses `xvfb-run` for a virtual display.
+- Neither blocks a PR. The job and both test steps run with `continue-on-error: true`, so a
+  green check doesn't mean the tests passed: read the test step's log or the run's report.
