@@ -30,19 +30,6 @@ const _LINKS = {
 //  with no disk space after the import process is finished.
 const MIN_DISK_SPACE_OFFSET = 500 * 1e6;
 
-// Set of known/acceptable archive extensions.
-const archiveExtLookup = new Set<string>([
-  ".zip",
-  ".7z",
-  ".rar",
-  ".bz2",
-  ".bzip2",
-  ".gz",
-  ".gzip",
-  ".xz",
-  ".z",
-]);
-
 export function getCategoriesFilePath(modsPath: string) {
   return path.join(modsPath, "categories", "Categories.xml");
 }
@@ -95,7 +82,7 @@ export async function testAccess(t: TFunction, source: string): Promise<void> {
 
   const dirElements: string[] = await fs
     .readdirAsync(source)
-    .filter((el) => archiveExtLookup.has(path.extname(el)));
+    .filter((el) => util.knownArchiveExt(el));
   if (dirElements.length === 0) {
     return Promise.resolve();
   }
@@ -151,9 +138,6 @@ export async function getArchives(
   source: string,
   parsedMods: { [id: string]: IModEntry },
 ): Promise<string[]> {
-  const knownArchiveExt = (filePath: string): boolean =>
-    !!filePath ? archiveExtLookup.has(path.extname(filePath).toLowerCase()) : false;
-
   // Set of mod files which we already have meta information on.
   const modFileNames = new Set<string>(
     Object.keys(parsedMods).map((key) => parsedMods[key].modFilename),
@@ -161,7 +145,7 @@ export async function getArchives(
 
   return fs
     .readdirAsync(source)
-    .filter((filePath: string) => knownArchiveExt(filePath))
+    .filter((filePath: string) => util.knownArchiveExt(filePath))
     .then((archives: string[]) => archives.filter((archive) => !modFileNames.has(archive)))
     .catch((err: Error) => {
       this.nextState.error = err.message;

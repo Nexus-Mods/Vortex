@@ -92,7 +92,7 @@ import type {
   IState,
 } from "./types/IState";
 import { getApplication } from "./util/application";
-import { Archive } from "./util/archives";
+import { Archive, registerArchiveExtension } from "./util/archives";
 import { fileMD5 } from "./util/checksum";
 import { COMPANY_ID } from "./util/constants";
 import {
@@ -2020,6 +2020,7 @@ class ExtensionManager {
   };
 
   private registerArchiveHandler = (extension: string, handler: ArchiveHandlerCreator) => {
+    registerArchiveExtension(extension);
     this.mArchiveHandlers[extension] = handler;
   };
 

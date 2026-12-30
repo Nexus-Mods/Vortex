@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Drag-and-drop and import ignoring archive types registered via `registerArchiveType` ([#24970](https://github.com/Nexus-Mods/Vortex/issues/24970))
+
 ## [2.12.0] - 2026-12-07
 
 _Stable 2.12 release. See the beta entries below for the full list of changes since 2.11._

@@ -53,7 +53,7 @@ import {
   nexusGameId,
 } from "../extensions/nexus_integration/util/convertGameId";
 import { getApplication } from "./application";
-import { Archive } from "./archives";
+import { Archive, knownArchiveExt } from "./archives";
 import calculateFolderSize from "./calculateFolderSize";
 import { checksum, fileMD5 } from "./checksum";
 import { generateCollectionSessionId, modRuleId } from "./collectionInstallSession";
@@ -251,6 +251,7 @@ export {
   isFilenameValid,
   isFuzzyVersion,
   isPathValid,
+  knownArchiveExt,
   LazyComponent,
   lazyRequire,
   local,
