@@ -1,4 +1,5 @@
-import { copyFile, mkdir } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
 import * as path from "node:path";
 
 import { getErrorCode } from "@vortex/shared";
@@ -29,12 +30,47 @@ export async function copyIgnoringMissing(src: string, dest: string): Promise<vo
   }
 }
 
+async function readIfExists(file: string): Promise<Buffer | undefined> {
+  try {
+    return await readFile(file);
+  } catch (err) {
+    if (getErrorCode(err) !== "ENOENT") {
+      throw err;
+    }
+    return undefined;
+  }
+}
+
+/**
+ * Saves the active userlist over its global backup or a profile's copy. The first time that
+ * replaces different rules, the old ones are kept next to it as ".bak". Up to 2.12 a game switch
+ * could leave another game's rules in the active file (LAZ-1718), and then the copy replaced here
+ * is the last good one.
+ */
+export async function saveUserlistCopy(active: string, copy: string): Promise<void> {
+  const [rules, replaced] = await Promise.all([readIfExists(active), readIfExists(copy)]);
+  if (rules === undefined) {
+    return;
+  }
+  if (replaced !== undefined && !replaced.equals(rules)) {
+    try {
+      await copyFile(copy, `${copy}.bak`, constants.COPYFILE_EXCL);
+    } catch (err) {
+      if (getErrorCode(err) !== "EEXIST") {
+        throw err;
+      }
+    }
+  }
+  await copyFile(active, copy);
+}
+
 /**
  * Swaps the active userlist.yaml between profiles that keep their own LOOT rules
  * (the local_loot_rules profile feature). Called after the persistors are disabled so no stale
  * write lands on the swapped file. Leaving a local-rules profile saves its rules to its profile
  * folder; entering one restores its saved rules, or seeds them from the active file the first
- * time; the global rules are backed up on the way in and restored on the way out.
+ * time; the global rules are backed up on the way in and restored on the way out. Between two
+ * games, each game only ever sees its own profile leave or enter.
  */
 export async function swapUserlistForProfile(
   oldProfile: IProfile | undefined,
@@ -44,6 +80,16 @@ export async function swapUserlistForProfile(
   const newHasLocal = newProfile?.features?.local_loot_rules === true;
 
   if (!oldHasLocal && !newHasLocal) {
+    return;
+  }
+
+  if (
+    oldProfile !== undefined &&
+    newProfile !== undefined &&
+    oldProfile.gameId !== newProfile.gameId
+  ) {
+    await swapUserlistForProfile(oldProfile, undefined);
+    await swapUserlistForProfile(undefined, newProfile);
     return;
   }
 
@@ -57,7 +103,7 @@ export async function swapUserlistForProfile(
   // save old profile's rules to its profile directory
   if (oldHasLocal && oldProfile?.pendingRemove !== true) {
     await mkdir(profilePath(oldProfile), { recursive: true });
-    await copyIgnoringMissing(paths.active, paths.profileFile(oldProfile));
+    await saveUserlistCopy(paths.active, paths.profileFile(oldProfile));
 
     if (!newHasLocal) {
       // restore global backup
@@ -69,7 +115,7 @@ export async function swapUserlistForProfile(
   if (newHasLocal) {
     if (!oldHasLocal) {
       // back up the current global userlist
-      await copyIgnoringMissing(paths.active, paths.globalBackup);
+      await saveUserlistCopy(paths.active, paths.globalBackup);
     }
 
     try {

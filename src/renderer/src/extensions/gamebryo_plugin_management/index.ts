@@ -82,7 +82,12 @@ import PluginHistory from "./util/PluginHistory";
 import { makeSetPluginLight } from "./util/pluginLight";
 import { pluginListContribution } from "./util/pluginListContribution";
 import PluginPersistor from "./util/PluginPersistor";
-import { copyIgnoringMissing, swapUserlistForProfile, userlistPaths } from "./util/profileUserlist";
+import {
+  copyIgnoringMissing,
+  saveUserlistCopy,
+  swapUserlistForProfile,
+  userlistPaths,
+} from "./util/profileUserlist";
 import { pluginLink, showPluginCallbacks } from "./util/showPlugin";
 import { SpanAttribute } from "./util/spanAttributes";
 import { makeUpdatePluginList } from "./util/updatePluginList";
@@ -1294,9 +1299,9 @@ function init(context: IExtensionContextExt) {
           if (currFeature && !prevFeature) {
             // toggled ON: back up global and seed profile copy
             (async () => {
-              await copyIgnoringMissing(paths.active, paths.globalBackup);
+              await saveUserlistCopy(paths.active, paths.globalBackup);
               await mkdir(profDir, { recursive: true });
-              await copyIgnoringMissing(paths.active, profFile);
+              await saveUserlistCopy(paths.active, profFile);
             })().catch((err) => {
               log(
                 "warn",
@@ -1308,7 +1313,7 @@ function init(context: IExtensionContextExt) {
             // toggled OFF: save profile state, restore global backup
             (async () => {
               await mkdir(profDir, { recursive: true });
-              await copyIgnoringMissing(paths.active, profFile);
+              await saveUserlistCopy(paths.active, profFile);
               await copyIgnoringMissing(paths.globalBackup, paths.active);
               if (userlistPersistor !== undefined) {
                 await userlistPersistor.loadFiles(profile.gameId);
