@@ -1,5 +1,5 @@
 import { access, constants } from "fs";
-import { mkdir, stat as fsStat } from "fs/promises";
+import { stat as fsStat } from "fs/promises";
 import * as path from "path";
 
 import { getErrorMessageOrDefault, VortexGameId } from "@vortex/shared";
@@ -31,7 +31,6 @@ import {
   lastActiveProfileForGame,
   profileById,
 } from "../profile_management/selectors";
-import { profilePath } from "../profile_management/util/manage";
 /* oxlint-disable no-underscore-dangle, no-unused-vars, prefer-const, promise/always-return, typescript/consistent-return, typescript/consistent-type-imports, typescript/no-explicit-any, typescript/no-floating-promises, typescript/no-misused-promises, typescript/no-unnecessary-type-arguments, typescript/no-unnecessary-type-assertion, typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-return, typescript/no-unsafe-type-assertion, typescript/restrict-plus-operands, unicorn/consistent-function-scoping */
 import { setPluginEnabled } from "./actions/loadOrder";
 import { clearNewPluginCounter, setPluginFilePath, setPluginList } from "./actions/plugins";
@@ -44,6 +43,7 @@ import { ESPFile } from "./esp/ESPFile";
 import { genLockIndexAttribute, onceIndexLock } from "./indexlock";
 import { makeLootSortAsync } from "./lootSortAsync";
 import { makePluginSync, type IPluginSync } from "./pluginSync";
+import { makeProfileUserlistSync } from "./profileUserlistSync";
 import { REDUCER_BINDINGS } from "./reducers/bindings";
 import { IESPFile } from "./types/IESPFile";
 import { ILOOTList, ILootReference } from "./types/ILOOTList";
@@ -82,12 +82,6 @@ import PluginHistory from "./util/PluginHistory";
 import { makeSetPluginLight } from "./util/pluginLight";
 import { pluginListContribution } from "./util/pluginListContribution";
 import PluginPersistor from "./util/PluginPersistor";
-import {
-  copyIgnoringMissing,
-  saveUserlistCopy,
-  swapUserlistForProfile,
-  userlistPaths,
-} from "./util/profileUserlist";
 import { pluginLink, showPluginCallbacks } from "./util/showPlugin";
 import { SpanAttribute } from "./util/spanAttributes";
 import { makeUpdatePluginList } from "./util/updatePluginList";
@@ -1177,6 +1171,7 @@ function init(context: IExtensionContextExt) {
     isDeploying: () => deployWatcher.isDeploying(),
     updatePluginList,
   });
+  const profileUserlists = makeProfileUserlistSync(context.api, userlistPersistor);
 
   register(context, setPluginLight);
 
@@ -1272,56 +1267,9 @@ function init(context: IExtensionContextExt) {
           }
         });
 
-        // when the user toggles local_loot_rules on the active profile,
-        // immediately back up the global userlist and seed the profile copy
+        // turning local_loot_rules on or off for the active profile swaps its userlist at once
         context.api.onStateChange(["persistent", "profiles"], (previous, current) => {
-          const activeProfileId = getSafe(
-            context.api.store.getState(),
-            ["settings", "profiles", "activeProfileId"],
-            undefined,
-          );
-          if (activeProfileId === undefined) {
-            return;
-          }
-          const prevFeature = previous[activeProfileId]?.features?.local_loot_rules;
-          const currFeature = current[activeProfileId]?.features?.local_loot_rules;
-          if (prevFeature === currFeature) {
-            return;
-          }
-          const profile = current[activeProfileId];
-          if (profile === undefined || !gameSupported(profile.gameId)) {
-            return;
-          }
-          const paths = userlistPaths(profile.gameId);
-          const profDir = profilePath(profile);
-          const profFile = paths.profileFile(profile);
-
-          if (currFeature && !prevFeature) {
-            // toggled ON: back up global and seed profile copy
-            (async () => {
-              await saveUserlistCopy(paths.active, paths.globalBackup);
-              await mkdir(profDir, { recursive: true });
-              await saveUserlistCopy(paths.active, profFile);
-            })().catch((err) => {
-              log(
-                "warn",
-                "failed to initialize per-profile userlist",
-                getErrorMessageOrDefault(err),
-              );
-            });
-          } else if (!currFeature && prevFeature) {
-            // toggled OFF: save profile state, restore global backup
-            (async () => {
-              await mkdir(profDir, { recursive: true });
-              await saveUserlistCopy(paths.active, profFile);
-              await copyIgnoringMissing(paths.globalBackup, paths.active);
-              if (userlistPersistor !== undefined) {
-                await userlistPersistor.loadFiles(profile.gameId);
-              }
-            })().catch((err) => {
-              log("warn", "failed to restore global userlist", getErrorMessageOrDefault(err));
-            });
-          }
+          void profileUserlists.profilesChanged(previous, current);
         });
 
         context.api.events.on("set-plugin-list", (newPlugins: string[], setEnabled?: boolean) => {
@@ -1349,16 +1297,11 @@ function init(context: IExtensionContextExt) {
                   pluginSync
                     .stop()
                     .then(() =>
-                      userlistPersistor !== undefined
-                        ? userlistPersistor.disable()
-                        : Bluebird.resolve(),
-                    )
-                    .then(() =>
                       masterlistPersistor !== undefined
                         ? masterlistPersistor.disable()
                         : Bluebird.resolve(),
                     )
-                    .then(() => swapUserlistForProfile(oldProfile, undefined))
+                    .then(() => profileUserlists.swap(oldProfile, undefined))
                     .then(() => loot.wait())
                     .catch((err) => {
                       context.api.showErrorNotification("Failed to change profile", err);
@@ -1376,16 +1319,11 @@ function init(context: IExtensionContextExt) {
               return pluginSync
                 .stop()
                 .then(() =>
-                  userlistPersistor !== undefined
-                    ? userlistPersistor.disable()
-                    : Bluebird.resolve(),
-                )
-                .then(() =>
                   masterlistPersistor !== undefined
                     ? masterlistPersistor.disable()
                     : Bluebird.resolve(),
                 )
-                .then(() => swapUserlistForProfile(oldProfile, nextProfile))
+                .then(() => profileUserlists.swap(oldProfile, nextProfile))
                 .then(() => loot.wait())
                 .catch((err) => {
                   context.api.showErrorNotification("Failed to change profile", err);
@@ -1403,7 +1341,10 @@ function init(context: IExtensionContextExt) {
           );
 
           if (newProfile !== undefined && gameSupported(newProfile.gameId)) {
+            // queued right away, so it's ahead of the next switch
+            const userlistReady = profileUserlists.activated(newProfile);
             updatePluginList(store, newProfile.modState, newProfile.gameId)
+              .then(() => userlistReady)
               .then(() => pluginSync.start())
               .catch((err) => {
                 context.api.showErrorNotification("Failed to change profile", err);
