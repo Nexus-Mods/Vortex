@@ -1,8 +1,8 @@
 import { constants } from "node:fs";
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
-import { getErrorCode, VortexGameId } from "@vortex/shared";
+import { getErrorCode, getErrorMessageOrDefault, VortexGameId } from "@vortex/shared";
 
 import { log } from "../../../logging";
 import getVortexPath from "../../../util/getVortexPath";
@@ -14,11 +14,12 @@ import { listPaths } from "./metadataLists";
 const GLOBAL_OWNER = "global";
 const PROFILE_OWNER_PREFIX = "profile:";
 // what it says in the middle of a swap: the active userlist is saved and about to be replaced, so
-// what it holds must not be saved to anyone
+// what it holds must not be saved to anyone. It stays if the swap fails, and the user can edit the
+// userlist after that
 const NO_OWNER = "none";
 
-// the owner files written since Vortex started. Any other can be out of date, as 2.12 moves the
-// userlists without updating it
+// the owner files a completed swap has written since Vortex started. Any other can be out of date,
+// as 2.12 moves the userlists without updating it
 const writtenOwnerFiles = new Set<string>();
 
 /**
@@ -147,6 +148,32 @@ async function saveActive(
 }
 
 /**
+ * Keeps a copy of the active userlist unless the global backup or a profile's copy has the same
+ * rules. The copy of a profile that is being removed doesn't count, as it goes with the profile.
+ */
+async function keepUnsaved(gameId: VortexGameId, leaving: IProfile | undefined): Promise<void> {
+  const paths = userlistPaths(gameId);
+  const rules = await readIfExists(paths.active);
+  if (rules === undefined) {
+    return;
+  }
+  const removedId = leaving?.pendingRemove === true ? leaving.id : undefined;
+  // without a profiles folder there are no copies to compare with
+  const profileIds = await readdir(path.join(path.dirname(paths.active), "profiles")).catch(
+    (): string[] => [],
+  );
+  const copies = [
+    paths.globalBackup,
+    ...profileIds.filter((id) => id !== removedId).map((id) => paths.profileFile({ gameId, id })),
+  ];
+  // a copy that can't be read doesn't count either
+  const saved = await Promise.all(copies.map((copy) => readFile(copy).catch(() => undefined)));
+  if (!saved.some((copy) => copy?.equals(rules) === true)) {
+    await keepUserlist(paths.active, rules);
+  }
+}
+
+/**
  * Makes the active userlist the global rules. Without a backup of them there are none, but unless
  * the owner of the active rules is certain, those can be the only copy of the global ones and are
  * kept.
@@ -199,14 +226,24 @@ async function swapWithinGame(
   entering: IProfile | undefined,
 ): Promise<void> {
   const ownerFile = userlistPaths(gameId).owner;
-  const owner = (await readOwner(ownerFile)) ?? ownerFor(leaving);
+  const recorded = await readOwner(ownerFile);
+  const owner = recorded ?? ownerFor(leaving);
   const next = ownerFor(entering);
   if (owner === next) {
     return;
   }
+  if (recorded === undefined) {
+    // if the save fails, this is all that tells the next swap whose rules these are
+    await writeOwner(ownerFile, owner);
+  }
   const certain = writtenOwnerFiles.has(ownerFile);
   if (owner !== NO_OWNER) {
     await saveActive(gameId, owner, certain, leaving);
+  }
+  if (owner === NO_OWNER || !certain) {
+    await keepUnsaved(gameId, leaving);
+  }
+  if (owner !== NO_OWNER) {
     // from here until the next owner is recorded, a swap that stops half way is only loaded again
     await writeOwner(ownerFile, NO_OWNER);
   }
@@ -234,9 +271,25 @@ export async function swapUserlistForProfile(
     newProfile !== undefined &&
     oldProfile.gameId !== newProfile.gameId
   ) {
+    // only one error can be thrown, so each is logged with its game
+    const swapLogged = async (
+      gameId: VortexGameId,
+      leaving: IProfile | undefined,
+      entering: IProfile | undefined,
+    ) => {
+      try {
+        await swapWithinGame(gameId, leaving, entering);
+      } catch (err) {
+        log("error", "failed to swap a game's LOOT userlist", {
+          gameId,
+          error: getErrorMessageOrDefault(err),
+        });
+        throw err;
+      }
+    };
     const results = await Promise.allSettled([
-      swapWithinGame(VortexGameId(oldProfile.gameId), oldProfile, undefined),
-      swapWithinGame(VortexGameId(newProfile.gameId), undefined, newProfile),
+      swapLogged(VortexGameId(oldProfile.gameId), oldProfile, undefined),
+      swapLogged(VortexGameId(newProfile.gameId), undefined, newProfile),
     ]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed !== undefined) {

@@ -1,7 +1,8 @@
+import type * as FsPromises from "node:fs/promises";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
-import { describe, expect, vi } from "vitest";
+import { beforeEach, describe, expect, vi } from "vitest";
 
 import { makeFakePersistor, makeProfile } from "../../test-utils/builders";
 import { test, type IGamebryoFixtures } from "../../test-utils/gamebryoTest";
@@ -14,6 +15,25 @@ import { userlistPaths } from "./util/profileUserlist";
 // the userlists live under Vortex's userData folder; point it at a per-test directory
 const vortexPaths = vi.hoisted(() => ({ userData: "" }));
 vi.mock("../../util/getVortexPath", () => ({ default: () => vortexPaths.userData }));
+
+// how many more times recording that the profile owns the active userlist fails, as it does while
+// a virus scanner holds the file
+const locked = vi.hoisted(() => ({ times: 0 }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof FsPromises>();
+  const rename: typeof original.rename = async (from, to) => {
+    if (locked.times > 0 && (await original.readFile(from, "utf8")) === "profile:sky") {
+      --locked.times;
+      throw Object.assign(new Error("file is locked"), { code: "EPERM" });
+    }
+    return original.rename(from, to);
+  };
+  const mocked = { ...original, rename };
+  return { ...mocked, default: mocked };
+});
+beforeEach(() => {
+  locked.times = 0;
+});
 
 const GAME_ID = "skyrimse";
 const PROFILE_ID = "sky";
@@ -105,6 +125,38 @@ describe("makeProfileUserlistSync", () => {
 
     expect(persistor.disable).toHaveBeenCalledTimes(1);
     expect(persistor.loadFiles).toHaveBeenCalledWith(GAME_ID);
+  });
+
+  test("a toggle that fails once is tried again before the userlist is loaded", async ({
+    makeGamebryo,
+  }) => {
+    const { harness, paths, persistor, sync, read } = await arrange(makeGamebryo, "saved");
+    locked.times = 1;
+
+    await sync.profilesChanged(profiles(false), profiles(true));
+
+    expect(await read(paths.owner)).toBe("profile:sky");
+    expect(await read(paths.active)).toBe("saved");
+    expect(persistor.loadFiles).toHaveBeenCalledTimes(1);
+    expect(harness.errorNotifications).toEqual([]);
+  });
+
+  test("a toggle that keeps failing is reported, and edits made after it are kept", async ({
+    makeGamebryo,
+  }) => {
+    const { harness, paths, sync, read } = await arrange(makeGamebryo, "saved");
+    // swaps that worked before don't make what a failed one leaves behind safe to drop
+    await sync.profilesChanged(profiles(false), profiles(true));
+    await sync.profilesChanged(profiles(true), profiles(false));
+    locked.times = 2;
+
+    await sync.profilesChanged(profiles(false), profiles(true));
+    expect(harness.errorNotifications).toHaveLength(1);
+    await writeFile(paths.active, "edited");
+    await sync.swap(profile(true), profile(false, { id: "other" }));
+
+    expect(await read(paths.active)).toBe("global");
+    expect(await read(`${paths.active}.bak`)).toBe("edited");
   });
 
   test("ignores changes that don't touch the option", async ({ makeGamebryo }) => {

@@ -19,7 +19,7 @@ export interface IProfileUserlistSync {
   activated: (profile: IProfile) => Promise<void>;
   /**
    * Swaps the userlist when the active profile's local_loot_rules feature was turned on or off,
-   * and loads the result. Never rejects.
+   * and loads the result. A failed swap is tried once more, then reported. Never rejects.
    */
   profilesChanged: (previous: Profiles, current: Profiles) => Promise<void>;
 }
@@ -69,7 +69,11 @@ export function makeProfileUserlistSync(
       await enqueue(async () => {
         await persistor.disable();
         try {
-          await swapUserlistForProfile(before, profile);
+          await swapUserlistForProfile(before, profile).catch((err) => {
+            // no activation follows a toggle to complete the swap, so try again right here
+            log("warn", "retrying to swap the userlist", getErrorMessageOrDefault(err));
+            return swapUserlistForProfile(before, profile);
+          });
         } finally {
           // during a switch the persistor stays disabled, and gets loaded once the switch is done
           const { profiles } = api.getState().settings;
@@ -82,7 +86,7 @@ export function makeProfileUserlistSync(
         }
       });
     } catch (err) {
-      log("warn", "failed to swap the userlist", getErrorMessageOrDefault(err));
+      api.showErrorNotification("Failed to change LOOT rules", err);
     }
   };
 

@@ -4,6 +4,7 @@ import * as path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { log } from "../../../logging";
 import { makeProfile } from "../../../test-utils/builders";
 import { makeTempDir } from "../../../test-utils/tempDir";
 import type { IProfile } from "../../profile_management/types/IProfile";
@@ -12,6 +13,8 @@ import { profilePath } from "../../profile_management/util/manage";
 // the userlist lives under Vortex's userData folder; point it at a per-test directory
 const vortexPaths = vi.hoisted(() => ({ userData: "" }));
 vi.mock("../../../util/getVortexPath", () => ({ default: () => vortexPaths.userData }));
+
+vi.mock("../../../logging", () => ({ log: vi.fn() }));
 
 // the owner whose owner file can't be written: the write empties the file and stops there, as it
 // does when Vortex is killed in the middle of it
@@ -173,6 +176,29 @@ describe("swapUserlistForProfile when the global backup is missing", () => {
   });
 });
 
+// up to 2.12 a game's files were left alone when one of its profiles was entered from another game,
+// so the active file can hold newer global rules than the backup
+describe("swapUserlistForProfile when the global backup is older than the active rules", () => {
+  const files = { "userlist.yaml": "global-v2", "userlist.yaml.global": "global-v1" };
+
+  it("keeps the active rules when the profile being removed may not own them", async () => {
+    const { paths, read } = await arrange(files);
+
+    await swapUserlistForProfile(localRulesProfile("a", { pendingRemove: true }), undefined);
+
+    expect(await read(paths.active)).toBe("global-v1");
+    expect(await read(`${paths.active}.bak`)).toBe("global-v2");
+  });
+
+  it("doesn't count on the copy in a profile folder that is being removed", async () => {
+    const { paths, read } = await arrange({ ...files, "profiles/a/userlist.yaml": "global-v2" });
+
+    await swapUserlistForProfile(localRulesProfile("a", { pendingRemove: true }), undefined);
+
+    expect(await read(`${paths.active}.bak`)).toBe("global-v2");
+  });
+});
+
 describe("swapUserlistForProfile entering a profile without saved rules", () => {
   it("seeds it from the global rules, not from the profile being left", async () => {
     const { paths, read } = await arrange({
@@ -233,6 +259,56 @@ describe("a swap that can't record the new owner", () => {
   });
 });
 
+describe("restoreUserlistForProfile after a swap that never recorded the new owner", () => {
+  const files = {
+    "userlist.yaml.global": "global",
+    "userlist.yaml.owner": "none",
+    "profiles/a/userlist.yaml": "a-rules",
+    "profiles/b/userlist.yaml": "b-rules",
+  };
+
+  it("keeps rules edited since then", async () => {
+    const { paths, read } = await arrange({ ...files, "userlist.yaml": "edited" });
+
+    await restoreUserlistForProfile(localRulesProfile("a"));
+
+    expect(await read(paths.active)).toBe("a-rules");
+    expect(await read(`${paths.active}.bak`)).toBe("edited");
+  });
+
+  it.each(["global", "a-rules", "b-rules"])(
+    "keeps nothing when %s is saved already",
+    async (rules) => {
+      const { paths } = await arrange({ ...files, "userlist.yaml": rules });
+
+      await restoreUserlistForProfile(localRulesProfile("a"));
+
+      await missing(`${paths.active}.bak`);
+    },
+  );
+});
+
+describe("a swap that can't save the rules of a game without an owner file", () => {
+  it("saves them to their profile when the next one is activated", async () => {
+    const { paths, read } = await arrange({
+      "userlist.yaml": "a-latest",
+      "userlist.yaml.global": "global",
+    });
+    const copy = paths.profileFile(profileA);
+    await mkdir(copy, { recursive: true });
+    await expect(
+      swapUserlistForProfile(localRulesProfile("a"), plainProfile("b")),
+    ).rejects.toThrow();
+    await rm(copy, { recursive: true });
+
+    await restoreUserlistForProfile(plainProfile("b"));
+
+    expect(await read(copy)).toBe("a-latest");
+    expect(await read(paths.active)).toBe("global");
+    expect(await read(paths.globalBackup)).toBe("global");
+  });
+});
+
 // 2.12 switches profiles without updating the owner file
 describe("restoreUserlistForProfile after going back to 2.12 and updating again", () => {
   it("keeps the rules of the profile the owner file wrongly names", async () => {
@@ -246,6 +322,18 @@ describe("restoreUserlistForProfile after going back to 2.12 and updating again"
     await restoreUserlistForProfile(plainProfile("b"));
 
     expect(await read(`${paths.profileFile(profileA)}.bak`)).toBe("a-rules");
+  });
+
+  it("keeps the active rules when the profile the owner file names was deleted", async () => {
+    const { paths, read } = await arrange({
+      "userlist.yaml": "global-v2",
+      "userlist.yaml.global": "global-v1",
+      "userlist.yaml.owner": "profile:a",
+    });
+
+    await restoreUserlistForProfile(plainProfile("b"));
+
+    expect(await read(`${paths.active}.bak`)).toBe("global-v2");
   });
 
   it("keeps the global rules when the owner file wrongly says they are active", async () => {
@@ -532,6 +620,35 @@ describe("swapUserlistForProfile between two games", () => {
       "fallout4/userlist.yaml": "fo4-rules",
       "fallout4/userlist.yaml.global": "fo4-global",
     });
+
+    // the rules that couldn't be saved are still the profile's own on switching back
+    await rm(copy, { recursive: true });
+    await writeFile(copy, "sky-older");
+    await swapUserlistForProfile(fallout(true), skyrim(true));
+    expect(await files()).toMatchObject({
+      "skyrimse/userlist.yaml": "sky-rules",
+      "skyrimse/userlist.yaml.global": "sky-global",
+    });
+  });
+
+  it("logs the error of each game when neither can be swapped", async () => {
+    await arrangeGames(settled);
+    for (const profile of [skyrim(true), fallout(true)]) {
+      const copy = userlistPaths(profile.gameId).profileFile(profile);
+      await rm(copy);
+      await mkdir(copy);
+    }
+    vi.mocked(log).mockClear();
+
+    await expect(swapUserlistForProfile(skyrim(true), fallout(true))).rejects.toThrow();
+
+    for (const gameId of ["skyrimse", "fallout4"]) {
+      expect(log).toHaveBeenCalledWith(
+        "error",
+        expect.any(String),
+        expect.objectContaining({ gameId, error: expect.any(String) }),
+      );
+    }
   });
 
   // LAZ-1718: earlier versions wrote one game's rules into the other's files. These start from
