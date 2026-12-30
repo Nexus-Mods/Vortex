@@ -67,14 +67,18 @@ export function makeProfileUserlistSync(
 
     try {
       await enqueue(async () => {
-        await swapUserlistForProfile(before, profile);
-        // during a switch the persistor is disabled, and gets loaded once the switch is done
-        const { profiles } = api.getState().settings;
-        if (
-          profiles.activeProfileId === activeProfileId &&
-          profiles.nextProfileId === activeProfileId
-        ) {
-          await persistor.loadFiles(profile.gameId);
+        await persistor.disable();
+        try {
+          await swapUserlistForProfile(before, profile);
+        } finally {
+          // during a switch the persistor stays disabled, and gets loaded once the switch is done
+          const { profiles } = api.getState().settings;
+          if (
+            profiles.activeProfileId === activeProfileId &&
+            profiles.nextProfileId === activeProfileId
+          ) {
+            await persistor.loadFiles(profile.gameId);
+          }
         }
       });
     } catch (err) {

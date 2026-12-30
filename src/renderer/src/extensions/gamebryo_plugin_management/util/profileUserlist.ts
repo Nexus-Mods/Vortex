@@ -1,8 +1,8 @@
 import { constants } from "node:fs";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
-import { getErrorCode } from "@vortex/shared";
+import { getErrorCode, VortexGameId } from "@vortex/shared";
 
 import { log } from "../../../logging";
 import getVortexPath from "../../../util/getVortexPath";
@@ -13,6 +13,13 @@ import { listPaths } from "./metadataLists";
 // what the owner file says while the active userlist holds the game's global rules
 const GLOBAL_OWNER = "global";
 const PROFILE_OWNER_PREFIX = "profile:";
+// what it says in the middle of a swap: the active userlist is saved and about to be replaced, so
+// what it holds must not be saved to anyone
+const NO_OWNER = "none";
+
+// the owner files written since Vortex started. Any other can be out of date, as 2.12 moves the
+// userlists without updating it
+const writtenOwnerFiles = new Set<string>();
 
 /**
  * Where a game's LOOT userlist, its global backup and its per-profile copies live, and the owner
@@ -52,10 +59,29 @@ async function readIfExists(file: string): Promise<Buffer | undefined> {
 }
 
 /**
- * Saves the active userlist over its global backup or a profile's copy, keeping the rules it
- * replaces next to it as ".bak" unless there is one already. For a game without an owner file: up
- * to 2.12 a game switch could leave another game's rules in the active file (LAZ-1718), and then
- * the copy replaced here is the last good one.
+ * Keeps a copy of a userlist next to it as ".bak", or ".bak.1" and so on when that already holds
+ * other rules.
+ */
+async function keepUserlist(file: string, rules: Buffer): Promise<void> {
+  for (let count = 0; ; ++count) {
+    const kept = count === 0 ? `${file}.bak` : `${file}.bak.${count}`;
+    const existing = await readIfExists(kept);
+    if (existing?.equals(rules)) {
+      return;
+    }
+    if (existing === undefined) {
+      await copyFile(file, kept, constants.COPYFILE_EXCL);
+      log("info", "kept the LOOT userlist being replaced", { path: kept });
+      return;
+    }
+  }
+}
+
+/**
+ * Saves the active userlist over its global backup or a profile's copy, and keeps the rules it
+ * replaces. For when the active file may not hold the rules it should, so the copy replaced here
+ * can be the last good one: up to 2.12 a game switch could leave another game's rules in it
+ * (LAZ-1718), and 2.12 doesn't update an owner file.
  */
 export async function saveUserlistCopy(active: string, copy: string): Promise<void> {
   const [rules, replaced] = await Promise.all([readIfExists(active), readIfExists(copy)]);
@@ -63,25 +89,25 @@ export async function saveUserlistCopy(active: string, copy: string): Promise<vo
     return;
   }
   if (replaced !== undefined && !replaced.equals(rules)) {
-    try {
-      await copyFile(copy, `${copy}.bak`, constants.COPYFILE_EXCL);
-      log("info", "kept the LOOT userlist being replaced", { path: `${copy}.bak` });
-    } catch (err) {
-      if (getErrorCode(err) !== "EEXIST") {
-        throw err;
-      }
-    }
+    await keepUserlist(copy, replaced);
   }
-  await copyFile(active, copy);
+  await copyIgnoringMissing(active, copy);
 }
 
-/** The id of the profile the active userlist belongs to, "global", or undefined if not recorded. */
+/** What the owner file says: "global", "profile:<id>" or "none"; undefined if not recorded. */
 async function readOwner(file: string): Promise<string | undefined> {
   const owner = (await readIfExists(file))?.toString().trim();
-  if (owner === GLOBAL_OWNER || owner?.startsWith(PROFILE_OWNER_PREFIX)) {
+  if (owner === GLOBAL_OWNER || owner === NO_OWNER || owner?.startsWith(PROFILE_OWNER_PREFIX)) {
     return owner;
   }
   return undefined;
+}
+
+/** Replaces the owner file in one step, so that it is never left empty. */
+async function writeOwner(file: string, owner: string): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(`${file}.tmp`, owner);
+  await rename(`${file}.tmp`, file);
 }
 
 function ownerFor(profile: IProfile | undefined): string {
@@ -90,13 +116,18 @@ function ownerFor(profile: IProfile | undefined): string {
     : GLOBAL_OWNER;
 }
 
-/** Saves the active userlist to whoever it belongs to. */
-async function saveActive(gameId: string, leaving: IProfile | undefined): Promise<void> {
+/**
+ * Saves the active userlist to its owner. Unless the owner is certain, the copy it replaces is
+ * kept.
+ */
+async function saveActive(
+  gameId: VortexGameId,
+  owner: string,
+  certain: boolean,
+  leaving: IProfile | undefined,
+): Promise<void> {
   const paths = userlistPaths(gameId);
-  const recorded = await readOwner(paths.owner);
-  const owner = recorded ?? ownerFor(leaving);
-  // an owner file means this game was swapped by a version that doesn't mix up games
-  const save = recorded === undefined ? saveUserlistCopy : copyIgnoringMissing;
+  const save = certain ? copyIgnoringMissing : saveUserlistCopy;
 
   if (owner === GLOBAL_OWNER) {
     await save(paths.active, paths.globalBackup);
@@ -115,13 +146,38 @@ async function saveActive(gameId: string, leaving: IProfile | undefined): Promis
   await save(paths.active, paths.profileFile(ownerProfile));
 }
 
-/** Makes the active userlist the entering profile's own rules, or the global ones. */
-async function loadActive(gameId: string, entering: IProfile | undefined): Promise<void> {
+/**
+ * Makes the active userlist the global rules. Without a backup of them there are none, but unless
+ * the owner of the active rules is certain, those can be the only copy of the global ones and are
+ * kept.
+ */
+async function loadGlobal(gameId: VortexGameId, certain: boolean): Promise<void> {
   const paths = userlistPaths(gameId);
+  try {
+    await copyFile(paths.globalBackup, paths.active);
+  } catch (err) {
+    if (getErrorCode(err) !== "ENOENT") {
+      throw err;
+    }
+    const rules = certain ? undefined : await readIfExists(paths.active);
+    if (rules !== undefined) {
+      await keepUserlist(paths.active, rules);
+    }
+    await rm(paths.active, { force: true });
+  }
+}
+
+/** Makes the active userlist the entering profile's own rules, or the global ones. */
+async function loadActive(
+  gameId: VortexGameId,
+  certain: boolean,
+  entering: IProfile | undefined,
+): Promise<void> {
   if (entering === undefined || ownerFor(entering) === GLOBAL_OWNER) {
-    await copyIgnoringMissing(paths.globalBackup, paths.active);
+    await loadGlobal(gameId, certain);
     return;
   }
+  const paths = userlistPaths(gameId);
   try {
     // the profile has a saved copy: restore it
     await copyFile(paths.profileFile(entering), paths.active);
@@ -129,7 +185,8 @@ async function loadActive(gameId: string, entering: IProfile | undefined): Promi
     if (getErrorCode(err) !== "ENOENT") {
       throw err;
     }
-    // first time: seed the profile dir from the current file
+    // first time: seed the profile from the global rules
+    await loadGlobal(gameId, certain);
     await mkdir(profilePath(entering), { recursive: true });
     await copyIgnoringMissing(paths.active, paths.profileFile(entering));
   }
@@ -137,26 +194,32 @@ async function loadActive(gameId: string, entering: IProfile | undefined): Promi
 
 /** Swaps one game's active userlist; both profiles, where given, belong to that game. */
 async function swapWithinGame(
-  gameId: string,
+  gameId: VortexGameId,
   leaving: IProfile | undefined,
   entering: IProfile | undefined,
 ): Promise<void> {
-  const paths = userlistPaths(gameId);
+  const ownerFile = userlistPaths(gameId).owner;
+  const owner = (await readOwner(ownerFile)) ?? ownerFor(leaving);
   const next = ownerFor(entering);
-  if (((await readOwner(paths.owner)) ?? ownerFor(leaving)) === next) {
+  if (owner === next) {
     return;
   }
-  await saveActive(gameId, leaving);
-  await loadActive(gameId, entering);
-  await mkdir(path.dirname(paths.owner), { recursive: true });
-  await writeFile(paths.owner, next);
+  const certain = writtenOwnerFiles.has(ownerFile);
+  if (owner !== NO_OWNER) {
+    await saveActive(gameId, owner, certain, leaving);
+    // from here until the next owner is recorded, a swap that stops half way is only loaded again
+    await writeOwner(ownerFile, NO_OWNER);
+  }
+  await loadActive(gameId, certain, entering);
+  await writeOwner(ownerFile, next);
+  writtenOwnerFiles.add(ownerFile);
 }
 
 /**
  * Swaps the active userlist.yaml between profiles that keep their own LOOT rules
  * (the local_loot_rules profile feature). Called after the persistors are disabled so no stale
  * write lands on the swapped file. Leaving a local-rules profile saves its rules to its profile
- * folder; entering one restores its saved rules, or seeds them from the active file the first
+ * folder; entering one restores its saved rules, or seeds them from the global ones the first
  * time; the global rules are backed up on the way in and restored on the way out. What gets saved
  * where follows the owner file, not the profiles, so a switch that failed or was interrupted
  * after the swap can't save one set of rules over another. Between two games, each game only ever
@@ -172,8 +235,8 @@ export async function swapUserlistForProfile(
     oldProfile.gameId !== newProfile.gameId
   ) {
     const results = await Promise.allSettled([
-      swapWithinGame(oldProfile.gameId, oldProfile, undefined),
-      swapWithinGame(newProfile.gameId, undefined, newProfile),
+      swapWithinGame(VortexGameId(oldProfile.gameId), oldProfile, undefined),
+      swapWithinGame(VortexGameId(newProfile.gameId), undefined, newProfile),
     ]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed !== undefined) {
@@ -184,7 +247,7 @@ export async function swapUserlistForProfile(
 
   const gameId = oldProfile?.gameId ?? newProfile?.gameId;
   if (gameId !== undefined) {
-    await swapWithinGame(gameId, oldProfile, newProfile);
+    await swapWithinGame(VortexGameId(gameId), oldProfile, newProfile);
   }
 }
 
@@ -195,6 +258,6 @@ export async function swapUserlistForProfile(
  */
 export async function restoreUserlistForProfile(profile: IProfile): Promise<void> {
   if ((await readOwner(userlistPaths(profile.gameId).owner)) !== undefined) {
-    await swapWithinGame(profile.gameId, undefined, profile);
+    await swapWithinGame(VortexGameId(profile.gameId), undefined, profile);
   }
 }

@@ -1,3 +1,4 @@
+import type * as FsPromises from "node:fs/promises";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
@@ -11,6 +12,19 @@ import { profilePath } from "../../profile_management/util/manage";
 // the userlist lives under Vortex's userData folder; point it at a per-test directory
 const vortexPaths = vi.hoisted(() => ({ userData: "" }));
 vi.mock("../../../util/getVortexPath", () => ({ default: () => vortexPaths.userData }));
+
+// the owner whose owner file can't be written: the write empties the file and stops there, as it
+// does when Vortex is killed in the middle of it
+const interrupted = vi.hoisted(() => ({ owner: undefined as string | undefined }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof FsPromises>();
+  const writeOrFail: typeof original.writeFile = (file, data, options) =>
+    interrupted.owner !== undefined && data === interrupted.owner
+      ? original.writeFile(file, "").then(() => Promise.reject(new Error("write interrupted")))
+      : original.writeFile(file, data, options);
+  const mocked = { ...original, writeFile: writeOrFail };
+  return { ...mocked, default: mocked };
+});
 
 import {
   restoreUserlistForProfile,
@@ -125,6 +139,141 @@ describe("swapUserlistForProfile", () => {
     expect((await stat(profilePath(profileB))).isDirectory()).toBe(true);
     await missing(paths.profileFile(profileB));
     await missing(paths.active);
+  });
+});
+
+describe("swapUserlistForProfile when the global backup is missing", () => {
+  it("doesn't turn the rules of the profile being left into the global ones", async () => {
+    const { paths, read } = await arrange({ "userlist.yaml": "a-rules" });
+
+    await swapUserlistForProfile(localRulesProfile("a"), plainProfile("b"));
+
+    expect(await read(paths.profileFile(profileA))).toBe("a-rules");
+    await missing(paths.active);
+  });
+
+  it("keeps the only copy of the active rules when the profile being removed may not own them", async () => {
+    // 2.12 made no backup when it entered a profile from another game, so these are the global rules
+    const { paths, read } = await arrange({ "userlist.yaml": "global" });
+
+    await swapUserlistForProfile(localRulesProfile("a", { pendingRemove: true }), undefined);
+
+    expect(await read(`${paths.active}.bak`)).toBe("global");
+    await missing(paths.active);
+  });
+
+  it("drops the rules of a removed profile that are certain to be its own", async () => {
+    const { paths } = await arrange({ "profiles/a/userlist.yaml": "a-rules" });
+    await swapUserlistForProfile(plainProfile("b"), localRulesProfile("a"));
+
+    await swapUserlistForProfile(localRulesProfile("a", { pendingRemove: true }), undefined);
+
+    await missing(paths.active);
+    await missing(`${paths.active}.bak`);
+  });
+});
+
+describe("swapUserlistForProfile entering a profile without saved rules", () => {
+  it("seeds it from the global rules, not from the profile being left", async () => {
+    const { paths, read } = await arrange({
+      "userlist.yaml": "a-rules",
+      "userlist.yaml.global": "global",
+    });
+
+    await swapUserlistForProfile(localRulesProfile("a"), localRulesProfile("b"));
+
+    expect(await read(paths.profileFile(profileA))).toBe("a-rules");
+    expect(await read(paths.profileFile(profileB))).toBe("global");
+    expect(await read(paths.active)).toBe("global");
+  });
+});
+
+describe("a swap that can't record the new owner", () => {
+  // profile a keeps its own rules, profile b uses the global ones
+  const files = { "userlist.yaml.global": "global", "profiles/a/userlist.yaml": "a-rules" };
+
+  async function swapWithInterruptedOwner(owner: string, from: IProfile, to: IProfile) {
+    interrupted.owner = owner;
+    try {
+      await expect(swapUserlistForProfile(from, to)).rejects.toThrow("write interrupted");
+    } finally {
+      interrupted.owner = undefined;
+    }
+  }
+
+  it("keeps the global rules when the profile is entered again", async () => {
+    const { paths, read } = await arrange({
+      ...files,
+      "userlist.yaml": "global",
+      "userlist.yaml.owner": "global",
+    });
+
+    await swapWithInterruptedOwner("profile:a", plainProfile("b"), localRulesProfile("a"));
+    await restoreUserlistForProfile(localRulesProfile("a"));
+
+    expect(await read(paths.globalBackup)).toBe("global");
+    expect(await read(paths.active)).toBe("a-rules");
+    expect(await read(paths.owner)).toBe("profile:a");
+  });
+
+  it("keeps the profile's rules when Vortex restarts on the profile being left", async () => {
+    const { paths, read } = await arrange({
+      ...files,
+      "userlist.yaml": "a-rules",
+      "userlist.yaml.owner": "profile:a",
+    });
+
+    await swapWithInterruptedOwner("global", localRulesProfile("a"), plainProfile("b"));
+    await restoreUserlistForProfile(localRulesProfile("a"));
+    expect(await read(paths.active)).toBe("a-rules");
+
+    await swapUserlistForProfile(localRulesProfile("a"), plainProfile("b"));
+    expect(await read(paths.profileFile(profileA))).toBe("a-rules");
+    expect(await read(paths.active)).toBe("global");
+  });
+});
+
+// 2.12 switches profiles without updating the owner file
+describe("restoreUserlistForProfile after going back to 2.12 and updating again", () => {
+  it("keeps the rules of the profile the owner file wrongly names", async () => {
+    const { paths, read } = await arrange({
+      "userlist.yaml": "global-edited",
+      "userlist.yaml.global": "global",
+      "userlist.yaml.owner": "profile:a",
+      "profiles/a/userlist.yaml": "a-rules",
+    });
+
+    await restoreUserlistForProfile(plainProfile("b"));
+
+    expect(await read(`${paths.profileFile(profileA)}.bak`)).toBe("a-rules");
+  });
+
+  it("keeps the global rules when the owner file wrongly says they are active", async () => {
+    const { paths, read } = await arrange({
+      "userlist.yaml": "a-edited",
+      "userlist.yaml.global": "global",
+      "userlist.yaml.owner": "global",
+      "profiles/a/userlist.yaml": "a-rules",
+    });
+
+    await restoreUserlistForProfile(localRulesProfile("a"));
+
+    expect(await read(`${paths.globalBackup}.bak`)).toBe("global");
+  });
+
+  it("keeps the latest global rules when older ones were kept before", async () => {
+    const { paths, read } = await arrange({
+      "userlist.yaml": "a-edited",
+      "userlist.yaml.global": "global-v2",
+      "userlist.yaml.global.bak": "global-v1",
+      "userlist.yaml.owner": "global",
+      "profiles/a/userlist.yaml": "a-rules",
+    });
+
+    await restoreUserlistForProfile(localRulesProfile("a"));
+
+    expect(await read(`${paths.globalBackup}.bak`)).toBe("global-v1");
+    expect(await read(`${paths.globalBackup}.bak.1`)).toBe("global-v2");
   });
 });
 
@@ -333,6 +482,29 @@ describe("swapUserlistForProfile between two games", () => {
     expect(await files()).toEqual(settled);
   });
 
+  it("keeps the good copies when 2.12 mixed up two games the owner files still seem right for", async () => {
+    // this version entered Fallout 4, then 2.12 switched to Skyrim and back
+    const { files } = await arrangeGames({
+      "skyrimse/userlist.yaml": "fo4-rules",
+      "skyrimse/userlist.yaml.global": "sky-global",
+      "skyrimse/userlist.yaml.owner": "global",
+      "skyrimse/profiles/sky/userlist.yaml": "sky-global",
+      "fallout4/userlist.yaml": "sky-rules",
+      "fallout4/userlist.yaml.global": "fo4-global",
+      "fallout4/userlist.yaml.owner": "profile:fo4",
+      "fallout4/profiles/fo4/userlist.yaml": "fo4-rules",
+    });
+
+    await swapUserlistForProfile(fallout(true), skyrim(true));
+
+    expect(await files()).toMatchObject({
+      "skyrimse/userlist.yaml.global.bak": "sky-global",
+      "fallout4/profiles/fo4/userlist.yaml.bak": "fo4-rules",
+      // the only copy of Skyrim's own rules
+      "fallout4/profiles/fo4/userlist.yaml": "sky-rules",
+    });
+  });
+
   it("keeps no .bak for ordinary edits once a game was swapped", async () => {
     const { files } = await arrangeGames(settled);
     for (const rules of ["edit-1", "edit-2"]) {
@@ -458,6 +630,14 @@ describe("saveUserlistCopy", () => {
     await saveUserlistCopy(src, dest);
     expect(await read(dest)).toBe("new");
     expect(await read(bak)).toBe("oldest");
+    expect(await read(`${bak}.1`)).toBe("old");
+  });
+
+  it("doesn't keep the same rules twice", async () => {
+    const { src, dest, bak, read } = await arrangeCopy("old", "old");
+    await saveUserlistCopy(src, dest);
+    expect(await read(dest)).toBe("new");
+    await missing(`${bak}.1`);
   });
 
   it("keeps nothing when the rules are the same", async () => {

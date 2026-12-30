@@ -82,6 +82,31 @@ describe("makeProfileUserlistSync", () => {
     expect(persistor.loadFiles).toHaveBeenCalledTimes(3);
   });
 
+  test("an edit still waiting to be written when the option goes off stays with the profile", async ({
+    makeGamebryo,
+  }) => {
+    const { paths, copy, persistor, sync, read } = await arrange(makeGamebryo);
+    await sync.profilesChanged(profiles(false), profiles(true));
+    // disabling the persistor waits for the writes it has queued
+    vi.mocked(persistor.disable).mockImplementationOnce(() => writeFile(paths.active, "edited"));
+
+    await sync.profilesChanged(profiles(true), profiles(false));
+
+    expect(await read(copy)).toBe("edited");
+    expect(await read(paths.active)).toBe("global");
+  });
+
+  test("loads the userlist again when the swap for a toggle fails", async ({ makeGamebryo }) => {
+    const { copy, persistor, sync } = await arrange(makeGamebryo);
+    // a folder where the profile's copy goes, so it can't be written
+    await mkdir(copy);
+
+    await sync.profilesChanged(profiles(true), profiles(false));
+
+    expect(persistor.disable).toHaveBeenCalledTimes(1);
+    expect(persistor.loadFiles).toHaveBeenCalledWith(GAME_ID);
+  });
+
   test("ignores changes that don't touch the option", async ({ makeGamebryo }) => {
     const { paths, persistor, sync, read } = await arrange(makeGamebryo, "saved");
 
@@ -108,7 +133,6 @@ describe("makeProfileUserlistSync", () => {
 
     expect(await read(paths.active)).toBe("global");
     expect(await read(copy)).toBe("saved");
-    expect(persistor.disable).toHaveBeenCalledTimes(1);
     expect(persistor.loadFiles).not.toHaveBeenCalled();
   });
 
@@ -123,6 +147,30 @@ describe("makeProfileUserlistSync", () => {
     await sync.activated(profile(true));
 
     expect(await read(paths.active)).toBe("saved");
+  });
+
+  test("activating a profile waits for a switch that is still running", async ({
+    makeGamebryo,
+  }) => {
+    const { paths, sync, read } = await arrange(makeGamebryo, "saved");
+    await sync.swap(undefined, profile(true));
+
+    const left = sync.swap(profile(true), undefined);
+    const activated = sync.activated(profile(true));
+    await Promise.all([left, activated]);
+
+    expect(await read(paths.active)).toBe("saved");
+  });
+
+  test("ignores the option on a game without plugin management", async ({ makeGamebryo }) => {
+    const { persistor, sync } = await arrange(makeGamebryo);
+    const other = (local: boolean) => ({
+      [PROFILE_ID]: profile(local, { gameId: "stardewvalley" }),
+    });
+
+    await sync.profilesChanged(other(false), other(true));
+
+    expect(persistor.disable).not.toHaveBeenCalled();
   });
 
   test("a failed swap rejects and doesn't block the next one", async ({ makeGamebryo }) => {
