@@ -11,7 +11,7 @@ import { clearLastActiveProfile, setNextProfile } from "../actions/settings";
 import { activeProfile, lastActiveProfileForGame, profileById } from "../selectors";
 import type { IProfile } from "../types/IProfile";
 
-export function profilePath(profile: IProfile): string {
+export function profilePath(profile: Pick<IProfile, "gameId" | "id">): string {
   return path.join(getVortexPath("userData"), profile.gameId, "profiles", profile.id);
 }
 

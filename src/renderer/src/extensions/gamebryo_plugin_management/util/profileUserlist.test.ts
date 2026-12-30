@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
@@ -12,7 +12,12 @@ import { profilePath } from "../../profile_management/util/manage";
 const vortexPaths = vi.hoisted(() => ({ userData: "" }));
 vi.mock("../../../util/getVortexPath", () => ({ default: () => vortexPaths.userData }));
 
-import { saveUserlistCopy, swapUserlistForProfile, userlistPaths } from "./profileUserlist";
+import {
+  restoreUserlistForProfile,
+  saveUserlistCopy,
+  swapUserlistForProfile,
+  userlistPaths,
+} from "./profileUserlist";
 
 const GAME_ID = "skyrimse";
 
@@ -87,7 +92,7 @@ describe("swapUserlistForProfile", () => {
     await missing(paths.globalBackup);
   });
 
-  it("does not save the rules of a profile that is being removed", async () => {
+  it("drops the rules of a profile that is being removed and restores the global ones", async () => {
     const { paths, read } = await arrange({
       "userlist.yaml": "a-rules",
       "userlist.yaml.global": "global",
@@ -99,7 +104,7 @@ describe("swapUserlistForProfile", () => {
     );
 
     await missing(paths.profileFile(profileA));
-    expect(await read(paths.active)).toBe("a-rules");
+    expect(await read(paths.active)).toBe("global");
   });
 
   it("leaves the files alone when neither profile keeps its own rules", async () => {
@@ -130,7 +135,7 @@ describe("swapUserlistForProfile between two games", () => {
     makeProfile({ id: "fo4", gameId: "fallout4", features: { local_loot_rules: local } });
 
   // a userData folder holding the given files, keyed by path relative to it; `files` reads back
-  // every userlist file there is
+  // every userlist file there is, leaving out the owner files
   async function arrangeGames(initial: Record<string, string>) {
     vortexPaths.userData = await makeTempDir("vortex-userlist-");
     for (const [relative, content] of Object.entries(initial)) {
@@ -141,7 +146,7 @@ describe("swapUserlistForProfile between two games", () => {
     const files = async (): Promise<Record<string, string>> => {
       const entries = await readdir(vortexPaths.userData, { recursive: true, withFileTypes: true });
       const found = entries
-        .filter((entry) => entry.isFile())
+        .filter((entry) => entry.isFile() && !entry.name.endsWith(".owner"))
         .map((entry) => path.join(entry.parentPath, entry.name));
       return Object.fromEntries(
         await Promise.all(
@@ -247,10 +252,120 @@ describe("swapUserlistForProfile between two games", () => {
     expect(await files()).toEqual(initial);
   });
 
+  // Skyrim active with its own rules, Fallout 4 on its global ones
+  const settled = {
+    "skyrimse/userlist.yaml": "sky-rules",
+    "skyrimse/userlist.yaml.global": "sky-global",
+    "skyrimse/profiles/sky/userlist.yaml": "sky-rules",
+    "fallout4/userlist.yaml": "fo4-global",
+    "fallout4/userlist.yaml.global": "fo4-global",
+    "fallout4/profiles/fo4/userlist.yaml": "fo4-rules",
+  };
+
+  it("keeps the global rules when a failed switch is retried", async () => {
+    const { files } = await arrangeGames(settled);
+
+    // a failed deployment leaves no profile active after the swap
+    await swapUserlistForProfile(skyrim(true), fallout(true));
+    await swapUserlistForProfile(undefined, fallout(true));
+    expect(await files()).toMatchObject({
+      "fallout4/userlist.yaml": "fo4-rules",
+      "fallout4/userlist.yaml.global": "fo4-global",
+    });
+
+    await swapUserlistForProfile(fallout(true), fallout(false));
+    expect(await files()).toMatchObject({ "fallout4/userlist.yaml": "fo4-global" });
+  });
+
+  it("saves to the right profile when another is entered after a failed switch", async () => {
+    const { files } = await arrangeGames({
+      ...settled,
+      "fallout4/profiles/other/userlist.yaml": "other-rules",
+    });
+
+    await swapUserlistForProfile(skyrim(true), fallout(true));
+    await swapUserlistForProfile(undefined, { ...fallout(true), id: "other" });
+
+    expect(await files()).toMatchObject({
+      "fallout4/userlist.yaml": "other-rules",
+      "fallout4/userlist.yaml.global": "fo4-global",
+      "fallout4/profiles/fo4/userlist.yaml": "fo4-rules",
+    });
+  });
+
+  it("does not bring back a profile deleted after a failed switch to it", async () => {
+    const { files } = await arrangeGames(settled);
+    await swapUserlistForProfile(skyrim(true), fallout(true));
+    await rm(profilePath(fallout(true)), { recursive: true });
+
+    await swapUserlistForProfile(undefined, fallout(false));
+
+    const after = await files();
+    expect(after).toMatchObject({
+      "fallout4/userlist.yaml": "fo4-global",
+      "fallout4/userlist.yaml.global": "fo4-global",
+    });
+    expect(after).not.toHaveProperty(["fallout4/profiles/fo4/userlist.yaml"]);
+  });
+
+  it("gives the active profile its rules back after Vortex closed mid-switch", async () => {
+    const { files } = await arrangeGames(settled);
+    await swapUserlistForProfile(skyrim(true), fallout(true));
+
+    // Vortex starts with Skyrim still active
+    await restoreUserlistForProfile(skyrim(true));
+    expect(await files()).toMatchObject({ "skyrimse/userlist.yaml": "sky-rules" });
+
+    await swapUserlistForProfile(skyrim(true), fallout(true));
+    expect(await files()).toMatchObject({
+      "skyrimse/userlist.yaml": "sky-global",
+      "skyrimse/userlist.yaml.global": "sky-global",
+      "skyrimse/profiles/sky/userlist.yaml": "sky-rules",
+      "fallout4/userlist.yaml": "fo4-rules",
+      "fallout4/userlist.yaml.global": "fo4-global",
+    });
+  });
+
+  it("leaves the files alone on activation when it isn't known whose rules are active", async () => {
+    const { files } = await arrangeGames(settled);
+    await restoreUserlistForProfile(skyrim(true));
+    await restoreUserlistForProfile(fallout(true));
+    expect(await files()).toEqual(settled);
+  });
+
+  it("keeps no .bak for ordinary edits once a game was swapped", async () => {
+    const { files } = await arrangeGames(settled);
+    for (const rules of ["edit-1", "edit-2"]) {
+      await swapUserlistForProfile(skyrim(true), fallout(true));
+      await swapUserlistForProfile(fallout(true), skyrim(true));
+      await writeFile(userlistPaths("skyrimse").active, rules);
+    }
+    await swapUserlistForProfile(skyrim(true), fallout(true));
+
+    const after = await files();
+    expect(after).toMatchObject({ "skyrimse/profiles/sky/userlist.yaml": "edit-2" });
+    expect(Object.keys(after).filter((file) => file.endsWith(".bak"))).toEqual([]);
+  });
+
+  it("still enters the new game when the old one's rules can't be saved", async () => {
+    const { files } = await arrangeGames(settled);
+    const copy = userlistPaths("skyrimse").profileFile(skyrim(true));
+    await rm(copy);
+    await mkdir(copy);
+
+    await expect(swapUserlistForProfile(skyrim(true), fallout(true))).rejects.toThrow();
+
+    expect(await files()).toMatchObject({
+      "skyrimse/userlist.yaml": "sky-rules",
+      "fallout4/userlist.yaml": "fo4-rules",
+      "fallout4/userlist.yaml.global": "fo4-global",
+    });
+  });
+
   // LAZ-1718: earlier versions wrote one game's rules into the other's files. These start from
   // the files such a version leaves behind.
   describe("on files an earlier version already mixed up", () => {
-    it("recovers a game whose profile copy survived, and keeps its global rules", async () => {
+    it("recovers a game whose profile copy survived, and keeps its global rules as .bak", async () => {
       // after one bad switch from Skyrim to Fallout 4
       const { files } = await arrangeGames({
         "skyrimse/userlist.yaml": "fo4-rules",
@@ -265,6 +380,8 @@ describe("swapUserlistForProfile between two games", () => {
 
       expect(await files()).toMatchObject({
         "skyrimse/userlist.yaml": "sky-rules",
+        // nothing tells the other game's rules in the active file from global ones
+        "skyrimse/userlist.yaml.global": "fo4-rules",
         "skyrimse/userlist.yaml.global.bak": "sky-global",
         "skyrimse/profiles/sky/userlist.yaml": "sky-rules",
         "fallout4/userlist.yaml": "fo4-global",
@@ -272,7 +389,7 @@ describe("swapUserlistForProfile between two games", () => {
       });
     });
 
-    it("never loses the last good copy of either game's rules", async () => {
+    it("never loses the last copy of anyone's rules", async () => {
       // after three bad switches, Fallout 4 active
       const { files } = await arrangeGames({
         "skyrimse/userlist.yaml": "fo4-rules",
@@ -290,6 +407,8 @@ describe("swapUserlistForProfile between two games", () => {
 
       expect(await files()).toMatchObject({
         "skyrimse/userlist.yaml.global.bak": "sky-global",
+        // the only copy of Skyrim's profile rules was in Fallout 4's active file
+        "fallout4/profiles/fo4/userlist.yaml": "sky-rules",
         "fallout4/profiles/fo4/userlist.yaml.bak": "fo4-rules",
         "fallout4/userlist.yaml.global": "fo4-global",
       });
