@@ -4,6 +4,70 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.13.0-beta.1] - 2027-01-04
+
+_First beta of the 2.13 release._
+
+### Added
+
+- Drag to reorder games in the sidebar ([#25215](https://github.com/Nexus-Mods/Vortex/pull/25215))
+- Tooltips on mod and group enable toggles ([#25191](https://github.com/Nexus-Mods/Vortex/pull/25191))
+- Sort and group the new Mods table by extensions' columns ([#25189](https://github.com/Nexus-Mods/Vortex/pull/25189))
+- Remove and restore built-in tools on the Tools page ([#25184](https://github.com/Nexus-Mods/Vortex/pull/25184))
+- Clear the new Mods table's selection with Escape ([#25174](https://github.com/Nexus-Mods/Vortex/pull/25174))
+- Select every mod in the new Mods table with Ctrl+A ([#25165](https://github.com/Nexus-Mods/Vortex/pull/25165))
+- Full-screen view of a mod's gallery pictures in Browse ([#25145](https://github.com/Nexus-Mods/Vortex/pull/25145))
+- Edited-view bar on the user's own views, with Clear changes and Update view ([#25133](https://github.com/Nexus-Mods/Vortex/pull/25133))
+- Collection filter on the new Mods table ([#25127](https://github.com/Nexus-Mods/Vortex/pull/25127))
+- `contributes` data from `info.json` passed to an extension's `init` function ([#25125](https://github.com/Nexus-Mods/Vortex/pull/25125))
+- `ModalWrapper`, `ModalPanel` and `Button` in the extension API ([#25105](https://github.com/Nexus-Mods/Vortex/pull/25105))
+- Category filter on the new Mods table ([#25102](https://github.com/Nexus-Mods/Vortex/pull/25102))
+- Sort Browse's mods by unique downloads, file size and latest comment ([#25088](https://github.com/Nexus-Mods/Vortex/pull/25088))
+- Update status filter on the new Mods table ([#25082](https://github.com/Nexus-Mods/Vortex/pull/25082))
+- Searches on Browse and the new Mods table shown as a filter chip ([#25081](https://github.com/Nexus-Mods/Vortex/pull/25081))
+- Assign a category to several mods at once on the new Mods table ([#25058](https://github.com/Nexus-Mods/Vortex/pull/25058))
+- Collapsed groups remembered for each Mods table view ([#25057](https://github.com/Nexus-Mods/Vortex/pull/25057))
+- Highlight mods on the new Mods table's selection bar ([#25041](https://github.com/Nexus-Mods/Vortex/pull/25041))
+- Purge progress on the Apply button ([#25036](https://github.com/Nexus-Mods/Vortex/pull/25036))
+- YouTube videos in mod and collection descriptions play in a sandboxed player ([#25025](https://github.com/Nexus-Mods/Vortex/pull/25025))
+- Removing state on the new Mods table while a mod is removed, with repeat removals blocked ([#25016](https://github.com/Nexus-Mods/Vortex/pull/25016))
+
+### Changed
+
+- Upgraded Electron to 45.8.2 ([#25209](https://github.com/Nexus-Mods/Vortex/pull/25209))
+- The new Mods table's columns can shrink to 60px ([#25198](https://github.com/Nexus-Mods/Vortex/pull/25198))
+- Icons blur into a new symbol, fills fade and chevrons turn ([#25197](https://github.com/Nexus-Mods/Vortex/pull/25197))
+- Chosen page kept when switching games ([#25181](https://github.com/Nexus-Mods/Vortex/pull/25181))
+- Mod update warning skipped for collections the user owns ([#25176](https://github.com/Nexus-Mods/Vortex/pull/25176))
+- Submenus stay open while the pointer heads for them ([#25146](https://github.com/Nexus-Mods/Vortex/pull/25146))
+- Bundled game extensions declare their games in `info.json` ([#25132](https://github.com/Nexus-Mods/Vortex/pull/25132))
+- Changes show in the new Mods table at once, without the update timer ([#25126](https://github.com/Nexus-Mods/Vortex/pull/25126))
+- New Mods table's search placeholder says it covers the columns ([#25118](https://github.com/Nexus-Mods/Vortex/pull/25118))
+- Quieter empty state in the new Mods table's Properties panel ([#25095](https://github.com/Nexus-Mods/Vortex/pull/25095))
+- Views that don't fit in the view picker collapse into a "+N more" menu ([#25073](https://github.com/Nexus-Mods/Vortex/pull/25073))
+
+### Fixed
+
+- Mods page endorse button missing for a mod with a legacy array download game ([#25221](https://github.com/Nexus-Mods/Vortex/pull/25221))
+- SMAPI log not shown in a scrollable message box ([#25220](https://github.com/Nexus-Mods/Vortex/pull/25220))
+- Browse failing to render when a mod had an empty download game ([#25212](https://github.com/Nexus-Mods/Vortex/pull/25212))
+- Unnamed mods and downloads mishandled in Add/Remove from Collection ([#25195](https://github.com/Nexus-Mods/Vortex/pull/25195))
+- Collection endorsements rounded up instead of down like the website ([#25190](https://github.com/Nexus-Mods/Vortex/pull/25190))
+- Lists not reloaded on reconnect after launching offline ([#25173](https://github.com/Nexus-Mods/Vortex/pull/25173))
+- Requests pausing without an error while offline ([#25172](https://github.com/Nexus-Mods/Vortex/pull/25172))
+- Double-clicking a mod in the new Mods table not closing an open Properties panel ([#25170](https://github.com/Nexus-Mods/Vortex/pull/25170))
+- Endorse burst not playing when Nexus Mods answered quickly ([#25114](https://github.com/Nexus-Mods/Vortex/pull/25114))
+- Conflict and override editors taking keyboard focus from dialogs opened over them ([#25105](https://github.com/Nexus-Mods/Vortex/pull/25105))
+- View Logs and "Moving" dialogs taking keyboard focus from dialogs opened over them ([#25094](https://github.com/Nexus-Mods/Vortex/pull/25094))
+- New modals losing focus and Escape to legacy ones underneath, such as when adding a plugin group ([#25075](https://github.com/Nexus-Mods/Vortex/pull/25075))
+- Wrong pin icons for pinned and unpinned tools on the Tools page ([#25068](https://github.com/Nexus-Mods/Vortex/pull/25068))
+- Long dialogs pushing their buttons out of view, and dialogs with tables too narrow ([#25040](https://github.com/Nexus-Mods/Vortex/pull/25040))
+- Unclosed bbcode sizes shrinking the text in descriptions ([#25039](https://github.com/Nexus-Mods/Vortex/pull/25039))
+- Code in mod descriptions not shown as written ([#25024](https://github.com/Nexus-Mods/Vortex/pull/25024))
+- Toasts not translated, and short notifications disappearing too soon ([#25010](https://github.com/Nexus-Mods/Vortex/pull/25010))
+- An added game's mods not opening on the first click of its tile ([#24923](https://github.com/Nexus-Mods/Vortex/pull/24923))
+- Deployed files reported as changed outside Vortex when the staging path ended in a separator ([#24477](https://github.com/Nexus-Mods/Vortex/pull/24477))
+
 ## [2.12.0] - 2026-12-07
 
 _Stable 2.12 release. See the beta entries below for the full list of changes since 2.11._
@@ -2831,6 +2895,7 @@ _Yanked due to critical issue found with file overrides_
 - When providing feedback, users are treated as logged out if using OAuth
 - Changelog dashlet was incorrectly displaying markdown
 
+[2.13.0-beta.1]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.13.0-beta.1
 [2.12.0]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0
 [2.12.0-beta.2]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0-beta.2
 [2.12.0-beta.1]: https://github.com/Nexus-Mods/Vortex/releases/tag/2.12.0-beta.1
