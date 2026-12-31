@@ -64,7 +64,10 @@ export async function uploadCollection(
   api.events.emit("analytics-track-click-event", "Collections", "Upload collection");
 
   const missing = (mods[collectionId]?.rules ?? []).filter(
-    (rule) => isDependencyRule(rule) && findModByRef(rule.reference, mods) === undefined,
+    // by id first, as in the export: the rule can hold the version the mod had before an update
+    (rule) =>
+      isDependencyRule(rule) &&
+      (mods[rule.reference.id] ?? findModByRef(rule.reference, mods)) === undefined,
   );
   if (missing.length > 0) {
     await api.showDialog(
