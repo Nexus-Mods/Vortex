@@ -33,6 +33,24 @@ function getExecutable(discoveryPath) {
   }
 }
 
+async function prepareForModding(discovery) {
+  // requiredFiles can't list the executable because its name depends on the version
+  const executable = getExecutable(discovery.path);
+  try {
+    await fs.statAsync(path.join(discovery.path, executable));
+  } catch (err) {
+    // any other error means it exists but can't be accessed
+    if (err.code === "ENOENT") {
+      throw new util.SetupError(
+        `Neither "${GAME_EXE}" nor "${LEGACY_EXE}" was found in "${discovery.path}". ` +
+          "Please check that RimWorld for Windows is fully installed.",
+      );
+    }
+  }
+
+  await fs.ensureDirWritableAsync(path.join(discovery.path, "Mods"));
+}
+
 function requiresLauncher(gamePath) {
   return fs
     .readdirAsync(gamePath)
@@ -138,7 +156,7 @@ function main(context, declaration) {
     executable: (discoveryPath) => getExecutable(discoveryPath),
     // The core content is in the same place in every version, unlike the executable.
     requiredFiles: [path.join("Data", "Core", "About", "About.xml")],
-    setup: (discovery) => fs.ensureDirWritableAsync(path.join(discovery.path, "Mods")),
+    setup: prepareForModding,
     getGameVersion: resolveGameVersion,
     requiresLauncher,
     environment: {
