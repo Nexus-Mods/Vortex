@@ -1,6 +1,8 @@
 import { VortexError, parseError, redactUrlForLog } from "@vortex/shared";
 import { TimeoutError, HTTPError, RequestError } from "got";
 
+import { redactUrlsInError } from "../transfer/redactError";
+
 /** How much of an unrecognised error body to keep in the message. */
 const MAX_BODY_CHARS = 400;
 
@@ -107,6 +109,7 @@ function parseAmzDate(value: string | null): Date | undefined {
 
 export function toUploadError(url: string, err: unknown): VortexError {
   const redacted = redactUrlForLog(url);
+  redactUrlsInError(err);
 
   if (err instanceof TimeoutError) {
     return new VortexError(
