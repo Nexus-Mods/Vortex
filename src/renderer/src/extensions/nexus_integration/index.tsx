@@ -41,6 +41,7 @@ import { SITE_ID } from "@/extensions/gamemode_management/constants";
 import type { IGameStored } from "@/extensions/gamemode_management/types/IGameStored";
 import { getGame } from "@/extensions/gamemode_management/util/getGame";
 import type { IMod, IModRepoId } from "@/extensions/mod_management/types/IMod";
+import { modDownloadGame } from "@/extensions/mod_management/util/mod_download_game/modDownloadGame";
 import { isDownloadIdValid, isIdValid } from "@/extensions/mod_management/util/modUpdateState";
 import { log } from "@/logging";
 import type { IComponentContext } from "@/types/IComponentContext";
@@ -1390,8 +1391,7 @@ function init(context: IExtensionContext): boolean {
       const gameMode = activeGameId(state);
       const mod: IMod = getSafe(state.persistent.mods, [gameMode, instanceIds[0]], undefined);
       if (mod !== undefined) {
-        const gameId =
-          mod.attributes?.downloadGame !== undefined ? mod.attributes?.downloadGame : gameMode;
+        const gameId = modDownloadGame(mod, gameMode);
         if (mod.type === "collection") {
           context.api.events.emit(
             "open-collection-page",

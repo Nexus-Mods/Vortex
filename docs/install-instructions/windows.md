@@ -67,11 +67,10 @@ Some native build pieces need CMake during local builds.
 winget install --id Microsoft.DotNet.SDK.9 -e
 ```
 
-### Node.js (Optional)
+### Node.js
 
-Vortex does not need this. `pnpm` downloads the pinned `node.js` version during
-[Shared Setup], and that version is used regardless of what is on your `PATH`.
-Install it only if you want `node` and `npm` available for other projects:
+`pnpm install` needs a `node` on your `PATH` to get started. It then downloads the
+pinned version that Vortex itself uses, so this one doesn't have to match:
 
 ```powershell
 winget install -e --id OpenJS.NodeJS.LTS
@@ -79,7 +78,7 @@ winget install -e --id OpenJS.NodeJS.LTS
 
 ## Verify Install
 
-Restart computer so `git`, `python` and `cmake` resolves from `PATH`.
+Restart computer so `git`, `python`, `cmake` and `node` resolve from `PATH`.
 
 To verify `PATH` after restart
 
@@ -93,6 +92,7 @@ To verify installed dependencies
 git --version
 python --version
 cmake --version
+node --version
 dotnet --list-sdks
 ```
 

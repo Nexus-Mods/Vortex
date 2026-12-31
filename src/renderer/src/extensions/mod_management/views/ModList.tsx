@@ -85,6 +85,7 @@ import type { IModSource } from "../types/IModSource";
 import combineMods from "../util/combine";
 import filterModInfo from "../util/filterModInfo";
 import { finishedDownloads } from "../util/finished_downloads/finishedDownloads";
+import { modDownloadGame } from "../util/mod_download_game/modDownloadGame";
 import groupMods from "../util/modGrouping";
 import modName from "../util/modName";
 import type { IModsTableData } from "../util/mods_table_data/modsTableData";
@@ -1409,21 +1410,14 @@ class ModList extends ComponentEx<IProps, IComponentState> {
 
   /** A Nexus Mods mod's page, which its description's images from elsewhere point to. */
   private modPageUrl = (mod: IModWithState): string | undefined => {
-    const { modId, source, downloadGame } = mod.attributes ?? {};
+    const { modId, source } = mod.attributes ?? {};
 
     if (source !== "nexus" || modId === undefined) {
       return undefined;
     }
 
-    const vortexGameId = downloadGame ?? this.props.gameMode;
-
-    // A bad stored game, such as an empty string or a legacy array, can't name a domain and throws.
-    // That shouldn't take down the mod list, so the description just goes without placeholders.
-    try {
-      return nexusModPageUrl(nexusGameId(getGame(vortexGameId), vortexGameId), modId);
-    } catch {
-      return undefined;
-    }
+    const vortexGameId = modDownloadGame(mod, this.props.gameMode);
+    return nexusModPageUrl(nexusGameId(getGame(vortexGameId), vortexGameId), modId);
   };
 
   private editDescription = (modId: string) => {

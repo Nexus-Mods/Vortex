@@ -1,8 +1,10 @@
+import type { VortexGameId } from "@vortex/shared";
+
 import type { IMainPage } from "../../../../types/IMainPage";
 
 export type SpineSelection =
   | { type: "home" }
-  | { type: "game"; gameId: string }
+  | { type: "game"; gameId: VortexGameId }
   | { type: "downloads" };
 
 interface ISpineSelectionInput {
@@ -10,7 +12,7 @@ interface ISpineSelectionInput {
   mainPage: string;
   /** The group of each registered page, by id. */
   pageGroups: Map<string, IMainPage["group"]>;
-  activeGameId: string | undefined;
+  activeGameId: VortexGameId | undefined;
   /** The selection last derived, or undefined when the spine has just mounted. */
   previous: SpineSelection | undefined;
 }

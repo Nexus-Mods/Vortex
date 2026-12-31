@@ -4,6 +4,7 @@ import { MOD_TYPE as COLLECTION_TYPE } from "@/extensions/collections/constants"
 import type { IDownload } from "@/extensions/download_management/types/IDownload";
 import type { IMod } from "@/extensions/mod_management/types/IMod";
 import type { IModWithState } from "@/extensions/mod_management/types/IModProps";
+import { modDownloadGame } from "@/extensions/mod_management/util/mod_download_game/modDownloadGame";
 import { offersUpdate } from "@/extensions/mod_management/util/mod_has_update/modHasUpdate";
 import groupMods from "@/extensions/mod_management/util/modGrouping";
 import updateState, { type UpdateState } from "@/extensions/mod_management/util/modUpdateState";
@@ -103,9 +104,13 @@ export const nexusModKey = (
   gameId: VortexGameId,
   domainOf: IModInstallSources["domainOf"],
 ) => {
-  const domain = domainOf(VortexGameId(mod.attributes?.downloadGame ?? gameId));
+  if (mod.attributes?.source !== "nexus") {
+    return undefined;
+  }
 
-  if (mod.attributes?.source !== "nexus" || !domain) {
+  const domain = domainOf(modDownloadGame(mod, gameId));
+
+  if (!domain) {
     return undefined;
   }
 

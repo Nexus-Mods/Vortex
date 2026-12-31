@@ -47,6 +47,8 @@ interface GameButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   sources?: string[];
   store?: string;
   title: string;
+  /** Keeps the tooltip shut, such as while a game is being dragged. */
+  tooltipDisabled?: boolean;
 }
 
 export const GameButton: FC<React.PropsWithChildren<GameButtonProps>> = ({
@@ -56,6 +58,7 @@ export const GameButton: FC<React.PropsWithChildren<GameButtonProps>> = ({
   sources = [],
   store: _store,
   title,
+  tooltipDisabled,
   ...props
 }) => {
   // TODO: Re-enable store icon
@@ -64,7 +67,7 @@ export const GameButton: FC<React.PropsWithChildren<GameButtonProps>> = ({
   const { src, exhausted, onError, onLoad } = useGameImage(cacheKey, sources, preferred);
 
   return (
-    <Tooltip content={title} placement="right">
+    <Tooltip content={title} disabled={tooltipDisabled} placement="right">
       <button
         aria-label={title}
         className={joinClasses(

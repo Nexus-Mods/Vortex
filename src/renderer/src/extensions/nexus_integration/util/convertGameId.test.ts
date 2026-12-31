@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { makeGameStored } from "@/test-utils/builders";
 
-import { convertGameIdReverse, convertNXMIdReverse } from "./convertGameId";
+import { convertGameIdReverse, convertNXMIdReverse, nexusGameId } from "./convertGameId";
 
 // skyrimvr shares skyrimse's nexus page, the way the bundled extensions register them
 const known = [
@@ -51,5 +51,13 @@ describe("convertNXMIdReverse", () => {
   it("has no id for an empty or missing input", () => {
     expect(convertNXMIdReverse(known, "")).toBeUndefined();
     expect(convertNXMIdReverse(known, undefined)).toBeUndefined();
+  });
+});
+
+describe("nexusGameId", () => {
+  it("treats a game's empty nexus page id as missing", () => {
+    const game = makeGameStored({ id: "skyrimse", details: { nexusPageId: "" } });
+
+    expect(nexusGameId(game)).toBe(NexusGameDomain("skyrimspecialedition"));
   });
 });
