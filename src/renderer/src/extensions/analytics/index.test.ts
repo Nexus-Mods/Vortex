@@ -1,6 +1,6 @@
 /**
  * Tests for the analytics extension's consent wiring: the tracker reads consent
- * from the store from init onwards, and clicking Yes in the consent dialog
+ * from the store from init onwards, and clicking Yes on the consent banner
  * still sends app_launched now that the tracker drops unconsented events.
  */
 import { EventEmitter } from "node:events";
@@ -60,11 +60,6 @@ vi.mock("./mixpanel/MixpanelAnalytics", async (importOriginal) => {
 import init from "./index";
 import AnalyticsMixpanel, { MixpanelAnalytics } from "./mixpanel/MixpanelAnalytics";
 
-interface FakeDialogAction {
-  label: string;
-  action: () => void;
-}
-
 const savedUser = {
   userId: 42,
   isPremium: false,
@@ -72,11 +67,14 @@ const savedUser = {
   isLifetime: false,
 } as IValidateKeyDataV2;
 
-function makeContext(enabled: boolean | undefined, { loggedIn = true, restored = true } = {}) {
+function makeContext(
+  enabled: boolean | undefined,
+  { loggedIn = true, restored = true, installId = undefined as string | undefined } = {},
+) {
   const onceCallbacks: Array<() => void> = [];
   const state = {
     settings: {
-      analytics: { enabled },
+      analytics: { enabled, installId },
       update: { channel: "stable" },
       window: { useModernLayout: true },
     },
@@ -85,41 +83,48 @@ function makeContext(enabled: boolean | undefined, { loggedIn = true, restored =
     },
     persistent: { nexus: { userInfo: restored ? savedUser : undefined } },
   };
-  // mirror the settings reducer for the one action the consent dialog dispatches
-  const dispatch = vi.fn((action: { type: string; payload: boolean }) => {
-    if (action.type === "SET_UPDATE_ANALYTICS") {
-      state.settings.analytics.enabled = action.payload;
-    }
-  });
-  let notification: { actions: Array<{ action: (dismiss: () => void) => void }> };
-  let dialogActions: FakeDialogAction[] = [];
+  const listeners = new Map<string, (previous: unknown, current: unknown) => void>();
   const api = {
     getState: () => state,
-    store: { getState: () => state, dispatch },
-    onStateChange: vi.fn(),
+    store: {
+      getState: () => state,
+      dispatch: vi.fn((action: { type: string; payload: string | undefined }) => {
+        if (action.type === "SET_ANALYTICS_INSTALL_ID") {
+          state.settings.analytics.installId = action.payload;
+        }
+      }),
+    },
+    onStateChange: vi.fn((path: string[], cb: (previous: unknown, current: unknown) => void) => {
+      listeners.set(path.join("."), cb);
+    }),
     onAsync: vi.fn(),
     events: new EventEmitter(),
-    sendNotification: vi.fn((n: typeof notification) => {
-      notification = n;
-    }),
-    showDialog: vi.fn((_type, _title, _content, actions: FakeDialogAction[]) => {
-      dialogActions = actions;
-      return Promise.resolve();
-    }),
+    sendNotification: vi.fn(),
+    showDialog: vi.fn(),
   };
   const context = {
     registerReducer: vi.fn(),
     registerSettings: vi.fn(),
+    registerOverlay: vi.fn(),
     once: (cb: () => void) => onceCallbacks.push(cb),
     api,
   } as unknown as IExtensionContext;
   return {
     context,
     api,
+    state,
     runOnce: () => onceCallbacks.forEach((cb) => cb()),
-    clickConsent: (label: string) => {
-      notification.actions[0].action(() => undefined);
-      dialogActions.find((entry) => entry.label === label).action();
+    answerConsent: (answer: boolean) => {
+      state.settings.analytics.enabled = answer;
+      listeners.get("settings.analytics.enabled")?.(undefined, answer);
+    },
+    logOut: () => {
+      state.persistent.nexus.userInfo = undefined;
+      listeners.get("persistent.nexus.userInfo")?.(savedUser, undefined);
+    },
+    logIn: () => {
+      state.persistent.nexus.userInfo = savedUser;
+      listeners.get("persistent.nexus.userInfo")?.(undefined, savedUser);
     },
   };
 }
@@ -133,13 +138,13 @@ describe("analytics extension consent wiring", () => {
     tracker.current = new MixpanelAnalytics();
   });
 
-  it("sends app_launched when the user clicks Yes in the consent dialog", () => {
+  it("sends app_launched when the user answers Yes on the consent banner", () => {
     const harness = makeContext(undefined);
     init(harness.context);
     harness.runOnce();
-    expect(AnalyticsMixpanel.isUserSet()).toBe(false);
+    expect(AnalyticsMixpanel.isStarted()).toBe(false);
 
-    harness.clickConsent("Yes, share anonymous data");
+    harness.answerConsent(true);
 
     expect(sent()).toEqual(["app_launched"]);
   });
@@ -148,32 +153,100 @@ describe("analytics extension consent wiring", () => {
     const harness = makeContext(true);
     init(harness.context);
 
-    AnalyticsMixpanel.start(savedUser, false);
+    AnalyticsMixpanel.start("install-id", savedUser, false);
     AnalyticsMixpanel.trackEvent(event);
 
     expect(sent()).toEqual(["probe"]);
   });
 
-  it("holds consented events while a saved login restores", () => {
-    const harness = makeContext(true, { restored: false });
+  it("holds consented events fired before startup finishes", () => {
+    const harness = makeContext(true, { installId: "kept" });
+    init(harness.context);
+    AnalyticsMixpanel.trackEvent(event);
+
+    harness.runOnce();
+
+    expect(sent()).toEqual(["probe", "app_launched"]);
+  });
+
+  it("keeps consent, identity and tracking when the user logs out", () => {
+    const harness = makeContext(true, { installId: "kept" });
     init(harness.context);
     harness.runOnce();
+    mp.track.mockClear();
+
+    harness.logOut();
     AnalyticsMixpanel.trackEvent(event);
 
-    AnalyticsMixpanel.start(savedUser, false);
-
+    expect(harness.state.settings.analytics).toEqual({ enabled: true, installId: "kept" });
     expect(sent()).toEqual(["probe"]);
   });
 
-  it("drops events from a launch that starts logged out, even once someone logs in", () => {
+  it("asks through the banner overlay, not a notification", () => {
+    const harness = makeContext(undefined);
+    init(harness.context);
+    harness.runOnce();
+
+    expect(harness.context.registerOverlay).toHaveBeenCalledWith(
+      "analytics-consent-banner",
+      expect.anything(),
+    );
+    expect(harness.api.sendNotification).not.toHaveBeenCalled();
+    expect(harness.api.showDialog).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when the user answers No", () => {
+    const harness = makeContext(undefined);
+    init(harness.context);
+    harness.runOnce();
+
+    harness.answerConsent(false);
+
+    expect(mp.track).not.toHaveBeenCalled();
+  });
+
+  it("tracks a consented install that has never logged in", () => {
     const harness = makeContext(true, { loggedIn: false, restored: false });
     init(harness.context);
     harness.runOnce();
-    AnalyticsMixpanel.trackEvent(event);
 
-    AnalyticsMixpanel.start({ ...savedUser, userId: 43 }, false);
+    expect(sent()).toEqual(["app_launched"]);
+  });
 
-    expect(mp.track).not.toHaveBeenCalled();
+  it("identifies by the Nexus user id when the user logs in, keeping the install id", () => {
+    const harness = makeContext(true, { loggedIn: false, restored: false, installId: "kept" });
+    init(harness.context);
+    harness.runOnce();
+    expect(mp.identify).not.toHaveBeenCalled();
+
+    harness.logIn();
+
+    expect(mp.identify).toHaveBeenCalledExactlyOnceWith("42");
+    expect(harness.state.settings.analytics.installId).toBe("kept");
+  });
+
+  it("has no install id until the user says Yes, then tracks under the new one", () => {
+    const harness = makeContext(undefined);
+    init(harness.context);
+    harness.runOnce();
+    expect(harness.state.settings.analytics.installId).toBeUndefined();
+
+    harness.answerConsent(true);
+
+    const { installId } = harness.state.settings.analytics;
+    expect(installId).toEqual(expect.any(String));
+    expect(mp.register).toHaveBeenCalledWith(expect.objectContaining({ install_id: installId }));
+  });
+
+  it("keeps the install id when consent is withdrawn and given again", () => {
+    const harness = makeContext(true, { installId: "first" });
+    init(harness.context);
+    harness.runOnce();
+
+    harness.answerConsent(false);
+    harness.answerConsent(true);
+
+    expect(harness.state.settings.analytics.installId).toBe("first");
   });
 });
 
