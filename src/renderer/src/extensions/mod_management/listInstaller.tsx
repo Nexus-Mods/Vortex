@@ -2,6 +2,7 @@ import * as path from "path";
 
 import { XXHash64 } from "xxhash-addon";
 
+import { log } from "../../logging";
 import { fileMD5 } from "../../util/checksum";
 import * as fs from "../../util/fs";
 import type { IInstruction } from "./types/IInstallResult";
@@ -9,6 +10,7 @@ import type { IFileListItem } from "./types/IMod";
 import type { ISupportedInstaller } from "./types/IModInstaller";
 import type { ProgressDelegate } from "./types/InstallFunc";
 import type { ISupportedResult } from "./types/TestSupported";
+import { type IArchiveManifest, manifestFileLookup } from "./util/archiveManifest";
 
 function testSupported(): Promise<ISupportedResult> {
   return Promise.resolve({
@@ -26,13 +28,25 @@ function makeXXHash64() {
   };
 }
 
+/** What lets the list installer skip hashing the extracted files. */
+export interface IListInstallerManifest {
+  /** Nexus's listing of the archive's files and their hashes */
+  manifest: IArchiveManifest;
+  /** md5 of the archive being installed, which the manifest has to have been made from */
+  archiveMD5: string | undefined;
+}
+
 /**
  * installer designed to unpack a specific list of files
  * from an archive, ignoring any install script
+ *
+ * @param manifest if set and it describes this archive, the listed files are found through it
+ *                 instead of by hashing every extracted file
  */
 function makeListInstaller(
   extractList: IFileListItem[],
   basePath: string,
+  manifest?: IListInstallerManifest,
 ): Promise<ISupportedInstaller> {
   let lookupFunc: (filePath: string) => Promise<string> = (filePath: string) =>
     Promise.resolve(fileMD5(filePath));
@@ -61,6 +75,30 @@ function makeListInstaller(
         let prog = 0;
         // build lookup table of the existing files on disk md5 -> source path
         const filtered = files.filter((relPath) => !relPath.endsWith(path.sep));
+        if (manifest !== undefined && idxId === "md5") {
+          const fromManifest = manifestFileLookup(
+            manifest.manifest,
+            manifest.archiveMD5,
+            extractList,
+            files,
+          );
+          if (fromManifest.lookup !== undefined) {
+            log("info", "list installer found files through the archive manifest", {
+              files: filtered.length,
+              listed: extractList.length,
+            });
+            return {
+              instructions: extractList.map((item) => ({
+                type: "copy",
+                source: fromManifest.lookup[item.md5.toLowerCase()],
+                destination: item.path,
+              })),
+            };
+          }
+          log("info", "list installer can't use the archive manifest, hashing files", {
+            reason: fromManifest.reason,
+          });
+        }
         const lookup: Record<string, string> = {};
         for (const [idx, relPath] of filtered.entries()) {
           const checksum = await lookupFunc(path.join(basePath, relPath));
