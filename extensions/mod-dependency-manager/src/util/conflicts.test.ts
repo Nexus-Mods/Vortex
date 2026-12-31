@@ -6,6 +6,7 @@ import type { types } from "@nexusmods/vortex-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import findConflicts from "./conflicts";
+import { isConflictResolved } from "./findRule";
 
 const GAME_ID = "tier0-game";
 
@@ -25,7 +26,7 @@ describe("findConflicts", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  const addMod = (id: string, files: string[]): types.IMod => {
+  const addMod = (id: string, files: string[], attributes: object = {}): types.IMod => {
     for (const file of files) {
       const full = path.join(stagingPath, id, file);
       fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -36,7 +37,7 @@ describe("findConflicts", () => {
       type: "",
       state: "installed",
       installationPath: id,
-      attributes: { name: id },
+      attributes: { name: id, ...attributes },
     } as types.IMod;
   };
 
@@ -78,5 +79,35 @@ describe("findConflicts", () => {
     const conflicts = await findConflicts(makeApi(), makeGame(), stagingPath, mods, undefined);
 
     expect(conflicts).toEqual({});
+  });
+
+  it("resolves a conflict by a rule that names the other mod's page", async () => {
+    const patch = addMod("patch", ["shared.ba2"]);
+    const textures = addMod("textures", ["shared.ba2"], {
+      source: "nexus",
+      modId: 100,
+      logicalFileName: "Textures",
+    });
+    patch.rules = [
+      {
+        type: "after",
+        reference: {
+          versionMatch: "*",
+          logicalFileName: "Textures",
+          repo: { repository: "nexus", modId: "100", fileId: "1" },
+        },
+      },
+    ];
+    const mods = { patch, textures };
+
+    const conflicts = await findConflicts(
+      makeApi(),
+      makeGame(),
+      stagingPath,
+      Object.values(mods),
+      undefined,
+    );
+
+    expect(isConflictResolved(mods, "patch", conflicts["patch"][0].otherMod)).toBe(true);
   });
 });

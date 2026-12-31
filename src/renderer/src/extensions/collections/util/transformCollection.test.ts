@@ -5,6 +5,7 @@ import { makeCollectionMod, makeGameStored } from "../../../test-utils/builders"
 import type { IDialogContent } from "../../../types/IDialog";
 import type { TFunction } from "../../../util/i18n";
 import type { IMod, IModReference, IModRule } from "../../mod_management/types/IMod";
+import { findModByRef } from "../../mod_management/util/findModByRef";
 import { rulePhase } from "../../mod_management/util/rulePhase";
 import type {
   ICollectionInfo,
@@ -13,6 +14,7 @@ import type {
   ICollectionSourceInfo,
 } from "../types/ICollection";
 import { deterministicReferenceTag } from "./deterministicReferenceTag";
+import { postProcessRule } from "./postProcessRule";
 import {
   collectionModInstallSpec,
   collectionModToRule,
@@ -728,6 +730,80 @@ describe("makeTransferrable", () => {
 
     expect(result.fileList).toEqual([{ path: "file.esp" }]);
     expect(result.comment).toBe("load after this");
+  });
+
+  describe("for a mod outside the collection", () => {
+    const outside = (version: string, overrides: Record<string, unknown> = {}) =>
+      makeMod("target-mod", {
+        source: "nexus",
+        modId: 100,
+        fileId: 1,
+        fileMD5: "md5-curator",
+        fileName: `Textures-100-${version}.zip`,
+        logicalFileName: "Textures",
+        version,
+        ...overrides,
+      });
+    const newer = (version: string, overrides: Record<string, unknown> = {}) =>
+      outside(version, { fileId: 2, fileMD5: "md5-user", ...overrides });
+
+    // the rule as the conflict editor stores it, exported by the curator and read by the user
+    const exportRule = (versionMatch: string | undefined, target: IMod, rules: IModRule[] = []) =>
+      makeTransferrable({ [target.id]: target }, makeCollection(rules), {
+        type: "after",
+        reference: { id: target.id, versionMatch },
+      }).reference;
+    const readRule = (versionMatch: string | undefined) =>
+      postProcessRule({
+        type: "after",
+        reference: exportRule(versionMatch, outside("1.0.0")),
+        source: { fileMD5: "md5-member" },
+      }).reference;
+    const applies = (versionMatch: string | undefined, installed: IMod) =>
+      findModByRef(readRule(versionMatch), { [installed.id]: installed }) !== undefined;
+
+    it("applies a rule for any version to another version", () => {
+      expect(applies("*", newer("2.0.0"))).toBe(true);
+    });
+
+    it("applies a rule without a version to another version", () => {
+      expect(applies(undefined, newer("2.0.0"))).toBe(true);
+    });
+
+    it("applies a rule for compatible versions to those only", () => {
+      expect(applies("^1.0.0", newer("1.1.0"))).toBe(true);
+      expect(applies("^1.0.0", newer("2.0.0"))).toBe(false);
+    });
+
+    it("applies a rule for one version to that version only", () => {
+      expect(applies("1.0.0", outside("1.0.0"))).toBe(true);
+      expect(applies("1.0.0", newer("1.1.0"))).toBe(false);
+    });
+
+    it("doesn't apply a rule for any version to another mod's file of the same name", () => {
+      expect(applies("*", newer("2.0.0", { modId: 200 }))).toBe(false);
+    });
+
+    describe("keeps the curator's version", () => {
+      const pinned = { versionMatch: "1.0.0", fileMD5: "md5-curator" };
+
+      it("if the mod is a member", () => {
+        const member: IModRule = {
+          type: "requires",
+          reference: { id: "target-mod", versionMatch: "1.0.0" },
+        };
+        expect(exportRule("*", outside("1.0.0"), [member])).toMatchObject(pinned);
+      });
+
+      it("if the mod isn't from Nexus Mods", () => {
+        const manual = outside("1.0.0", { source: undefined, modId: undefined, fileId: undefined });
+        expect(exportRule("*", manual)).toMatchObject(pinned);
+      });
+
+      it("if the mod's page isn't known", () => {
+        expect(exportRule("*", outside("1.0.0", { modId: undefined }))).toMatchObject(pinned);
+      });
+    });
   });
 });
 

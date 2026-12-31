@@ -16,6 +16,7 @@ import type {
 } from "../../mod_management/types/IMod";
 import { coerceToSemver } from "../../mod_management/util/coerceToSemver";
 import { findModByRef } from "../../mod_management/util/findModByRef";
+import { isFuzzyVersion } from "../../mod_management/util/isFuzzyVersion";
 import renderModName from "../../mod_management/util/modName";
 import { makeModReference } from "../../mod_management/util/modReference";
 import { findRuleByRef } from "../../mod_management/util/testModReference";
@@ -195,6 +196,21 @@ export function makeTransferrable(
     }
 
     newRef = makeModReference(mod);
+
+    const { source, modId, fileId } = mod.attributes ?? {};
+    const versionMatch = rule.reference.versionMatch ?? "*";
+    if (
+      source === "nexus" &&
+      modId !== undefined &&
+      isFuzzyVersion(versionMatch) &&
+      findRuleByRef(collection.rules, mod) === undefined
+    ) {
+      // The mod isn't in the collection, so the user may have another version than the curator. Keep
+      // the versions the curator chose, and name the mod page, because different mods can have files
+      // of the same name.
+      newRef.versionMatch = versionMatch;
+      newRef.repo = { repository: source, modId: `${modId}`, fileId: `${fileId}` };
+    }
   }
 
   // ok, this gets a bit complex now. If the referenced mod gets updated, also make sure
