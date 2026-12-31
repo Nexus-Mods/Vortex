@@ -6,8 +6,14 @@ import SevenZip from "node-7z";
 
 import { setModAttribute } from "../../../extensions/mod_management/actions/mods";
 import type { IInstallResult } from "../../../extensions/mod_management/types/IInstallResult";
-import type { IMod } from "../../../extensions/mod_management/types/IMod";
+import type { IMod, IModRule } from "../../../extensions/mod_management/types/IMod";
+import { findModByRef } from "../../../extensions/mod_management/util/findModByRef";
 import renderModName from "../../../extensions/mod_management/util/modName";
+import {
+  findRuleByRef,
+  isRequiredRule,
+  ruleInstallSpec,
+} from "../../../extensions/mod_management/util/testModReference";
 import { convertGameIdReverse } from "../../../extensions/nexus_integration/util/convertGameId";
 import { log } from "../../../logging";
 import type { IDialogResult } from "../../../types/IDialog";
@@ -16,7 +22,7 @@ import { DataInvalid, ProcessCanceled } from "../../../util/CustomErrors";
 import * as fs from "../../../util/fs";
 import * as selectors from "../../../util/selectors";
 import { makeQueue } from "../../../util/util";
-import { MAX_PATCH_SIZE, PATCHES_PATH, PATCH_OVERHEAD } from "../constants";
+import { MAX_PATCH_SIZE, MOD_TYPE, PATCHES_PATH, PATCH_OVERHEAD } from "../constants";
 import { diffFiles, patchFiles } from "./bsdiff";
 import { fileCRC32 } from "./fileCRC";
 
@@ -152,6 +158,62 @@ export function scanForDiffs(
       }),
     false,
   ) as Bluebird<{ [filePath: string]: string }>;
+}
+
+/**
+ * The installed mods that a new revision of a collection patches differently than the old one
+ * (`changed`) or no longer patches (`dropped`). The rules can't tell the changed ones: they hold the
+ * checksum of the file before patching, which is the same for both. So this compares the patches
+ * themselves, in the folders of the two revisions.
+ *
+ * Optional members are left out because an update doesn't install them again, and so are mods that
+ * another collection patches too, because that would silently change the other collection's install.
+ */
+export async function findRepatchedMembers(
+  mods: Record<string, IMod>,
+  oldCollectionId: string,
+  newRules: IModRule[],
+  oldPath: string,
+  newPath: string,
+): Promise<{ changed: IMod[]; dropped: IMod[] }> {
+  const patchedFiles = (rule: IModRule) => Object.keys(ruleInstallSpec(rule).patches ?? {});
+  const patchCRC = async (collectionPath: string, rule: IModRule, filePath: string) => {
+    try {
+      const modPatches = path.join(collectionPath, PATCHES_PATH, rule.reference.description);
+      return await fileCRC32(path.join(modPatches, filePath) + ".diff");
+    } catch {
+      return undefined;
+    }
+  };
+
+  const oldRules = mods[oldCollectionId]?.rules ?? [];
+  const newRequiredRules = newRules.filter(isRequiredRule);
+  const otherPatchRules = Object.values(mods)
+    .filter((mod) => mod.type === MOD_TYPE && mod.id !== oldCollectionId)
+    .flatMap((collection) => collection.rules ?? [])
+    .filter((rule) => rule.ignored !== true && patchedFiles(rule).length > 0);
+
+  const changed: IMod[] = [];
+  const dropped: IMod[] = [];
+  for (const oldRule of oldRules.filter((rule) => patchedFiles(rule).length > 0)) {
+    // with the install spec, because an unpatched copy of the mod can be installed next to this one
+    const mod = findModByRef(oldRule.reference, mods, undefined, ruleInstallSpec(oldRule));
+    const newRule = findRuleByRef(newRequiredRules, mod);
+    if (newRule === undefined || findRuleByRef(otherPatchRules, mod) !== undefined) {
+      continue;
+    }
+    if (patchedFiles(newRule).length === 0) {
+      dropped.push(mod);
+    }
+    for (const filePath of patchedFiles(newRule)) {
+      const newCRC = await patchCRC(newPath, newRule, filePath);
+      if (newCRC !== undefined && newCRC !== (await patchCRC(oldPath, oldRule, filePath))) {
+        changed.push(mod);
+        break;
+      }
+    }
+  }
+  return { changed, dropped };
 }
 
 /**

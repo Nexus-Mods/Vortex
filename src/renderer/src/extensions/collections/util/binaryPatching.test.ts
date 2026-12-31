@@ -3,12 +3,23 @@ import * as path from "node:path";
 
 import { expect, onTestFinished, vi } from "vitest";
 
-import { makeDownload, makeInstalledCollection, makeMod } from "../../../test-utils/builders";
+import {
+  makeDownload,
+  makeInstalledCollection,
+  makeMod,
+  makeReference,
+  makeRule,
+} from "../../../test-utils/builders";
 import { type IHarnessFixtures, test } from "../../../test-utils/harnessTest";
 import { makeTempDir } from "../../../test-utils/tempDir";
-import type { IMod } from "../../mod_management/types/IMod";
+import type { IMod, IModReference, IModRule } from "../../mod_management/types/IMod";
 import { PATCHES_PATH } from "../constants";
-import { applyPatches, scanForDiffs, waitForPendingPatches } from "./binaryPatching";
+import {
+  applyPatches,
+  findRepatchedMembers,
+  scanForDiffs,
+  waitForPendingPatches,
+} from "./binaryPatching";
 
 // node-7z shells out to a real 7z binary, so the archive listing is a stub
 const archive = vi.hoisted(() => ({
@@ -214,4 +225,129 @@ test("a deployment waits for a patch that is still running", async ({ makeApi })
   await patching;
   await deploy;
   expect(deployMayStart).toBe(true);
+});
+
+// a collection revision on disk that patches STAGED_FILE of the mod it lists as `name`, and its rule.
+// The checksum in the rule is the unpatched file's, so it is the same for every patch.
+async function makePatchingRevision(patch: string | undefined, name = "Mod One") {
+  const collectionPath = await makeTempDir("binary-patching-");
+  if (patch !== undefined) {
+    const patchPath = path.join(collectionPath, PATCHES_PATH, name, `${STAGED_FILE}.diff`);
+    await mkdir(path.dirname(patchPath), { recursive: true });
+    await writeFile(patchPath, patch);
+  }
+  return { collectionPath, rule: makePatchRule({ description: name }) };
+}
+
+const makePatchRule = (reference: Partial<IModReference> = {}, overrides: Partial<IModRule> = {}) =>
+  makeRule({
+    reference: makeReference({ tag: "member", ...reference }),
+    patches: { [STAGED_FILE]: EMPTY_CRC },
+    ...overrides,
+  });
+
+const patchedMember = makeMod({
+  id: "patched",
+  attributes: { referenceTag: "member", patches: { [STAGED_FILE]: EMPTY_CRC } },
+});
+
+// the ids of the members to patch again when a collection that patched `patchedMember` is updated
+async function repatchedIds(
+  oldRevision: Awaited<ReturnType<typeof makePatchingRevision>>,
+  newRevision: Awaited<ReturnType<typeof makePatchingRevision>>,
+  { newRule = newRevision.rule, others = [] }: { newRule?: IModRule; others?: IMod[] } = {},
+) {
+  const collection = makeInstalledCollection({ rules: [oldRevision.rule] });
+  const mods = Object.fromEntries(
+    [...others, collection, patchedMember].map((mod) => [mod.id, mod]),
+  );
+  const result = await findRepatchedMembers(
+    mods,
+    collection.id,
+    [newRule],
+    oldRevision.collectionPath,
+    newRevision.collectionPath,
+  );
+  return result.changed.map((mod) => mod.id);
+}
+
+test.for([
+  { what: "a changed patch", patches: ["one", "two"], expected: ["patched"] },
+  { what: "the same patch", patches: ["one", "one"], expected: [] },
+  { what: "a missing old patch", patches: [undefined, "two"], expected: ["patched"] },
+  { what: "a missing new patch", patches: ["one", undefined], expected: [] },
+])("finds the members to patch again: $what", async ({ patches, expected }) => {
+  const oldRevision = await makePatchingRevision(patches[0]);
+  const newRevision = await makePatchingRevision(patches[1]);
+
+  expect(await repatchedIds(oldRevision, newRevision)).toEqual(expected);
+});
+
+test("compares the patches of a mod the curator renamed between two revisions", async () => {
+  const oldRevision = await makePatchingRevision("one");
+
+  const unchanged = await makePatchingRevision("one", "Renamed Mod");
+  expect(await repatchedIds(oldRevision, unchanged)).toEqual([]);
+
+  const changed = await makePatchingRevision("two", "Renamed Mod");
+  expect(await repatchedIds(oldRevision, changed)).toEqual(["patched"]);
+});
+
+test("leaves an optional member alone, an update doesn't install it again", async () => {
+  const oldRevision = await makePatchingRevision("one");
+  const newRevision = await makePatchingRevision("two");
+  const newRule = makePatchRule({ description: "Mod One" }, { type: "recommends" });
+
+  expect(await repatchedIds(oldRevision, newRevision, { newRule })).toEqual([]);
+});
+
+test.for([
+  { what: "patches", rule: makePatchRule(), expected: [] },
+  {
+    what: "patches but skipped",
+    rule: makePatchRule({}, { ignored: true }),
+    expected: ["patched"],
+  },
+  {
+    what: "uses unpatched",
+    rule: makePatchRule({}, { patches: undefined }),
+    expected: ["patched"],
+  },
+])("a member that another collection $what", async ({ rule, expected }) => {
+  const oldRevision = await makePatchingRevision("one");
+  const newRevision = await makePatchingRevision("two");
+  const others = [makeInstalledCollection({ id: "collection-2", rules: [rule] })];
+
+  expect(await repatchedIds(oldRevision, newRevision, { others })).toEqual(expected);
+});
+
+test("picks the patched copy when an unpatched copy of the mod is installed too", async () => {
+  const oldRevision = await makePatchingRevision("one");
+  const newRevision = await makePatchingRevision("two");
+  const others = [makeMod({ id: "unpatched", attributes: { referenceTag: "member" } })];
+
+  expect(await repatchedIds(oldRevision, newRevision, { others })).toEqual(["patched"]);
+});
+
+test("lists a member that the new revision no longer patches as dropped", async () => {
+  const { collectionPath, rule } = await makePatchingRevision("one");
+  const collection = makeInstalledCollection({ rules: [rule] });
+  const newRule = makePatchRule({}, { patches: undefined });
+  const find = (mods: IMod[], newRules: IModRule[]) =>
+    findRepatchedMembers(
+      Object.fromEntries(mods.map((mod) => [mod.id, mod])),
+      collection.id,
+      newRules,
+      collectionPath,
+      collectionPath,
+    );
+
+  const members = [collection, patchedMember];
+  expect(await find(members, [newRule])).toEqual({ changed: [], dropped: [patchedMember] });
+  expect(await find(members, [rule])).toEqual({ changed: [], dropped: [] });
+  // removed from the collection
+  expect(await find(members, [])).toEqual({ changed: [], dropped: [] });
+  // another collection still patches it
+  const other = makeInstalledCollection({ id: "collection-2", rules: [rule] });
+  expect(await find([...members, other], [newRule])).toEqual({ changed: [], dropped: [] });
 });
