@@ -9,36 +9,44 @@ import * as selectors from "../../../util/selectors";
 import type { IMod, IModRule } from "../../mod_management/types/IMod";
 import { findModByRef } from "../../mod_management/util/findModByRef";
 import renderModName from "../../mod_management/util/modName";
-import { ruleInstallSpec } from "../../mod_management/util/testModReference";
+import { isDependencyRule, ruleInstallSpec } from "../../mod_management/util/testModReference";
 import { MOD_TYPE } from "../constants";
 import type { ICollection, ICollectionAttributes } from "../types/ICollection";
 import type { IExtensionFeature } from "./extension";
 import { findExtensions } from "./extension";
 import { hasEditPermissions } from "./util";
 
-function deduceCollectionAttributes(
-  collectionMod: IMod,
-  collection: ICollection,
-  mods: { [modId: string]: IMod },
-): ICollectionAttributes {
+export function cloneCollectionMembers(collectionMod: IMod, mods: { [modId: string]: IMod }) {
   const existingInstallMode: { [modId: string]: string } =
     collectionMod.attributes?.collection?.installMode ?? {};
 
   const res: ICollectionAttributes = {
-    collectionConfig: collection["collectionConfig"],
-    installInstructions: collection.info?.installInstructions,
     installMode: {},
     instructions: {},
     source: {},
     saveEdits: {},
   };
 
-  (collectionMod.rules ?? []).forEach((rule) => {
-    const mod = findModByRef(rule.reference, mods);
-    if (mod === undefined) {
-      // allowing mods to be missing, prior to r32 this would throw an exception
-      return;
+  const rules: IModRule[] = [];
+  // Untagged variants can share a rule ID. Resolve each rule before pinning its local ID.
+  for (const rule of collectionMod.rules ?? []) {
+    if (rule.ignored) {
+      continue;
     }
+    const spec = isDependencyRule(rule) ? ruleInstallSpec(rule) : undefined;
+    const mod = findModByRef(rule.reference, mods, undefined, spec);
+    if (mod === undefined) {
+      continue;
+    }
+    rules.push({
+      ...rule,
+      reference: {
+        archiveId: mod.archiveId,
+        id: mod.id,
+        idHint: mod.id,
+        versionMatch: rule.reference.versionMatch,
+      },
+    });
 
     res.installMode[mod.id] =
       rule.installerChoices !== undefined
@@ -55,10 +63,10 @@ function deduceCollectionAttributes(
       url: rule.downloadHint?.url,
       instructions: rule.downloadHint?.instructions,
     };
-    res.saveEdits[mod.id] = ruleInstallSpec(rule).patches !== undefined;
-  });
+    res.saveEdits[mod.id] = spec?.patches !== undefined;
+  }
 
-  return res;
+  return { rules, attributes: res };
 }
 
 /**
@@ -93,31 +101,6 @@ export async function cloneCollection(
     api.showErrorNotification("Failed to clone collection", unknownToError(err));
     return undefined;
   }
-
-  const ruleFilter = (rule: IModRule) => {
-    if (rule.ignored) {
-      return false;
-    }
-
-    if (findModByRef(rule.reference, mods) === undefined) {
-      return false;
-    }
-
-    return true;
-  };
-
-  const ruleSimplify = (rule: IModRule): IModRule => {
-    const referencedMod = findModByRef(rule.reference, mods);
-    return {
-      ...rule,
-      reference: {
-        archiveId: referencedMod.archiveId,
-        id: referencedMod.id,
-        idHint: referencedMod.id,
-        versionMatch: rule.reference.versionMatch,
-      },
-    };
-  };
 
   let isContributing: boolean = false;
   let isCloning: boolean = false;
@@ -167,6 +150,7 @@ export async function cloneCollection(
       }
     : {};
 
+  const members = cloneCollectionMembers(existingCollection, mods);
   const mod: IMod = {
     id,
     type: MOD_TYPE,
@@ -189,11 +173,15 @@ export async function cloneCollection(
       revisionNumber: shouldCopyAttributes()
         ? existingCollection.attributes?.revisionNumber + 1
         : undefined,
-      collection: deduceCollectionAttributes(existingCollection, collection, mods),
+      collection: {
+        ...members.attributes,
+        collectionConfig: collection.collectionConfig,
+        installInstructions: collection.info?.installInstructions,
+      },
       ...ownCollectionAttributes,
     },
     installationPath: id,
-    rules: existingCollection.rules.filter(ruleFilter).map(ruleSimplify),
+    rules: members.rules,
   };
 
   try {

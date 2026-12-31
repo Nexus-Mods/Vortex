@@ -104,6 +104,12 @@ describe("findModByRef", () => {
     );
   });
 
+  it("does not let an MD5 hint override a pinned ID", () => {
+    const reference = { id: variantB.id, md5Hint: sharedMD5 };
+    expect(findModByRef(reference, mods)).toBe(variantB);
+    expect(findModByRef(reference, { [variantA.id]: variantA })).toBeUndefined();
+  });
+
   it("returns undefined for an unknown reference", () => {
     expect(findModByRef({ fileMD5: "no-such-mod" }, mods)).toBeUndefined();
   });

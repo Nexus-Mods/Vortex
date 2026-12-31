@@ -49,7 +49,10 @@ export function findModByRef(
 
   if (reference["md5Hint"] !== undefined) {
     const result = Object.keys(mods).find(
-      (dlId) => mods[dlId].attributes?.fileMD5 === reference["md5Hint"] && specMatches(mods[dlId]),
+      (modId) =>
+        (reference.id == null || mods[modId].id === reference.id) &&
+        mods[modId].attributes?.fileMD5 === reference.md5Hint &&
+        specMatches(mods[modId]),
     );
     if (result !== undefined) {
       return mods[result];
