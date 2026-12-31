@@ -49,6 +49,8 @@ export const settingsReducer = actionsToReducerSpec(defaultState, actions, {
     // there may also be user configuration
     // If the path was manually set by the user, don't let auto-discovery overwrite it
     if (old?.pathSetManually && !result.pathSetManually) {
+      // the rest of the result describes the install at its path, so it doesn't apply to another
+      if (result.path !== undefined && result.path !== old.path) return state;
       const { path: _path, ...rest } = result;
       result = rest;
     }
