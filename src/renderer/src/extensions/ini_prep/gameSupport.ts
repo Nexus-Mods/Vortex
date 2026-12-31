@@ -175,7 +175,8 @@ const gameSupport = makeOverlayableDictionary<string, IGameSupport>(
 export function iniFiles(gameMode: string, discovery: IDiscoveryResult) {
   const mygames = path.join(getVortexPath("documents"), "My Games");
 
-  let store = discovery?.store;
+  // a gameSupport lookup key: a store id, or "enderaloverride" below
+  let store: string | undefined = discovery?.store;
 
   // override for the case where enderal se is installed as a total conversion
   // instead of the stand-alone version

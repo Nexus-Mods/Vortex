@@ -1,4 +1,4 @@
-import { getErrorMessageOrDefault, VortexGameId } from "@vortex/shared";
+import { type GameStoreId, getErrorMessageOrDefault, VortexGameId } from "@vortex/shared";
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
@@ -126,7 +126,7 @@ export const useGameCardActions = (
   onShowDetails: () => void,
   source?: GameSource,
   onMenuAction?: (action: string) => void,
-  store?: string,
+  store?: GameStoreId,
   extension?: IAvailableExtension,
 ): IGameCardActions => {
   const { t } = useTranslation();

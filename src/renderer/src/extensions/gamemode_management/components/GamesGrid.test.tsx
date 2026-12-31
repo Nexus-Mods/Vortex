@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { GameStoreId } from "@vortex/shared";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,7 +26,7 @@ describe("GamesGrid", () => {
   it("hands each card the store its game was detected on", () => {
     render(
       <GamesGrid
-        detectedStores={{ cyberpunk2077: "gog", skyrimse: "steam" }}
+        detectedStores={{ cyberpunk2077: GameStoreId.Gog, skyrimse: GameStoreId.Steam }}
         games={[game("skyrimse"), game("cyberpunk2077"), game("fallout4")]}
         section="detected"
         onRefreshGameInfo={vi.fn<(gameId: string) => PromiseLike<void>>()}

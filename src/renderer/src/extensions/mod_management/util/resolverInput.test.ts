@@ -10,7 +10,7 @@ import {
   type Lockfile,
   type FileEntry,
 } from "@nexusmods/mod-pipeline";
-import { VortexGameId, VortexModId } from "@vortex/shared";
+import { GameStoreId, VortexGameId, VortexModId } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 import { expect, onTestFinished, vi } from "vitest";
 
@@ -80,7 +80,7 @@ async function makeResolvableGame(): Promise<IDeployedGameHarness> {
     extraReducers: [{ path: ["session", "mods"], reducer: sessionReducer }],
   });
   game.setState((draft) => {
-    draft.settings.gameMode.discovered[game.gameId].store = "steam";
+    draft.settings.gameMode.discovered[game.gameId].store = GameStoreId.Steam;
   });
   return game;
 }

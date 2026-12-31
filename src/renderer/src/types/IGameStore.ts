@@ -1,3 +1,5 @@
+import type { GameStoreId } from "@vortex/shared";
+
 import type { IExecInfo } from "./IExecInfo";
 import type { IExtensionApi } from "./IExtensionContext";
 import type { IGameStoreEntry } from "./IGameStoreEntry";
@@ -89,7 +91,7 @@ export interface IGameStore {
   /**
    * This store's id.
    */
-  id: string;
+  id: GameStoreId;
 
   /**
    * This store's name. If unset, will use the id instead of the name when

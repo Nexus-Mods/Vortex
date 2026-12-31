@@ -1,3 +1,4 @@
+import { GameStoreId } from "@vortex/shared";
 import Bluebird from "bluebird";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +15,7 @@ vi.mock("winapi-bindings", () => ({
   GetProcessList: () => [],
 }));
 
-const entry = (gameStoreId: string, appid: string, name: string): IGameStoreEntry => ({
+const entry = (gameStoreId: GameStoreId, appid: string, name: string): IGameStoreEntry => ({
   appid,
   gamePath: `C:\\Games\\${appid}`,
   gameStoreId,
@@ -44,8 +45,8 @@ describe("storeLookup.findByAppId", () => {
 
   beforeEach(() => {
     stores = [
-      makeStore("steam", [entry("steam", "720", "Steam Game")]),
-      makeStore("epic", [entry("epic", "epic-app", "Epic Game")]),
+      makeStore("steam", [entry(GameStoreId.Steam, "720", "Steam Game")]),
+      makeStore("epic", [entry(GameStoreId.Epic, "epic-app", "Epic Game")]),
     ];
   });
 
@@ -71,8 +72,10 @@ describe("storeLookup.findByAppId", () => {
 
   it("scopes to the requested store when a store id is given", async () => {
     // "720" only exists in steam; querying the epic store must miss
-    await expect(storeLookup.findByAppId(stores, "720", "epic")).rejects.toThrow(GameEntryNotFound);
-    const res = await storeLookup.findByAppId(stores, "720", "steam");
+    await expect(storeLookup.findByAppId(stores, "720", GameStoreId.Epic)).rejects.toThrow(
+      GameEntryNotFound,
+    );
+    const res = await storeLookup.findByAppId(stores, "720", GameStoreId.Steam);
     expect(res.gameStoreId).toBe("steam");
   });
 
@@ -87,8 +90,8 @@ describe("storeLookup.findByName", () => {
 
   beforeEach(() => {
     stores = [
-      makeStore("steam", [entry("steam", "720", "Steam Game")]),
-      makeStore("epic", [entry("epic", "epic-app", "Epic Game")]),
+      makeStore("steam", [entry(GameStoreId.Steam, "720", "Steam Game")]),
+      makeStore("epic", [entry(GameStoreId.Epic, "epic-app", "Epic Game")]),
     ];
   });
 
@@ -111,8 +114,8 @@ describe("storeLookup.isGameInstalled", () => {
 
   beforeEach(() => {
     stores = [
-      makeStore("steam", [entry("steam", "720", "Steam Game")]),
-      makeStore("epic", [entry("epic", "epic-app", "Epic Game")]),
+      makeStore("steam", [entry(GameStoreId.Steam, "720", "Steam Game")]),
+      makeStore("epic", [entry(GameStoreId.Epic, "epic-app", "Epic Game")]),
     ];
   });
 
@@ -125,17 +128,19 @@ describe("storeLookup.isGameInstalled", () => {
   });
 
   it("returns undefined when the game exists in a different store", async () => {
-    await expect(storeLookup.isGameInstalled(stores, "720", "epic")).resolves.toBeUndefined();
+    await expect(
+      storeLookup.isGameInstalled(stores, "720", GameStoreId.Epic),
+    ).resolves.toBeUndefined();
   });
 });
 
 describe("storeLookup.find", () => {
   it("skips a queryArgs store Vortex doesn't know and still queries the rest", async () => {
-    const stores = [makeStore("steam", [entry("steam", "720", "Steam Game")])];
+    const stores = [makeStore("steam", [entry(GameStoreId.Steam, "720", "Steam Game")])];
 
     const res = await storeLookup.find(stores, { tesco: "720", steam: "720" });
 
-    expect(res.map((iter) => iter.gameStoreId)).toEqual(["steam"]);
+    expect(res.map((iter) => iter.gameStoreId)).toEqual([GameStoreId.Steam]);
   });
 });
 
@@ -153,7 +158,7 @@ describe("storeLookup.launchGameStore", () => {
 
   beforeEach(() => {
     stores = [
-      makeStore("steam", [entry("steam", "720", "Steam Game")], {
+      makeStore("steam", [entry(GameStoreId.Steam, "720", "Steam Game")], {
         isGameStoreInstalled: () => Promise.resolve(true),
       }),
     ];
@@ -170,7 +175,7 @@ describe("storeLookup.launchGameStore", () => {
       }),
     ];
 
-    const prom = storeLookup.launchGameStore(customStores, api, "steam", ["-arg"]);
+    const prom = storeLookup.launchGameStore(customStores, api, GameStoreId.Steam, ["-arg"]);
     expect(prom).toBeInstanceOf(Bluebird);
     await prom;
     await flush();
@@ -183,7 +188,9 @@ describe("storeLookup.launchGameStore", () => {
   it("resolves immediately for an unknown store and reports the failure via notification", async () => {
     const harness = makeApiHarness();
     const api = harness.api;
-    await storeLookup.launchGameStore(stores, api, "doesnotexist");
+    // a JS extension can pass any string
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    await storeLookup.launchGameStore(stores, api, "doesnotexist" as unknown as GameStoreId);
     await flush();
 
     expect(harness.dialogCalls).toHaveLength(0);
@@ -199,7 +206,7 @@ describe("storeLookup.launchGameStore", () => {
       makeStore("steam", [], { isGameStoreInstalled: () => Promise.resolve(false) }),
     ];
 
-    await storeLookup.launchGameStore(uninstalledStores, api, "steam");
+    await storeLookup.launchGameStore(uninstalledStores, api, GameStoreId.Steam);
     await flush();
 
     expect(harness.dialogCalls).toHaveLength(0);
@@ -213,7 +220,7 @@ describe("storeLookup.launchGameStore", () => {
     const runExecutable = vi.fn().mockResolvedValue(undefined);
     api.runExecutable = runExecutable;
 
-    await storeLookup.launchGameStore(stores, api, "steam");
+    await storeLookup.launchGameStore(stores, api, GameStoreId.Steam);
     await flush();
 
     expect(runExecutable).toHaveBeenCalledWith("C:\\steam\\launcher.exe", [], {
@@ -232,7 +239,7 @@ describe("storeLookup.launchGameStore", () => {
       }),
     ];
 
-    await storeLookup.launchGameStore(failingStores, api, "steam");
+    await storeLookup.launchGameStore(failingStores, api, GameStoreId.Steam);
     await flush();
 
     expect(harness.dialogCalls).toHaveLength(0);

@@ -25,8 +25,8 @@ const TIER_ZERO_STORES: readonly GameStoreId[] = [
   GameStoreId.Epic,
 ];
 
-const isTierZeroStore = (store: string): store is TierZeroStore =>
-  TIER_ZERO_STORES.some((iter) => iter === store);
+const isTierZeroStore = (store: GameStoreId): store is TierZeroStore =>
+  TIER_ZERO_STORES.includes(store);
 
 /** game ids of games managed without a game extension. Provenance is kept here
  * and not on IGame so nothing about the synthesized object gives it away. */

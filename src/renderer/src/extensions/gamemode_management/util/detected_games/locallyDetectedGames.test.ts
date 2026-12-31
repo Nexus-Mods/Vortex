@@ -1,3 +1,4 @@
+import { GameStoreId } from "@vortex/shared";
 import { describe, expect, it } from "vitest";
 
 import type { IGameStored } from "@/types/IState";
@@ -18,8 +19,8 @@ const game = (id: string): IGameStored => ({
 const known = [game("emberville"), game("skyrimse"), game("witcher3")];
 
 const found: { [gameId: string]: IDiscoveryResult } = {
-  emberville: { path: "C:/Games/Emberville", store: "steam" },
-  skyrimse: { path: "C:/Games/Skyrim Special Edition", store: "steam" },
+  emberville: { path: "C:/Games/Emberville", store: GameStoreId.Steam },
+  skyrimse: { path: "C:/Games/Skyrim Special Edition", store: GameStoreId.Steam },
 };
 
 const hiddenEmberville = { ...found, emberville: { ...found.emberville, hidden: true } };

@@ -1,4 +1,4 @@
-import { VortexGameId } from "@vortex/shared";
+import { type GameStoreId, VortexGameId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 import * as React from "react";
 import { ListGroupItem, Media } from "react-bootstrap";
@@ -45,7 +45,7 @@ export interface IProps {
    * The store the detected-games response matched the game on, named until discovery
    * finds the game and names the store itself.
    */
-  detectedStore?: string;
+  detectedStore?: GameStoreId;
   mods?: { [modId: string]: IMod };
   active: boolean;
   type: string;

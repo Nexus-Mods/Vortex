@@ -1,3 +1,4 @@
+import type { GameStoreId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 import React from "react";
 import { ListGroup } from "react-bootstrap";
@@ -15,7 +16,7 @@ interface IGamesListProps {
   gameMode: string;
   discoveredGames: { [id: string]: IDiscoveryResult };
   /** The store each game was detected on, by internal id, for its row to name. */
-  detectedStores?: Record<string, string>;
+  detectedStores?: Record<string, GameStoreId>;
   /** Which Games page list the rows are in, recorded for the app_game_manage event. */
   source?: GameSource;
   /** The Games page section the rows are in, for their analytics. */

@@ -1,6 +1,7 @@
 import * as path from "path";
 
 import {
+  type GameStoreId,
   getErrorCode,
   getErrorMessageOrDefault,
   type NexusGameId,
@@ -111,7 +112,7 @@ interface IProvider {
 declare module "@/types/IExtensionContext" {
   interface ApiEvents {
     /** `store` limits discovery to that store's install, for a game the user picked from it */
-    "discover-game": (gameId: VortexGameId, store?: string) => string[];
+    "discover-game": (gameId: VortexGameId, store?: GameStoreId) => string[];
     "discover-tools": (gameId: string) => void;
     "register-tier-zero-game": (entry: ITierZeroGame) => void;
     "remove-tier-zero-game": (gameId: NexusGameId) => void;
@@ -260,7 +261,7 @@ function findGamePath(
 async function manualGameStoreSelection(
   api: IExtensionApi,
   correctedGamePath: string,
-): Promise<string> {
+): Promise<GameStoreId | undefined> {
   const gameStores = getGameStores();
 
   const storeId = await identifyStore(correctedGamePath, gameStores);
@@ -279,7 +280,7 @@ async function manualGameStoreSelection(
           { replace: { gameStore: detectedStore?.name || "Unknown" } },
         ),
         choices: gameStores
-          .map((store) => ({
+          .map((store): { id: string; text: string; value: boolean } => ({
             id: store.id,
             text: store.name,
             value: store.id === storeId,
@@ -299,9 +300,8 @@ async function manualGameStoreSelection(
 
   if (selected === "other") {
     return storeId;
-  } else {
-    return selected;
   }
+  return gameStores.find((store) => store.id === selected)?.id;
 }
 
 async function browseGameLocation(api: IExtensionApi, gameId: string): Promise<void> {
@@ -343,7 +343,7 @@ async function browseGameLocation(api: IExtensionApi, gameId: string): Promise<v
       findGamePath(game, selectedDirectory, 0, searchDepth(game.requiredFiles || [])),
     );
 
-    let store: string | undefined = undefined;
+    let store: GameStoreId | undefined = undefined;
 
     if (process.env.VORTEX_E2E === "1") {
       log(

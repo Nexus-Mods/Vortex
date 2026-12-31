@@ -23,7 +23,7 @@ type SearchType = "name" | "id";
  * stores have loaded but the id is unknown; undefined while no store is
  * registered at all.
  */
-export function getGameStore(stores: IGameStore[], storeId: string): IGameStore | undefined {
+export function getGameStore(stores: IGameStore[], storeId: GameStoreId): IGameStore | undefined {
   const gameStore = stores.find((store) => store.id === storeId);
   if (stores.length > 0 && gameStore === undefined) {
     // The game stores are guaranteed to have loaded at this point,
@@ -44,7 +44,7 @@ export function getGameStore(stores: IGameStore[], storeId: string): IGameStore 
 export function isGameInstalled(
   stores: IGameStore[],
   id: string,
-  storeId?: string,
+  storeId?: GameStoreId,
 ): Bluebird<string | undefined> {
   return Bluebird.try(() => findGameEntry(stores, "id", id, storeId))
     .then((entry) => entry.gameStoreId)
@@ -53,7 +53,7 @@ export function isGameInstalled(
 
 export async function isGameStoreInstalled(
   stores: IGameStore[],
-  storeId: string,
+  storeId: GameStoreId,
 ): Promise<boolean> {
   try {
     const gameStore = getGameStore(stores, storeId);
@@ -169,7 +169,7 @@ export async function find(
 export function findByName(
   stores: IGameStore[],
   name: string | string[],
-  storeId?: string,
+  storeId?: GameStoreId,
 ): Bluebird<IGameStoreEntry> {
   if (!validInput(name)) {
     return Bluebird.reject(
@@ -182,7 +182,7 @@ export function findByName(
 export function findByAppId(
   stores: IGameStore[],
   appId: string | string[],
-  storeId?: string,
+  storeId?: GameStoreId,
 ): Bluebird<IGameStoreEntry> {
   if (!validInput(appId)) {
     return Bluebird.reject(
@@ -195,7 +195,7 @@ export function findByAppId(
 export function launchGameStore(
   stores: IGameStore[],
   api: IExtensionApi,
-  gameStoreId: string,
+  gameStoreId: GameStoreId,
   parameters?: string[],
 ): Bluebird<void> {
   let gameStore: IGameStore | undefined;
@@ -220,7 +220,7 @@ async function launchStoreAsync(
   stores: IGameStore[],
   api: IExtensionApi,
   gameStore: IGameStore,
-  gameStoreId: string,
+  gameStoreId: GameStoreId,
   parameters?: string[],
 ): Promise<void> {
   const t = api.translate;
@@ -290,7 +290,7 @@ function findGameEntry(
   stores: IGameStore[],
   searchType: SearchType,
   pattern: string | string[],
-  storeId?: string,
+  storeId?: GameStoreId,
 ): IGameStoreEntry {
   const entryInfo = (entry: IGameStoreEntry): string =>
     searchType === "id" ? entry.appid : entry.name;

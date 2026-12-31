@@ -54,7 +54,7 @@ export interface IStarterInfo {
   exclusive: boolean;
   detach: boolean;
   shell: boolean;
-  store: string;
+  store: GameStoreId | undefined;
   onStart?: "hide" | "hide_recover" | "close";
   environment: { [key: string]: string };
   defaultPrimary?: boolean;
@@ -490,7 +490,7 @@ class StarterInfo implements IStarterInfo {
   public extensionPath: string;
   public logoName: string;
   public timestamp: number;
-  public store: string;
+  public store: GameStoreId | undefined;
 
   constructor(
     game: IGameStored,

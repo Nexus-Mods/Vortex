@@ -1,4 +1,4 @@
-import { VortexGameId } from "@vortex/shared";
+import { GameStoreId, VortexGameId } from "@vortex/shared";
 import { describe, it, expect } from "vitest";
 
 import { makeDiscoveredTool } from "../../../../test-utils/builders";
@@ -299,7 +299,7 @@ describe("addDiscoveredGame", () => {
     it("doesn't stamp an update that carries no path", () => {
       const result = settingsReducer.reducers.ADD_DISCOVERED_GAME(makeSettings({}), {
         id: "gameId1",
-        result: makeGame({ store: "steam" }),
+        result: makeGame({ store: GameStoreId.Steam }),
       });
 
       expect(result.discovered.gameId1.timestamp).toBeUndefined();

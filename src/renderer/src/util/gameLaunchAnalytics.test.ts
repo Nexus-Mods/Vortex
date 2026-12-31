@@ -5,7 +5,7 @@
  * exit; the id resolution is mock-fixed here and supportTier reads real state (the function
  * itself is covered by supportTier.test.ts).
  */
-import { NexusGameDomain, NexusGameId } from "@vortex/shared";
+import { GameStoreId, NexusGameDomain, NexusGameId } from "@vortex/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -34,8 +34,8 @@ function harness() {
 }
 
 const launchMethodCases: Array<[Partial<IStarterInfo>, GameLaunchMethod]> = [
-  [{ isGame: true, store: "steam" }, "store"],
-  [{ isGame: true, store: "" }, "direct_exe"],
+  [{ isGame: true, store: GameStoreId.Steam }, "store"],
+  [{ isGame: true, store: undefined }, "direct_exe"],
   [{ isGame: false, defaultPrimary: true }, "script_extender"],
   [{ isGame: false, defaultPrimary: false }, "tool"],
 ];
@@ -109,7 +109,10 @@ describe("game launch analytics", () => {
   it("carries the game store from the launch to its paired exit event", () => {
     const h = harness();
     h.base.setState((draft) => {
-      draft.settings.gameMode.discovered.skyrimse = { path: "C:/games/skyrimse", store: "xbox" };
+      draft.settings.gameMode.discovered.skyrimse = {
+        path: "C:/games/skyrimse",
+        store: GameStoreId.Xbox,
+      };
     });
     // a direct exe launch still reports the store the game was installed from
     const info = makeStarterInfo({ exePath: "C:/g/store.exe" });

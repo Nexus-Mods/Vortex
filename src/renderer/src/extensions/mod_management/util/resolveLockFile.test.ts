@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import * as path from "node:path";
 
 import { DestinationState } from "@nexusmods/mod-pipeline";
-import { VortexGameId, VortexModId } from "@vortex/shared";
+import { GameStoreId, VortexGameId, VortexModId } from "@vortex/shared";
 import { QualifiedPath } from "@vortex/shared/filesystem";
 import { expect, vi } from "vitest";
 
@@ -60,7 +60,7 @@ async function makeResolvableGame() {
   });
   // a store whose install carries no ids, so no store library is scanned
   game.setState((draft) => {
-    draft.settings.gameMode.discovered[game.gameId].store = "epic";
+    draft.settings.gameMode.discovered[game.gameId].store = GameStoreId.Epic;
   });
   return game;
 }

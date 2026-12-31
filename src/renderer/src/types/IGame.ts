@@ -1,4 +1,4 @@
-import type { VortexGameId } from "@vortex/shared";
+import type { GameStoreId, VortexGameId } from "@vortex/shared";
 import type PromiseBB from "bluebird";
 
 import type { IModType } from "../extensions/gamemode_management/types/IModType";
@@ -111,7 +111,7 @@ export interface IGame extends ITool {
    */
   requiresLauncher?: (
     gamePath: string,
-    store?: string,
+    store?: GameStoreId,
   ) => PromiseBB<{ launcher: string; addInfo?: any }>;
 
   /**

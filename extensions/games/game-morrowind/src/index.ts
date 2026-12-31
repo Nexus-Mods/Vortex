@@ -1,6 +1,6 @@
 import path from "path";
 
-import { actions, log, selectors, types, util } from "@nexusmods/vortex-api";
+import { actions, GameStoreId, log, selectors, types, util } from "@nexusmods/vortex-api";
 import * as React from "react";
 import * as winapi from "winapi-bindings";
 
@@ -47,15 +47,15 @@ async function findRegistryGame(key: string): Promise<types.IGameStoreEntry | un
   const instPath = winapi.RegGetValue("HKEY_LOCAL_MACHINE", key, "Installed Path");
   if (instPath.type !== "REG_SZ") return undefined;
   const gamePath = instPath.value as string;
-  return { appid: key, name: path.basename(gamePath), gamePath, gameStoreId: "registry" };
+  return { appid: key, name: path.basename(gamePath), gamePath, gameStoreId: GameStoreId.Registry };
 }
 
 async function findGame() {
   // Same order as the removed GameStoreHelper.find; the first hit wins.
   const lookups: PromiseLike<types.IGameStoreEntry>[] = [
-    util.GameStoreHelper.findByAppId(STEAMAPP_ID, "steam"),
-    util.GameStoreHelper.findByAppId(MS_ID, "xbox"),
-    util.GameStoreHelper.findByAppId(GOG_ID, "gog"),
+    util.GameStoreHelper.findByAppId(STEAMAPP_ID, GameStoreId.Steam),
+    util.GameStoreHelper.findByAppId(MS_ID, GameStoreId.Xbox),
+    util.GameStoreHelper.findByAppId(GOG_ID, GameStoreId.Gog),
     findRegistryGame("Software\\Wow6432Node\\Bethesda Softworks\\Morrowind"),
   ];
   const storeGames = (
