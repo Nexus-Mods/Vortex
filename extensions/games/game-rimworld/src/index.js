@@ -138,6 +138,7 @@ function main(context, declaration) {
     executable: (discoveryPath) => getExecutable(discoveryPath),
     // The core content is in the same place in every version, unlike the executable.
     requiredFiles: [path.join("Data", "Core", "About", "About.xml")],
+    setup: (discovery) => fs.ensureDirWritableAsync(path.join(discovery.path, "Mods")),
     getGameVersion: resolveGameVersion,
     requiresLauncher,
     environment: {
