@@ -6,6 +6,11 @@ const { parseStringPromise } = require("xml2js");
 
 const GAME_ID = "rimworld";
 const STEAM_DLL = "steam_api64.dll";
+
+// The executable was renamed in RimWorld 1.7.
+const GAME_EXE = "RimWorld.exe";
+const LEGACY_EXE = "RimWorldWin64.exe";
+
 const ABOUT_XML_FILE = "about.xml";
 const GIT_FILES = [".gitignore", ".gitattributes"];
 
@@ -13,6 +18,38 @@ const ROOT_FOLDER_FILES = ["README.MD", "LICENSE", "CONTRIBUTING.MD"];
 
 function findGame() {
   return util.GameStoreHelper.findByAppId("294100", "steam").then((game) => game.gamePath);
+}
+
+function getExecutable(discoveryPath) {
+  if (discoveryPath === undefined) {
+    return LEGACY_EXE;
+  }
+
+  try {
+    fs.statSync(path.join(discoveryPath, GAME_EXE));
+    return GAME_EXE;
+  } catch (err) {
+    // any other error means it exists but can't be accessed
+    return err.code === "ENOENT" ? LEGACY_EXE : GAME_EXE;
+  }
+}
+
+async function prepareForModding(discovery) {
+  // requiredFiles can't list the executable because its name depends on the version
+  const executable = getExecutable(discovery.path);
+  try {
+    await fs.statAsync(path.join(discovery.path, executable));
+  } catch (err) {
+    // any other error means it exists but can't be accessed
+    if (err.code === "ENOENT") {
+      throw new util.SetupError(
+        `Neither "${GAME_EXE}" nor "${LEGACY_EXE}" was found in "${discovery.path}". ` +
+          "Please check that RimWorld for Windows is fully installed.",
+      );
+    }
+  }
+
+  await fs.ensureDirWritableAsync(path.join(discovery.path, "Mods"));
 }
 
 function requiresLauncher(gamePath) {
@@ -117,8 +154,10 @@ function main(context, declaration) {
     queryPath: findGame,
     queryModPath: () => "Mods",
     logo: "gameart.jpg",
-    executable: () => "RimWorldWin64.exe",
-    requiredFiles: ["RimWorldWin64.exe"],
+    executable: (discoveryPath) => getExecutable(discoveryPath),
+    // The core content is in the same place in every version, unlike the executable.
+    requiredFiles: [path.join("Data", "Core", "About", "About.xml")],
+    setup: prepareForModding,
     getGameVersion: resolveGameVersion,
     requiresLauncher,
     environment: {
