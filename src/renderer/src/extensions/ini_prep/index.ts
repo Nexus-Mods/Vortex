@@ -24,6 +24,7 @@ import type { IModWithState } from "../mod_management/types/IModProps";
 import { NEXUS_DOMAIN } from "../nexus_integration/constants";
 import { activeGameId } from "../profile_management/selectors";
 import { iniFiles, iniFormat } from "./gameSupport";
+import PosixIniFormat from "./PosixIniFormat";
 import renderINITweaks from "./TweakList";
 
 function ensureIniBackups(
@@ -56,7 +57,7 @@ function genIniFormat(format: string) {
   switch (format) {
     case "winapi":
       if (process.platform !== "win32") {
-        return undefined;
+        return new PosixIniFormat();
       }
       return new WinapiFormat();
     default:
