@@ -126,6 +126,7 @@ import { profilePath } from "../extensions/profile_management/util/manage";
 import type { IPCDownloadAdapter } from "../IPCDownloadAdapter";
 import trackingReducer from "../reducers/collectionInstallTracking";
 import { addToTree, Decision, deriveReducer } from "../reducers/index";
+import { sessionReducer } from "../reducers/session";
 import ReduxWatcher from "../store/ReduxWatcher";
 import type {
   CollectionModStatus,
@@ -1416,6 +1417,7 @@ export async function makeProfileSwitchHarness(
       // the switch is driven through next/active/last-active profile and the per-game pending flag
       { path: ["settings", "profiles"], reducer: profileSettingsReducer },
       { path: ["persistent", "deployment"], reducer: deploymentReducer },
+      { path: ["session", "base"], reducer: sessionReducer },
     ],
   );
   base.setState((draft) => {
@@ -1425,7 +1427,12 @@ export async function makeProfileSwitchHarness(
       lastActiveProfile: { ...opts.lastActive },
     };
     draft.persistent.deployment.needToDeploy = { ...opts.needToDeploy };
-    draft.session.base = { ...draft.session.base, commandLine: {} };
+    draft.session.base = { ...draft.session.base, commandLine: opts.commandLine ?? {} };
+    draft.session.gameMode = {
+      ...draft.session.gameMode,
+      known: gameIds.map((id) => makeGameStored({ id })),
+    };
+    Object.assign(draft.settings.gameMode.discovered, opts.discovered);
   });
 
   const { store } = base.api;
@@ -1472,7 +1479,8 @@ export async function makeProfileSwitchHarness(
       base.api.events.once("profile-did-change", () => resolve());
     });
   // startup saves the active profile's files, then announces the profile
-  const started = nextProfileChange();
+  const requested = opts.commandLine?.game ?? opts.commandLine?.profile;
+  const started = requested === undefined ? nextProfileChange() : undefined;
   onceCallbacks.forEach((cb) => cb());
   await started;
 
