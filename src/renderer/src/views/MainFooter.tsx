@@ -26,7 +26,7 @@ const registerFooter = (
  * Footer on the main window. Can be extended
  */
 export const MainFooter: FC<React.PropsWithChildren<IBaseProps>> = ({ slim }) => {
-  const footers = useExtensionObjects<IFooter>(registerFooter);
+  const footers = useExtensionObjects<IFooter>("registerFooter", registerFooter);
 
   const renderFooter = (footer: IFooter): JSX.Element => {
     const props = footer.props !== undefined ? footer.props() : {};

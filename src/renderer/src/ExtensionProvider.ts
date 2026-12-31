@@ -12,25 +12,33 @@ const extensionCache: Map<string, unknown[]> = new Map();
  * Hook to get extension objects for a given register function.
  * This is the hook equivalent of the `extend` HOC.
  *
- * @param registerFunc - The register function (e.g., registerSettings)
+ * The API name is passed explicitly rather than read from `registerFunc.name`:
+ * the bundler renames module-level functions whose names collide (for example
+ * `registerSettings` in both Settings and GameSettings became
+ * `registerSettings$1`), and a renamed function would look up an API that no
+ * extension registers into.
+ *
+ * @param apiName - The IExtensionContext API to collect (e.g. "registerSettings")
+ * @param registerFunc - Builds an object from one registration's arguments
  * @param staticElements - Optional static elements to merge with extensions
  * @param group - Optional group identifier for grouped extensions
  * @param addExtInfo - Whether to add extension info to the callback
  * @returns Array of collected extension objects
  */
 export function useExtensionObjects<T>(
+  apiName: keyof IExtensionContext,
   registerFunc: (...args: unknown[]) => T | undefined,
   staticElements?: T[],
   group?: string,
   addExtInfo?: boolean,
 ): T[] {
   const context = React.useContext(ExtensionContext);
-  const cacheKey = `${registerFunc.name}:${group ?? "default"}`;
+  const cacheKey = `${apiName}:${group ?? "default"}`;
 
   // Register the UI API on first use
   React.useEffect(() => {
-    ExtensionManager.registerUIAPI(registerFunc.name);
-  }, [registerFunc.name]);
+    ExtensionManager.registerUIAPI(apiName);
+  }, [apiName]);
 
   return React.useMemo(() => {
     if (context === null) {
@@ -41,7 +49,7 @@ export function useExtensionObjects<T>(
     if (!extensionCache.has(cacheKey)) {
       const collected: T[] = [];
       context.apply(
-        registerFunc.name as keyof IExtensionContext,
+        apiName,
         (extInfo: unknown, ...args: unknown[]) => {
           // Always pass extInfo - when addExtInfo is false, extInfo contains
           // the first registered argument (e.g., id), not extension metadata
@@ -57,7 +65,7 @@ export function useExtensionObjects<T>(
 
     const cached = extensionCache.get(cacheKey) as T[];
     return [...(staticElements ?? []), ...cached];
-  }, [context, cacheKey, staticElements, registerFunc, group, addExtInfo]);
+  }, [context, apiName, cacheKey, staticElements, registerFunc, group, addExtInfo]);
 }
 
 type Omit<T, K extends keyof T> = Pick<T, Exclude<keyof T, K>>;
@@ -80,11 +88,16 @@ export interface IExtensionProps {
  * extension function. This function creates a wrapper around a component that
  * binds the extensions of a component to its props
  *
+ * The API name is explicit for the same reason as in `useExtensionObjects`:
+ * `registerFunc.name` doesn't survive bundling reliably.
+ *
  * @export
- * @param {(React.ComponentClass<P & IExtensionProps>)} ComponentToWrap the component to wrap
+ * @param apiName The IExtensionContext API to collect (e.g. "registerAction")
+ * @param registerFunc Builds an object from one registration's arguments
  * @returns {React.ComponentClass<P>} the wrapper component
  */
 export function extend(
+  apiName: keyof IExtensionContext,
   registerFunc: (...args) => void,
   groupProp?: string,
   addExtInfo?: boolean,
@@ -93,13 +106,13 @@ export function extend(
 ) => React.ComponentType<
   React.PropsWithChildren<Omit<P, keyof IExtendedProps> & IExtensibleProps>
 > {
-  ExtensionManager.registerUIAPI(registerFunc.name);
+  ExtensionManager.registerUIAPI(apiName);
   const extensions: { [group: string]: any } = {};
 
   const updateExtensions = (props: any, context: ExtensionManager) => {
     extensions[props[groupProp]] = [];
     context.apply(
-      registerFunc.name as keyof IExtensionContext,
+      apiName,
       (extInfo, ...args) => {
         const res = registerFunc(props[groupProp], extInfo, ...args);
         if (res !== undefined) {
