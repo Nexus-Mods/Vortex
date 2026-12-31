@@ -2,13 +2,13 @@ import * as path from "path";
 
 import {
   getErrorCode,
+  parseError,
   unknownToError,
   VortexGameId,
   VortexModId,
   VortexProfileId,
   VortexStagingFolder,
 } from "@vortex/shared";
-import { CycleError } from "@vortex/shared/errors";
 import * as _ from "lodash";
 import React from "react";
 import type * as Redux from "redux";
@@ -131,6 +131,7 @@ import allTypesSupported from "./util/allTypesSupported";
 import { availableModSources } from "./util/available_mod_sources/availableModSources";
 import * as basicInstaller from "./util/basicInstaller";
 import BlacklistSet from "./util/BlacklistSet";
+import { notifyDeploymentBlockedByCycles } from "./util/cycleNotifications";
 import {
   activateSingleMod,
   genSubDirFunc,
@@ -269,30 +270,6 @@ function bakeSettings(api: IExtensionApi, profile: IProfile, sortedModList: IMod
   return shouldSuppressUpdate(api)
     ? Promise.resolve()
     : api.emitAndAwait("bake-settings", profile.gameId, sortedModList, profile);
-}
-
-function showCycles(api: IExtensionApi, cycles: string[][], gameId: string) {
-  const id = shortid();
-  return api.showDialog(
-    "error",
-    "Cycles",
-    {
-      text:
-        "Dependency rules between your mods contain cycles, " +
-        'like "A after B" and "B after A". You need to remove one of the ' +
-        "rules causing the cycle, otherwise your mods can't be " +
-        "applied in the right order.",
-      links: cycles.map((cycle, idx) => ({
-        label: cycle.join(", "),
-        action: () => {
-          api.closeDialog(id);
-          api.events.emit("edit-mod-cycle", gameId, cycle);
-        },
-      })),
-    },
-    [{ label: "Close" }],
-    id,
-  );
 }
 
 async function deployModType(
@@ -937,8 +914,11 @@ function genUpdateModDeployment(installManager: InstallManager) {
             void emitModListSnapshot(api, gameId);
           } catch (unknownErr) {
             const err = unknownToError(unknownErr);
+            const errorData = parseError(err).data;
             if (err instanceof UserCanceled) {
               // nop
+            } else if (errorData.kind === "cycle-error") {
+              notifyDeploymentBlockedByCycles(api, profile.gameId, errorData.cycles);
             } else if (err instanceof ProcessCanceled) {
               api.sendNotification({
                 type: "warning",
@@ -948,20 +928,6 @@ function genUpdateModDeployment(installManager: InstallManager) {
             } else if (err instanceof TemporaryError) {
               api.showErrorNotification("Failed to deploy mods, please try again", err.message, {
                 allowReport: false,
-              });
-            } else if (err instanceof CycleError) {
-              api.sendNotification({
-                id: "mod-cycle-warning",
-                type: "warning",
-                message: "Mod rules contain cycles",
-                actions: [
-                  {
-                    title: "Show",
-                    action: () => {
-                      showCycles(api, err.cycles, profile.gameId);
-                    },
-                  },
-                ],
               });
             } else {
               if (err["code"] === undefined && err["errno"] !== undefined) {
@@ -1342,7 +1308,10 @@ function onDeploySingleMod(api: IExtensionApi) {
           activator.cancel(gameId, dataPath, stagingPath);
         }
         const err = unknownToError(unknownErr);
-        if (err instanceof ProcessCanceled) {
+        const errorData = parseError(err).data;
+        if (errorData.kind === "cycle-error") {
+          notifyDeploymentBlockedByCycles(api, gameId, errorData.cycles);
+        } else if (err instanceof ProcessCanceled) {
           api.sendNotification({
             type: "warning",
             title: "Deployment interrupted",

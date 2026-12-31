@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import * as path from "path";
 
-import { CycleError } from "@vortex/shared/errors";
+import { parseError } from "@vortex/shared";
 
 import type { IExtensionContext } from "../../types/IExtensionContext";
 import type { IState } from "../../types/IState";
@@ -72,7 +72,7 @@ export default function init(context: IExtensionContext) {
           try {
             sorted = await sortMods(profile.gameId, filtered, context.api);
           } catch (err) {
-            if (err instanceof CycleError) {
+            if (parseError(err).data.kind === "cycle-error") {
               context.api.showErrorNotification(
                 "Failed to sort mods",
                 "The load order contains circular rules and cannot be sorted automatically. " +

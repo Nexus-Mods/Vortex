@@ -1,7 +1,6 @@
 import * as path from "path";
 
-import { getErrorMessageOrDefault } from "@vortex/shared";
-import { CycleError } from "@vortex/shared/errors";
+import { getErrorMessageOrDefault, parseError } from "@vortex/shared";
 import { generate as shortid } from "shortid";
 
 import type { IDeploymentMethod, IExtensionApi } from "../../../types/IExtensionContext";
@@ -184,7 +183,7 @@ async function combineMods(api: IExtensionApi, gameId: string, modIds: string[])
         message: err.message,
       });
     } else {
-      const allowReport = !(err instanceof CycleError);
+      const allowReport = parseError(err).data.kind !== "cycle-error";
       api.showErrorNotification("Failed to combine mods", err, {
         allowReport,
       });
