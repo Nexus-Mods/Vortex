@@ -27,6 +27,12 @@ export function resolveElectronBinary(): string {
 }
 
 /**
+ * A headless run keeps Vortex's windows hidden (VORTEX_E2E_HEADLESS). Setting
+ * VORTEX_E2E_HEADED or PWDEBUG to any non-empty value runs headed instead.
+ */
+export const isHeadless = !process.env.PWDEBUG && !process.env.VORTEX_E2E_HEADED;
+
+/**
  * Prepares an isolated Vortex instance: creates a temp directory (or uses the
  * provided one), sets up the subdirectory structure Vortex expects on startup,
  * and builds the environment variables needed to point Electron at those dirs.
@@ -58,7 +64,7 @@ export function prepareVortexInstance(rootDir?: string): VortexInstanceSetup {
   // Always set — disables single-instance lock so parallel instances can run.
   env.VORTEX_E2E = "1";
   // Hide window unless debugging.
-  if (!process.env.PWDEBUG && !process.env.VORTEX_E2E_HEADED) {
+  if (isHeadless) {
     env.VORTEX_E2E_HEADLESS = "1";
   }
 

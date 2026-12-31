@@ -18,7 +18,7 @@ sudo apt update
 ### Install Dependencies
 
 ```bash
-sudo apt install build-essential git python3 python3-setuptools curl wget libfontconfig-dev
+sudo apt install build-essential git python3 python3-setuptools nodejs curl wget libfontconfig-dev
 ```
 
 ## .NET 9 SDK
@@ -74,6 +74,7 @@ sudo apt install dotnet-sdk-9.0
 ```bash
 python3 --version
 gcc --version
+node --version
 dotnet --list-sdks
 ```
 

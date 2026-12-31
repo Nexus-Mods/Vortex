@@ -129,9 +129,13 @@ export class DashboardPage {
 
     constructor(page: Page) {
         this.page = page;
-        this.whatsNew = page.getByText("What's New").first();
-        this.customiseButton = page.getByText(/customi[sz]e/i).first();
-        this.doneButton = page.getByText(/done/i).first();
+        this.whatsNew = page
+            .locator(".dashlet.dashlet-changelog")
+            .filter({ has: page.locator(".dashlet-title", { hasText: "What's New" }) });
+        this.customiseButton = page.getByRole("button", { name: /customi[sz]e your dashboard/i });
+        this.doneButton = page
+            .locator(".dashboard-editbar")
+            .getByRole("button", { name: "Done", exact: true });
     }
 }
 ```

@@ -1,6 +1,6 @@
 import type { IFileInfo } from "@nexusmods/nexus-api";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { VortexGameId, VortexModId } from "@vortex/shared";
+import { type VortexGameId, VortexModId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 import React, { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,6 +27,7 @@ import {
   oneClickFileInstallsKey,
   oneClickInstallKey,
 } from "@/extensions/browse_nexus/util/one_click_install/oneClickInstall";
+import { modDownloadGame } from "@/extensions/mod_management/util/mod_download_game/modDownloadGame";
 import { showModOnModsPage } from "@/extensions/mod_management/util/show_mod_on_mods_page/showModOnModsPage";
 import { updateMod } from "@/extensions/mod_management/util/update_mod/updateMod";
 import type { ModMainFileVersion } from "@/extensions/nexus_integration/queries/mod/mod.query";
@@ -220,14 +221,12 @@ export const ModInstallButton = ({
       return;
     }
 
-    const { attributes } = installState.mod;
-    const downloadGame = attributes?.downloadGame ?? gameId;
-
-    if (!downloadGame) {
+    if (!gameId) {
       return;
     }
 
-    const game = VortexGameId(downloadGame);
+    const { attributes } = installState.mod;
+    const game = modDownloadGame(installState.mod, gameId);
 
     if (installState.update === "update-site") {
       api.events.emit("open-mod-page", game, attributes?.modId, attributes?.source);

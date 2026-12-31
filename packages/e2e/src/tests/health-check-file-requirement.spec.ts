@@ -16,6 +16,12 @@ import { freeUser, premiumUser } from "../helpers/users";
 import { HealthCheckFeedbackModal, HealthCheckPremiumModal } from "../selectors/healthCheck";
 
 test.describe("Health Check - file requirement warnings", () => {
+  // The longest spec by far. Each test gets its own Vortex instance, user data,
+  // fake game and browser, and what it changes (installed mods, hidden warnings)
+  // is local to that instance, so let its tests spread over the workers instead
+  // of running one after another on a single worker.
+  test.describe.configure({ mode: "parallel" });
+
   test.describe("free user", () => {
     test.use({ nexusUser: freeUser });
 

@@ -58,6 +58,18 @@ describe("ModUpdate", () => {
     expect(api.events.emit).toHaveBeenCalledWith("mod-update", "stardewvalley", 12, 101, "nexus");
   });
 
+  it("updates a mod with a legacy array download game for its first game", async () => {
+    render(
+      <ModUpdate
+        mod={mod({ newestVersion: "1.1", newestFileId: 101, downloadGame: ["skyrimse"] })}
+      />,
+    );
+
+    await userEvent.click(screen.getByTestId("mod-update-button"));
+
+    expect(api.events.emit).toHaveBeenCalledWith("mod-update", "skyrimse", 12, 101, "nexus");
+  });
+
   it("updates only once the collection warning is confirmed", async () => {
     confirm.mockResolvedValueOnce(false);
     render(<ModUpdate mod={mod({ newestVersion: "1.1", newestFileId: 101 })} />);
