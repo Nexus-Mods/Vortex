@@ -26,7 +26,7 @@ const REFRESH_DELAY_MS = 500;
 
 // the file lifecycle every persistor bound to a game's files shares; PromiseLike because the
 // userlist persistor still answers in Bluebird
-interface IFilePersistor {
+export interface IFilePersistor {
   loadFiles: (gameId: string) => PromiseLike<void>;
   disable: () => PromiseLike<void>;
 }
