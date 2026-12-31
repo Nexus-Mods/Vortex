@@ -258,6 +258,17 @@ describe("addDiscoveredGame", () => {
     expect(result.discovered.gameId2.path).toBe("path1");
   });
 
+  it("ignores what discovery found somewhere other than the manually set path", () => {
+    const input = makeSettings({
+      gameId1: makeGame({ path: "manual", pathSetManually: true, store: "gog" }),
+    });
+    const result = settingsReducer.reducers.ADD_DISCOVERED_GAME(input, {
+      id: "gameId1",
+      result: { path: "other", store: "steam", executable: "steam.exe" },
+    });
+    expect(result).toBe(input);
+  });
+
   describe("timestamp", () => {
     it("stamps a game the first time a path turns up", () => {
       const before = Date.now();

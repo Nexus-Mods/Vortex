@@ -117,8 +117,12 @@ async function updateManuallyConfigured(
   let { executable, store } = discoveredGame;
 
   try {
-    // a game update can rename the executable without the path changing
-    executable = customExecutable(game, discoveredGame.path);
+    // a game update can rename the executable without the path changing.
+    // Some extensions derive their default from the discovered install, so an executable that
+    // still matches is kept rather than compared to that default.
+    if (game.executable(discoveredGame.path) !== executable) {
+      executable = customExecutable(game, discoveredGame.path);
+    }
   } catch (err) {
     log("error", "failed to determine executable for game", {
       gameId: game.id,
@@ -134,10 +138,15 @@ async function updateManuallyConfigured(
     }
   }
 
-  if (executable === discoveredGame.executable && store === discoveredGame.store) return;
+  // discoveredGame is from the start of the scan, so only what changed is reported. Without
+  // pathSetManually, the update is ignored if the user has picked another path since.
+  const update: IDiscoveryResult = { path: discoveredGame.path };
+  if (executable !== discoveredGame.executable) update.executable = executable;
+  if (store !== discoveredGame.store) update.store = store;
+  if (Object.keys(update).length === 1) return;
 
   log("debug", "updating previously discovered game", { gameId: game.id, store, executable });
-  onDiscoveredGame(game.id, { ...discoveredGame, store, executable });
+  onDiscoveredGame(game.id, update);
 }
 
 /**

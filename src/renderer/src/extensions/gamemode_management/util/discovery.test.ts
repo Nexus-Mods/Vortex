@@ -8,7 +8,10 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IGame } from "@/types/IGame";
 import type { IGameStoreEntry } from "@/types/IGameStoreEntry";
 
+import type { ISettingsGameMode } from "../../../types/IState";
 import * as storeLookup from "../../../util/storeLookup";
+import { addDiscoveredGame, addDiscoveredTool, setGamePath } from "../actions/settings";
+import { settingsReducer } from "../reducers/settings/settings";
 import type { IDiscoveryResult } from "../types/IDiscoveryResult";
 import { quickDiscovery } from "./discovery";
 import { identifyStore } from "./identifyStore";
@@ -206,8 +209,6 @@ describe("quickDiscovery", () => {
 
       expect(onDiscoveredGame).toHaveBeenCalledWith("rimworld", {
         path: updatedInstall,
-        pathSetManually: true,
-        store: "steam",
         executable: "New.exe",
       });
     });
@@ -271,6 +272,79 @@ describe("quickDiscovery", () => {
       );
 
       expect(onDiscoveredGame).not.toHaveBeenCalled();
+    });
+
+    // like Darkest Dungeon, whose default executable is the one of the discovered install
+    it("keeps the stored executable when the extension's default follows the install", async () => {
+      const followingGame = { ...renamedExeGame, executable: () => "New.exe" } as unknown as IGame;
+
+      const onDiscoveredGame = await rediscover(
+        { path: updatedInstall, store: "steam", executable: "New.exe" },
+        followingGame,
+      );
+
+      expect(onDiscoveredGame).not.toHaveBeenCalled();
+    });
+
+    describe("when the stored game changes during the scan", () => {
+      const rediscoverStored = async (
+        game: IGame,
+        stored: IDiscoveryResult,
+        duringScan: (dispatch: (action: ReturnType<typeof setGamePath>) => void) => void = () => {},
+      ) => {
+        const { reducers } = settingsReducer;
+        let state = { discovered: { rimworld: stored } } as unknown as ISettingsGameMode;
+
+        const scan = quickDiscovery(
+          [game],
+          state.discovered,
+          (id, result) => {
+            state = reducers.ADD_DISCOVERED_GAME(state, addDiscoveredGame(id, result).payload);
+          },
+          (id, tool) => {
+            state = reducers.ADD_DISCOVERED_TOOL(
+              state,
+              addDiscoveredTool(id, tool.id, tool, false).payload,
+            );
+          },
+        );
+        duringScan((action) => {
+          state = reducers.SET_GAME_PATH(state, action.payload);
+        });
+        await scan;
+
+        return state.discovered.rimworld;
+      };
+
+      const stored = { path: updatedInstall, pathSetManually: true, store: "steam" };
+
+      it("leaves a location the user picked meanwhile alone", async () => {
+        const discovery = await rediscoverStored(renamedExeGame, stored, (dispatch) =>
+          dispatch(setGamePath("rimworld", oldInstall, "gog", undefined)),
+        );
+
+        expect(discovery).toEqual({ path: oldInstall, pathSetManually: true, store: "gog" });
+      });
+
+      it("keeps a tool found in the same scan", async () => {
+        const gameWithTool = {
+          ...renamedExeGame,
+          supportedTools: [
+            {
+              id: "tool",
+              name: "Tool",
+              queryPath: () => updatedInstall,
+              executable: () => "Tool.exe",
+              requiredFiles: [],
+            },
+          ],
+        } as unknown as IGame;
+
+        const discovery = await rediscoverStored(gameWithTool, { ...stored, tools: {} });
+
+        expect(discovery).toMatchObject({ ...stored, executable: "New.exe" });
+        expect(discovery.tools).toHaveProperty("tool");
+      });
     });
   });
 });
