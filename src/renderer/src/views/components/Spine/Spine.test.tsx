@@ -43,6 +43,10 @@ vi.mock("./utils", async (importOriginal) => ({
   useGameImage: () => ({ src: "", exhausted: true, onError: vi.fn(), onLoad: vi.fn() }),
 }));
 vi.mock("./download_button/DownloadButton", () => ({ DownloadButton: () => null }));
+vi.mock("./play_game/usePlayGame.hook", () => ({
+  usePlayGame: () => ({ playGame: vi.fn(), isPlayDisabled: () => false, cancelPlay: vi.fn() }),
+}));
+vi.mock("./game_context_menu/GameContextMenu", () => ({ GameContextMenu: () => null }));
 vi.mock("./notifications/Notifications", () => ({ Notifications: () => null }));
 
 import { Spine as SpineView } from "./Spine";

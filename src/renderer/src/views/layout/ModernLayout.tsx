@@ -9,6 +9,7 @@ import { Spine } from "../components/Spine/Spine";
 import { SpineProvider } from "../components/Spine/SpineContext";
 import { DialogLayer } from "./DialogLayer";
 import { LayoutContainer } from "./LayoutContainer";
+import { ToolsProvider } from "./menu/context/ToolsContext";
 import { Menu } from "./menu/Menu";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { PurgeNotifications } from "./purge_notifications/PurgeNotifications";
@@ -27,27 +28,30 @@ export const ModernLayout: FC<React.PropsWithChildren<unknown>> = () => {
       <LayoutContainer className="relative isolate flex h-full overflow-hidden bg-surface-base">
         <GameArt />
 
-        <Spine />
+        {/* Around the menu rather than in it, as switching games unmounts the menu. */}
+        <ToolsProvider>
+          <Spine />
 
-        <div className="flex min-w-0 grow flex-col">
-          <Header />
+          <div className="flex min-w-0 grow flex-col">
+            <Header />
 
-          <div className="flex min-h-0 grow">
-            {switchingProfile ? (
-              <ProfileSwitcher />
-            ) : (
-              <>
-                <Menu />
+            <div className="flex min-h-0 grow">
+              {switchingProfile ? (
+                <ProfileSwitcher />
+              ) : (
+                <>
+                  <Menu />
 
-                <ModernContentPane />
-              </>
-            )}
+                  <ModernContentPane />
+                </>
+              )}
 
-            <DialogLayer />
+              <DialogLayer />
 
-            <ToastContainer />
+              <ToastContainer />
+            </div>
           </div>
-        </div>
+        </ToolsProvider>
       </LayoutContainer>
 
       <UIBlocker />

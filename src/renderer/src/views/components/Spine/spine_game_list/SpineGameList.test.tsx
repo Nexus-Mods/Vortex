@@ -97,6 +97,7 @@ function dataTransfer() {
 }
 
 function renderList() {
+  const onContextMenu = vi.fn();
   const onMove = vi.fn();
   const onSelect = vi.fn();
   render(
@@ -105,6 +106,7 @@ function renderList() {
         activeGameId={undefined}
         discovered={{}}
         games={games}
+        onContextMenu={onContextMenu}
         onMove={onMove}
         onSelect={onSelect}
       >
@@ -112,7 +114,7 @@ function renderList() {
       </SpineGameList>
     </DndProvider>,
   );
-  return { onMove, onSelect };
+  return { onContextMenu, onMove, onSelect };
 }
 
 /** A list whose moves really reorder it, as the spine's saved order does. */
@@ -125,6 +127,7 @@ function renderReorderableList() {
         activeGameId={undefined}
         discovered={{}}
         games={shown}
+        onContextMenu={vi.fn()}
         onMove={(gameId, beforeId) => {
           onMove(gameId, beforeId);
           setShown((current) =>
@@ -248,6 +251,19 @@ describe("SpineGameList", () => {
     expect(onMove).toHaveBeenLastCalledWith(VortexGameId("c"), undefined);
     expect(gameNames()).toEqual(["Game a", "Game b", "Game c"]);
     expect(screen.getByRole("status")).toHaveTextContent("Moved Game c to position 3 of 3");
+  });
+
+  it("asks for the right-clicked game's menu at the cursor, without opening the game", () => {
+    const { onContextMenu, onSelect } = renderList();
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Game b" }), {
+      clientX: 12,
+      clientY: 34,
+    });
+    expect(onContextMenu).toHaveBeenCalledWith(
+      VortexGameId("b"),
+      expect.objectContaining({ x: 12, y: 34 }),
+    );
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it("does nothing past either end, or without Alt", async () => {

@@ -3,6 +3,10 @@ import React, { type FC } from "react";
 import { useDrag } from "react-dnd";
 
 import type { IDiscoveryResult, IGameStored } from "@/types/IState";
+import {
+  contextMenuPosition,
+  type IContextMenuPosition,
+} from "@/ui/components/context_menu/ContextMenu";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import type { MoveOffset } from "@/views/components/Spine/game_order/gameOrder.util";
 import { GameButton } from "@/views/components/Spine/GameButton";
@@ -28,6 +32,7 @@ interface IDraggableGameProps {
   index: number;
   isActive: boolean;
   tooltipDisabled: boolean;
+  onContextMenu: (gameId: VortexGameId, position: IContextMenuPosition) => void;
   onDragEnd: () => void;
   /** Alt+ArrowUp or Alt+ArrowDown on the game. */
   onKeyMove: (gameId: VortexGameId, offset: MoveOffset) => void;
@@ -44,6 +49,7 @@ export const DraggableGame: FC<IDraggableGameProps> = ({
   index,
   isActive,
   tooltipDisabled,
+  onContextMenu,
   onDragEnd,
   onKeyMove,
   onSelect,
@@ -87,6 +93,10 @@ export const DraggableGame: FC<IDraggableGameProps> = ({
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         tooltipDisabled={tooltipDisabled}
         onClick={() => onSelect(gameId)}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onContextMenu(gameId, contextMenuPosition(event));
+        }}
         onKeyDown={(event) => {
           const offset = KEY_OFFSETS[event.key];
           if (

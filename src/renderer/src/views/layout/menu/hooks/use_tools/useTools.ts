@@ -6,6 +6,7 @@ import { activeProfile } from "@/util/selectors";
 import type { IStarterInfo } from "@/util/StarterInfo";
 import StarterInfo from "@/util/StarterInfo";
 
+import { useGameSetup } from "../use_game_setup/useGameSetup";
 import { useToolsData } from "../useToolsData";
 import { useToolsRunning } from "../useToolsRunning";
 import { useToolsValidation } from "../useToolsValidation";
@@ -26,6 +27,8 @@ export interface UseToolsResult {
   primaryToolId: string | undefined;
   isPrimaryRunning: boolean;
   exclusiveRunning: boolean;
+  /** Whether the game is still being set up, when it shouldn't be launched yet. */
+  isSettingUp: boolean;
   isToolRunning: (toolExePath: string) => boolean;
   startTool: (info: IStarterInfo) => void;
   handlePlay: () => void;
@@ -57,6 +60,8 @@ export const useTools = (onShowError: ShowErrorCallback, api: IExtensionApi): Us
   const { isToolValid } = useToolsValidation(allStarters, discoveryPath, deploymentCounter);
 
   const { exclusiveRunning, isToolRunning } = useToolsRunning();
+
+  const isSettingUp = useGameSetup(api);
 
   // Determine the primary starter (tool or game)
   const primaryStarter = useMemo((): IStarterInfo | undefined => {
@@ -141,6 +146,7 @@ export const useTools = (onShowError: ShowErrorCallback, api: IExtensionApi): Us
     primaryToolId,
     isPrimaryRunning,
     exclusiveRunning,
+    isSettingUp,
     isToolRunning,
     startTool,
     handlePlay,

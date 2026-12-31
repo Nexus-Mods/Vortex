@@ -1,7 +1,8 @@
 import { VortexGameId } from "@vortex/shared";
-import React, { type FC, useCallback, useMemo } from "react";
+import React, { type FC, useCallback, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 
+import type { IContextMenuPosition } from "@/ui/components/context_menu/ContextMenu";
 import { TooltipDelayGroup } from "@/ui/components/tooltip/TooltipDelayGroup";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import { useScrollFade } from "@/ui/utils/scroll_fade/useScrollFade.hook";
@@ -12,14 +13,22 @@ import {
   profiles as profilesSelector,
 } from "../../../util/selectors";
 import { DownloadButton } from "./download_button/DownloadButton";
+import { GameContextMenu } from "./game_context_menu/GameContextMenu";
 import { useSpineGameOrder } from "./game_order/useSpineGameOrder.hook";
 import { Notifications } from "./notifications/Notifications";
+import { usePlayGame } from "./play_game/usePlayGame.hook";
 import { SpineGameList } from "./spine_game_list/SpineGameList";
 import { SpineButton } from "./SpineButton";
 import { useSpineContext } from "./SpineContext";
 
 export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
   const { selection, selectHome, selectGame, selectGlobalPage } = useSpineContext();
+  const { playGame, isPlayDisabled, cancelPlay } = usePlayGame();
+
+  // The game whose context menu is open, and where.
+  const [contextMenu, setContextMenu] = useState<
+    { gameId: VortexGameId; position: IContextMenuPosition } | undefined
+  >(undefined);
 
   const { ref: scrollRef, isScrolledDown } = useScrollFade<HTMLDivElement>();
 
@@ -62,6 +71,8 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
 
   const { games: orderedGames, moveGame } = useSpineGameOrder(managedGames, profileGameIds);
 
+  const contextGame = managedGames.find(({ gameId }) => gameId === contextMenu?.gameId);
+
   return (
     <TooltipDelayGroup
       as="div"
@@ -87,7 +98,11 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
             discovered={discoveredGames}
             games={orderedGames}
             onMove={moveGame}
-            onSelect={selectGame}
+            onContextMenu={(gameId, position) => setContextMenu({ gameId, position })}
+            onSelect={(gameId) => {
+              cancelPlay();
+              selectGame(gameId);
+            }}
           >
             <SpineButton
               border="hidden"
@@ -104,6 +119,17 @@ export const Spine: FC<React.PropsWithChildren<unknown>> = () => {
 
         <DownloadButton />
       </div>
+
+      {contextMenu !== undefined && contextGame !== undefined && (
+        <GameContextMenu
+          discovery={discoveredGames[contextGame.gameId]}
+          game={contextGame.game}
+          isPlayDisabled={isPlayDisabled(contextMenu.gameId)}
+          position={contextMenu.position}
+          onClose={() => setContextMenu(undefined)}
+          onPlay={() => playGame(contextMenu.gameId)}
+        />
+      )}
     </TooltipDelayGroup>
   );
 };

@@ -13,7 +13,7 @@ import { useSpineContext } from "@/views/components/Spine/SpineContext";
 import { DownloadsMenuContent } from "./components/DownloadsMenuContent";
 import { GameActions } from "./components/game_actions/GameActions";
 import { MenuButton } from "./components/MenuButton";
-import { ToolsProvider, useToolsContext } from "./context/ToolsContext";
+import { useToolsContext } from "./context/ToolsContext";
 
 const toolPadding = {
   1: "pb-32",
@@ -23,7 +23,7 @@ const toolPadding = {
   5: "pb-72",
 };
 
-const MenuContent: FC<React.PropsWithChildren<unknown>> = () => {
+export const Menu: FC<React.PropsWithChildren<unknown>> = () => {
   const { t } = useTranslation();
   const { menuIsCollapsed } = useWindowContext();
   const { selection, visiblePages } = useSpineContext();
@@ -80,13 +80,5 @@ const MenuContent: FC<React.PropsWithChildren<unknown>> = () => {
 
       <GameActions />
     </TooltipDelayGroup>
-  );
-};
-
-export const Menu: FC<React.PropsWithChildren<unknown>> = () => {
-  return (
-    <ToolsProvider>
-      <MenuContent />
-    </ToolsProvider>
   );
 };

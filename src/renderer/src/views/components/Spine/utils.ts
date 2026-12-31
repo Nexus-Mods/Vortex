@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import * as path from "path";
 import * as url from "url";
 
-import { getErrorCode } from "@vortex/shared";
+import { getErrorCode, type NexusGameDomain } from "@vortex/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { IDiscoveryResult } from "../../../extensions/gamemode_management/types/IDiscoveryResult";
@@ -107,6 +107,21 @@ const downloadImage = async (imageUrl: string, gameId: string): Promise<string> 
 // ---------------------------------------------------------------------------
 // URL resolution
 // ---------------------------------------------------------------------------
+
+/**
+ * The domain of the Nexus Mods game a game is for; undefined unless it's known, or the one
+ * derived from the game is on the Nexus Mods games list.
+ *
+ * `convertId` isn't enough here: most bundled games declare no Nexus Mods game, so it finds none.
+ */
+export const getNexusGameDomain = (game: IGameStored): NexusGameDomain | undefined => {
+  if (game.nexus !== undefined) {
+    return game.nexus.gameDomain;
+  }
+
+  const derived = nexusGameId(game);
+  return nexusGames().some((listed) => listed.domain_name === derived) ? derived : undefined;
+};
 
 const getNexusNumericId = (game: IGameStored): number | undefined => {
   const domainName = nexusGameId(game);

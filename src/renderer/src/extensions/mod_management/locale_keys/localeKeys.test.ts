@@ -9,15 +9,16 @@ const RENDERER_SRC = path.join(REPO_ROOT, "src/renderer/src");
 
 type Strings = { [key: string]: string | Strings };
 
-const strings = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "locales/en/mod_management.json"), "utf8"),
-) as Strings;
+const readStrings = (namespace: string) =>
+  JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, `locales/en/${namespace}.json`), "utf8"),
+  ) as Strings;
 
 // A quoted key with every part spelled out; one built from a variable can't be checked here.
 const QUOTED_KEY = /["'`]([A-Za-z_]+(?:::[A-Za-z0-9_]+)+)["'`]/g;
 
 /** Every key of the namespace the renderer's code names, with the file naming it. */
-const keysInCode = () =>
+const keysInCode = (strings: Strings) =>
   fs
     .readdirSync(RENDERER_SRC, { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
@@ -28,7 +29,7 @@ const keysInCode = () =>
     );
 
 /** Whether a key has a string, as itself or as the plural forms i18next picks between. */
-const hasString = (key: string) => {
+const hasString = (strings: Strings, key: string) => {
   const parts = key.split("::");
   const last = parts.pop() ?? "";
   const parent = parts.reduce<Strings | string | undefined>(
@@ -42,12 +43,16 @@ const hasString = (key: string) => {
   );
 };
 
-describe("mod_management's English strings", () => {
+describe.each([
+  ["mod_management", "modsTable::columns::name"],
+  ["gamemode_management", "gameContextMenu::playGame"],
+])("%s's English strings", (namespace, knownKey) => {
   it("has one for every key the code names", () => {
-    const keys = keysInCode();
+    const strings = readStrings(namespace);
+    const keys = keysInCode(strings);
 
     // Found at all, so an empty list below isn't the scan missing them.
-    expect(keys.map(({ key }) => key)).toContain("modsTable::columns::name");
-    expect(keys.filter(({ key }) => !hasString(key))).toEqual([]);
+    expect(keys.map(({ key }) => key)).toContain(knownKey);
+    expect(keys.filter(({ key }) => !hasString(strings, key))).toEqual([]);
   });
 });

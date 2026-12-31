@@ -25,6 +25,7 @@ export const GameActions = () => {
     primaryToolId,
     isPrimaryRunning,
     exclusiveRunning,
+    isSettingUp,
     isToolRunning,
     startTool,
     handlePlay,
@@ -87,7 +88,12 @@ export const GameActions = () => {
       <div className={joinClasses("flex w-full gap-3", { "flex-wrap": menuIsCollapsed })}>
         <PlayButton
           disabled={
-            exclusiveRunning || isPrimaryRunning || isDeploying || isPurging || !primaryStarter
+            exclusiveRunning ||
+            isSettingUp ||
+            isPrimaryRunning ||
+            isDeploying ||
+            isPurging ||
+            !primaryStarter
           }
           gameName={gameName}
           hideLabel={showApply}

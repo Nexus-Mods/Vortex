@@ -13,6 +13,7 @@ const context = vi.hoisted(() => ({
   deployProgress: 0,
   deployStep: undefined as string | undefined,
   isPurging: false,
+  isSettingUp: false,
   purgeProgress: 0 as number | undefined,
   deploy: vi.fn(),
   emit: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock("../../context/ToolsContext", () => ({
     primaryToolId: context.primaryStarter ? "tool-1" : undefined,
     isPrimaryRunning: false,
     exclusiveRunning: false,
+    isSettingUp: context.isSettingUp,
     isToolRunning: () => false,
     startTool: vi.fn(),
     handlePlay: context.handlePlay,
@@ -76,6 +78,7 @@ describe("GameActions", () => {
     context.isDeploying = false;
     context.deployStep = undefined;
     context.isPurging = false;
+    context.isSettingUp = false;
     context.purgeProgress = 0;
     context.deploy = vi.fn();
     context.emit = vi.fn();
@@ -202,6 +205,20 @@ describe("GameActions", () => {
     rerender(<GameActions />);
 
     // aria-disabled, not disabled, so it still gets the hover its tooltip needs.
+    const play = screen.getByRole("button", { name: /^Play/ });
+    expect(play).toHaveAttribute("aria-disabled", "true");
+
+    fireEvent.click(play);
+    expect(context.handlePlay).not.toHaveBeenCalled();
+
+    await settleTransitions();
+  });
+
+  it("disables Play while the game is being set up", async () => {
+    context.primaryStarter = { id: "tool-1", name: "Stardew Valley", exePath: "a.exe" };
+    context.isSettingUp = true;
+    render(<GameActions />);
+
     const play = screen.getByRole("button", { name: /^Play/ });
     expect(play).toHaveAttribute("aria-disabled", "true");
 

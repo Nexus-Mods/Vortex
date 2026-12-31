@@ -3,6 +3,7 @@ import React, { type FC, useRef } from "react";
 import { useDragLayer } from "react-dnd";
 
 import type { ISettingsGameMode } from "@/types/IState";
+import type { IContextMenuPosition } from "@/ui/components/context_menu/ContextMenu";
 import type { ISpineGame, MoveSpineGame } from "@/views/components/Spine/game_order/gameOrder.util";
 
 import { DraggableGame, SPINE_GAME } from "./DraggableGame";
@@ -13,6 +14,8 @@ interface ISpineGameListProps {
   activeGameId: VortexGameId | undefined;
   discovered: ISettingsGameMode["discovered"];
   games: ISpineGame[];
+  /** A right-click on a game, and where to open its menu. */
+  onContextMenu: (gameId: VortexGameId, position: IContextMenuPosition) => void;
   onMove: MoveSpineGame;
   onSelect: (gameId: VortexGameId) => void;
 }
@@ -23,6 +26,7 @@ export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = (
   children,
   discovered,
   games,
+  onContextMenu,
   onMove,
   onSelect,
 }) => {
@@ -53,6 +57,7 @@ export const SpineGameList: FC<React.PropsWithChildren<ISpineGameListProps>> = (
             isActive={activeGameId === gameId}
             key={gameId}
             tooltipDisabled={isDragging}
+            onContextMenu={onContextMenu}
             onDragEnd={clearSlot}
             onKeyMove={moveByKey}
             onSelect={onSelect}
