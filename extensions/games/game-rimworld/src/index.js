@@ -29,7 +29,8 @@ function getExecutable(discoveryPath) {
     fs.statSync(path.join(discoveryPath, GAME_EXE));
     return GAME_EXE;
   } catch (err) {
-    return LEGACY_EXE;
+    // any other error means it exists but can't be accessed
+    return err.code === "ENOENT" ? LEGACY_EXE : GAME_EXE;
   }
 }
 
