@@ -1,7 +1,9 @@
 import { QualifiedPath } from "@nexusmods/paths";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 
 import { VortexError } from "../errors/base";
+import type { StatusTime, WatchEvent } from "./filesystem";
+import type { ClockChange } from "./in-memory";
 import { InMemoryFS } from "./in-memory";
 import { Builder, TimeSeed } from "./in-memory-builder";
 
@@ -493,6 +495,25 @@ describe("InMemoryFS.deleteRecursive", () => {
   });
 });
 
+/** The modified and access time of every path, as ISO strings, keyed by path. */
+async function timesByPath(
+  fs: InMemoryFS,
+  paths: string[],
+): Promise<Record<string, { modified: string; accessed: string }>> {
+  const statuses = await Promise.all(paths.map((path) => fs.stat(QualifiedPath.fromNative(path))));
+
+  return Object.fromEntries(
+    paths.map((path, index) => {
+      const status = statuses[index];
+      assert(status?.exists === true, `${path} should exist`);
+      return [
+        path,
+        { modified: status.modifiedTime.toString(), accessed: status.accessTime.toString() },
+      ];
+    }),
+  );
+}
+
 describe("InMemoryFS.copy", () => {
   it("copies a file", async () => {
     const fs = build((builder) =>
@@ -593,6 +614,651 @@ describe("InMemoryFS.copy", () => {
     await fs.copy(QualifiedPath.fromNative("/link"), QualifiedPath.fromNative("/copy.txt"));
 
     expect(decode(await fs.readFile(QualifiedPath.fromNative("/copy.txt")))).toBe("hello");
+  });
+
+  describe("timestamps", () => {
+    const sourceTime = Temporal.Instant.from("2020-05-05T05:05:05.123Z");
+
+    // Seeds /src/sub/data.txt with a distinctive modification time, and gives
+    // the directories the same one so both entry types can be told apart from "fresh".
+    function seed(): { builder: Builder; fs: InMemoryFS } {
+      const times = { modifiedTime: sourceTime, accessTime: sourceTime };
+      const builder = new Builder();
+      builder
+        .dir(QualifiedPath.fromNative("/src"), times)
+        .dir(QualifiedPath.fromNative("/src/sub"), times)
+        .file(QualifiedPath.fromNative("/src/sub/data.txt"), { type: "text", data: "x" }, times);
+
+      return { builder, fs: builder.build() };
+    }
+
+    const copied = ["/dst", "/dst/sub", "/dst/sub/data.txt"];
+
+    it("gives the copy fresh times when preserveModifiedTime is omitted", async () => {
+      const { fs } = seed();
+
+      await fs.copy(QualifiedPath.fromNative("/src"), QualifiedPath.fromNative("/dst"), {
+        overwrite: false,
+      });
+
+      const fresh = { modified: TimeSeed.toString(), accessed: TimeSeed.toString() };
+      expect(await timesByPath(fs, copied)).toEqual({
+        "/dst": fresh,
+        "/dst/sub": fresh,
+        "/dst/sub/data.txt": fresh,
+      });
+    });
+
+    it("keeps only the modification time of files and directories with preserveModifiedTime", async () => {
+      const { fs } = seed();
+
+      await fs.copy(QualifiedPath.fromNative("/src"), QualifiedPath.fromNative("/dst"), {
+        overwrite: false,
+        preserveModifiedTime: true,
+      });
+
+      const keptOnlyMtime = { modified: sourceTime.toString(), accessed: TimeSeed.toString() };
+      expect(await timesByPath(fs, copied)).toEqual({
+        "/dst": keptOnlyMtime,
+        "/dst/sub": keptOnlyMtime,
+        "/dst/sub/data.txt": keptOnlyMtime,
+      });
+    });
+
+    it("leaves the source untouched", async () => {
+      const { fs } = seed();
+
+      await fs.copy(QualifiedPath.fromNative("/src"), QualifiedPath.fromNative("/dst"), {
+        overwrite: false,
+        preserveModifiedTime: true,
+      });
+
+      expect(await timesByPath(fs, ["/src/sub/data.txt"])).toEqual({
+        "/src/sub/data.txt": { modified: sourceTime.toString(), accessed: sourceTime.toString() },
+      });
+    });
+  });
+});
+
+describe("InMemoryFS.setModifiedTime", () => {
+  const newTime = Temporal.Instant.from("2010-10-10T10:10:10.789Z");
+
+  function seeded(): InMemoryFS {
+    return build((builder) =>
+      builder.file(QualifiedPath.fromNative("/dir/a.txt"), { type: "text", data: "x" }),
+    );
+  }
+
+  it("sets the modification time of a file and leaves its access time alone", async () => {
+    const fs = seeded();
+
+    await fs.setModifiedTime(QualifiedPath.fromNative("/dir/a.txt"), newTime);
+
+    expect(await timesByPath(fs, ["/dir/a.txt"])).toEqual({
+      "/dir/a.txt": { modified: newTime.toString(), accessed: TimeSeed.toString() },
+    });
+  });
+
+  it("sets the modification time of a directory", async () => {
+    const fs = seeded();
+
+    await fs.setModifiedTime(QualifiedPath.fromNative("/dir"), newTime);
+
+    expect(await timesByPath(fs, ["/dir"])).toEqual({
+      "/dir": { modified: newTime.toString(), accessed: TimeSeed.toString() },
+    });
+  });
+
+  it("drops anything finer than a millisecond", async () => {
+    const fs = seeded();
+
+    await fs.setModifiedTime(
+      QualifiedPath.fromNative("/dir/a.txt"),
+      Temporal.Instant.from("2010-10-10T10:10:10.789654321Z"),
+    );
+
+    expect((await timesByPath(fs, ["/dir/a.txt"]))["/dir/a.txt"]?.modified).toBe(
+      newTime.toString(),
+    );
+  });
+
+  it("rejects with fs:not-found for a missing path", async () => {
+    const fs = seeded();
+
+    const error = await fsError(
+      fs.setModifiedTime(QualifiedPath.fromNative("/dir/missing.txt"), newTime),
+    );
+
+    expect(error.data.kind).toBe("fs:not-found");
+  });
+});
+
+/** All four times of the entry at `path`. */
+async function allTimes(fs: InMemoryFS, path: string): Promise<StatusTime> {
+  const status = await fs.stat(QualifiedPath.fromNative(path));
+  assert(status.exists, `${path} should exist`);
+  const { accessTime, modifiedTime, changeTime, creationTime } = status;
+  return { accessTime, modifiedTime, changeTime, creationTime };
+}
+
+describe("InMemoryFS.changeClock", () => {
+  const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
+
+  it("starts at the time seed", () => {
+    const fs = build(() => undefined);
+
+    expect(fs.now).toBe(TimeSeed);
+  });
+
+  it("moves relative to the current time with by", () => {
+    const fs = build(() => undefined);
+
+    fs.changeClock({ by: { seconds: 5 } });
+    fs.changeClock({ by: { seconds: 5 } });
+
+    expect(fs.now).toEqual(TimeSeed.add({ seconds: 10 }));
+  });
+
+  it("sets the clock to an instant with to", () => {
+    const fs = build(() => undefined);
+    fs.changeClock({ by: { seconds: 5 } });
+
+    fs.changeClock({ to: later });
+
+    expect(fs.now).toBe(later);
+  });
+
+  it("can move backwards", () => {
+    const fs = build(() => undefined);
+    fs.changeClock({ to: later });
+
+    fs.changeClock({ by: { hours: -1 } });
+    expect(fs.now).toEqual(later.subtract({ hours: 1 }));
+
+    fs.changeClock({ to: TimeSeed });
+    expect(fs.now).toBe(TimeSeed);
+  });
+
+  it("doesn't allow both to and by", () => {
+    expectTypeOf<{ to: Temporal.Instant; by: Temporal.DurationLike }>().not.toExtend<ClockChange>();
+  });
+
+  it("stamps a new file with the clock", async () => {
+    const fs = build((builder) => builder.dir(QualifiedPath.fromNative("/dir")));
+    fs.changeClock({ to: later });
+
+    await fs.writeFile(QualifiedPath.fromNative("/dir/a.txt"), new Uint8Array([1]));
+
+    expect(await allTimes(fs, "/dir/a.txt")).toEqual({
+      accessTime: later,
+      modifiedTime: later,
+      changeTime: later,
+      creationTime: later,
+    });
+  });
+
+  it("stamps a created directory, and its missing parents, with the clock", async () => {
+    const fs = build((builder) => builder.dir(QualifiedPath.fromNative("/existing")));
+    fs.changeClock({ to: later });
+
+    await fs.createDirectory(QualifiedPath.fromNative("/a/b"));
+
+    expect((await allTimes(fs, "/a")).creationTime).toBe(later);
+    expect((await allTimes(fs, "/a/b")).creationTime).toBe(later);
+    expect((await allTimes(fs, "/existing")).creationTime).toBe(TimeSeed);
+  });
+
+  it("moves only the modification and change time when a file is overwritten", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/a.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.writeFile(QualifiedPath.fromNative("/a.txt"), new Uint8Array([2]));
+
+    expect(await allTimes(fs, "/a.txt")).toEqual({
+      accessTime: TimeSeed,
+      modifiedTime: later,
+      changeTime: later,
+      creationTime: TimeSeed,
+    });
+  });
+
+  it("moves only the modification and change time when a write stream truncates a file", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/a.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.createStream(QualifiedPath.fromNative("/a.txt"), "w");
+
+    expect(await allTimes(fs, "/a.txt")).toEqual({
+      accessTime: TimeSeed,
+      modifiedTime: later,
+      changeTime: later,
+      creationTime: TimeSeed,
+    });
+  });
+
+  it("stamps a copy with the clock, keeping only the mtime with preserveModifiedTime", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/a.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.copy(QualifiedPath.fromNative("/a.txt"), QualifiedPath.fromNative("/plain.txt"));
+    await fs.copy(QualifiedPath.fromNative("/a.txt"), QualifiedPath.fromNative("/kept.txt"), {
+      overwrite: false,
+      preserveModifiedTime: true,
+    });
+
+    const fresh = { accessTime: later, changeTime: later, creationTime: later };
+    expect(await allTimes(fs, "/plain.txt")).toEqual({ ...fresh, modifiedTime: later });
+    expect(await allTimes(fs, "/kept.txt")).toEqual({ ...fresh, modifiedTime: TimeSeed });
+  });
+
+  it("stamps a created symlink with the clock", async () => {
+    const fs = build((builder) => builder.dir(QualifiedPath.fromNative("/existing")));
+    fs.changeClock({ to: later });
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/existing"),
+      QualifiedPath.fromNative("/link"),
+      "symlink",
+    );
+
+    const status = await fs.stat(QualifiedPath.fromNative("/link"), { parseSymLink: true });
+    assert(status.exists && status.isSymLink);
+    expect(status.symLinkData).toEqual({
+      accessTime: later,
+      modifiedTime: later,
+      changeTime: later,
+      creationTime: later,
+    });
+  });
+
+  it("moves the change time when the modification time is set", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/a.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+    const modified = Temporal.Instant.from("2010-10-10T10:10:10.789Z");
+
+    await fs.setModifiedTime(QualifiedPath.fromNative("/a.txt"), modified);
+
+    expect(await allTimes(fs, "/a.txt")).toEqual({
+      accessTime: TimeSeed,
+      modifiedTime: modified,
+      changeTime: later,
+      creationTime: TimeSeed,
+    });
+  });
+});
+
+describe("InMemoryFS parent directory times", () => {
+  const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
+  const seedTimes = {
+    accessTime: TimeSeed,
+    modifiedTime: TimeSeed,
+    changeTime: TimeSeed,
+    creationTime: TimeSeed,
+  };
+  // A directory whose entries changed: only the modification and change time move.
+  const touched = { ...seedTimes, modifiedTime: later, changeTime: later };
+
+  /** /a/f.txt, /a/sub and the empty /b, with the clock moved to `later` afterwards. */
+  function seeded(): InMemoryFS {
+    const fs = build((builder) =>
+      builder
+        .file(QualifiedPath.fromNative("/a/f.txt"), { type: "text", data: "x" })
+        .dir(QualifiedPath.fromNative("/a/sub"))
+        .dir(QualifiedPath.fromNative("/b")),
+    );
+    fs.changeClock({ to: later });
+    return fs;
+  }
+
+  it("isn't changed by seeding through the builder", async () => {
+    const fs = build((builder) =>
+      builder
+        .dir(QualifiedPath.fromNative("/a"), { modifiedTime: later })
+        .file(QualifiedPath.fromNative("/a/f.txt"), { type: "text", data: "x" })
+        .dir(QualifiedPath.fromNative("/a/sub")),
+    );
+
+    expect((await allTimes(fs, "/a")).modifiedTime).toBe(later);
+  });
+
+  it("changes when a file is created by writeFile, but not when it is overwritten", async () => {
+    const fs = seeded();
+
+    await fs.writeFile(QualifiedPath.fromNative("/a/f.txt"), new Uint8Array([1]));
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+
+    await fs.writeFile(QualifiedPath.fromNative("/a/new.txt"), new Uint8Array([1]));
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+  });
+
+  it("changes when a file is created by a write stream, but not when it is truncated", async () => {
+    const fs = seeded();
+
+    await fs.createStream(QualifiedPath.fromNative("/a/f.txt"), "w");
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+
+    await fs.createStream(QualifiedPath.fromNative("/a/new.txt"), "w");
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+  });
+
+  it("changes only the directory that gained the first new directory on createDirectory", async () => {
+    const fs = seeded();
+
+    await fs.createDirectory(QualifiedPath.fromNative("/a/sub"));
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+
+    await fs.createDirectory(QualifiedPath.fromNative("/b/x/y"));
+    expect(await allTimes(fs, "/b")).toEqual(touched);
+    // The new directories are created already holding their contents.
+    expect((await allTimes(fs, "/b/x")).modifiedTime).toBe(later);
+  });
+
+  it("changes when an entry is deleted", async () => {
+    const fs = seeded();
+
+    await fs.delete(QualifiedPath.fromNative("/a/f.txt"));
+
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+  });
+
+  it("changes when a directory is deleted recursively", async () => {
+    const fs = seeded();
+
+    await fs.deleteRecursive(QualifiedPath.fromNative("/a/sub"));
+
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+  });
+
+  it("changes when an entry is renamed within its directory", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/a/g.txt"));
+
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+    expect(await allTimes(fs, "/b")).toEqual(seedTimes);
+  });
+
+  it("changes both directories when an entry is moved to another one", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"));
+
+    expect(await allTimes(fs, "/a")).toEqual(touched);
+    expect(await allTimes(fs, "/b")).toEqual(touched);
+  });
+
+  it("doesn't change anything when a move fails", async () => {
+    const fs = seeded();
+    await fs.writeFile(QualifiedPath.fromNative("/b/f.txt"), new Uint8Array([1]));
+    fs.changeClock({ by: { hours: 1 } });
+
+    await fsError(
+      fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"), {
+        overwrite: false,
+      }),
+    );
+
+    expect((await allTimes(fs, "/a")).modifiedTime).toBe(TimeSeed);
+    expect((await allTimes(fs, "/b")).modifiedTime).toBe(later);
+  });
+
+  it("changes the target's directory on copy, but not the source's", async () => {
+    const fs = seeded();
+
+    await fs.copy(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/copy.txt"));
+
+    expect(await allTimes(fs, "/b")).toEqual(touched);
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+  });
+
+  it("changes the directory when copy replaces an existing file", async () => {
+    const fs = seeded();
+    await fs.copy(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/copy.txt"));
+    fs.changeClock({ by: { hours: 1 } });
+
+    await fs.copy(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/copy.txt"), {
+      overwrite: true,
+    });
+
+    expect((await allTimes(fs, "/b")).modifiedTime).toEqual(later.add({ hours: 1 }));
+  });
+
+  it("doesn't change the parent when copy goes into an existing directory", async () => {
+    const fs = seeded();
+
+    await fs.copy(QualifiedPath.fromNative("/a/sub"), QualifiedPath.fromNative("/b"), {
+      overwrite: true,
+    });
+
+    expect(await allTimes(fs, "/")).toEqual(seedTimes);
+  });
+
+  it("changes the directory a symlink or hardlink is created in, not the source's", async () => {
+    const fs = seeded();
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/a/f.txt"),
+      QualifiedPath.fromNative("/b/hard"),
+      "hardlink",
+    );
+    fs.changeClock({ by: { hours: 1 } });
+    await fs.createLink(
+      QualifiedPath.fromNative("/a/f.txt"),
+      QualifiedPath.fromNative("/b/soft"),
+      "symlink",
+    );
+
+    expect((await allTimes(fs, "/b")).modifiedTime).toEqual(later.add({ hours: 1 }));
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+  });
+
+  it("isn't changed by setModifiedTime on an entry inside it", async () => {
+    const fs = seeded();
+
+    await fs.setModifiedTime(
+      QualifiedPath.fromNative("/a/f.txt"),
+      Temporal.Instant.from("2010-10-10T10:10:10Z"),
+    );
+
+    expect(await allTimes(fs, "/a")).toEqual(seedTimes);
+  });
+});
+
+describe("InMemoryFS hardlink and write stream times", () => {
+  const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
+  const seedTimes = {
+    accessTime: TimeSeed,
+    modifiedTime: TimeSeed,
+    changeTime: TimeSeed,
+    creationTime: TimeSeed,
+  };
+
+  it("changes the change time of the source when a hardlink is created", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/f.txt"),
+      QualifiedPath.fromNative("/hard"),
+      "hardlink",
+    );
+
+    const expected = { ...seedTimes, changeTime: later };
+    expect(await allTimes(fs, "/f.txt")).toEqual(expected);
+    // both names are the same entry
+    expect(await allTimes(fs, "/hard")).toEqual(expected);
+  });
+
+  it("doesn't change the times of the source when a symlink is created", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fs.createLink(
+      QualifiedPath.fromNative("/f.txt"),
+      QualifiedPath.fromNative("/soft"),
+      "symlink",
+    );
+
+    expect(await allTimes(fs, "/f.txt")).toEqual(seedTimes);
+  });
+
+  it("doesn't change the change time when a hardlink can't be created", async () => {
+    const fs = build((builder) =>
+      builder
+        .file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" })
+        .file(QualifiedPath.fromNative("/taken"), { type: "text", data: "y" }),
+    );
+    fs.changeClock({ to: later });
+
+    await fsError(
+      fs.createLink(
+        QualifiedPath.fromNative("/f.txt"),
+        QualifiedPath.fromNative("/taken"),
+        "hardlink",
+      ),
+    );
+
+    expect(await allTimes(fs, "/f.txt")).toEqual(seedTimes);
+  });
+
+  it("stamps the file with the clock at every write, not only when the stream is opened", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" }),
+    );
+    const stream = await fs.createStream(QualifiedPath.fromNative("/f.txt"), "w");
+    const writer = stream.getWriter();
+    expect((await allTimes(fs, "/f.txt")).modifiedTime).toBe(TimeSeed);
+
+    fs.changeClock({ to: later });
+    await writer.write(new Uint8Array([1]));
+    expect(await allTimes(fs, "/f.txt")).toEqual({
+      ...seedTimes,
+      modifiedTime: later,
+      changeTime: later,
+    });
+
+    fs.changeClock({ by: { hours: 1 } });
+    await writer.write(new Uint8Array([2]));
+    expect((await allTimes(fs, "/f.txt")).modifiedTime).toEqual(later.add({ hours: 1 }));
+    await writer.close();
+  });
+
+  it("doesn't change the times of a file while no write happens on its stream", async () => {
+    const fs = build((builder) =>
+      builder.file(QualifiedPath.fromNative("/f.txt"), { type: "text", data: "x" }),
+    );
+    const stream = await fs.createStream(QualifiedPath.fromNative("/f.txt"), "w");
+
+    fs.changeClock({ to: later });
+    await stream.getWriter().close();
+
+    expect((await allTimes(fs, "/f.txt")).modifiedTime).toBe(TimeSeed);
+  });
+});
+
+describe("InMemoryFS.move times", () => {
+  const later = Temporal.Instant.from("2030-01-01T00:00:00Z");
+  const seedTimes = {
+    accessTime: TimeSeed,
+    modifiedTime: TimeSeed,
+    changeTime: TimeSeed,
+    creationTime: TimeSeed,
+  };
+  // A moved entry only gets a new change time.
+  const moved = { ...seedTimes, changeTime: later };
+
+  /** /a/f.txt, /a/sub/inner.txt and the empty /b, with the clock moved to `later` afterwards. */
+  function seeded(): InMemoryFS {
+    const fs = build((builder) =>
+      builder
+        .file(QualifiedPath.fromNative("/a/f.txt"), { type: "text", data: "x" })
+        .file(QualifiedPath.fromNative("/a/sub/inner.txt"), { type: "text", data: "y" })
+        .dir(QualifiedPath.fromNative("/b")),
+    );
+    fs.changeClock({ to: later });
+    return fs;
+  }
+
+  it("only changes the change time of a file renamed within its directory", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/a/g.txt"));
+
+    expect(await allTimes(fs, "/a/g.txt")).toEqual(moved);
+  });
+
+  it("only changes the change time of a file moved to another directory", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"));
+
+    expect(await allTimes(fs, "/b/f.txt")).toEqual(moved);
+  });
+
+  it("changes the change time of a moved directory, but nothing inside it", async () => {
+    const fs = seeded();
+
+    await fs.move(QualifiedPath.fromNative("/a/sub"), QualifiedPath.fromNative("/b/sub"));
+
+    expect(await allTimes(fs, "/b/sub")).toEqual(moved);
+    expect(await allTimes(fs, "/b/sub/inner.txt")).toEqual(seedTimes);
+  });
+
+  it("changes the change time of a moved symlink", async () => {
+    const fs = seeded();
+    await fs.createLink(
+      QualifiedPath.fromNative("/a/f.txt"),
+      QualifiedPath.fromNative("/a/link"),
+      "symlink",
+    );
+    fs.changeClock({ by: { hours: 1 } });
+
+    await fs.move(QualifiedPath.fromNative("/a/link"), QualifiedPath.fromNative("/b/link"));
+
+    const status = await fs.stat(QualifiedPath.fromNative("/b/link"), { parseSymLink: true });
+    assert(status.exists && status.isSymLink);
+    expect(status.symLinkData.changeTime).toEqual(later.add({ hours: 1 }));
+    expect(status.symLinkData.modifiedTime).toBe(later);
+  });
+
+  it("changes the change time of the replaced target's new entry when overwriting", async () => {
+    const fs = seeded();
+    await fs.writeFile(QualifiedPath.fromNative("/b/f.txt"), new Uint8Array([1]));
+    fs.changeClock({ by: { hours: 1 } });
+
+    await fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"), {
+      overwrite: true,
+    });
+
+    expect(await allTimes(fs, "/b/f.txt")).toEqual({
+      ...seedTimes,
+      changeTime: later.add({ hours: 1 }),
+    });
+  });
+
+  it("doesn't change the change time when the move fails", async () => {
+    const fs = seeded();
+    await fs.writeFile(QualifiedPath.fromNative("/b/f.txt"), new Uint8Array([1]));
+
+    await fsError(
+      fs.move(QualifiedPath.fromNative("/a/f.txt"), QualifiedPath.fromNative("/b/f.txt"), {
+        overwrite: false,
+      }),
+    );
+
+    expect(await allTimes(fs, "/a/f.txt")).toEqual(seedTimes);
   });
 });
 
@@ -1263,5 +1929,421 @@ describe("InMemoryFS.createStream", () => {
     await expect(fs.createStream(QualifiedPath.fromNative("/file.txt"), "x")).rejects.toThrow(
       "unknown mode 'x'",
     );
+  });
+});
+
+/** Reads the next batch of a watcher as `"kind path"` lines, sorted. */
+async function batch(watcher: AsyncIterator<readonly WatchEvent[], undefined>): Promise<string[]> {
+  const step = await watcher.next();
+  assert(step.done !== true, "expected a batch, the watcher is done");
+  return step.value.map((event) => `${event.kind} ${event.path.value}`).toSorted();
+}
+
+const line = (kind: WatchEvent["kind"], path: QualifiedPath): string => `${kind} ${path.value}`;
+
+const text = (contents: string): { type: "text"; data: string } => ({
+  type: "text",
+  data: contents,
+});
+
+describe("InMemoryFS watching", () => {
+  const dir = QualifiedPath.fromNative("/dir");
+  const at = (name: string): QualifiedPath => dir.join(name);
+
+  const watchedDir = (seed?: (builder: Builder) => void): InMemoryFS =>
+    build((builder) => {
+      builder.dir(dir);
+      seed?.(builder);
+    });
+
+  describe("watchDirectory", () => {
+    it("rejects a directory that does not exist", async () => {
+      const fs = build(() => undefined);
+
+      const error = await fsError(fs.watchDirectory(dir));
+      expect(error.data.kind).toBe("fs:not-found");
+    });
+
+    it("rejects a file", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+
+      const error = await fsError(fs.watchDirectory(at("a.txt")));
+      expect(error.data.kind).toBe("fs:not-a-directory");
+    });
+
+    it("reports a new file as created and a rewritten one as modified", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.writeFile(at("a.txt"), encode("1"));
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+
+      await fs.writeFile(at("a.txt"), encode("2"));
+      expect(await batch(watcher)).toEqual([line("modified", at("a.txt"))]);
+    });
+
+    it("does not report the directory's own times changing", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.writeFile(at("a.txt"), encode("1"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports a move within the directory as one batch", async () => {
+      const fs = watchedDir((builder) => builder.file(at("old.txt"), text("x")));
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.move(at("old.txt"), at("new.txt"));
+
+      expect(await batch(watcher)).toEqual([
+        line("created", at("new.txt")),
+        line("deleted", at("old.txt")),
+      ]);
+    });
+
+    it("reports a move into the directory as created, and out of it as deleted", async () => {
+      const elsewhere = QualifiedPath.fromNative("/elsewhere");
+      const fs = watchedDir((builder) => {
+        builder.dir(elsewhere);
+        builder.file(elsewhere.join("in.txt"), text("x"));
+        builder.file(at("out.txt"), text("x"));
+      });
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.move(elsewhere.join("in.txt"), at("in.txt"));
+      expect(await batch(watcher)).toEqual([line("created", at("in.txt"))]);
+
+      await fs.move(at("out.txt"), elsewhere.join("out.txt"));
+      expect(await batch(watcher)).toEqual([line("deleted", at("out.txt"))]);
+    });
+
+    it("reports a deleted file", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.delete(at("a.txt"));
+
+      expect(await batch(watcher)).toEqual([line("deleted", at("a.txt"))]);
+    });
+
+    it("reports a deleted subdirectory but nothing inside it", async () => {
+      const fs = watchedDir((builder) => {
+        builder.dir(at("d"));
+        builder.file(at("d").join("a"), text("x"));
+        builder.file(at("d").join("b"), text("x"));
+      });
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.deleteRecursive(at("d"));
+
+      expect(await batch(watcher)).toEqual([line("deleted", at("d"))]);
+    });
+
+    it("does not report changes inside a subdirectory", async () => {
+      const fs = watchedDir((builder) => builder.dir(at("d")));
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.writeFile(at("d").join("a.txt"), encode("x"));
+      await fs.writeFile(at("b.txt"), encode("x"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("b.txt"))]);
+    });
+
+    it("reports only the outermost directory when a deep one is created", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.createDirectory(at("a").join("b").join("c"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a"))]);
+    });
+
+    it("reports a copy as created, or modified when it replaced a file", async () => {
+      const fs = watchedDir((builder) => {
+        builder.file(at("src.txt"), text("x"));
+        builder.file(at("taken.txt"), text("y"));
+      });
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.copy(at("src.txt"), at("copy.txt"));
+      expect(await batch(watcher)).toEqual([line("created", at("copy.txt"))]);
+
+      await fs.copy(at("src.txt"), at("taken.txt"), { overwrite: true });
+      expect(await batch(watcher)).toEqual([line("modified", at("taken.txt"))]);
+    });
+
+    it("reports hardlinks and symlinks as created", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.createLink(at("a.txt"), at("hard"), "hardlink");
+      expect(await batch(watcher)).toEqual([line("created", at("hard"))]);
+
+      await fs.createLink(at("a.txt"), at("soft"), "symlink");
+      expect(await batch(watcher)).toEqual([line("created", at("soft"))]);
+    });
+
+    it("reports a changed modification time of a file, but not of a directory", async () => {
+      const fs = watchedDir((builder) => {
+        builder.file(at("a.txt"), text("x"));
+        builder.dir(at("d"));
+      });
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.setModifiedTime(at("d"), TimeSeed.add({ hours: 1 }));
+      await fs.setModifiedTime(at("a.txt"), TimeSeed.add({ hours: 1 }));
+
+      expect(await batch(watcher)).toEqual([line("modified", at("a.txt"))]);
+    });
+
+    it("reports a write stream as created, then modified for every write", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      const stream = await fs.createStream(at("a.txt"), "w");
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+
+      const writer = stream.getWriter();
+      await writer.write(encode("1"));
+      expect(await batch(watcher)).toEqual([line("modified", at("a.txt"))]);
+      await writer.write(encode("2"));
+      expect(await batch(watcher)).toEqual([line("modified", at("a.txt"))]);
+    });
+
+    it("only reports what matches include", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir, { include: "**/*.txt" });
+
+      await fs.writeFile(at("a.log"), encode("x"));
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("tells every watcher of the directory", async () => {
+      const fs = watchedDir();
+      const first = await fs.watchDirectory(dir);
+      const second = await fs.watchDirectory(dir);
+
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await batch(first)).toEqual([line("created", at("a.txt"))]);
+      expect(await batch(second)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports itself as deleted and completes when the directory is deleted", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.deleteRecursive(dir);
+
+      expect(await batch(watcher)).toEqual([line("deleted", dir)]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("reports itself as deleted and completes when a parent directory is deleted", async () => {
+      const inner = at("inner");
+      const fs = watchedDir((builder) => builder.dir(inner));
+      const watcher = await fs.watchDirectory(inner);
+
+      await fs.deleteRecursive(dir);
+
+      expect(await batch(watcher)).toEqual([line("deleted", inner)]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("reports itself as deleted and completes when the directory is moved", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await fs.move(dir, QualifiedPath.fromNative("/moved"));
+
+      expect(await batch(watcher)).toEqual([line("deleted", dir)]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+  });
+
+  describe("watchFile", () => {
+    it("rejects a directory", async () => {
+      const fs = watchedDir((builder) => builder.dir(at("d")));
+
+      const error = await fsError(fs.watchFile(at("d")));
+      expect(error.data.kind).toBe("fs:not-a-file");
+    });
+
+    it("rejects a file whose directory does not exist", async () => {
+      const fs = build(() => undefined);
+
+      const error = await fsError(fs.watchFile(at("a.txt")));
+      expect(error.data.kind).toBe("fs:not-found");
+    });
+
+    it("reports a file that does not exist yet when it appears", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports only that file, and keeps going when it is deleted and created again", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      await fs.writeFile(at("other.txt"), encode("x"));
+      await fs.delete(at("a.txt"));
+      expect(await batch(watcher)).toEqual([line("deleted", at("a.txt"))]);
+
+      await fs.writeFile(at("a.txt"), encode("x"));
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports a replaced file, like an atomic save", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      await fs.writeFile(at("a.tmp"), encode("new"));
+      await fs.move(at("a.tmp"), at("a.txt"), { overwrite: true });
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+
+    it("reports the file as deleted and completes when its directory is deleted", async () => {
+      const fs = watchedDir((builder) => builder.file(at("a.txt"), text("x")));
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      await fs.deleteRecursive(dir);
+
+      expect(await batch(watcher)).toEqual([line("deleted", at("a.txt"))]);
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+  });
+
+  describe("reconciling", () => {
+    const FIVE_MINUTES = { minutes: 5 };
+
+    it("reports a rescan once the clock moved past the interval without activity", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      fs.changeClock({ by: { minutes: 4, seconds: 59 } });
+      fs.changeClock({ by: { seconds: 1 } });
+
+      expect(await batch(watcher)).toEqual([line("rescan", dir)]);
+    });
+
+    it("counts from the last activity", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      fs.changeClock({ by: { minutes: 4 } });
+      await fs.writeFile(at("a.txt"), encode("x"));
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+
+      fs.changeClock({ by: { minutes: 4 } });
+      fs.changeClock({ by: { minutes: 1 } });
+      expect(await batch(watcher)).toEqual([line("rescan", dir)]);
+    });
+
+    it("reports a rescan of the file, not of its directory, for a file watcher", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchFile(at("a.txt"));
+
+      fs.changeClock({ by: FIVE_MINUTES });
+
+      expect(await batch(watcher)).toEqual([line("rescan", at("a.txt"))]);
+    });
+
+    it("uses the interval it is given", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir, {
+        reconcileInterval: Temporal.Duration.from({ seconds: 30 }),
+      });
+
+      fs.changeClock({ by: { seconds: 30 } });
+
+      expect(await batch(watcher)).toEqual([line("rescan", dir)]);
+    });
+
+    it("can be turned off", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir, { reconcileInterval: false });
+
+      fs.changeClock({ by: { hours: 24 * 365 } });
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await batch(watcher)).toEqual([line("created", at("a.txt"))]);
+    });
+  });
+
+  describe("stopping", () => {
+    it("close resolves a pending read as done and delivers nothing afterwards", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      const pending = watcher.next();
+      await watcher.close();
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await pending).toEqual({ done: true, value: undefined });
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("close drops what was not read yet and can be repeated", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      await watcher.close();
+      await watcher.close();
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("breaking out of a for await closes it", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      for await (const first of watcher) {
+        expect(first).toHaveLength(1);
+        break;
+      }
+      await fs.writeFile(at("b.txt"), encode("x"));
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("await using closes it", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir);
+
+      await watcher[Symbol.asyncDispose]();
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
+
+    it("stops when the signal is aborted, without an error", async () => {
+      const fs = watchedDir();
+      const controller = new AbortController();
+      const watcher = await fs.watchDirectory(dir, { signal: controller.signal });
+
+      const pending = watcher.next();
+      controller.abort();
+
+      expect(await pending).toEqual({ done: true, value: undefined });
+    });
+
+    it("is stopped from the start when the signal is already aborted", async () => {
+      const fs = watchedDir();
+      const watcher = await fs.watchDirectory(dir, { signal: AbortSignal.abort() });
+      await fs.writeFile(at("a.txt"), encode("x"));
+
+      expect(await watcher.next()).toEqual({ done: true, value: undefined });
+    });
   });
 });

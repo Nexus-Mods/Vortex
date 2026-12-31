@@ -61,10 +61,10 @@ function queryModPath(api, gamePath) {
   return path.join(gamePath, "res_mods", version);
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "worldoftanks",
-    name: "World Of Tanks",
+    name: declaration.games.worldoftanks.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: (gamePath) => queryModPath(context.api, gamePath),

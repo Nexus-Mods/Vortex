@@ -406,6 +406,25 @@ describe("FileTree", () => {
       expect(onLoadChildren).toHaveBeenCalledTimes(1);
     });
 
+    it("swaps the chevron for the spinner rather than blurring one into the other", async () => {
+      HTMLElement.prototype.animate = vi.fn(() => ({
+        finished: new Promise<void>(() => {}),
+        pause: vi.fn(),
+        play: vi.fn(),
+        cancel: vi.fn(),
+        finish: vi.fn(),
+        playState: "paused",
+      })) as unknown as HTMLElement["animate"];
+      const user = userEvent.setup();
+      const onLoadChildren = vi.fn(() => new Promise<void>(() => {}));
+      render(<Harness nodes={unloaded} onLoadChildren={onLoadChildren} />);
+
+      await user.click(toggle());
+      delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+
+      expect(toggle().querySelector(".nxm-icon-leaving")).toBeNull();
+    });
+
     it("doesn't ask while a load is already running", async () => {
       const user = userEvent.setup();
       const onLoadChildren = vi.fn(() => new Promise<void>(() => {}));

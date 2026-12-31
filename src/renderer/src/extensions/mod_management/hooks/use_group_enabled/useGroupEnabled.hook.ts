@@ -4,7 +4,9 @@ import type { IMod } from "../../types/IMod";
 import {
   type IModGroup,
   type IModRow,
+  type IModsInOtherGroups,
   type ISharedMods,
+  modsInOtherGroups,
   sharedMods,
 } from "../../util/mods_table_views/modsTableViews";
 
@@ -14,7 +16,21 @@ interface IPendingDisable {
   group: IModGroup;
   /** Its mods other collections have too, and those collections' names. */
   shared: ISharedMods;
+  /** Its mods other groups of the grouping have too, and those groups' names. */
+  inOtherGroups: IModsInOtherGroups;
 }
+
+/** What a group's switch acts on and asks about. */
+export interface IGroupEnabledOptions {
+  /** The installed collections each mod belongs to, by mod id. */
+  memberships: { [modId: string]: IMod[] };
+  /** The table's groups now; none while grouped by collection, which `memberships` covers. */
+  groups: () => readonly IModGroup[] | undefined;
+  /** Enables or disables these mods. */
+  setEnabled: (modIds: string[], enabled: boolean) => void;
+}
+
+const NO_OTHER_GROUPS: IModsInOtherGroups = { rows: [], groups: [] };
 
 const modIds = (rows: IModRow[]) => rows.map(({ mod }) => mod.id);
 
@@ -24,27 +40,30 @@ const groupModIds = ({ collection, rows }: IModGroup) =>
 
 /**
  * Enables or disables a group's mods from its switch. Turning one off waits, as `pending`,
- * while other collections share some of its mods, for the user to disable them all or keep
- * the shared ones.
+ * while other collections or other groups share some of its mods, for the user to disable them
+ * all or keep the shared ones.
  */
-export const useGroupEnabled = (
-  memberships: { [modId: string]: IMod[] },
-  setEnabled: (modIds: string[], enabled: boolean) => void,
-) => {
+export const useGroupEnabled = ({ memberships, groups, setEnabled }: IGroupEnabledOptions) => {
   const [pending, setPending] = useState<IPendingDisable>();
 
   const setGroupEnabled = useCallback(
     (group: IModGroup, enabled: boolean) => {
-      const shared = sharedMods(group, memberships);
-
-      if (enabled || shared.rows.length === 0) {
+      if (enabled) {
         setEnabled(groupModIds(group), enabled);
         return;
       }
 
-      setPending({ group, shared });
+      const shared = sharedMods(group, memberships);
+      const others = groups();
+      const inOtherGroups = others ? modsInOtherGroups(group, others) : NO_OTHER_GROUPS;
+      if (!shared.rows.length && !inOtherGroups.rows.length) {
+        setEnabled(groupModIds(group), enabled);
+        return;
+      }
+
+      setPending({ group, shared, inOtherGroups });
     },
-    [memberships, setEnabled],
+    [groups, memberships, setEnabled],
   );
 
   const disablePending = (keepShared: boolean) => {
@@ -52,7 +71,9 @@ export const useGroupEnabled = (
       return;
     }
 
-    const keep = new Set(keepShared ? modIds(pending.shared.rows) : []);
+    const keep = new Set(
+      keepShared ? [...modIds(pending.shared.rows), ...modIds(pending.inOtherGroups.rows)] : [],
+    );
     setEnabled(
       groupModIds(pending.group).filter((id) => !keep.has(id)),
       false,

@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, log, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import { IModEntry } from "../types/moEntries";
 
@@ -15,13 +15,13 @@ export function transferArchive(
   archivePath: string,
   downloadPath: string,
   keepSource: boolean,
-): Promise<void> {
+): Bluebird<void> {
   const operation = keepSource ? fs.copyAsync : fs.renameAsync;
 
   return operation(archivePath, path.join(downloadPath, path.basename(archivePath))).catch(
     (err) => {
       if (err.code !== "ENOENT") {
-        return Promise.reject(err);
+        return Bluebird.reject(err);
       }
     },
   );
@@ -43,7 +43,7 @@ export function transferUnpackedMod(
   moModPath: string,
   installPath: string,
   keepSource: boolean,
-): Promise<void> {
+): Bluebird<void> {
   const operation = keepSource ? util.copyRecursive : fs.renameAsync;
 
   const destPath = path.join(installPath, mod.vortexId);

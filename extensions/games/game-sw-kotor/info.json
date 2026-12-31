@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Star Wars: Knights of the Old Republic II",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for Star Wars: Knights of the Old Republic II",
+  "contributes": {
+    "games": {
+      "kotor": {
+        "name": "Star Wars: KOTOR",
+        "nexusGameId": 234,
+        "gameUid": "34829bc6-baa8-5bcc-a6bc-8422d1850384"
+      },
+      "kotor2": {
+        "name": "Star Wars: KOTOR II",
+        "nexusGameId": 198,
+        "gameUid": "591fb93b-3b55-5e7a-819f-df848324f218"
+      }
+    }
+  }
+}

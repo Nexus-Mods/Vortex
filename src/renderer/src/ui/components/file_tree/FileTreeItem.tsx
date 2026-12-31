@@ -63,10 +63,10 @@ export const FileTreeItem = ({
   const isDirectory = node.kind === "directory";
   const canExpand = isDirectory && !isEmptyDirectory(node);
 
-  let statusIcon = <Icon name={isExpanded ? "keyboard_arrow_down" : "chevron_right"} size="sm" />;
+  let statusIcon = <Icon name="chevron_right" rotation={isExpanded ? 90 : 0} size="sm" />;
 
   if (isLoading) {
-    statusIcon = <Icon className="animate-spin" name="progress_activity" size="sm" />;
+    statusIcon = <Icon className="animate-spin" key="loading" name="progress_activity" size="sm" />;
   } else if (hasFailed) {
     statusIcon = (
       <Tooltip content={failedMessage ?? ""} disabled={failedMessage === undefined}>

@@ -38,6 +38,7 @@ export default function useCategoryToolbarActions(props: ICategoryToolbarActions
   const toolbarActions: IToolbarAction[] = useMemo(
     () => [
       {
+        id: "category-expand-all",
         label: expanded.size === 0 ? t("Expand All") : t("Collapse All"),
         icon: expanded.size === 0 ? "expand_all" : "collapse_all",
         showLabel: true,
@@ -45,6 +46,7 @@ export default function useCategoryToolbarActions(props: ICategoryToolbarActions
           expanded.size === 0 ? expandAll(flattenTreeToIDs(treeData)) : collapseAll(),
       },
       {
+        id: "category-show-empty",
         label: showEmpty ? t("Hide Empty") : t("Show Empty"),
         icon: { name: showEmpty ? "visibility_off" : "visibility", filled: true },
         showLabel: true,

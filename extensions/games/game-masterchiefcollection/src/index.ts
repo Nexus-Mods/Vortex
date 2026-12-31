@@ -40,10 +40,10 @@ class MasterChiefCollectionGame implements types.IGame {
   public details: any;
   public mergeMods: boolean;
 
-  constructor(context) {
+  constructor(context, declaration: types.ExtensionDeclaration) {
     this.context = context;
     this.id = GAME_ID;
-    this.name = "Halo: The Master Chief Collection";
+    this.name = declaration.games[GAME_ID].name;
     this.shortName = "Halo: MCC";
     this.logo = "gameart.jpg";
     this.api = context.api;
@@ -144,8 +144,8 @@ const resolveGameVersion = async (discoveryPath: string): Promise<string> => {
 };
 
 module.exports = {
-  default: (context: types.IExtensionContext) => {
-    context.registerGame(new MasterChiefCollectionGame(context));
+  default: (context: types.IExtensionContext, declaration: types.ExtensionDeclaration) => {
+    context.registerGame(new MasterChiefCollectionGame(context, declaration));
 
     // let collator;
     // const getCollator = (locale) => {

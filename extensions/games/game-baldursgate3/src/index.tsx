@@ -117,9 +117,13 @@ async function prepareForModding(api: types.IExtensionApi, discovery) {
     showFullReleaseModFixerRecommendation(api);
   }
 
+  // The Script Extender folder only exists once BG3SE has run, but the bg3-se-config mod type
+  // deploys there and the hardlink, move and symlink methods are rejected while it's missing.
+  const sePath = scriptExtenderPath();
   return fs
     .statAsync(mp)
     .catch(() => fs.ensureDirWritableAsync(mp, () => Bluebird.resolve() as any))
+    .then(() => fs.statAsync(sePath).catch(() => fs.ensureDirWritableAsync(sePath)))
     .finally(() => ensureGlobalProfile(api, discovery));
 }
 
@@ -261,12 +265,12 @@ async function getGameVersion(gamePath: string) {
   return Promise.resolve(getProductVersionLocalized(path.join(gamePath, "bin", "bg3.exe")));
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerReducer(["settings", "baldursgate3"], reducer);
 
   context.registerGame({
     id: GAME_ID,
-    name: "Baldur's Gate 3",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [

@@ -1,12 +1,12 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React, { createRef } from "react";
+import React, { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { browseModsTracking } from "@/test-utils/browseModsTracking";
 
 import type { IModSearch } from "../../../hooks/use_mod_search/useModSearch.hook";
-import { type IModFilters, NO_FILTERS } from "../../../util/mod_views/modViews";
+import { type IModFilters, isSameFilter, NO_FILTERS } from "../../../util/mod_views/modViews";
 import { BrowseModsBar } from "./BrowseModsBar";
 
 /**
@@ -22,7 +22,9 @@ const searchWith = (
 ) => {
   const allFilters = { ...NO_FILTERS, ...filters };
   const activeFilters = (Object.keys(allFilters) as Array<keyof IModFilters>).filter(
-    (key) => allFilters[key] !== NO_FILTERS[key] && (canSeeAdult || key !== "adult"),
+    (key) =>
+      !isSameFilter({ key, filters: allFilters, other: NO_FILTERS }) &&
+      (canSeeAdult || key !== "adult"),
   );
 
   return {
@@ -31,7 +33,10 @@ const searchWith = (
     views: [],
     isEdited: false,
     sort: { field: "endorsements", direction: "desc" },
+    baseSort: { field: "endorsements", direction: "desc" },
     filters: allFilters,
+    baseFilters: { timeRange: "7", adult: "include", categories: [] },
+    categories: { status: "success", list: [], load: vi.fn() },
     activeFilters,
     activeFilterCount: activeFilters.length,
     changedFilters,
@@ -65,12 +70,28 @@ const renderBar = (
       feedback={feedback}
       panelRefs={{ filters: createRef(), viewOptions: createRef() }}
       search={search}
-      viewPicker={null}
+      renderViewPicker={() => null}
     />,
     { wrapper: tracking.wrapper },
   );
   return { ...view, tracked: tracking.tracked };
 };
+
+/** The bar over a search whose text changes as the bar searches, as the page's does. */
+const SearchingBar = ({ search }: { search: IModSearch }) => {
+  const [searchText, setSearchText] = useState(search.searchText);
+
+  return (
+    <BrowseModsBar
+      feedback={{ hasGiven: false, onOpen: vi.fn() }}
+      panelRefs={{ filters: createRef(), viewOptions: createRef() }}
+      search={{ ...search, searchText, setSearchText }}
+      renderViewPicker={() => null}
+    />
+  );
+};
+
+const searchChip = () => screen.queryByTestId("mod-search-chip");
 
 /** The properties of the events of one name. */
 const propertiesOf = (tracked: ReturnType<typeof renderBar>["tracked"], eventName: string) =>
@@ -86,16 +107,10 @@ describe("BrowseModsBar", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("turns the feedback button off once it's been given, saying why", async () => {
-    const onOpen = vi.fn();
-    renderBar(searchWith({}), { hasGiven: true, onOpen });
-    const button = screen.getByTestId("browse-mods-feedback");
+  it("leaves the feedback button off the toolbar once it's been given", () => {
+    renderBar(searchWith({}), { hasGiven: true, onOpen: vi.fn() });
 
-    await userEvent.click(button);
-
-    expect(button).toHaveAttribute("aria-disabled", "true");
-    expect(button).toHaveAccessibleDescription("Thanks for your feedback");
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("browse-mods-feedback")).toBeNull();
   });
 
   it("shows the time range that's on, and removes it to all time", async () => {
@@ -319,5 +334,111 @@ describe("BrowseModsBar", () => {
     expect(propertiesOf(tracked, "app_toolbar_action_clicked")).toEqual([
       expect.objectContaining({ action: "view-options", toolbar: "browse_mods" }),
     ]);
+  });
+  describe("category chip", () => {
+    it("names the one category ticked", () => {
+      renderBar(searchWith({ categories: ["Armour"] }));
+
+      expect(screen.getByTestId("filter-chip-categories")).toHaveTextContent("Armour");
+    });
+
+    it("shows no chip while no category is ticked", () => {
+      renderBar(searchWith({}));
+
+      expect(screen.queryByTestId("filter-chip-categories")).toBeNull();
+    });
+
+    it("takes every category off from its ×, counting it from the chip", async () => {
+      const search = searchWith({ categories: ["Armour", "Weapons"] });
+      const { tracked } = renderBar(search);
+
+      await userEvent.click(screen.getByTestId("filter-chip-categories-remove"));
+
+      expect(search.setFilters).toHaveBeenCalledWith({ categories: [] });
+      expect(propertiesOf(tracked, "browse_mods_category_filter_changed")).toEqual([
+        {
+          view: "trending",
+          categories: [],
+          previous_categories: ["Armour", "Weapons"],
+          source: "applied_filter_clear",
+        },
+      ]);
+    });
+  });
+
+  describe("search chip", () => {
+    it("shows the search as the first chip once it's run", async () => {
+      const tracking = browseModsTracking();
+      render(<SearchingBar search={searchWith({ timeRange: "7" })} />, {
+        wrapper: tracking.wrapper,
+      });
+
+      await userEvent.click(screen.getByTestId("mod-search"));
+      await userEvent.type(screen.getByRole("textbox"), "skyui{Enter}");
+
+      const chip = screen.getByTestId("mod-search-chip");
+      const timeRange = screen.getByTestId("filter-chip-timeRange");
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(
+        chip.compareDocumentPosition(timeRange) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("reopens the search from the chip, with the term in it", async () => {
+      renderBar({ ...searchWith({}), searchText: "skyui" } as IModSearch);
+
+      await userEvent.click(screen.getByTestId("mod-search-chip"));
+
+      expect(screen.getByRole("textbox")).toHaveValue("skyui");
+      expect(screen.getByRole("textbox")).toHaveFocus();
+    });
+
+    it("clears the search from the chip's ×, counting it from the chip", async () => {
+      const search = { ...searchWith({}), searchText: "skyui" } as IModSearch;
+      const { tracked } = renderBar(search);
+
+      await userEvent.click(screen.getByTestId("mod-search-chip-remove"));
+
+      expect(search.setSearchText).toHaveBeenCalledWith("");
+      expect(propertiesOf(tracked, "browse_mods_search_cleared")).toEqual([
+        { view: "trending", source: "chip" },
+      ]);
+    });
+
+    it("puts focus on the search button once the chip's × clears it from the keyboard", async () => {
+      const tracking = browseModsTracking();
+      render(<SearchingBar search={{ ...searchWith({}), searchText: "skyui" } as IModSearch} />, {
+        wrapper: tracking.wrapper,
+      });
+      act(() => screen.getByTestId("mod-search-chip-remove").focus());
+
+      await userEvent.keyboard("{Enter}");
+
+      expect(searchChip()).toBeNull();
+      expect(screen.getByTestId("mod-search")).toHaveFocus();
+    });
+
+    it("shows no chip while the box is open", async () => {
+      renderBar({ ...searchWith({}), searchText: "skyui" } as IModSearch);
+
+      await userEvent.click(screen.getByTestId("mod-search-chip"));
+
+      expect(searchChip()).toBeNull();
+    });
+
+    it("keeps the chip across a view change, as the search carries over", () => {
+      const { rerender } = renderBar({ ...searchWith({}), searchText: "skyui" } as IModSearch);
+
+      rerender(
+        <BrowseModsBar
+          feedback={{ hasGiven: false, onOpen: vi.fn() }}
+          panelRefs={{ filters: createRef(), viewOptions: createRef() }}
+          search={{ ...searchWith({}), viewId: "popular", searchText: "skyui" } as IModSearch}
+          renderViewPicker={() => null}
+        />,
+      );
+
+      expect(searchChip()).toHaveTextContent("skyui");
+    });
   });
 });

@@ -71,7 +71,7 @@ export const MessageBox = ({
         >
           {isOpen ? hideLabel : showLabel}
 
-          <Icon name={isOpen ? "keyboard_arrow_up" : "keyboard_arrow_down"} size="sm" />
+          <Icon name="keyboard_arrow_down" rotation={isOpen ? 180 : 0} size="sm" />
         </button>
       )}
 

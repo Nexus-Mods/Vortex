@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { VortexModId } from "@vortex/shared";
 import React, { isValidElement, type ReactNode } from "react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
@@ -8,7 +9,11 @@ import type { ITableRowAction } from "@/controls/Table";
 import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
 import type { IActionDefinition } from "@/types/IActionDefinition";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
-import { nxmCollection } from "@/ui/icon-paths";
+import { nxmCollection, nxmHighlight } from "@/ui/icon-paths";
+
+import { addMod, removeMod } from "../../actions/mods";
+import { focusModsTableMod } from "../../actions/session";
+import type { IMod } from "../../types/IMod";
 
 const { registered, uninstall, remove, calculateModSize } = vi.hoisted(() => ({
   registered: { current: {} as { [group: string]: IActionDefinition[] } },
@@ -248,6 +253,33 @@ describe("useModRowActions", () => {
     expect(result.current.pinnedCount).toBe(1);
   });
 
+  // A row asks for its actions from a listener of its own, which may run before any other.
+  it("works a mod's actions out again for a store change from the first listener to hear of it", () => {
+    const latest: { store?: ReturnType<typeof makeModsTableStore> } = {};
+    const { result, store } = renderRowActions([
+      {
+        title: "Reinstall",
+        condition: () => !!latest.store?.getState().persistent.mods[MODS_TABLE_TEST_GAME]?.z,
+      },
+    ]);
+    latest.store = store;
+    const seen: string[][] = [];
+    const unsubscribe = store.subscribe(() => seen.push(ids(result.current.actionsFor("a"))));
+    act(() => {
+      store.dispatch(
+        setActionPinned({ toolbarId: MOD_ROW_PINNING_ID, actionId: "Reinstall", pinned: true }),
+      );
+    });
+    result.current.actionsFor("a");
+
+    act(() => {
+      store.dispatch(addMod(MODS_TABLE_TEST_GAME, { id: "z" } as unknown as IMod));
+    });
+    unsubscribe();
+
+    expect(seen.at(-1)).toEqual(["Reinstall"]);
+  });
+
   it("checks and runs an action against the mod's id", () => {
     const condition = vi.fn(() => true);
     const action = vi.fn();
@@ -267,7 +299,7 @@ describe("useModRowActions", () => {
     expect(result.current.actionsFor("a")).toBe(first);
 
     act(() => {
-      store.dispatch({ type: "UNRELATED" });
+      store.dispatch(addMod(MODS_TABLE_TEST_GAME, { id: "z" } as unknown as IMod));
     });
 
     expect(result.current.actionsFor("a")).not.toBe(first);
@@ -504,6 +536,67 @@ describe("useModSelectionActions", () => {
 
     expect(condition).toHaveBeenCalledWith(["a", "b"]);
     expect(action).toHaveBeenCalledWith(["a", "b"]);
+  });
+
+  it("checks the actions again when the selected mods are installed or uninstalled", () => {
+    const { result, store } = renderSelectionActions([], ["b"]);
+    expect(ids(result.current)).toContain("Uninstall (disabled)");
+
+    act(() => {
+      store.dispatch(addMod(MODS_TABLE_TEST_GAME, { id: "b", archiveId: "archive-b" } as IMod));
+    });
+    expect(ids(result.current)).toContain("Uninstall");
+
+    act(() => {
+      store.dispatch(removeMod(MODS_TABLE_TEST_GAME, "b"));
+    });
+    expect(ids(result.current)).toContain("Uninstall (disabled)");
+  });
+
+  it("keeps the same actions while a store change leaves them as they were", () => {
+    const { result, store } = renderSelectionActions([], ["a"]);
+    const first = result.current;
+
+    act(() => {
+      store.dispatch(focusModsTableMod(VortexModId("elsewhere")));
+    });
+
+    expect(result.current).toBe(first);
+  });
+
+  it("opens an action's panel for every selected mod, in place of running it", () => {
+    const panel = vi.fn(() => <Dummy />);
+    const { result } = renderSelectionActions(
+      [],
+      ["a", "b"],
+      [{ title: "Highlight Mods", options: { panel } }],
+    );
+
+    const highlight = result.current.find(({ id }) => id === "Highlight Mods");
+    const controls = { close: vi.fn(), dismiss: vi.fn() };
+    highlight?.panel?.(controls);
+
+    expect(highlight?.onClick).toBeUndefined();
+    expect(panel).toHaveBeenCalledWith(["a", "b"], controls);
+  });
+
+  it("offers Highlight mods unpinned, with the classic table's highlight icon", () => {
+    const { result } = renderSelectionActions(
+      [{ title: "Combine", multiRowAction: true, singleRowAction: false }],
+      ["a"],
+      [{ title: "Highlight Mods", icon: "highlight", options: { panel: () => null } }],
+    );
+
+    const highlight = result.current.find(({ id }) => id === "Highlight Mods");
+    expect(highlight).toMatchObject({
+      label: "modsTable::actions::highlightMods",
+      icon: { path: nxmHighlight },
+      section: "organise",
+      pinned: false,
+    });
+    expect(
+      result.current.filter(({ section }) => section === "organise").map(({ id }) => id),
+    ).toEqual(["Combine", "Highlight Mods"]);
   });
 
   it("uninstalls only the selected mods it could install again, leaving the rest to Remove", () => {

@@ -263,8 +263,15 @@ export interface ISettingsInterface {
     valid?: Record<VortexGameId, { [toolId: string]: boolean }>;
   };
   primaryTool?: { [gameId: string]: string };
-  /** The last page open on Home and in each game. The spine reopens it, also after a restart. */
-  lastPages?: { home?: string; games?: Record<VortexGameId, string> };
+  /** The last page chosen on Home and in a game. The spine reopens it, also after a restart. */
+  lastPages?: {
+    /** The page last chosen on Home. */
+    home?: string;
+    /** One page across games: switching games keeps it. */
+    game?: string;
+    /** Each game's own page, from before `game`: read until it's set, kept for older builds. */
+    games?: Record<VortexGameId, string>;
+  };
 }
 
 export interface ISettingsAutomation {

@@ -14,7 +14,7 @@ import {
   types,
   util,
 } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as I18next from "i18next";
 import * as React from "react";
 import {
@@ -403,7 +403,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
   private setStep(newStep: Step) {
     this.nextState.importStep = "wait";
 
-    let job: Promise<void> = Promise.resolve();
+    let job: Bluebird<void> = Bluebird.resolve();
     if (newStep === "start") {
       job = this.start();
     } else if (newStep === "setup") {
@@ -453,7 +453,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
     this.setStep(ImportDialog.STEPS[currentIdx + 1]);
   };
 
-  private start(): Promise<void> {
+  private start(): Bluebird<void> {
     const { discovered, gameId } = this.props;
     this.nextState.importStep = "start";
     return findInstances(discovered, gameId).then((found) => {
@@ -461,7 +461,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
     });
   }
 
-  private setup(): Promise<void> {
+  private setup(): Bluebird<void> {
     const { discovered, mods, t } = this.props;
     const { importPath } = this.state;
     return parseMOIni(discovered, importPath)
@@ -492,7 +492,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
     );
   }
 
-  private startImport(): Promise<void> {
+  private startImport(): Bluebird<void> {
     const { t } = this.props;
     const { modsToImport, importArchives, importPath, importMOConfig } = this.state;
 
@@ -518,7 +518,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
         });
         this.nextState.failedImports = modList.map((mod) => mod.modName);
         this.setStep("review");
-        return Promise.resolve();
+        return Bluebird.resolve();
       })
       .then(() =>
         importMods(
@@ -539,7 +539,7 @@ class ImportDialog extends ComponentEx<IProps, IComponentState> {
       });
     // return immediately because this function is supposed to _start_ the import
     // not _do_ the import
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   private genActions(): ITableRowAction[] {

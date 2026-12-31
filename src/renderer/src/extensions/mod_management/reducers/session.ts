@@ -4,16 +4,18 @@ import { actionsToReducerSpec } from "../../../reducers/builder";
 import type { IDeploymentFailure, IDeploymentProblem } from "../actions/session";
 import {
   addDeploymentFailures,
-  focusModsTableGroup,
   focusModsTableMod,
   setDeploymentFailures,
   setDeploymentProblem,
   setExternalChangeAction,
   setExternalChanges,
+  setModsTableUnselectedView,
   setUpdatingMods,
+  showModsTableCollection,
 } from "../actions/session";
 import { MAX_STORED_DEPLOYMENT_FAILURES } from "../constants";
 import type { IFileEntry } from "../types/IFileEntry";
+import type { IModsTableUnselectedView } from "../util/mods_table_views/modsTableViews";
 
 export interface IModsSessionState {
   /** files changed outside Vortex, awaiting the user's decision */
@@ -24,10 +26,12 @@ export interface IModsSessionState {
   deploymentProblems: IDeploymentProblem[];
   /** keyed by gameId: files the last deployment of that game couldn't place */
   deploymentFailures: Record<string, IDeploymentFailure[]>;
-  /** a group the new Mods table is to open and scroll to, until it has */
-  focusedGroupId?: string;
   /** a mod the new Mods table is to scroll to and select, until it has */
   focusedModId?: VortexModId;
+  /** a collection whose mods alone the new Mods table is to show, until it has */
+  shownCollectionId?: VortexModId;
+  /** What the new Mods table shows while no view is selected; unset while one is. */
+  unselectedView?: IModsTableUnselectedView;
 }
 
 declare module "@/types/IState" {
@@ -37,8 +41,9 @@ declare module "@/types/IState" {
 }
 
 const sessionActions = {
-  focusModsTableGroup,
   focusModsTableMod,
+  showModsTableCollection,
+  setModsTableUnselectedView,
   setExternalChanges,
   setExternalChangeAction,
   setUpdatingMods,
@@ -59,8 +64,9 @@ export const sessionReducer = actionsToReducerSpec<IModsSessionState, typeof ses
   },
   sessionActions,
   {
-    focusModsTableGroup: (state, payload) => ({ ...state, focusedGroupId: payload }),
     focusModsTableMod: (state, payload) => ({ ...state, focusedModId: payload }),
+    showModsTableCollection: (state, payload) => ({ ...state, shownCollectionId: payload }),
+    setModsTableUnselectedView: (state, payload) => ({ ...state, unselectedView: payload }),
     setExternalChanges: (state, payload) => ({ ...state, changes: payload }),
     setExternalChangeAction: (state, payload) => {
       const changeSet = new Set(payload.filePaths);

@@ -51,6 +51,11 @@ Scripts wired into `package.json` can also be called with `pnpm run <name>`.
   sources pinned in the script into the OS temp folder. Run it by hand after
   changing a pinned version: `node scripts/build-hdiffpatch-wasm.mjs`.
 
+- `check-bluebird-alias.mjs` -- fails if any file under `src/` or
+  `extensions/` binds Bluebird to the name `Promise`. Runs at the start of
+  `pnpm run lint` and `pnpm run build`; alone via
+  `pnpm run check:bluebird-alias`. See `docs/linting.md`.
+
 - `create-env-file.mjs` -- writes `.local.env` with `NX_PARALLEL` set to the
   number of CPU cores. Runs automatically on `pnpm install`.
 

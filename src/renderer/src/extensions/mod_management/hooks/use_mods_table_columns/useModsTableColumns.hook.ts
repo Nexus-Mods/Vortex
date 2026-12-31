@@ -16,8 +16,8 @@ export interface IModsTableColumn extends ITableColumn<IModRow, IModGroup> {
    * A column the user can't toggle takes its place only with one; without, it comes first.
    */
   position?: number;
-  /** The value a row is grouped under when the table groups by it; without one, it can't. */
-  groupBy?: (row: IModRow) => string;
+  /** The value or values a row is grouped under; without one, it can't be grouped by. */
+  groupBy?: IModsTableGroupingColumn["groupBy"];
   /** Values whose groups come first, in this order; the rest follow by name. */
   groupOrder?: readonly string[];
   /** The name a value's group shows, for values that are ids; the value itself, without one. */

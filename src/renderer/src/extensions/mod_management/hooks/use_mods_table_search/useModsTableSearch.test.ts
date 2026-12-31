@@ -1,6 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { makeModRow } from "@/test-utils/builders";
+
 import type { IModWithState } from "../../types/IModProps";
 import type { IModGroup, IModRow } from "../../util/mods_table_views/modsTableViews";
 import type { IModsTableColumn } from "../use_mods_table_columns/useModsTableColumns.hook";
@@ -9,7 +11,7 @@ import { type ISearchTextChanges, useModsTableSearch } from "./useModsTableSearc
 // --- Helpers ---
 
 const row = (id: string, name: string, author = ""): IModRow => ({
-  mod: { id, attributes: { name, author } } as IModWithState,
+  ...makeModRow({ id, attributes: { name, author } } as IModWithState),
   name,
 });
 

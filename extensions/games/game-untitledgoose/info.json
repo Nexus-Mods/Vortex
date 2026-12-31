@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Untitled Goose Game",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for Untitled Goose Game",
+  "contributes": {
+    "games": {
+      "untitledgoosegame": {
+        "name": "Untitled Goose Game",
+        "nexusGameId": 3023,
+        "gameUid": "4203ad60-681d-58f2-a68c-c1c2b1c56783"
+      }
+    }
+  }
+}

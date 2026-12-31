@@ -1,5 +1,5 @@
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import React, { type ReactNode } from "react";
+import React, { type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,15 +21,19 @@ vi.mock("@/controls/ExtensionGate", () => ({
 import { VortexGameId } from "@vortex/shared";
 
 import { setAttributeVisible } from "@/actions/tables";
+import { makeModRow } from "@/test-utils/builders";
 import { makeModsTableStore } from "@/test-utils/modsTableStore";
 import type { ITableAttribute } from "@/types/ITableAttribute";
+import type { TFunction } from "@/util/i18n";
 
 import type { IModWithState } from "../../types/IModProps";
 import type { IModRow } from "../../util/mods_table_views/modsTableViews";
+import { RegisteredValues } from "../../util/registered_values/registeredValues";
 import type { IModsTableColumn } from "../use_mods_table_columns/useModsTableColumns.hook";
 import {
   RegisteredModsInputsProvider,
   useRegisteredModsColumns,
+  useRegisteredValuesRevision,
 } from "./useRegisteredModsColumns.hook";
 
 // --- Helpers ---
@@ -46,7 +50,7 @@ const attribute = (attr: Partial<ITableAttribute<IModWithState>>): ITableAttribu
   }) as ITableAttribute;
 
 const row = (mod: object = {}): IModRow => ({
-  mod: { id: "a", type: "", attributes: {}, ...mod } as unknown as IModWithState,
+  ...makeModRow({ id: "a", type: "", attributes: {}, ...mod } as unknown as IModWithState),
   name: "Alpha",
 });
 
@@ -778,5 +782,84 @@ describe("useRegisteredModsColumns", () => {
 
       expect(render(<>{shown(false).cell(row())}</>).container).toBeEmptyDOMElement();
     });
+  });
+});
+
+describe("useRegisteredModsColumns sorting and grouping", () => {
+  beforeEach(() => {
+    registered.attributes = [];
+  });
+
+  it("gives a column its attribute's sort and grouping", () => {
+    registered.attributes = [
+      attribute({ isSortable: true, isGroupable: true, calc: (mod) => mod.attributes?.extra }),
+    ];
+
+    const [column] = renderRegistered().columns;
+
+    expect(column.sort).toBeInstanceOf(Function);
+    expect(column.isBlank).toBeInstanceOf(Function);
+    expect(column.groupBy(row({ attributes: { extra: "Meshes" } }))).toBe("Meshes");
+  });
+});
+
+describe("useRegisteredValuesRevision", () => {
+  it("follows only the attributes it's given, a burst of changes at once after a pause", () => {
+    vi.useFakeTimers();
+    const values = new RegisteredValues(((key: string) => key) as unknown as TFunction);
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useRegisteredValuesRevision(values, ["sorted"]);
+    });
+    const before = renders;
+
+    act(() => values.invalidate("other"));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(0);
+    expect(renders).toBe(before);
+
+    act(() => {
+      values.invalidate("sorted");
+      values.invalidate("sorted");
+      values.invalidate("sorted");
+    });
+    expect(renders).toBe(before);
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(3);
+    expect(renders).toBe(before + 1);
+    vi.useRealTimers();
+  });
+
+  it("catches up on changes between its render and its subscription", () => {
+    vi.useFakeTimers();
+    const values = new RegisteredValues(((key: string) => key) as unknown as TFunction);
+    const { result } = renderHook(() => {
+      const revision = useRegisteredValuesRevision(values, ["sorted"]);
+      // Before the commit subscribes, as a promise settling on mount would.
+      useState(() => values.invalidate("sorted"));
+      return revision;
+    });
+    expect(result.current).toBe(0);
+
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(result.current).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it("keeps the last revision it handed on through a render for another reason", () => {
+    vi.useFakeTimers();
+    const values = new RegisteredValues(((key: string) => key) as unknown as TFunction);
+    const { result, rerender } = renderHook(() => useRegisteredValuesRevision(values, ["sorted"]));
+
+    act(() => values.invalidate("sorted"));
+    rerender();
+    expect(result.current).toBe(0);
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(1);
+    vi.useRealTimers();
   });
 });

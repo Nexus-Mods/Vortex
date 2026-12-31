@@ -2,7 +2,7 @@ import { spawn } from "child_process";
 import * as path from "path";
 
 import { fs, log, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import { IListEntry, IQBMSOpProps, IQBMSOptions, QuickBMSError } from "./types";
 
@@ -81,24 +81,24 @@ function validateArguments(
   bmsScriptPath: string,
   outPath: string,
   options: IQBMSOptions,
-): Promise<void> {
+): Bluebird<void> {
   if (path.extname(bmsScriptPath) !== ".bms") {
     // Invalid argument - we were expecting a bms script.
-    return Promise.reject(new util.ArgumentInvalid("bmsScriptPath"));
+    return Bluebird.reject(new util.ArgumentInvalid("bmsScriptPath"));
   }
   if (!path.isAbsolute(archivePath)) {
     // The archive's absolute path should've been provided.
-    return Promise.reject(new util.ArgumentInvalid("archivePath"));
+    return Bluebird.reject(new util.ArgumentInvalid("archivePath"));
   }
   if (!path.isAbsolute(outPath)) {
     // outPath must be a directory and point towards an absolute path.
-    return Promise.reject(new util.ArgumentInvalid("outPath"));
+    return Bluebird.reject(new util.ArgumentInvalid("outPath"));
   }
 
-  return Promise.resolve();
+  return Bluebird.resolve();
 }
 
-function run(command: string, parameters: string[], options: IQBMSOptions): Promise<void> {
+function run(command: string, parameters: string[], options: IQBMSOptions): Bluebird<void> {
   let timer: NodeJS.Timeout;
   let isClosed: boolean = false;
   let lastMessageReceived: number;
@@ -108,7 +108,7 @@ function run(command: string, parameters: string[], options: IQBMSOptions): Prom
     wstream = fs.createWriteStream(LOG_FILE_PATH);
   }
 
-  return new Promise<void>((resolve, reject) => {
+  return new Bluebird<void>((resolve, reject) => {
     let args = [
       !!command ? " -" + command : undefined,
       options.allowResize !== undefined ? (!options.allowResize ? "-r" : "-r -r") : undefined,
@@ -241,32 +241,32 @@ function run(command: string, parameters: string[], options: IQBMSOptions): Prom
   });
 }
 
-function createFiltersFile(wildCards: string[]): Promise<void> {
+function createFiltersFile(wildCards: string[]): Bluebird<void> {
   return fs.ensureDirAsync(path.dirname(FILTER_FILE_PATH)).then(() =>
     fs
       .writeFileAsync(FILTER_FILE_PATH, wildCards.join("\n"))
-      .then(() => Promise.resolve())
-      .catch((err) => Promise.reject(err)),
+      .then(() => Bluebird.resolve())
+      .catch((err) => Bluebird.reject(err)),
   );
 }
 
-function removeFiltersFile(): Promise<void> {
+function removeFiltersFile(): Bluebird<void> {
   return fs
     .statAsync(FILTER_FILE_PATH)
     .then(() => fs.removeAsync(FILTER_FILE_PATH))
-    .catch((err) => (err.code === "ENOENT" ? Promise.resolve() : Promise.reject(err)));
+    .catch((err) => (err.code === "ENOENT" ? Bluebird.resolve() : Bluebird.reject(err)));
 }
 
-function reImport(props: IQBMSOpProps): Promise<void> {
+function reImport(props: IQBMSOpProps): Bluebird<void> {
   const { archivePath, bmsScriptPath, qbmsOptions, operationPath } = props;
   return validateArguments(archivePath, bmsScriptPath, operationPath, qbmsOptions)
     .then(() =>
-      !!qbmsOptions.wildCards ? createFiltersFile(qbmsOptions.wildCards) : Promise.resolve(),
+      !!qbmsOptions.wildCards ? createFiltersFile(qbmsOptions.wildCards) : Bluebird.resolve(),
     )
     .then(() =>
       qbmsOptions.allowResize !== undefined
-        ? Promise.resolve()
-        : Promise.reject(new util.ArgumentInvalid("Re-import version was not specified")),
+        ? Bluebird.resolve()
+        : Bluebird.reject(new util.ArgumentInvalid("Re-import version was not specified")),
     )
     .then(() =>
       run("w", [quote(bmsScriptPath), quote(archivePath), quote(operationPath)], qbmsOptions),
@@ -274,7 +274,7 @@ function reImport(props: IQBMSOpProps): Promise<void> {
     .then(() => removeFiltersFile());
 }
 
-function extract(props: IQBMSOpProps): Promise<void> {
+function extract(props: IQBMSOpProps): Bluebird<void> {
   const { archivePath, bmsScriptPath, qbmsOptions, operationPath } = props;
   return validateArguments(archivePath, bmsScriptPath, operationPath, qbmsOptions)
     .then(() => (!!qbmsOptions.wildCards ? createFiltersFile(qbmsOptions.wildCards) : undefined))
@@ -284,11 +284,11 @@ function extract(props: IQBMSOpProps): Promise<void> {
     .then(() => removeFiltersFile());
 }
 
-function list(props: IQBMSOpProps): Promise<IListEntry[]> {
+function list(props: IQBMSOpProps): Bluebird<IListEntry[]> {
   const { archivePath, bmsScriptPath, qbmsOptions, operationPath } = props;
   return validateArguments(archivePath, bmsScriptPath, operationPath, qbmsOptions)
     .then(() =>
-      !!qbmsOptions.wildCards ? createFiltersFile(qbmsOptions.wildCards) : Promise.resolve(),
+      !!qbmsOptions.wildCards ? createFiltersFile(qbmsOptions.wildCards) : Bluebird.resolve(),
     )
     .then(() =>
       run("l", [quote(bmsScriptPath), quote(archivePath), quote(operationPath)], qbmsOptions),
@@ -297,11 +297,11 @@ function list(props: IQBMSOpProps): Promise<IListEntry[]> {
     .then(() => fs.readFileAsync(LOG_FILE_PATH, { encoding: "utf-8" }))
     .then((data) => {
       const fileEntries: IListEntry[] = parseList(data, qbmsOptions.wildCards);
-      return Promise.resolve(fileEntries);
+      return Bluebird.resolve(fileEntries);
     });
 }
 
-function write(props: IQBMSOpProps): Promise<void> {
+function write(props: IQBMSOpProps): Bluebird<void> {
   const { archivePath, bmsScriptPath, qbmsOptions, operationPath } = props;
   return validateArguments(archivePath, bmsScriptPath, operationPath, qbmsOptions).then(() =>
     run("w", [quote(bmsScriptPath), quote(archivePath), quote(operationPath)], qbmsOptions),

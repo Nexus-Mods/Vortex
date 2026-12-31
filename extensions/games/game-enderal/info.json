@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Enderal",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for Enderal (a Skyrim Total Conversion)",
+  "contributes": {
+    "games": {
+      "enderal": {
+        "name": "Enderal",
+        "nexusGameId": 2736,
+        "gameUid": "d374c70d-4f15-52b7-a612-7f995a24590c"
+      }
+    }
+  }
+}

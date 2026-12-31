@@ -63,6 +63,14 @@ describe("AdultAwareImage", () => {
       expect(getImg()).toHaveClass("nxm-image-media-cover");
     });
 
+    it("fits it inside the frame whole when asked to", () => {
+      mockUserInfo({ adultBlurImages: true });
+      renderComponent({ blurredSrc: "x-blurred.png", blurredFit: "contain" });
+
+      expect(getImg()).toHaveAttribute("src", "x-blurred.png");
+      expect(getImg()).toHaveClass("nxm-image-media-contain");
+    });
+
     it("shows the picture itself when the user opts out of blurring", () => {
       mockUserInfo({ adultBlurImages: false });
       renderComponent({ blurredSrc: "x-blurred.png" });

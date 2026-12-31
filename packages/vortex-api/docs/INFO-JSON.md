@@ -61,13 +61,13 @@ The games your extension registers, keyed by the id you pass to `registerGame`. 
 
 The key `stardewvalley` is the `id` the extension passes to `registerGame`. `nexusGameId` is the game's id on Nexus Mods, and `name` is how listings that can't run the extension show it.
 
-Rules for the keys: each is a non-empty string and none starts with `tier-0-`, which Vortex reserves. Registering an id that isn't listed is an error. A game may be an empty object, which declares the game and nothing else.
+Rules for the keys: each is a non-empty string and none starts with `vortex-`, which Vortex reserves for the game ids it makes itself. A key that only contains `vortex-` elsewhere, such as `myvortex-game`, is fine. Registering an id that isn't listed is an error.
 
-Each game can set these fields:
+Each game must set `name`, and at least one of `nexusGameId` and `gameUid`, because a game with neither is one Vortex can never identify. A game with no `name`, an empty `name`, or neither id makes `contributes` invalid.
 
-- `nexusGameId`: the Nexus Mods game this game's mods are published on, as a positive integer. Leave it out if the game has no page on Nexus Mods. It can't be `null`. Several games can declare the same one, as Skyrim Special Edition and Skyrim VR both do with 1704.
+- `nexusGameId`: the Nexus Mods game this game's mods are published on, as a positive integer. Leave it out if the game has no page on Nexus Mods, and set `gameUid` instead. It can't be `null`. Several games can declare the same one, as Skyrim Special Edition and Skyrim VR both do with 1704.
 - `gameUid`: the game's id in the Nexus Mods game catalogue, a non-empty string. Vortex doesn't check its structure, because catalogue ids are opaque. Write it in any case, Vortex lowercases it.
-- `name`: a non-empty listing name, for places that can't run your extension. Vortex itself shows the name you pass to `registerGame`.
+- `name`: required, a non-empty listing name, for places that can't run your extension. Vortex itself shows the name you pass to `registerGame`.
 
 #### Supporting two games
 
@@ -88,7 +88,7 @@ An extension that registers several games lists each under the id it passes to `
 
 #### When `gameUid` is required
 
-A game resolves to the declared `gameUid` if there is one, otherwise to the game its `nexusGameId` belongs to, otherwise to nothing. So declare `gameUid` when your game is not the one its `nexusGameId` belongs to, or when it isn't on Nexus Mods at all.
+A game resolves to the declared `gameUid` if there is one, otherwise to the game its `nexusGameId` belongs to. So declare `gameUid` when your game is not the one its `nexusGameId` belongs to, or when it isn't on Nexus Mods at all.
 
 Skyrim VR is the first case: its mods are published on the Skyrim Special Edition page (1704), so `nexusGameId` alone would resolve to Skyrim Special Edition. Give it its own `gameUid`. Skyrim Special Edition is the game 1704 belongs to, so it doesn't need one:
 
@@ -152,6 +152,39 @@ An extension that enhances every game published on Fallout New Vegas (130):
     }
 }
 ```
+
+### Reading `contributes` from your extension
+
+Vortex passes your extension its own `contributes` as the second argument of the init function, after the context, so the ids and names you declared don't have to be written again in code:
+
+```ts
+import { VortexGameId } from "@nexusmods/vortex-api";
+import type { types } from "@nexusmods/vortex-api";
+
+const GAME_ID = VortexGameId("stardewvalley");
+
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
+    const game = declaration.games[GAME_ID];
+
+    context.registerGame({
+        id: GAME_ID,
+        name: game.name,
+        // everything else a game needs is still yours to provide
+    });
+
+    return true;
+}
+
+export default main;
+```
+
+- It is only what your `info.json` declares, parsed and validated by Vortex. Values Vortex works out later, such as a game's current `GameUid` or its Nexus Mods domain, aren't in it.
+- `games` and `gameEnhancements` are always there, empty if you didn't declare any.
+- `nexusGameId` and `gameUid` keep the types and the lowercasing described above. A `gameUid` is a `RecordedGameUid`, because the catalogue may have retired it since you wrote it.
+- It is read-only. Changing it has no effect on what Vortex checks `registerGame` calls against.
+- It doesn't replace the game object you pass to `registerGame`, which still carries everything it does today. One declared id can be registered more than once.
+
+An extension without `contributes`, or with an invalid one, gets `undefined`. Vortex versions before this was added don't pass it at all, so an extension that also has to run on them checks for `undefined` before using it.
 
 ## `gameId` (deprecated)
 

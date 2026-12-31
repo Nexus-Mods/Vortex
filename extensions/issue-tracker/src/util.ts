@@ -2,7 +2,7 @@ import { IncomingMessage } from "http";
 import { get } from "https";
 import * as url from "url";
 
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import {
   IGithubComment,
@@ -61,7 +61,7 @@ export function getLastDevComment(
   cache: IGithubIssueCache,
   nexusUserId: string,
   forced: boolean = false,
-): Promise<IGithubCommentCache> {
+): Bluebird<IGithubCommentCache> {
   const updateFreq = UPDATE_FREQUENCY * 0.5;
   const now = Date.now();
   if (
@@ -69,13 +69,13 @@ export function getLastDevComment(
     !!cache?.cachedComment &&
     now - cache.cachedComment.nextUpdateTimeoutMS < updateFreq
   ) {
-    return Promise.resolve(cache.cachedComment);
+    return Bluebird.resolve(cache.cachedComment);
   }
 
   return requestFromApi(issue.comments_url).then((comments: IGithubComment[]) => {
     const relevant = comments.filter(isVortexDev);
     if (relevant.length === 0) {
-      return Promise.resolve(undefined);
+      return Bluebird.resolve(undefined);
     }
 
     const lastComment = relevant.reverse().find((comment) => {
@@ -84,7 +84,7 @@ export function getLastDevComment(
     });
 
     if (lastComment === undefined) {
-      return Promise.resolve(undefined);
+      return Bluebird.resolve(undefined);
     }
 
     const lastCommentUpdatedMS = new Date(lastComment.updated_at).getTime();
@@ -118,12 +118,12 @@ export function getLastDevComment(
       nextUpdateTimeoutMS: now + updateFreq,
     };
 
-    return Promise.resolve(cachedComment);
+    return Bluebird.resolve(cachedComment);
   });
 }
 
-export function requestFromApi(apiURL: string): Promise<any> {
-  return new Promise((resolve, reject) => {
+export function requestFromApi(apiURL: string): Bluebird<any> {
+  return new Bluebird((resolve, reject) => {
     let parsedUrl;
     try {
       parsedUrl = new URL(apiURL);

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Baldur's Gate 3",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.5.10",
+  "description": "Support for Baldur's Gate 3",
+  "contributes": {
+    "games": {
+      "baldursgate3": {
+        "name": "Baldur's Gate 3",
+        "nexusGameId": 3474,
+        "gameUid": "f434b147-4f2c-53e2-b39a-2df55c3dcec4"
+      }
+    }
+  }
+}

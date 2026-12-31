@@ -33,7 +33,7 @@ describe("ModPropertySelect", () => {
     const onClick = vi.fn();
     render(
       <ModPropertySelect
-        property={category({ action: { icon: "sell", label: "Manage", onClick } })}
+        property={category({ action: { icon: "label", label: "Manage", onClick } })}
       />,
     );
 

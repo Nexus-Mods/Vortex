@@ -1,13 +1,17 @@
 export type {
   DirectoryStatus,
+  DirectoryWatchOptions,
   FileStatus,
   FileSystem,
   FileSystemBackend,
+  FileWatcher,
+  FileWatchOptions,
   StatResult,
   Status,
   StatusTime,
   SymLinkData,
   SymLinkStatus,
+  WatchEvent,
 } from "../fs/filesystem";
 
 export type {

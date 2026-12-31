@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import { Popover } from "@/ui/components/popover/Popover";
 import { PopoverButton } from "@/ui/components/popover/PopoverButton";
 import { PopoverPanel } from "@/ui/components/popover/PopoverPanel";
+import { OVERFLOW_CONTROL_ATTRIBUTE } from "@/ui/utils/use_overflow_items/useOverflowItems.hook";
 
 import type { IToolbarAction } from "./ToolbarGroup";
 import { type IToolbarMenuPinning, ToolbarMenuContent } from "./ToolbarMenu";
-import { TOOLBAR_OVERFLOW_ATTRIBUTE } from "./useToolbarOverflow.hook";
 
 interface IToolbarOverflowProps {
   actions: IToolbarAction[];
@@ -26,7 +26,7 @@ export const ToolbarOverflow = ({ actions, pinning }: IToolbarOverflowProps) => 
 
   return (
     // The wrapper is what the group lays out, so it is what the group measures.
-    <Popover {...{ [TOOLBAR_OVERFLOW_ATTRIBUTE]: true }}>
+    <Popover {...{ [OVERFLOW_CONTROL_ATTRIBUTE]: true }}>
       <PopoverButton
         appearance="weak"
         aria-haspopup="menu"

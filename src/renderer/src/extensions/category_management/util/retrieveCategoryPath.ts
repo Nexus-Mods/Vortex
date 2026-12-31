@@ -10,6 +10,7 @@ function createCategoryDetailPath(
   categoryPath: string,
   hideTopLevel: boolean,
   visited: Set<string>,
+  separator: string,
 ) {
   if (!truthy(categories[category])) {
     return null;
@@ -22,7 +23,7 @@ function createCategoryDetailPath(
     categoryPath =
       categoryPath === ""
         ? categories[category].name
-        : categories[category].name + " --> " + categoryPath;
+        : categories[category].name + separator + categoryPath;
   }
 
   visited.add(category);
@@ -37,6 +38,7 @@ function createCategoryDetailPath(
       categoryPath,
       hideTopLevel,
       visited,
+      separator,
     );
   } else {
     return categoryPath;
@@ -48,7 +50,9 @@ export const categoryPathIn = (
   categories: ICategoryDictionary,
   categoryId: string,
   hideTopLevel: boolean,
-) => createCategoryDetailPath(categories, categoryId, "", hideTopLevel, new Set<string>());
+  separator = " --> ",
+) =>
+  createCategoryDetailPath(categories, categoryId, "", hideTopLevel, new Set<string>(), separator);
 
 /**
  * retrieve the Category from the Store returning the full category path.

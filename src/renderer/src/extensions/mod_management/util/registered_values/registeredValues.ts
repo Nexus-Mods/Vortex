@@ -1,7 +1,7 @@
 import { getErrorMessageOrDefault, isPromiseLike } from "@vortex/shared";
 
 import type { ITableAttribute } from "@/types/ITableAttribute";
-import type { TFunction } from "@/util/i18n";
+import { getCurrentLanguage, type TFunction } from "@/util/i18n";
 import { log } from "@/util/log";
 
 import type { IModWithState } from "../../types/IModProps";
@@ -26,6 +26,20 @@ interface IEntry extends IRegisteredValue {
   /** The attribute's generation it was worked out in, which `invalidate` moves on. */
   generation: number;
 }
+
+/** A `calc` value as text, a date in the user's language; none for one that has no text to show. */
+export const valueText = (value: unknown): string | undefined => {
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  if (value instanceof Date) {
+    return value.toLocaleString(getCurrentLanguage());
+  }
+  if (Array.isArray(value)) {
+    return value.map(valueText).filter(Boolean).join(", ");
+  }
+  return undefined;
+};
 
 /** Logs an extension's failure for a cell, as the legacy table does, and carries on. */
 export const logAttributeFailure = (
@@ -53,6 +67,7 @@ export class RegisteredValues {
   private readonly mGenerations = new Map<string, number>();
   private readonly mListeners = new Set<() => void>();
   private mRevision = 0;
+  private readonly mRevisions = new Map<string, number>();
   private readonly mT: TFunction;
 
   constructor(t: TFunction) {
@@ -85,7 +100,7 @@ export class RegisteredValues {
   public invalidate(attributeId: string, { quietly = false }: { quietly?: boolean } = {}) {
     this.mGenerations.set(attributeId, this.generation(attributeId) + 1);
     if (!quietly) {
-      this.changed();
+      this.changed(attributeId);
     }
   }
 
@@ -106,6 +121,10 @@ export class RegisteredValues {
   /** Counts its values' changes: each `invalidate`, and each asynchronous value as it's ready. */
   public readonly revision = () => this.mRevision;
 
+  /** Counts the changes to these attributes' values alone, as `revision` counts them all. */
+  public readonly revisionOf = (attributeIds: readonly string[]) =>
+    attributeIds.reduce((sum, id) => sum + (this.mRevisions.get(id) ?? 0), 0);
+
   /** Calls `listener` as its values change, until the function it returns is called. */
   public readonly subscribe = (listener: () => void) => {
     this.mListeners.add(listener);
@@ -114,8 +133,9 @@ export class RegisteredValues {
     };
   };
 
-  private changed() {
+  private changed(attributeId: string) {
     this.mRevision += 1;
+    this.mRevisions.set(attributeId, (this.mRevisions.get(attributeId) ?? 0) + 1);
     this.mListeners.forEach((listener) => listener());
   }
 
@@ -149,12 +169,12 @@ export class RegisteredValues {
         (value) => {
           entry.value = value;
           entry.pending = undefined;
-          this.changed();
+          this.changed(attribute.id);
         },
         (err: unknown) => {
           logAttributeFailure(CALC_FAILED, attribute, mod, err);
           entry.pending = undefined;
-          this.changed();
+          this.changed(attribute.id);
         },
       );
     } else {

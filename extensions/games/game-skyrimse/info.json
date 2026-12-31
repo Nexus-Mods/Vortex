@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Skyrim: Special Edition",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.7",
+  "description": "Support for The Elder Scrolls V: Skyrim Special Edition",
+  "contributes": {
+    "games": {
+      "skyrimse": {
+        "name": "Skyrim Special Edition",
+        "nexusGameId": 1704,
+        "gameUid": "a903fc9b-bc87-5616-86ec-80bd692b0c71"
+      }
+    }
+  }
+}

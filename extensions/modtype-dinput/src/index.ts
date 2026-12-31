@@ -1,12 +1,12 @@
 import * as path from "path";
 
 import { selectors, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
-function testSupported(files: string[]): Promise<types.ISupportedResult> {
+function testSupported(files: string[]): Bluebird<types.ISupportedResult> {
   const supported =
     files.find((filePath) => path.basename(filePath).toLowerCase() === "dinput8.dll") !== undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: [],
   });
@@ -26,7 +26,7 @@ function install(
   gameId: string,
   progressDelegate: types.ProgressDelegate,
   api: types.IExtensionApi,
-): Promise<types.IInstallResult> {
+): Bluebird<types.IInstallResult> {
   const refFile = files.find((filePath) => path.basename(filePath).toLowerCase() === "dinput8.dll");
   const state = api.getState();
   const game: types.IGameStored = selectors.gameById(state, gameId);
@@ -40,7 +40,7 @@ function install(
     )
     .map((filePath) => makeCopy(basePath, filePath, game.executable));
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function gameSupported(gameId: string) {
@@ -80,11 +80,11 @@ function init(context: types.IExtensionContext) {
         )
         .then((result) =>
           result.action === "Continue"
-            ? Promise.resolve(true)
-            : Promise.reject(new util.UserCanceled()),
+            ? Bluebird.resolve(true)
+            : Bluebird.reject(new util.UserCanceled()),
         );
     } else {
-      return Promise.resolve(false);
+      return Bluebird.resolve(false);
     }
   };
 

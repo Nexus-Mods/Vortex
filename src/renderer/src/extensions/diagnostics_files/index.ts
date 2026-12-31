@@ -1,6 +1,6 @@
 import { setDialogVisible } from "../../actions/session";
 import type { IExtensionContext } from "../../types/IExtensionContext";
-import DiagnosticsFilesDialog from "./views/DiagnosticsFilesDialog";
+import DiagnosticsFilesDialog from "./views/diagnostics_files_dialog/DiagnosticsFilesDialog";
 
 function init(context: IExtensionContext): boolean {
   context.registerAction(

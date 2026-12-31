@@ -30,7 +30,7 @@ type Setup = NonNullable<types.IGame["setup"]>;
 export default class StardewValleyGame implements types.IGame {
   public context: types.IExtensionContext;
   public id: VortexGameId = GAME_ID;
-  public name: string = "Stardew Valley";
+  public name: string;
   public logo: string = "assets/gameart.jpg";
   public requiredFiles: string[];
   public environment: { [key: string]: string } = {
@@ -64,8 +64,9 @@ export default class StardewValleyGame implements types.IGame {
    * Construct an instance.
    * @param context The Vortex extension context.
    */
-  constructor(context: types.IExtensionContext) {
+  constructor(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
     this.context = context;
+    this.name = declaration.games[GAME_ID]!.name;
     this.requiredFiles = process.platform == "win32" ? ["Stardew Valley.exe"] : ["StardewValley"];
 
     this.defaultPaths = [

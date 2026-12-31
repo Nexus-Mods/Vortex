@@ -24,10 +24,10 @@ function prepareForModding(discovery) {
   return fs.ensureDirWritableAsync(path.join(discovery.path, "mods"), () => Promise.resolve());
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Grim Dawn",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [],

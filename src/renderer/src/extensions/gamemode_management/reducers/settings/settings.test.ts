@@ -1,7 +1,9 @@
+import { VortexGameId } from "@vortex/shared";
 import { describe, it, expect } from "vitest";
 
 import { makeDiscoveredTool } from "../../../../test-utils/builders";
 import type { ISettingsGameMode } from "../../../../types/IState";
+import { hideBuiltInTool, setToolVisible } from "../../actions/settings";
 import type { IDiscoveryResult } from "../../types/IDiscoveryResult";
 import { settingsReducer } from "./settings";
 
@@ -81,6 +83,58 @@ describe("setToolVisible", () => {
     });
     expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(true);
     expect(result.discovered.gameId2.tools.toolId1.hidden).toBe(false);
+  });
+
+  it("brings a hidden built-in tool back with its settings", () => {
+    const input = makeSettings({
+      gameId1: makeGame({
+        tools: {
+          toolId1: makeDiscoveredTool({ hidden: true, path: "C:/tools/skse64_loader.exe" }),
+        },
+      }),
+    });
+    const result = settingsReducer.reducers.SET_TOOL_VISIBLE(
+      input,
+      setToolVisible(VortexGameId("gameId1"), "toolId1", true).payload,
+    );
+    expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(false);
+    expect(result.discovered.gameId1.tools.toolId1.path).toBe("C:/tools/skse64_loader.exe");
+  });
+});
+
+describe("hideBuiltInTool", () => {
+  it("hides a built-in tool the user edited instead of deleting its settings", () => {
+    const input = makeSettings({
+      gameId1: makeGame({
+        tools: {
+          toolId1: makeDiscoveredTool({ custom: true, path: "C:/tools/skse64_loader.exe" }),
+        },
+      }),
+    });
+    const result = settingsReducer.reducers.HIDE_BUILT_IN_TOOL(
+      input,
+      hideBuiltInTool(VortexGameId("gameId1"), "toolId1").payload,
+    );
+    expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(true);
+    expect(result.discovered.gameId1.tools.toolId1.path).toBe("C:/tools/skse64_loader.exe");
+  });
+
+  it("hides a built-in tool that has no settings yet", () => {
+    const input = makeSettings({ gameId1: makeGame({}) });
+    const result = settingsReducer.reducers.HIDE_BUILT_IN_TOOL(
+      input,
+      hideBuiltInTool(VortexGameId("gameId1"), "toolId1").payload,
+    );
+    expect(result.discovered.gameId1.tools.toolId1.hidden).toBe(true);
+  });
+
+  it("does nothing if the game isn't discovered", () => {
+    const input = makeSettings({ gameId1: makeGame({}) });
+    const result = settingsReducer.reducers.HIDE_BUILT_IN_TOOL(
+      input,
+      hideBuiltInTool(VortexGameId("gameId2"), "toolId1").payload,
+    );
+    expect(result).toBe(input);
   });
 });
 
@@ -290,5 +344,65 @@ describe("addDiscoveredTool", () => {
     });
     expect(result.discovered.gameId1.tools.toolId1.path).toBe("tool2 path");
     expect(result.discovered.gameId2.tools.toolId1.path).toBe("tool1 path");
+  });
+
+  it("marks a tool discovery or an extension added as built-in, and keeps that when the user edits it", () => {
+    const added = settingsReducer.reducers.ADD_DISCOVERED_TOOL(
+      makeSettings({ gameId1: makeGame() }),
+      {
+        gameId: "gameId1",
+        toolId: "toolId1",
+        result: makeDiscoveredTool({ custom: false }),
+        manual: true,
+      },
+    );
+    const edited = settingsReducer.reducers.ADD_DISCOVERED_TOOL(added, {
+      gameId: "gameId1",
+      toolId: "toolId1",
+      result: makeDiscoveredTool({ custom: true, path: "edited path" }),
+      manual: true,
+    });
+    expect(edited.discovered.gameId1.tools.toolId1.builtIn).toBe(true);
+    expect(edited.discovered.gameId1.tools.toolId1.custom).toBe(true);
+  });
+
+  it("doesn't mark a tool the user added as built-in", () => {
+    const result = settingsReducer.reducers.ADD_DISCOVERED_TOOL(
+      makeSettings({ gameId1: makeGame() }),
+      {
+        gameId: "gameId1",
+        toolId: "toolId1",
+        result: makeDiscoveredTool({ custom: true }),
+        manual: true,
+      },
+    );
+    expect(result.discovered.gameId1.tools.toolId1.builtIn).toBeUndefined();
+  });
+
+  it("leaves the state alone when discovery finds an unchanged built-in tool again", () => {
+    const tool = makeDiscoveredTool({ custom: false });
+    const input = makeSettings({
+      gameId1: makeGame({ tools: { toolId1: { ...tool, builtIn: true } } }),
+    });
+    const result = settingsReducer.reducers.ADD_DISCOVERED_TOOL(input, {
+      gameId: "gameId1",
+      toolId: "toolId1",
+      result: tool,
+      manual: false,
+    });
+    expect(result).toBe(input);
+  });
+
+  it("treats an extension tool saved before the built-in flag existed as built-in when edited", () => {
+    const input = makeSettings({
+      gameId1: makeGame({ tools: { toolId1: makeDiscoveredTool({ custom: false }) } }),
+    });
+    const edited = settingsReducer.reducers.ADD_DISCOVERED_TOOL(input, {
+      gameId: "gameId1",
+      toolId: "toolId1",
+      result: makeDiscoveredTool({ custom: true, path: "edited path" }),
+      manual: true,
+    });
+    expect(edited.discovered.gameId1.tools.toolId1.builtIn).toBe(true);
   });
 });

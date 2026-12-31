@@ -603,6 +603,8 @@ function manageGameDiscovered(api: IExtensionApi, gameId: VortexGameId) {
         }),
       );
       api.store.dispatch(setNextProfile(profileId));
+      // Opens on Browse once the switch lands; not remembered, so other games keep their page.
+      api.events.emit("open-game", gameId, { page: "Browse" });
       emitGameManaged(api, gameId);
       queueGameFolderCheck(api, VortexGameId(gameId));
     })
@@ -1188,7 +1190,11 @@ function init(context: IExtensionContext): boolean {
     addDescriptionFeature();
 
     context.api.events.on("activate-game", (gameId: string) => {
-      activateGame(store, gameId);
+      activateGame(store, gameId).catch((err) => {
+        if (!(err instanceof UserCanceled)) {
+          context.api.showErrorNotification("Failed to activate game", err);
+        }
+      });
     });
 
     // promise used to ensure a new profile switch can't be started before the last one

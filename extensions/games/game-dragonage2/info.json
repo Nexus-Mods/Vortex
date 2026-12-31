@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Dragon Age 2",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.3",
+  "description": "Support for Dragon Age 2",
+  "contributes": {
+    "games": {
+      "dragonage2": {
+        "name": "Dragon Age 2",
+        "nexusGameId": 141,
+        "gameUid": "4e2422bb-3665-5121-ae03-61232850b7c1"
+      }
+    }
+  }
+}

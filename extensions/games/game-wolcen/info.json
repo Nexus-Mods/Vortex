@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Wolcen: Lords of Mayhem",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Wolcen: Lords of Mayhem",
+  "contributes": {
+    "games": {
+      "wolcenlordsofmayhem": {
+        "name": "Wolcen: Lords Of Mayhem",
+        "nexusGameId": 3169,
+        "gameUid": "89b107da-7658-51a5-a0af-8503b30e5336"
+      }
+    }
+  }
+}

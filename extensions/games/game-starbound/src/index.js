@@ -46,10 +46,10 @@ function requiresLauncher(gamePath) {
     .catch((err) => Promise.resolve(undefined));
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "starbound",
-    name: "Starbound",
+    name: declaration.games.starbound.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "mods",

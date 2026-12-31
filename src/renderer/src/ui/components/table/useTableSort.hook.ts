@@ -15,7 +15,8 @@ const nextSort = (previous: ITableSort | undefined, columnId: string): ITableSor
  * The table's sort: which column and which way, a toggle for a column's header, and the
  * rows put in that order. Choosing the sorted column again reverses it; another starts A
  * to Z. Rows keep the order they're given in while no sortable column is chosen. Given a
- * `controlled` sort, it sorts by that and hands each toggle to its `onSortChange`.
+ * `controlled` sort, it sorts by that and hands each toggle to its `onSortChange`. Blank rows
+ * go last either way.
  */
 export const useTableSort = <T, G extends ITableGroup<T>>(
   columns: Array<ITableColumn<T, G>>,
@@ -35,18 +36,25 @@ export const useTableSort = <T, G extends ITableGroup<T>>(
     setOwnSort((previous) => nextSort(previous, columnId));
   };
 
-  const compare = columns.find((column) => column.id === sort?.columnId)?.sort;
+  const column = columns.find(({ id }) => id === sort?.columnId);
+  const compare = column?.sort;
+  const isBlank = column?.isBlank;
   const reverse = sort?.direction === "descending";
 
   const sortRows = useCallback(
     (rows: T[]) => {
-      if (compare === undefined) {
+      if (!compare) {
         return rows;
       }
 
-      return [...rows].sort((a, b) => (reverse ? compare(b, a) : compare(a, b)));
+      const ordered = (a: T, b: T) => (reverse ? compare(b, a) : compare(a, b));
+      if (!isBlank) {
+        return [...rows].sort(ordered);
+      }
+
+      return [...rows].sort((a, b) => Number(isBlank(a)) - Number(isBlank(b)) || ordered(a, b));
     },
-    [compare, reverse],
+    [compare, isBlank, reverse],
   );
 
   return { sort, sortRows, toggleSort };

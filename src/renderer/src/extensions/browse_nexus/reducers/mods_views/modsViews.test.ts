@@ -1,11 +1,14 @@
+import { NexusGameDomain } from "@vortex/shared";
 import { describe, expect, it } from "vitest";
 
 import {
   addBrowseModsView,
+  clearBrowseModsViewChanges,
   removeBrowseModsView,
   renameBrowseModsView,
   selectBrowseModsView,
   setBrowseModsViewSearch,
+  updateBrowseModsView,
 } from "../../actions/modsViews";
 import { browseModsViewsReducer, type IBrowseModsView } from "./modsViews";
 
@@ -20,9 +23,15 @@ const mine: IBrowseModsView = {
 
 const withMine = { selected: "custom-1", custom: [mine] };
 
+const skyrim = NexusGameDomain("skyrimspecialedition");
+const stardew = NexusGameDomain("stardewvalley");
+
 describe("browseModsViewsReducer", () => {
   it("opens a view by id", () => {
-    const state = reduce[selectBrowseModsView.getType()]({ custom: [] }, "popular");
+    const state = reduce[selectBrowseModsView.getType()](
+      { custom: [] },
+      { viewId: "popular", gameDomain: undefined },
+    );
 
     expect(state.selected).toBe("popular");
   });
@@ -42,7 +51,7 @@ describe("browseModsViewsReducer", () => {
     expect(state.custom).toEqual([{ ...mine, name: "Theirs" }]);
   });
 
-  it("saves a change of sort or filters into the view, keeping the rest", () => {
+  it("keeps a change of sort or filters apart from what the view saved", () => {
     const sorted = reduce[setBrowseModsViewSearch.getType()](withMine, {
       viewId: "custom-1",
       change: { sort: { direction: "asc" } },
@@ -54,8 +63,105 @@ describe("browseModsViewsReducer", () => {
 
     expect(filtered.custom[0]).toEqual({
       ...mine,
-      sort: { field: "downloads", direction: "asc" },
-      filters: { timeRange: "all" },
+      unsaved: { sort: { field: "downloads", direction: "asc" }, filters: { timeRange: "all" } },
+    });
+  });
+
+  it("leaves nothing unsaved once the changes are put back as the view saved them", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: { sort: { direction: "asc" }, filters: { timeRange: "all", adult: "exclude" } },
+    });
+    const sortBack = reduce[setBrowseModsViewSearch.getType()](changed, {
+      viewId: "custom-1",
+      change: { sort: mine.sort },
+    });
+    expect(sortBack.custom[0].unsaved).toEqual({ filters: { timeRange: "all", adult: "exclude" } });
+
+    const back = reduce[setBrowseModsViewSearch.getType()](sortBack, {
+      viewId: "custom-1",
+      change: { filters: { timeRange: "28", adult: "include" } },
+    });
+
+    expect(back.custom[0]).toEqual(mine);
+  });
+
+  it("saves the unsaved changes into the view on update", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: { sort: { direction: "asc" }, filters: { timeRange: "all" } },
+    });
+    const updated = reduce[updateBrowseModsView.getType()](changed, {
+      viewId: "custom-1",
+      gameDomain: skyrim,
+    });
+
+    expect(updated.custom[0]).toEqual({
+      ...mine,
+      sort: { ...mine.sort, direction: "asc" },
+      filters: { ...mine.filters, timeRange: "all" },
+    });
+  });
+
+  it("drops the unsaved changes when cleared", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: { sort: { direction: "asc" } },
+    });
+
+    expect(
+      reduce[clearBrowseModsViewChanges.getType()](changed, {
+        viewId: "custom-1",
+        gameDomain: skyrim,
+      }).custom[0],
+    ).toEqual(mine);
+  });
+
+  it("leaves nothing unsaved once a game's categories are ticked back as the view saved them", () => {
+    const saved = { ...mine, filters: { categories: { [skyrim]: ["Armour"] } } };
+    const changed = reduce[setBrowseModsViewSearch.getType()](
+      { selected: "custom-1", custom: [saved] },
+      { viewId: "custom-1", change: { filters: { categories: { [skyrim]: ["Weapons"] } } } },
+    );
+    const back = reduce[setBrowseModsViewSearch.getType()](changed, {
+      viewId: "custom-1",
+      change: { filters: { categories: { [skyrim]: ["Armour"] } } },
+    });
+
+    expect(back.custom[0]).toEqual(saved);
+  });
+
+  describe("with categories changed in more than one game", () => {
+    const changed = reduce[setBrowseModsViewSearch.getType()](withMine, {
+      viewId: "custom-1",
+      change: {
+        filters: { timeRange: "all", categories: { [skyrim]: ["Armour"], [stardew]: ["Crops"] } },
+      },
+    });
+
+    it("saves only the active game's categories on update, keeping the other's unsaved", () => {
+      const updated = reduce[updateBrowseModsView.getType()](changed, {
+        viewId: "custom-1",
+        gameDomain: skyrim,
+      });
+
+      expect(updated.custom[0]).toEqual({
+        ...mine,
+        filters: { timeRange: "all", categories: { [skyrim]: ["Armour"] } },
+        unsaved: { filters: { categories: { [stardew]: ["Crops"] } } },
+      });
+    });
+
+    it("clears only the active game's categories, keeping the other's unsaved", () => {
+      const cleared = reduce[clearBrowseModsViewChanges.getType()](changed, {
+        viewId: "custom-1",
+        gameDomain: skyrim,
+      });
+
+      expect(cleared.custom[0]).toEqual({
+        ...mine,
+        unsaved: { filters: { categories: { [stardew]: ["Crops"] } } },
+      });
     });
   });
 
@@ -93,7 +199,10 @@ describe("browseModsViewsReducer", () => {
   });
 
   it("leaves the state as it is when the open view is picked again", () => {
-    const state = reduce[selectBrowseModsView.getType()](withMine, "custom-1");
+    const state = reduce[selectBrowseModsView.getType()](withMine, {
+      viewId: "custom-1",
+      gameDomain: undefined,
+    });
 
     expect(state).toBe(withMine);
   });

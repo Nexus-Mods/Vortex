@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
 
 import { setDialogVisible } from "@/actions/session";
-import { categoryChoices } from "@/extensions/category_management/util/category_choices/categoryChoices";
+import { allCategories } from "@/extensions/category_management/selectors";
+import {
+  categoryChoicesBelowSoleTopLevel,
+  hidesSoleTopLevel,
+} from "@/extensions/category_management/util/category_choices/categoryChoices";
 import { activeGameId } from "@/util/selectors";
 
 import { setModAttribute } from "../../actions/mods";
@@ -14,8 +18,10 @@ import {
   modAttributeActions,
   type ModEditableAttribute,
 } from "../../util/mod_attribute_actions/modAttributeActions";
+import { modCategory } from "../../util/mod_category/modCategory";
 import { modsSharedValue } from "../../util/mods_shared_value/modsSharedValue";
 import type { ModProperty } from "../use_mod_properties/useModProperties.hook";
+import { useModsTableAnalytics } from "../use_mods_table_analytics/useModsTableAnalytics.hook";
 
 /** What the Properties panel lets the user change about the selected mods, by where it shows. */
 export interface IModPropertyEdits {
@@ -24,14 +30,6 @@ export interface IModPropertyEdits {
   /** On Advanced: the source, and a website mod's address. */
   source: ModProperty[];
 }
-
-/** A mod's first category, as a string: kept as a number, or as ids in a string. */
-const categoryOf = (mod: IModWithState) => {
-  const category: unknown = mod.attributes?.category;
-  return typeof category === "string" || typeof category === "number"
-    ? String(category).split(",")[0]
-    : "";
-};
 
 /** A text attribute as a field shows it: "" where it's not text, or not kept. */
 const textOrEmpty = (value: unknown) => attributeText(value) ?? "";
@@ -47,7 +45,10 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
   const { t } = useTranslation("mod_management");
   const dispatch = useDispatch();
   const gameId = useSelector(activeGameId);
-  const categories = useSelector(categoryChoices);
+  const categories = useSelector(allCategories);
+  const choices = useSelector(categoryChoicesBelowSoleTopLevel);
+  const hideTopLevel = useSelector(hidesSoleTopLevel);
+  const analytics = useModsTableAnalytics();
 
   const save = useCallback(
     (attribute: ModEditableAttribute, value: string) =>
@@ -63,6 +64,7 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
 
     const [mod] = mods;
     const sources = availableModSources().map(({ id, name }) => ({ value: id, label: name }));
+    const category = modsSharedValue(mods, modCategory);
     const source = modsSharedValue(mods, (each) => textOrEmpty(each.attributes?.source));
     const allInstalled = mods.every(({ state }) => state === "installed");
     const isWebsite = count === 1 && allInstalled && mod.attributes?.source === "website";
@@ -70,15 +72,20 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
     return {
       organise: [
         {
-          kind: "select",
+          kind: "category",
           id: "category",
           label: t("modsTable::properties::category"),
           hint: t("modsTable::properties::categoryHint", { count }),
-          ...modsSharedValue(mods, categoryOf),
-          choices: categories,
-          onChange: (value) => save("category", value),
+          ...category,
+          valueLabel: choices.find(({ value }) => value === category.value)?.label,
+          categories,
+          hideTopLevel,
+          onChange: (value) => {
+            save("category", value);
+            analytics.onCategoryAssigned("properties", count);
+          },
           action: {
-            icon: "sell",
+            icon: "label",
             label: t("modsTable::properties::manageCategories"),
             onClick: () => dispatch(setDialogVisible("categories")),
           },
@@ -124,5 +131,5 @@ export const useModPropertyEdits = (mods: IModWithState[]): IModPropertyEdits =>
           : []),
       ],
     };
-  }, [categories, dispatch, gameId, mods, save, t]);
+  }, [analytics, categories, choices, dispatch, gameId, hideTopLevel, mods, save, t]);
 };

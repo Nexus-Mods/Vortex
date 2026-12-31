@@ -7,6 +7,7 @@ import React, {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -20,7 +21,7 @@ import type { IState } from "@/types/IState";
 import type { ICustomProps, ITableAttribute } from "@/types/ITableAttribute";
 import { Icon } from "@/ui/components/icon/Icon";
 import { LegacyTitled } from "@/ui/components/tooltip/legacy_title_tooltips/LegacyTitleTooltips";
-import { getCurrentLanguage, preT, type TFunction } from "@/util/i18n";
+import { preT, type TFunction } from "@/util/i18n";
 import { activeGameId } from "@/util/selectors";
 
 import { ValueText } from "../../components/value_text/ValueText";
@@ -30,30 +31,18 @@ import {
   releaseExternalData,
 } from "../../util/external_data_listeners/externalDataListeners";
 import type { IModRow } from "../../util/mods_table_views/modsTableViews";
+import { groupFields, sortFields } from "../../util/registered_column_order/registeredColumnOrder";
 import {
   logAttributeFailure,
   type ModsById,
   RegisteredValues,
+  valueText,
 } from "../../util/registered_values/registeredValues";
 import { isShownAsRegistered } from "../../util/shown_as_registered/shownAsRegistered";
 import {
   DEFAULT_POSITION,
   type IModsTableColumn,
 } from "../use_mods_table_columns/useModsTableColumns.hook";
-
-/** A `calc` value as text, a date in the user's language; none for one that has no text to show. */
-export const valueText = (value: unknown): string | undefined => {
-  if (typeof value === "string" || typeof value === "number") {
-    return String(value);
-  }
-  if (value instanceof Date) {
-    return value.toLocaleString(getCurrentLanguage());
-  }
-  if (Array.isArray(value)) {
-    return value.map(valueText).filter(Boolean).join(", ");
-  }
-  return undefined;
-};
 
 /** A `calc` value as the legacy table's cell shows one, with true as a tick. */
 export const valueCell = (value: unknown, header: string): ReactNode => {
@@ -136,6 +125,52 @@ export const useRegisteredValues = (
   return mods.map((mod) => values.get(attribute, mod, all).value);
 };
 
+const NOT_LISTENING = () => () => undefined;
+
+/** How long changes to sorted or grouped-by values gather before the table orders them again. */
+const REORDER_DELAY_MS = 250;
+
+/**
+ * Counts the changes to these attributes' values, for a sort or grouping by them to follow,
+ * told of at most once each {@link REORDER_DELAY_MS}, as an asynchronous value comes per mod.
+ */
+export const useRegisteredValuesRevision = (
+  values: RegisteredValues,
+  attributeIds: readonly string[],
+) => {
+  const key = attributeIds.join("\n");
+  // The revision last handed on, so a render for another reason doesn't take a newer one early.
+  const delivered = useRef(0);
+  const subscribe = useMemo(() => {
+    if (!key) {
+      return NOT_LISTENING;
+    }
+    const ids = key.split("\n");
+    delivered.current = values.revisionOf(ids);
+    return (onChange: () => void) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const schedule = () => {
+        timer ??= setTimeout(() => {
+          timer = undefined;
+          delivered.current = values.revisionOf(ids);
+          onChange();
+        }, REORDER_DELAY_MS);
+      };
+      const unsubscribe = values.subscribe(schedule);
+      // Values may have changed between the render and the subscription, unheard.
+      if (values.revisionOf(ids) !== delivered.current) {
+        schedule();
+      }
+      return () => {
+        clearTimeout(timer);
+        unsubscribe();
+      };
+    };
+  }, [key, values]);
+  const getRevision = useCallback(() => (key ? delivered.current : 0), [key]);
+  return useSyncExternalStore(subscribe, getRevision);
+};
+
 /** A cell's `calc` value, as {@link useRegisteredValue} works it out. */
 const RegisteredValue = ({ attribute, mod, header, values }: IRegisteredValueProps) =>
   valueCell(useRegisteredValue(attribute, mod, values), header);
@@ -175,11 +210,20 @@ const CustomCell = memo(({ attribute, mod, t, detail = false }: ICustomCellProps
   } catch (err) {
     logAttributeFailure("failed to render attribute", attribute, first, err);
   }
+  if (control === null) {
+    return null;
+  }
   // Legacy controls name themselves with a title, shown in the tooltip around the table.
-  return control === null ? null : (
+  const titled = (
     <LegacyTitled>
       <ExtensionGate id={`extension-${first.id}-${attribute.id}`}>{control}</ExtensionGate>
     </LegacyTitled>
+  );
+  // In a table cell, clipped at its edge, as an extension's own content doesn't truncate.
+  return detail ? (
+    titled
+  ) : (
+    <div className="flex min-w-0 items-center overflow-hidden">{titled}</div>
   );
 });
 
@@ -372,6 +416,11 @@ export const useRegisteredModsColumns = (
 
   useEffect(() => values.prune(mods), [mods, values]);
 
+  // The mods as they are when the table sorts or groups, which the columns don't change with.
+  const modsNow = useRef(mods);
+  modsNow.current = mods;
+  const currentMods = useCallback(() => modsNow.current, []);
+
   const columns = useMemo(
     () =>
       offered.map((attribute): IModsTableColumn => {
@@ -383,6 +432,8 @@ export const useRegisteredModsColumns = (
           isToggleable: canUserToggle(attribute),
           // Always one, so a column the user can't toggle takes its place too, not the front.
           position: attribute.position ?? DEFAULT_POSITION,
+          ...sortFields({ attribute, values, mods: currentMods }),
+          ...groupFields({ attribute, values, mods: currentMods, t }),
           // The value as text, as the legacy table's filter matches it; drawn or not.
           searchText:
             attribute.calc === undefined
@@ -396,7 +447,7 @@ export const useRegisteredModsColumns = (
             ),
         };
       }),
-    [offered, t, values],
+    [currentMods, offered, t, values],
   );
 
   const { defaultShown, toggleableIds } = useMemo(() => {

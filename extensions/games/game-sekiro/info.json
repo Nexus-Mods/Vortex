@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Sekiro",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for Sekiro",
+  "contributes": {
+    "games": {
+      "sekiro": {
+        "name": "Sekiro",
+        "nexusGameId": 2763,
+        "gameUid": "445fef25-6a80-5c86-a0c1-5d23f0d9d14c"
+      }
+    }
+  }
+}

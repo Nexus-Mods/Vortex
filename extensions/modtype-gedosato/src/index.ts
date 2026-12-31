@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { actions, fs, log, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import {} from "redux-thunk";
 import * as winapi from "winapi-bindings";
 
@@ -9,7 +9,7 @@ import { gameSupported, getPath } from "./gameSupport";
 
 let gedosatoPath: string;
 
-function getLocation(): Promise<string> {
+function getLocation(): Bluebird<string> {
   try {
     const instPath = winapi.RegGetValue(
       "HKEY_LOCAL_MACHINE",
@@ -21,7 +21,7 @@ function getLocation(): Promise<string> {
     }
     return fs.statAsync(instPath.value as string).then(() => instPath.value as string);
   } catch (err) {
-    return Promise.reject(err);
+    return Bluebird.reject(err);
   }
 }
 
@@ -33,15 +33,15 @@ function allTextures(files: string[]): boolean {
   return files.find((file) => !isTexture(file)) === undefined;
 }
 
-let askGeDoSaTo: () => Promise<boolean>;
+let askGeDoSaTo: () => Bluebird<boolean>;
 
-function testSupported(files: string[], gameId: string): Promise<types.ISupportedResult> {
+function testSupported(files: string[], gameId: string): Bluebird<types.ISupportedResult> {
   const isGeDoSaTo = gameSupported(gameId) && allTextures(files);
   const prom =
-    !isGeDoSaTo || gedosatoPath !== undefined ? Promise.resolve(isGeDoSaTo) : askGeDoSaTo();
+    !isGeDoSaTo || gedosatoPath !== undefined ? Bluebird.resolve(isGeDoSaTo) : askGeDoSaTo();
 
   return prom.then((choice) =>
-    Promise.resolve({
+    Bluebird.resolve({
       supported: isGeDoSaTo && choice,
       requiredFiles: [],
     }),
@@ -61,7 +61,7 @@ function install(
   destinationPath: string,
   gameId: string,
   progressDelegate: types.ProgressDelegate,
-): Promise<types.IInstallResult> {
+): Bluebird<types.IInstallResult> {
   const basePath = path.dirname(files.find(isTexture));
   const instructions: types.IInstruction[] = files
     .filter(
@@ -71,7 +71,7 @@ function install(
     )
     .map((filePath) => makeCopy(basePath, filePath));
 
-  return Promise.resolve({ instructions });
+  return Bluebird.resolve({ instructions });
 }
 
 function isSupported(gameId: string): boolean {
@@ -88,7 +88,7 @@ function init(context: types.IExtensionContext) {
   };
 
   const testGeDoSaTo = (instructions: types.IInstruction[]) =>
-    Promise.resolve(
+    Bluebird.resolve(
       allTextures(
         instructions
           .filter((instruction) => instruction.type === "copy")
@@ -99,7 +99,7 @@ function init(context: types.IExtensionContext) {
   context.registerModType("gedosato", 50, isSupported, getOutputPath, testGeDoSaTo as any);
   context.registerInstaller("gedosato", 50, testSupported as any, install as any);
 
-  askGeDoSaTo = (): Promise<boolean> => {
+  askGeDoSaTo = (): Bluebird<boolean> => {
     return context.api.store
       .dispatch(
         actions.showDialog(
@@ -118,8 +118,8 @@ function init(context: types.IExtensionContext) {
       )
       .then((result) =>
         result.action === "Ignore"
-          ? Promise.resolve(true)
-          : Promise.reject(new util.UserCanceled()),
+          ? Bluebird.resolve(true)
+          : Bluebird.reject(new util.UserCanceled()),
       );
   };
 

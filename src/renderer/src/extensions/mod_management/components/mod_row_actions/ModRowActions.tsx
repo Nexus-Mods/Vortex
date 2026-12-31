@@ -46,9 +46,9 @@ type RowGone = "gone";
  * What a row's mod is under way with, if anything, as a plain value, so a row re-renders
  * only when its own answer changes, not on every write to the store.
  *
- * The list catches up with the store after a debounce, so a row can outlive what it shows:
- * an archive a mod in the store now comes from has just been installed, and an archive gone
- * from the downloads has just been removed. Each stays loading until the list catches up.
+ * The list is built from the store as the table renders, so a row can briefly outlive what it
+ * shows: an archive a mod in the store now comes from has just been installed, and an archive
+ * gone from the downloads has just been removed. Each stays loading until the list catches up.
  * A mod gone from the store could have been uninstalled or removed, which the store no longer
  * says, so the row keeps what it last showed, uninstalling if it showed nothing.
  */
@@ -168,20 +168,30 @@ export const ModRowActions = memo(
 
     const installDescription = t("modsTable::rowActions::installDescription");
 
+    // Keyed apart, so the switch gets its own tooltip rather than one a press on Install closed.
     const toggle =
       onInstall === undefined && busy === undefined ? (
-        <Switch
-          {...{ [ROW_CONTROL]: true }}
-          aria-label={label}
-          checked={enabled}
-          isLoading={isLoading}
-          onChange={(checked) => onSetEnabled([modId], checked)}
-        />
+        <Tooltip
+          closeOnPress={false}
+          key="switch"
+          content={t(
+            enabled ? "modsTable::rowActions::disableMod" : "modsTable::rowActions::enableMod",
+          )}
+        >
+          <Switch
+            {...{ [ROW_CONTROL]: true }}
+            aria-label={label}
+            checked={enabled}
+            isLoading={isLoading}
+            onChange={(checked) => onSetEnabled([modId], checked)}
+          />
+        </Tooltip>
       ) : (
         // On a wrapper, as a loading button is disabled and takes no hover. As wide as the switch
         // it stands in for, with the button in its middle, so its icon lines up with the
         // switches' centres, borderless spinner too.
         <Tooltip
+          key="install"
           {...(busy === undefined
             ? {
                 customContent: (

@@ -1,6 +1,6 @@
 const path = require("path");
 const semver = require("semver");
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const { util } = require("@nexusmods/vortex-api");
 
 const { BAS_EXEC, GAME_ID, MOD_MANIFEST } = require("./common");
@@ -18,7 +18,7 @@ function testModInstaller(files, gameId, fileName) {
   const supported =
     gameId === GAME_ID &&
     files.find((file) => path.basename(file).toLowerCase() === fileName) !== undefined;
-  return Promise.resolve({
+  return Bluebird.resolve({
     supported,
     requiredFiles: files.filter((f) => path.basename(f).toLowerCase() === MOD_MANIFEST),
   });
@@ -102,18 +102,18 @@ async function installOfficialMod(files, destinationPath, gameId, progressDelega
         };
 
         instructions.push(modTypeInstr);
-        return Promise.resolve(instructions);
+        return Bluebird.resolve(instructions);
       },
     );
 
-  return Promise.map(manifestFiles, (manFile) => createInstructions(manFile)).then(
+  return Bluebird.map(manifestFiles, (manFile) => createInstructions(manFile)).then(
     (manifestMods) => {
       const instructions = manifestMods.reduce((prev, instructions) => {
         prev = prev.concat(instructions);
         return prev;
       }, []);
 
-      return Promise.resolve({ instructions });
+      return Bluebird.resolve({ instructions });
     },
   );
 }
@@ -144,7 +144,7 @@ async function installMulleMod(files, destinationPath, gameId, progressDelegate,
       },
     ],
   });
-  return Promise.reject(new util.ProcessCanceled());
+  return Bluebird.reject(new util.ProcessCanceled());
 }
 
 module.exports = {

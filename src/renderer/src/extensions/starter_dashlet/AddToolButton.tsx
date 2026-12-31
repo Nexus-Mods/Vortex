@@ -1,3 +1,4 @@
+import { VortexGameId } from "@vortex/shared";
 import React from "react";
 import { MenuItem } from "react-bootstrap";
 import * as ReactDOM from "react-dom";
@@ -23,7 +24,7 @@ interface IBaseProps {
 
 interface IConnectedProps {
   toolsOrder: string[];
-  gameMode: string;
+  gameMode: VortexGameId;
   discoveredTools: { [id: string]: IDiscoveredTool };
   primaryTool: string;
 }
@@ -137,7 +138,7 @@ function mapStateToProps(state: IState): IConnectedProps {
   }
 
   return {
-    gameMode: game.id,
+    gameMode: VortexGameId(game.id),
     toolsOrder: getSafe(state, ["settings", "interface", "tools", "order", game.id], []),
     discoveredTools: getSafe(
       state,

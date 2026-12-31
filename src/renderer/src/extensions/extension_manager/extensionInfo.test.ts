@@ -60,6 +60,30 @@ describe("parseExtensionInfo", () => {
       );
     });
 
+    it.each([
+      ["no name", { nexusGameId: 1 }],
+      ["an empty name", { nexusGameId: 1, name: "" }],
+    ])("falls back to legacy mode, naming the game, for a game with %s", (_label, game) => {
+      const info = parseExtensionInfo({
+        ...base,
+        id: "testgame-support",
+        contributes: {
+          games: { goodgame: { nexusGameId: 2, name: "Good Game" }, testgame: game },
+        },
+      });
+
+      expect(info.contributes).toBeUndefined();
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith(
+        "warn",
+        expect.any(String),
+        expect.objectContaining({
+          extension: "testgame-support",
+          issues: expect.stringContaining("testgame"),
+        }),
+      );
+    });
+
     it("treats a non-object contributes as invalid instead of rejecting", () => {
       const info = parseExtensionInfo({ ...base, contributes: null });
       expect(info.contributes).toBeUndefined();

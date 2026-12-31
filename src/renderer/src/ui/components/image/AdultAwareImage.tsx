@@ -15,6 +15,8 @@ export interface IAdultAwareImageProps extends IImageProps {
    * unblurred one is never fetched and isn't blurred twice. Without one, `src` is blurred here.
    */
   blurredSrc?: string | null;
+  /** How the server's blurred picture sits in the frame. Default `cover`, as a blur fills it. */
+  blurredFit?: IImageProps["fit"];
 }
 
 /**
@@ -28,14 +30,19 @@ export interface IAdultAwareImageProps extends IImageProps {
  * `useIsAdultBlurred`, so anything drawing Nexus imagery another way follows it too.
  *
  * Where the API sends a version it blurred itself, as v3 does, `blurredSrc` is shown instead,
- * filling the frame as a blurred picture does; where it doesn't, as the older APIs and the images
- * in descriptions don't, `src` is blurred here.
+ * filling the frame as a blurred picture does unless `blurredFit` says otherwise; where it doesn't,
+ * as the older APIs and the images in descriptions don't, `src` is blurred here.
  */
-export const AdultAwareImage = ({ isAdult, blurredSrc, ...props }: IAdultAwareImageProps) => {
+export const AdultAwareImage = ({
+  isAdult,
+  blurredSrc,
+  blurredFit = "cover",
+  ...props
+}: IAdultAwareImageProps) => {
   const isBlurred = useIsAdultBlurred(isAdult);
 
   if (isBlurred && blurredSrc) {
-    return <Image {...props} fit="cover" src={blurredSrc} />;
+    return <Image {...props} fit={blurredFit} src={blurredSrc} />;
   }
 
   return <Image {...props} isBlurred={isBlurred} />;

@@ -10,7 +10,7 @@ import {
   util,
 } from "@nexusmods/vortex-api";
 import * as va from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import * as React from "react";
 import { Button, OverlayTrigger, Popover } from "react-bootstrap";
 import * as ReactDOM from "react-dom";
@@ -32,8 +32,8 @@ import { cacheEntry, getLastDevComment, isFeedbackRequiredLabel, requestFromApi 
 
 const { EmptyPlaceholder } = va as any;
 
-function queryIssues(api: types.IExtensionApi): Promise<IIssue[]> {
-  return new Promise((resolve, reject) => {
+function queryIssues(api: types.IExtensionApi): Bluebird<IIssue[]> {
+  return new Bluebird((resolve, reject) => {
     api.events.emit("request-own-issues", (err: Error, issues: IIssue[]) => {
       if (err !== null) {
         return reject(err);
@@ -302,7 +302,7 @@ class IssueList extends ComponentEx<IProps, IIssueListState> {
     return `https://api.github.com/repos/${IssueList.GITHUB_PROJ}/issues/${issueId}`;
   }
 
-  private requestIssue(issueId: string): Promise<IGithubIssue> {
+  private requestIssue(issueId: string): Bluebird<IGithubIssue> {
     return requestFromApi(this.issueURL(issueId)).then((issue: IGithubIssue) =>
       // if the issue is labeled a duplicate, show the referenced issue
       // instead
@@ -312,7 +312,7 @@ class IssueList extends ComponentEx<IProps, IIssueListState> {
     );
   }
 
-  private followDuplicate(issue: IGithubIssue): Promise<IGithubIssue> {
+  private followDuplicate(issue: IGithubIssue): Bluebird<IGithubIssue> {
     return requestFromApi(issue.comments_url).then((comments: IGithubComment[]) => {
       const redir = comments
         .reverse()
@@ -366,7 +366,7 @@ class IssueList extends ComponentEx<IProps, IIssueListState> {
         onUpdateIssueList(filteredRes.map((issue) => issue.issue_number.toString()));
         const now = Date.now();
         let outstanding: IOutstandingIssue[] = force ? [] : (this.props.outstandingIssues ?? []);
-        return Promise.mapSeries(filteredRes, (issue) => {
+        return Bluebird.mapSeries(filteredRes, (issue) => {
           const issueId = issue.issue_number.toString();
           const isIssueClosed = !force
             ? !!issues?.[issueId]?.state
@@ -375,7 +375,7 @@ class IssueList extends ComponentEx<IProps, IIssueListState> {
             : false;
 
           if (isIssueClosed) {
-            return Promise.resolve();
+            return Bluebird.resolve();
           }
 
           if (
@@ -390,7 +390,7 @@ class IssueList extends ComponentEx<IProps, IIssueListState> {
               const isClosed = issueDetails.state === "closed";
               const updateIssueDetails = (id: string, cached: IGithubIssueCache) => {
                 onSetUpdateDetails(id, cached);
-                return Promise.resolve();
+                return Bluebird.resolve();
               };
 
               return isClosed

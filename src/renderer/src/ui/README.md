@@ -602,9 +602,9 @@ A row takes the same [`brand`](#button) a `Button` does, so an action reads the 
 
 **Props:** `actions` and `label` (the menu's accessible name) are required, as is `onSelect` — a row was activated, so put the menu away. `onClose` is only for a menu nested inside another: it closes this one and hands focus back to the row that opened it, the counterpart to `→`.
 
-Give the panel `nxm-popover-panel-dropdown`. The base panel is sized for label-and-control rows and carries no block padding, which a list of rows needs.
+Give the panel its classes with `popoverPanelClass({ role: "menu", size })`, rather than writing `nxm-popover-panel-dropdown` by hand. The base panel is sized for label-and-control rows and carries no block padding, which a list of rows needs. `size` is `dynamic` by default, sized to its rows between 208px and 288px; pass `md` (240px) or `lg` (288px, for long labels such as tags) for a fixed width. A menu with a `groupWrapper`, whose rows are virtualised, needs `md` or `lg`, or its width changes as rows scroll in and out. `role: "dialog"`, the default, gives a panel of controls instead.
 
-**For a submenu**, give the row `panelRole: "menu"` alongside its `panel` — that's what tells the control it's advertising a menu rather than a settings surface, and sizes the panel to match. Nesting is a row's `panel` rendering another `PopoverMenu`; depth beyond two levels isn't exercised anywhere.
+**For a submenu**, give the row `panelRole: "menu"` alongside its `panel` — that's what tells the control it's advertising a menu rather than a settings surface, and sizes the panel to match. Nesting is a row's `panel` rendering another `PopoverMenu`, as deep as the rows go: the Mods table's category menu nests as deep as the user's own categories.
 
 ```tsx
 const helpAction: IMenuAction = {
@@ -616,6 +616,8 @@ const helpAction: IMenuAction = {
     ),
 };
 ```
+
+A menu's submenus open to the right of their rows, and flip to the left only where there's no room. A deeper submenu opens on the side the one it came from opened on, so once a menu has had to cascade left, say against the window's right edge, it keeps going left rather than back over the menus before it. Nothing needs setting for this.
 
 Pass `dismiss` as the submenu's `onSelect`, not `close`: choosing a row there ends the interaction, so the menu it was opened from should go with it. Rows are focused as one flat list across group boundaries, so arrowing runs through the whole menu rather than stopping at a rule.
 

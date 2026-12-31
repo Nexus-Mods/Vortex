@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, log, selectors, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import IniParser, { WinapiFormat } from "vortex-parse-ini";
 
 import PluginList from "./PluginList";
@@ -46,7 +46,7 @@ function stopWatch() {
   }
 }
 
-function readGameFiles(iniFilePath: string): Promise<string[]> {
+function readGameFiles(iniFilePath: string): Bluebird<string[]> {
   const parser = new IniParser(new WinapiFormat());
   return parser.read(iniFilePath).then((ini) => {
     const files = ini.data["Game Files"];
@@ -65,22 +65,22 @@ function updatePluginOrder(iniFilePath: string, plugins: string[]) {
   });
 }
 
-function updatePluginTimestamps(dataPath: string, plugins: string[]): Promise<void> {
+function updatePluginTimestamps(dataPath: string, plugins: string[]): Bluebird<void> {
   const offset = 946684800;
   const oneDay = 24 * 60 * 60;
-  return Promise.mapSeries(plugins, (fileName, idx) => {
+  return Bluebird.mapSeries(plugins, (fileName, idx) => {
     const mtime = offset + oneDay * idx;
     return fs
       .utimesAsync(path.join(dataPath, fileName), mtime, mtime)
-      .catch((err) => (err.code === "ENOENT" ? Promise.resolve() : Promise.reject(err)));
+      .catch((err) => (err.code === "ENOENT" ? Bluebird.resolve() : Bluebird.reject(err)));
   }).then(() => undefined);
 }
 
-function refreshPlugins(api: types.IExtensionApi): Promise<void> {
+function refreshPlugins(api: types.IExtensionApi): Bluebird<void> {
   const state = api.store.getState();
   const discovery = state.settings.gameMode.discovered["morrowind"];
   if (discovery === undefined || discovery.path === undefined) {
-    return Promise.resolve();
+    return Bluebird.resolve();
   }
 
   return fs

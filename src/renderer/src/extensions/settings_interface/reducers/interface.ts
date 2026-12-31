@@ -1,7 +1,19 @@
+import type { VortexGameId } from "@vortex/shared";
+
 import { actionsToPartialReducerSpec, setField } from "@/reducers/builder";
 import type { ISettingsInterface } from "@/types/IState";
 
 import * as actions from "../actions/interface";
+
+declare module "@/types/IState" {
+  interface ISettingsInterface {
+    /** Unset until the spine first shows a game. */
+    spineGameOrder?: VortexGameId[];
+  }
+}
+
+const SPINE_GAME_ORDER_RESET =
+  "The order of games in the sidebar couldn't be read, so it was reset";
 
 /**
  * reducer for changes to interface settings
@@ -41,19 +53,27 @@ const settingsReducer = actionsToPartialReducerSpec<ISettingsInterface, typeof a
     setShowGameArt: (state, payload) => setField(state, "showGameArt", payload),
     // Deliberately absent from the defaults above: unset means "follow the OS".
     setReduceMotion: (state, payload) => setField(state, "reduceMotion", payload),
-    setLastPage: (state, { pageId, gameId }) => {
+    setLastPage: (state, { pageId, scope }) => {
       const { lastPages } = state;
-      if (gameId === undefined) {
+      if (scope === "home") {
         return lastPages?.home === pageId
           ? state
           : { ...state, lastPages: { ...lastPages, home: pageId } };
       }
-      return lastPages?.games?.[gameId] === pageId
+      return lastPages?.game === pageId
         ? state
-        : {
-            ...state,
-            lastPages: { ...lastPages, games: { ...lastPages?.games, [gameId]: pageId } },
-          };
+        : { ...state, lastPages: { ...lastPages, game: pageId } };
+    },
+    setSpineGameOrder: (state, payload) => setField(state, "spineGameOrder", payload),
+  },
+  {
+    spineGameOrder: {
+      type: "array",
+      description: () => SPINE_GAME_ORDER_RESET,
+      deleteBroken: true,
+      elements: {
+        _: { type: "string", description: () => SPINE_GAME_ORDER_RESET, deleteBroken: "parent" },
+      },
     },
   },
 );

@@ -24,7 +24,7 @@ export const ProseSpoiler = ({ label, children }: IProseSpoilerProps) => {
         aria-expanded={isOpen}
         brand="neutral"
         className="nxm-prose-embed inline-flex"
-        leftIcon={isOpen ? "keyboard_arrow_up" : "keyboard_arrow_down"}
+        leftIcon={{ name: "keyboard_arrow_down", rotation: isOpen ? 180 : 0 }}
         onClick={() => setIsOpen(!isOpen)}
       >
         {label || t("Spoiler")}

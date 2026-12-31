@@ -410,7 +410,11 @@ export function toError(
  * @param value context value
  */
 export function setErrorContext(id: string, value: string) {
+  if (globalContext[id] === value) {
+    return;
+  }
   globalContext[id] = value;
+  syncErrorContextToMain();
 }
 
 /**
@@ -418,7 +422,19 @@ export function setErrorContext(id: string, value: string) {
  * @param id id of the context
  */
 export function clearErrorContext(id: string) {
+  if (!(id in globalContext)) {
+    return;
+  }
   delete globalContext[id];
+  syncErrorContextToMain();
+}
+
+// Main reports the crashes the renderer can't (its own hard crash, native
+// crashes on the next start), so it keeps a copy of the context.
+function syncErrorContextToMain(): void {
+  if (typeof window !== "undefined") {
+    window.api?.telemetry?.setErrorContext?.({ ...globalContext });
+  }
 }
 
 /**

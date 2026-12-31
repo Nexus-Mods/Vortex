@@ -48,5 +48,7 @@ export const setTelemetryInstanceId = (instanceId: string): void => {
   telemetryInstanceId = instanceId;
 };
 
+export const getTelemetryInstanceId = (): string | undefined => telemetryInstanceId;
+
 export const lateResourceAttributes = (): Attributes =>
   telemetryInstanceId === undefined ? {} : { [ATTR_SERVICE_STATE_ID]: telemetryInstanceId };

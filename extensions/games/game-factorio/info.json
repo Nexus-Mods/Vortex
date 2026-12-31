@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Factorio",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Factorio",
+  "contributes": {
+    "games": {
+      "factorio": {
+        "name": "Factorio",
+        "nexusGameId": 1338,
+        "gameUid": "cbd9007c-7b77-5441-a608-42c1534a51ce"
+      }
+    }
+  }
+}

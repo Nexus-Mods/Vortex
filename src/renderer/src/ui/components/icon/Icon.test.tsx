@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import React from "react";
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { Icon, IconSlot, type IPathIconProps, type ISymbolIconProps } from "./Icon";
 
@@ -180,7 +180,12 @@ describe("Icon", () => {
       expect(el).toHaveClass("nxm-icon-symbol", "text-danger-strong");
       expect(el).toHaveAttribute("id", "symbol");
     });
+
+    it("turns by its rotation", () => {
+      expect(renderSymbol({ rotation: 90 }).style.rotate).toBe("90deg");
+    });
   });
+
   describe("IconSlot", () => {
     it("draws a symbol with the class and size it is given", () => {
       const { container } = render(<IconSlot className="slot" icon="settings" size="sm" />);
@@ -202,6 +207,13 @@ describe("Icon", () => {
       expect(container.querySelector("[data-symbol='settings']")?.parentElement).toHaveClass(
         "nxm-icon-pip",
       );
+    });
+
+    it("turns a symbol by its rotation", () => {
+      const { container } = render(
+        <IconSlot className="slot" icon={{ name: "chevron_right", rotation: 90 }} />,
+      );
+      expect(container.querySelector<HTMLElement>("[data-symbol]")?.style.rotate).toBe("90deg");
     });
 
     it("draws nothing for no icon", () => {

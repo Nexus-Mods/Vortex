@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Stardew Valley",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "0.3.9",
+  "description": "Support for Stardew Valley",
+  "contributes": {
+    "games": {
+      "stardewvalley": {
+        "name": "Stardew Valley",
+        "nexusGameId": 1303,
+        "gameUid": "c9ed86e1-2250-5512-ba45-51652c85fd7c"
+      }
+    }
+  }
+}

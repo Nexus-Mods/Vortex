@@ -256,7 +256,7 @@ The answer is published as `data-reduce-motion="true"` on `<html>`
 ## API data (TanStack Query)
 
 Nexus Mods API data goes through TanStack Query, not Redux. The client's
-defaults are in `src/renderer/src/util/queryClient.ts`.
+defaults are in `src/renderer/src/util/query_client/queryClient.ts`.
 
 - Queries and mutations are `queryOptions` and `mutationOptions` factories,
   one directory each under
@@ -269,6 +269,10 @@ defaults are in `src/renderer/src/util/queryClient.ts`.
   to repeat.
 - Pass `skipToken` rather than `enabled: false` while a query's inputs aren't
   ready, so its function never runs with them missing.
+- Offline, queries and mutations fail straight away rather than pausing
+  (`networkMode: "always"`), so a query's error state covers being offline;
+  there's no paused state to show. Queries on screen refetch once the
+  connection's back.
 
 ## i18n
 
@@ -322,12 +326,16 @@ label, so selecting a tab stopped working as soon as the label was translated.
   page, see [design-system/page-migration.md](design-system/page-migration.md).
 - Optional menu extras are self-contained components (such as `menuBadge`) that
   subscribe to their own state.
-- The spine saves the last page open on Home and in each game by page id
-  (`settings.interface.lastPages`) and reopens it after a restart. So:
+- The spine saves the last page chosen on Home, and one last page chosen in a
+  game, shared by every game, by page id (`settings.interface.lastPages`). A
+  game switch keeps that page, and a restart reopens it. So:
     - The id defaults to the title. Renaming a page with no `id` sends users to
       the first page once, so set an `id` if the title might change.
-    - `priority` orders the menu. It only picks where a game opens when nothing
-      is remembered for it.
+    - `priority` orders the menu. It also picks where a game opens when the
+      chosen page isn't in that game, or nothing is remembered.
+    - A page only carries across games under the same id. The two core load
+      order pages map to each other, but an extension's own load order page
+      doesn't, so switching to a game without it opens the first page.
     - `visible()` must be right on the first render, or the remembered page is
       skipped at startup.
 

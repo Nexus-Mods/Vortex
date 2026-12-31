@@ -403,10 +403,10 @@ function writeOrderFile(filePath, modList) {
     .then(() => fs.writeFileAsync(filePath, modList.join("\n"), { encoding: "utf8" }));
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Kingdom Come:\tDeliverance",
+    name: declaration.games[GAME_ID].name,
     mergeMods: (mod) => transformId(mod.id),
     queryPath: findGame,
     queryModPath: modsPath,

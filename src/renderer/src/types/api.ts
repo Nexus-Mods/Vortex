@@ -37,6 +37,11 @@ export type {
 } from "./collections/ICollectionInstallSession";
 export type { IAvailableExtension, IExtension, ExtensionInfo } from "./extensions";
 export type {
+  DeclaredGame,
+  DeclaredGameEnhancement,
+  ExtensionDeclaration,
+} from "./ExtensionDeclaration";
+export type {
   LoadOrder,
   LoadOrder as FBLOLoadOrder,
   LockedState as FBLOLockState,

@@ -65,10 +65,10 @@ function versionDefEd(gamePath, exePath) {
   return exeVersion.default(path.join(gamePath, "DefEd", "bin", "EoCApp.exe"));
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Divinity: Original Sin 2\tOriginal Edition",
+    name: declaration.games[GAME_ID].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [],
@@ -88,7 +88,7 @@ function main(context) {
 
   context.registerGame({
     id: GAME_ID_DE,
-    name: "Divinity: Original Sin 2\tDefinitive Edition",
+    name: declaration.games[GAME_ID_DE].name,
     mergeMods: true,
     queryPath: findGame,
     supportedTools: [],

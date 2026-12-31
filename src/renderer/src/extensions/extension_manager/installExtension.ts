@@ -26,6 +26,7 @@ import {
   emitExtensionInstalled,
   type ExtensionInstallSource,
 } from "../analytics/mixpanel/extensionInstallAnalytics";
+import { toExtensionDeclaration } from "./extensionDeclaration";
 import { parseExtensionInfo } from "./extensionInfo";
 import {
   findDependencyInCatalog,
@@ -81,7 +82,11 @@ async function installExtensionDependencies(api: IExtensionApi, extPath: string)
       return;
     }
 
-    initFunc(context);
+    // an init function may read its declaration before it gets to its requireExtension calls
+    const { contributes } = parseExtensionInfo(
+      JSON.parse(await readFile(path.join(extPath, "info.json"), { encoding: "utf8" })),
+    );
+    initFunc(context, toExtensionDeclaration(contributes));
 
     const state = api.getState();
     const promises = handler.dependencies.map(async (dependencyId) => {

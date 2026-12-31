@@ -12,12 +12,11 @@ function getText(id: string, t: TFunction) {
       );
     case "toplevel-categories":
       return t(
-        'Categories are maintained as a tree, so for example the Category "Audio" ' +
-          'could have child categories "Effects" and "Music". If you\'re using the ' +
-          "Categories from Nexus, you will find that all categories have a rather useless " +
-          '"root" that corresponds to the game name, so the whole path ' +
-          'would be "Skyrim -> Audio -> Effects".\n' +
-          "This option will shorten the displayed category by hiding that root.",
+        "Categories are organised as a tree, such as Audio > Music. Categories from Nexus Mods " +
+          "sit under a top-level category named after the game, such as Skyrim > Audio > Music.\n" +
+          "Turn this on to leave that top-level category out of the paths shown in the classic " +
+          "mods table. The new mods table leaves it out on its own while it's the game's only " +
+          "top-level category.",
       );
     default:
       return undefined;

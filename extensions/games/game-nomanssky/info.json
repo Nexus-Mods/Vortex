@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: No Man's Sky",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.3",
+  "description": "Support for No Man's Sky",
+  "contributes": {
+    "games": {
+      "nomanssky": {
+        "name": "No Man's Sky",
+        "nexusGameId": 1634,
+        "gameUid": "88a5b51b-33ab-5912-baae-efaa483aa0c1"
+      }
+    }
+  }
+}

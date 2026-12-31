@@ -161,7 +161,9 @@ describe("putFile", () => {
     ).catch((e: unknown) => e);
 
     assert(err instanceof VortexError);
-    expect(err.data).toMatchObject({ url: `${server.baseUrl}/denied` });
+    expect(err.data).toMatchObject({
+      url: `${server.baseUrl}/denied?X-Amz-Signature=<redacted>`,
+    });
     expect(JSON.stringify(err.data)).not.toContain("secret");
   });
 

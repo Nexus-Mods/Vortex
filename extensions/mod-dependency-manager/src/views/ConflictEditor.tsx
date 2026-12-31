@@ -1,9 +1,12 @@
 import {
   actions as vortexActions,
+  Button as ModalButton,
   ComponentEx,
   EmptyPlaceholder,
   FlexLayout,
   FormInput,
+  ModalPanel,
+  ModalWrapper,
   selectors,
   Spinner,
   tooltip,
@@ -13,7 +16,7 @@ import {
 } from "@nexusmods/vortex-api";
 import memoizeOne from "memoize-one";
 import * as React from "react";
-import { Button, FormControl, Modal, OverlayTrigger, Popover, Table } from "react-bootstrap";
+import { Button, FormControl, OverlayTrigger, Popover, Table, Tooltip } from "react-bootstrap";
 import { withTranslation, WithTranslation } from "react-i18next";
 import { connect } from "react-redux";
 import * as Redux from "redux";
@@ -40,6 +43,7 @@ interface IConnectedProps {
   modRules: IBiDirRule[];
   mods: { [modId: string]: types.IMod };
   discovery: types.IDiscoveryResult;
+  overrideEditorOpen: boolean;
 }
 
 interface IActionProps {
@@ -100,10 +104,6 @@ function getRuleSpec(
         : { type: undefined, version: "any" };
   });
   return res;
-}
-
-function nop() {
-  // nop
 }
 
 interface IVisibilityProxyWrapProps {
@@ -168,6 +168,7 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
   private getModEntriesMemo = memoizeOne(this.getModEntries);
   private getFilteredEntriesMemo = memoizeOne(this.getFilteredEntries);
   private mRef = React.createRef<HTMLDivElement>();
+  private mDialogRef = React.createRef<HTMLDivElement>();
   private mBaselineRules: { [modId: string]: { [refId: string]: IRuleSpec } } = {};
 
   constructor(props: IProps) {
@@ -235,50 +236,89 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
         <EmptyPlaceholder icon="conflict" text={t("You have no file conflicts. Wow!")} />
       );
 
-    const renderButton = (clickFunc: () => void, text: string) =>
+    // While a filter is on, these act on rules the user can't see, so they're off. They stay
+    // hoverable (aria-disabled, not disabled) so the tooltip can say why.
+    const renderButton = (clickFunc: () => void, text: string, testId: string) =>
       hasAppliedFilters ? (
-        <tooltip.Button
-          disabled={true}
+        <OverlayTrigger
+          placement="top"
+          overlay={
+            <Tooltip id={`${testId}-tooltip`}>{t("Unavailable when filters are applied")}</Tooltip>
+          }
+        >
+          <ModalButton aria-disabled appearance="moderate" brand="neutral" data-testid={testId}>
+            {t(text)}
+          </ModalButton>
+        </OverlayTrigger>
+      ) : (
+        <ModalButton
+          appearance="moderate"
+          brand="neutral"
+          data-testid={testId}
+          disabled={!hasConflicts}
           onClick={clickFunc}
-          tooltip={t("Unavailable when filters are applied")}
         >
           {t(text)}
-        </tooltip.Button>
-      ) : (
-        <Button disabled={!hasConflicts} onClick={clickFunc}>
-          {t(text)}
-        </Button>
+        </ModalButton>
       );
 
     const tips = <ConflictEditorTips />;
     return (
-      <Modal id="conflict-editor-dialog" show={modIds !== undefined} onHide={nop}>
-        <Modal.Header>
-          <FlexLayout type="column">
-            <FlexLayout.Fixed style={{ justifyContent: "space-between", display: "flex" }}>
-              <Modal.Title>{modName}</Modal.Title>
-              <tooltip.Icon id="dialog-info" name="dialog-info" tooltip={tips} />
-            </FlexLayout.Fixed>
-          </FlexLayout>
-        </Modal.Header>
-        <Modal.Body>
-          {filterInput}
-          {content}
-        </Modal.Body>
-        <Modal.Footer>
-          <FlexLayout.Fixed className="conflict-editor-secondary-actions">
-            {renderButton(this.clearRules, "Clear Rules")}
-            {renderButton(this.useSuggested, "Use Suggestions")}
-            <Button disabled={!hasConflicts} onClick={this.toggleHideResolved}>
-              {hideResolved ? t("Show Resolved") : t("Hide Resolved")}
-            </Button>
-          </FlexLayout.Fixed>
-          <FlexLayout.Fixed className="conflict-editor-main-actions">
-            <Button onClick={this.close}>{t("Cancel")}</Button>
-            <Button onClick={this.save}>{t("Save")}</Button>
-          </FlexLayout.Fixed>
-        </Modal.Footer>
-      </Modal>
+      // No onClose: Escape and clicks outside leave the editor open, as before. Only Cancel and
+      // Save close it.
+      <ModalWrapper className="conflict-editor-modal" isOpen={modIds !== undefined} size="xl">
+        <ModalPanel
+          className="conflict-editor-panel"
+          passClicksToDocument
+          showCloseButton={false}
+          title={modName}
+        >
+          <tooltip.Icon
+            className="conflict-editor-info"
+            id="dialog-info"
+            name="dialog-info"
+            tooltip={tips}
+          />
+          <div id="conflict-editor-dialog" ref={this.mDialogRef}>
+            <div className="conflict-editor-body">
+              {filterInput}
+              {content}
+            </div>
+            <div className="conflict-editor-footer">
+              <FlexLayout.Fixed className="conflict-editor-secondary-actions">
+                {renderButton(this.clearRules, "Clear Rules", "conflict-editor-clear-rules")}
+                {renderButton(
+                  this.useSuggested,
+                  "Use Suggestions",
+                  "conflict-editor-use-suggestions",
+                )}
+                <ModalButton
+                  appearance="moderate"
+                  brand="neutral"
+                  data-testid="conflict-editor-hide-resolved"
+                  disabled={!hasConflicts}
+                  onClick={this.toggleHideResolved}
+                >
+                  {hideResolved ? t("Show Resolved") : t("Hide Resolved")}
+                </ModalButton>
+              </FlexLayout.Fixed>
+              <FlexLayout.Fixed className="conflict-editor-main-actions">
+                <ModalButton
+                  appearance="moderate"
+                  brand="neutral"
+                  data-testid="conflict-editor-cancel"
+                  onClick={this.close}
+                >
+                  {t("Cancel")}
+                </ModalButton>
+                <ModalButton data-testid="conflict-editor-save" onClick={this.save}>
+                  {t("Save")}
+                </ModalButton>
+              </FlexLayout.Fixed>
+            </div>
+          </div>
+        </ModalPanel>
+      </ModalWrapper>
     );
   }
 
@@ -784,7 +824,14 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
                   version: true,
                 })}
               </div>
-              <OverlayTrigger trigger="click" rootClose placement="right" overlay={popover}>
+              <OverlayTrigger
+                // Outside the dialog it'd be inert; inside the panel it'd be clipped.
+                container={() => this.mDialogRef.current?.closest(".conflict-editor-modal")}
+                trigger="click"
+                rootClose
+                placement="right"
+                overlay={popover}
+              >
                 <a>
                   {t("{{ count }} conflicting file", {
                     count: conflict.files.length,
@@ -915,7 +962,7 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
   }
 
   private openOverrideDialog = (evt: React.MouseEvent<any>) => {
-    const { gameId, onBatchDispatch, onOverrideDialog } = this.props;
+    const { gameId, onBatchDispatch, onOverrideDialog, overrideEditorOpen } = this.props;
     const modId = evt.currentTarget.getAttribute("data-modid");
     // The override editor only exposes file-level overrides once the conflict is
     // resolved by a saved mod rule, so commit this mod's pending rule edits before
@@ -926,6 +973,11 @@ class ConflictEditor extends ComponentEx<IProps, IComponentState> {
     }
     onOverrideDialog(gameId, modId);
     document.body.click();
+    // Opened from the override editor, which is still open underneath: go back to it, or it
+    // stays under this one and the click seems to do nothing.
+    if (overrideEditorOpen) {
+      this.close();
+    }
   };
 
   private buildRuleActions(onlyModId?: string): Redux.Action[] {
@@ -992,6 +1044,7 @@ function mapStateToProps(state): IConnectedProps {
     mods: dialog.gameId !== undefined ? state.persistent.mods[dialog.gameId] : emptyObj,
     modRules: dialog.modRules,
     discovery,
+    overrideEditorOpen: state.session.dependencies.overrideDialog?.modId !== undefined,
   };
 }
 

@@ -12,6 +12,7 @@ const SEARCHED: ISearchEventProps = {
   has_search: false,
   time_range: "7",
   adult: "exclude",
+  categories: [],
 };
 
 /** A tracker on a spied bus. */

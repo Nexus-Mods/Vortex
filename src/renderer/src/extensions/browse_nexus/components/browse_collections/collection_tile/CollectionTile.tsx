@@ -6,12 +6,14 @@ import { type ICollection } from "@nexusmods/nexus-api";
  */
 import numeral from "numeral";
 import React, {
+  type ComponentPropsWithoutRef,
   type ComponentType,
-  type PropsWithChildren,
+  forwardRef,
   useCallback,
   useEffect,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   HOVER_REFRESH_FLOOR,
@@ -24,8 +26,11 @@ import { Button } from "@/ui/components/button/Button";
 import { Icon, type IIconSource } from "@/ui/components/icon/Icon";
 import { getIconProps } from "@/ui/components/icon/utils/icon_props/iconProps.util";
 import { Image } from "@/ui/components/image/Image";
+import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { Typography } from "@/ui/components/typography/Typography";
 import { nxmMod } from "@/ui/icon-paths";
+import { formatCount } from "@/ui/utils/format_count/formatCount";
+import { formatShortCount } from "@/ui/utils/format_short_count/formatShortCount";
 import { joinClasses } from "@/ui/utils/joinClasses";
 import Debouncer from "@/util/Debouncer";
 import { isCollectionModPresent } from "@/util/selectors";
@@ -50,14 +55,16 @@ export interface ICollectionTileProps {
   className?: string;
 }
 
-const Stat = ({ children, icon }: PropsWithChildren<{ icon: IIconSource }>) => (
-  <div className="flex items-center gap-x-1">
-    <Icon {...getIconProps(icon)} className="text-neutral-subdued" size="sm" />
+const Stat = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<"div"> & { icon: IIconSource }>(
+  ({ children, className, icon, ...props }, ref) => (
+    <div {...props} className={joinClasses(["flex items-center gap-x-1", className])} ref={ref}>
+      <Icon {...getIconProps(icon)} className="text-neutral-subdued" size="sm" />
 
-    <Typography appearance="moderate" typographyType="body-sm">
-      {children}
-    </Typography>
-  </div>
+      <Typography appearance="moderate" typographyType="body-sm">
+        {children}
+      </Typography>
+    </div>
+  ),
 );
 
 export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTileProps>> = ({
@@ -68,6 +75,7 @@ export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTi
   onViewPage,
   className,
 }) => {
+  const { t, i18n } = useTranslation();
   const revision = collection.latestPublishedRevision;
 
   const [isHovered, setIsHovered] = useState(false);
@@ -171,9 +179,18 @@ export const CollectionTile: ComponentType<React.PropsWithChildren<ICollectionTi
           </div>
 
           <div className="flex items-center gap-x-5 border-t border-stroke-weak pt-1.5">
-            <Stat icon={{ name: "thumb_up", filled: true }}>
-              {numeral(collection.endorsements).format("0 a")}
-            </Stat>
+            <Tooltip
+              content={t("Endorsements: {{total}}", {
+                total: formatCount({ count: collection.endorsements, language: i18n.language }),
+              })}
+            >
+              <Stat
+                data-testid="collection-tile-endorsements"
+                icon={{ name: "thumb_up", filled: true }}
+              >
+                {formatShortCount(collection.endorsements)}
+              </Stat>
+            </Tooltip>
 
             <Stat icon={{ name: "hard_drive", filled: true }}>
               {numeral(revision.totalSize).format("0.0 b")}

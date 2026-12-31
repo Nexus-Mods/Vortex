@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { describe, expect, it, type Mock, vi } from "vitest";
 
+import { Switch } from "@/ui/components/form/switch/Switch";
+
 import { Tooltip, type ITooltipPlacement } from "./Tooltip";
 import { TooltipDelayGroup } from "./TooltipDelayGroup";
 
@@ -65,6 +67,22 @@ describe("Tooltip", () => {
     fireEvent.pointerDown(trigger);
 
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+  });
+
+  // A quick click on a menu trigger: the hover's open was already on its way.
+  it("stays closed when pressed before its hover delay runs out", async () => {
+    render(
+      <Tooltip content="Deploys every enabled mod" delay={{ open: 50 }}>
+        <button type="button">Deploy</button>
+      </Tooltip>,
+    );
+    const trigger = screen.getByRole("button", { name: "Deploy" });
+
+    fireEvent.mouseEnter(trigger);
+    fireEvent.pointerDown(trigger);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   it("stays open through a press with closeOnPress off", async () => {
@@ -129,6 +147,36 @@ describe("Tooltip", () => {
 
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+  });
+
+  it("stays dismissed when the pointer is nudged after Escape", async () => {
+    const { trigger } = renderComponent();
+    await userEvent.hover(trigger);
+    await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument());
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+
+    fireEvent.mouseMove(trigger);
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  // As one mounted under the pointer is, which sees no enter.
+  it("opens when the pointer moves on a trigger it never saw entered", async () => {
+    const { trigger } = renderComponent();
+
+    fireEvent.mouseMove(trigger);
+    await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument());
+  });
+
+  it("stays closed when the pointer moves after pressing a trigger it never saw entered", async () => {
+    const { trigger } = renderComponent();
+
+    fireEvent.pointerDown(trigger);
+    fireEvent.mouseMove(trigger);
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   it("gives string content the tooltip's own padding and type styles", async () => {
@@ -242,6 +290,57 @@ describe("Tooltip", () => {
     await userEvent.hover(screen.getByRole("button", { name: "Clipped trigger" }));
     await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument());
     expect(screen.getByTestId("clipper")).not.toContainElement(screen.getByRole("tooltip"));
+  });
+});
+
+describe("Tooltip on a Headless UI trigger", () => {
+  const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+  const renderSwitch = () => {
+    render(
+      <Tooltip closeOnPress={false} content="Enable mod" delay={0}>
+        <Switch aria-label="SkyUI" />
+      </Tooltip>,
+    );
+
+    return { trigger: screen.getByRole("checkbox", { name: "SkyUI" }) };
+  };
+
+  it("shows the content when tabbed onto", async () => {
+    renderSwitch();
+
+    await userEvent.tab();
+    await waitFor(() => expect(screen.getByRole("tooltip")).toBeInTheDocument());
+  });
+
+  // As Headless UI refocuses its own trigger when its panel closes.
+  it("stays closed when a pointer press focuses it", async () => {
+    const { trigger } = renderSwitch();
+
+    fireEvent.pointerDown(trigger);
+    act(() => trigger.focus());
+    await nextFrame();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("stays down when it is disabled before its focus check runs, then re-enabled", async () => {
+    const view = (disabled: boolean) => (
+      <Tooltip closeOnPress={false} content="Enable mod" delay={0} disabled={disabled}>
+        <Switch aria-label="SkyUI" />
+      </Tooltip>
+    );
+    const { rerender } = render(view(false));
+    const trigger = screen.getByRole("checkbox", { name: "SkyUI" });
+
+    // Keyboard focus by hand, as userEvent.tab() only resolves after the check's frame.
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    act(() => trigger.focus());
+    rerender(view(true));
+    await nextFrame();
+    rerender(view(false));
+
+    await nextFrame();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });
 

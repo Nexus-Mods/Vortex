@@ -20,7 +20,10 @@ import sdvReducers from "./state/reducers";
 import { selectDiscoveredToolPath, selectSdvDiscoveryPath } from "./state/selectors";
 
 /** Registers all Stardew Valley game, installer, runtime, and UI integrations. */
-export default function init(context: types.IExtensionContext): void {
+export default function init(
+  context: types.IExtensionContext,
+  declaration: types.ExtensionDeclaration,
+): void {
   // Tracks active mod manifests for dependency and compatibility checks.
   const modManifestCache = new ModManifestCache(context.api);
 
@@ -43,7 +46,7 @@ export default function init(context: types.IExtensionContext): void {
   };
 
   // Register the game definition and SDV-specific reducer state.
-  context.registerGame(new StardewValleyGame(context));
+  context.registerGame(new StardewValleyGame(context, declaration));
   context.registerReducer(["settings", "SDV"], sdvReducers);
 
   // Register user-facing UI (settings, actions, table columns).

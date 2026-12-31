@@ -105,10 +105,10 @@ function getGameVersion(discoveryPath) {
     .then((res) => Promise.resolve(res.split(" ")[1]));
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: KENSHI_ID,
-    name: "Kenshi",
+    name: declaration.games[KENSHI_ID].name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "mods",

@@ -408,6 +408,28 @@ export function serveDropConnection(): RequestHandler {
   };
 }
 
+/**
+ * Sends the headers for the whole response (or the requested range) and part of its body, then
+ * closes the socket cleanly, as a CDN does when it ends a transfer early. Unlike
+ * {@link serveTruncated}, which resets the socket, the client sees the body end short of its
+ * Content-Length rather than a connection error.
+ */
+export function serveClosedEarly(body: Buffer, bytesBeforeClose: number): RequestHandler {
+  return (ctx) => {
+    const resolved = ctx.range ? resolveRange(ctx.range, body.length) : null;
+    const slice = resolved ? body.subarray(resolved.start, resolved.end + 1) : body;
+    ctx.res.writeHead(resolved ? 206 : 200, {
+      "accept-ranges": "bytes",
+      "content-length": slice.length,
+      ...(resolved && {
+        "content-range": `bytes ${resolved.start}-${resolved.end}/${body.length}`,
+      }),
+    });
+    ctx.res.write(slice.subarray(0, bytesBeforeClose), () => ctx.res.socket?.end());
+    return Promise.resolve();
+  };
+}
+
 export function serveTruncated(body: Buffer, bytesBeforeDrop: number): RequestHandler {
   return (ctx) => {
     ctx.res.writeHead(200, { "content-length": body.length });

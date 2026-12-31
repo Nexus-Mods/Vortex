@@ -2,7 +2,7 @@ import { spawn } from "child_process";
 import * as path from "path";
 
 import { fs, log, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 import { generate as shortid } from "shortid";
 
 import { ArcGame } from "./types";
@@ -37,7 +37,7 @@ class ARCWrapper {
     this.mApi = api;
   }
 
-  public list(archivePath: string, options?: IARCOptions): Promise<string[]> {
+  public list(archivePath: string, options?: IARCOptions): Bluebird<string[]> {
     const outputFile = archivePath + ".verbose.txt";
     let output: string[] = [];
     return this.run("l", [quote(archivePath)], options || {})
@@ -49,7 +49,7 @@ class ARCWrapper {
       .then(() => output);
   }
 
-  public extract(archivePath: string, outputPath: string, options?: IARCOptions): Promise<void> {
+  public extract(archivePath: string, outputPath: string, options?: IARCOptions): Bluebird<void> {
     const ext = path.extname(archivePath);
     const baseName = path.basename(archivePath, ext);
     const id = shortid();
@@ -76,7 +76,7 @@ class ARCWrapper {
     );
   }
 
-  public create(archivePath: string, source: string, options?: IARCOptions): Promise<void> {
+  public create(archivePath: string, source: string, options?: IARCOptions): Bluebird<void> {
     const args: string[] = [];
 
     return fs
@@ -118,8 +118,8 @@ class ARCWrapper {
     return res;
   }
 
-  private run(command: string, parameters: string[], options: IARCOptions): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
+  private run(command: string, parameters: string[], options: IARCOptions): Bluebird<void> {
+    return new Bluebird<void>((resolve, reject) => {
       let args = [
         "-" + command,
         options.game !== undefined ? "-" + options.game : "-DD",

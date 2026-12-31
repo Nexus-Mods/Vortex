@@ -150,10 +150,10 @@ function toLOPrefix(context: types.IExtensionContext, mod: types.IMod): string {
     : "ZZZZ-" + mod.id;
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Spyro Reignited Trilogy",
+    name: declaration.games[GAME_ID].name,
     mergeMods: (mod) => toLOPrefix(context, mod),
     queryPath: toBlue(findGame),
     requiresCleanup: true,

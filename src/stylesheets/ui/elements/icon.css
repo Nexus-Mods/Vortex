@@ -42,6 +42,7 @@
        from `data-symbol`, so it never becomes part of the page's text: found by a search,
        selected, copied, or read out. */
     .nxm-icon-symbol {
+        position: relative;
         overflow: hidden;
         user-select: none;
 
@@ -57,6 +58,29 @@
         font-feature-settings: "liga";
         font-optical-sizing: auto;
         -webkit-font-smoothing: antialiased;
+
+        &::before {
+            content: attr(data-symbol);
+        }
+    }
+
+    /* Lets a blur spill past the icon while its symbol changes, and blends the old symbol over the
+       new on their own, so strokes the two share keep their full strength through the fade. */
+    .nxm-icon-symbol:has(> .nxm-icon-leaving) {
+        overflow: visible;
+        isolation: isolate;
+    }
+
+    /* The symbol a new one replaced, blurring away over it. useSymbolChange animates it, then
+       drops it. */
+    .nxm-icon-leaving {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        mix-blend-mode: plus-lighter;
 
         &::before {
             content: attr(data-symbol);

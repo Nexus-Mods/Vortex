@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { NoResults } from "@/ui/components/no_results/NoResults";
+import { Icon } from "@/ui/components/icon/Icon";
 import { TabBar } from "@/ui/components/tabs/TabBar";
 import { TabButton } from "@/ui/components/tabs/TabButton";
 import { TabPanel } from "@/ui/components/tabs/TabPanel";
@@ -97,7 +97,13 @@ export const ModPropertiesPanel = ({
     if (properties.count === 0) {
       return (
         <div className={SCROLL_CLASSES} data-testid="mod-properties-empty">
-          <NoResults className="py-8" icon="info" title={t("modsTable::properties::noSelection")} />
+          <div className="mx-auto flex flex-col items-center gap-y-2 py-8">
+            <Icon className="text-neutral-weak" name="info" size="lg" />
+
+            <Typography appearance="weak" as="div" className="text-center font-medium">
+              {t("modsTable::properties::noSelection")}
+            </Typography>
+          </div>
         </div>
       );
     }

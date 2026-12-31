@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Kerbal Space Program",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.3",
+  "description": "Support for Kerbal Space Program",
+  "contributes": {
+    "games": {
+      "kerbalspaceprogram": {
+        "name": "Kerbal Space Program",
+        "nexusGameId": 272,
+        "gameUid": "4334ff11-39d1-5c6d-95d3-eded10ca1c7f"
+      }
+    }
+  }
+}

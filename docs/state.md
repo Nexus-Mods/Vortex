@@ -143,8 +143,10 @@ Custom tool records retain their configured paths; hidden tools are not selected
 Selection follows discovery-record order when several defaults are available.
 
 The Play button resolves this setting in
-`src/renderer/src/views/layout/menu/hooks/useTools.ts`, using the game starter
-when no selected tool has an executable. Selecting a launcher does not launch it.
+`src/renderer/src/views/layout/menu/hooks/use_tools/useTools.ts`, using the game
+starter when no selected tool has an executable or the selected tool is hidden.
+Hiding a tool keeps the setting, so restoring the tool makes it the launcher
+again. Selecting a launcher does not launch it.
 
 ## Key Files
 

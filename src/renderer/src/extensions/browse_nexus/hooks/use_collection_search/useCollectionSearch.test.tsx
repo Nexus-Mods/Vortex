@@ -11,7 +11,7 @@ vi.mock("../use_game_domain_name/useGameDomainName.hook", () => ({
 }));
 
 import type { IExtensionApi } from "@/types/IExtensionContext";
-import { queryClient } from "@/util/queryClient";
+import { queryClient } from "@/util/query_client/queryClient";
 
 import { SORT_OPTIONS, useCollectionSearch } from "./useCollectionSearch.hook";
 

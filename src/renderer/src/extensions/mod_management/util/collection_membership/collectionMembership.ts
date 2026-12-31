@@ -1,8 +1,14 @@
+import type { VortexGameId } from "@vortex/shared";
+
+import { userInfo } from "@/extensions/nexus_integration/selectors";
+
 import type { IExtensionApi } from "../../../../types/IExtensionContext";
+import type { IState } from "../../../../types/IState";
 import { batchDispatch } from "../../../../util/util";
 import { MOD_TYPE as COLLECTION_TYPE } from "../../../collections/constants";
-import { addModRule } from "../../actions/mods";
-import type { IMod, IModRule } from "../../types/IMod";
+import { addModRule, modRulesReplaced } from "../../actions/mods";
+import type { IMod, IModReference, IModRule } from "../../types/IMod";
+import { coerceToSemver } from "../coerceToSemver";
 import { isFuzzyVersion } from "../isFuzzyVersion";
 import modName from "../modName";
 import testModReference, {
@@ -13,6 +19,7 @@ import testModReference, {
   modAttributesToLookupInfo,
   modMatchesInstallSpec,
   ruleInstallSpec,
+  sanitizeExpression,
 } from "../testModReference";
 
 /**
@@ -52,6 +59,22 @@ export function collectionNamesByMod(
     return result;
   }, {});
 }
+
+/** Whether the user curates the collection: a never-uploaded workshop one, or one they uploaded. */
+export function isOwnCollection(mod: IMod, userId: number | undefined): boolean {
+  if (mod.type !== COLLECTION_TYPE) {
+    return false;
+  }
+  const { editable, collectionId, uploaderId } = mod.attributes ?? {};
+  if (editable === true && collectionId === undefined) {
+    return true;
+  }
+  return userId !== undefined && uploaderId === userId;
+}
+
+/** Whether the logged-in user curates the collection, as `isOwnCollection` decides. */
+export const ownsCollection = (state: IState, mod: IMod): boolean =>
+  isOwnCollection(mod, userInfo(state)?.userId);
 
 /**
  * Whether an installed collection other than `installingCollectionId` relies on one of `modIds`
@@ -97,16 +120,18 @@ const pinsVersion = (rule: IModRule): boolean =>
 
 /**
  * Sets the collection rules that pin the given mods to a version to ignored, the change the
- * install's "Ignore" makes for an update those rules no longer match.
+ * install's "Ignore" makes for an update those rules no longer match. The user's own collections
+ * are left alone: `repointOwnCollectionPins` moves their pins once the update has installed.
  */
 export function ignorePinnedCollectionRules(
   api: IExtensionApi,
-  gameId: string,
+  gameId: VortexGameId,
   modIds: string[],
 ): void {
-  const mods = api.getState().persistent.mods[gameId] ?? {};
+  const state = api.getState();
+  const mods = state.persistent.mods[gameId] ?? {};
   const pinningRulesByCollection = Object.values(mods)
-    .filter((mod) => mod.type === COLLECTION_TYPE)
+    .filter((mod) => mod.type === COLLECTION_TYPE && !ownsCollection(state, mod))
     .map((collection) => ({
       collectionId: collection.id,
       rules: (collection.rules ?? []).filter((rule) => rule.ignored !== true && pinsVersion(rule)),
@@ -127,5 +152,70 @@ export function ignorePinnedCollectionRules(
           : [addModRule(gameId, collectionId, { ...rule, ignored: true })];
       });
     }),
+  );
+}
+
+/** The reference with the fields that identify one file of the mod moved to `mod`'s file. */
+const repointedReference = (reference: IModReference, mod: IMod): IModReference => {
+  const { fileMD5, fileSize, fileName, logicalFileName, version, fileId } = mod.attributes ?? {};
+  const has = (key: keyof IModReference) => reference[key] !== undefined;
+  return {
+    ...reference,
+    versionMatch: coerceToSemver(version) ?? version,
+    ...(has("fileMD5") && { fileMD5 }),
+    ...(has("fileSize") && { fileSize }),
+    ...(has("logicalFileName") && logicalFileName !== undefined && { logicalFileName }),
+    ...(has("fileExpression") &&
+      fileName !== undefined && { fileExpression: sanitizeExpression(fileName) }),
+    ...(reference.repo !== undefined && {
+      repo: { ...reference.repo, fileId: fileId?.toString() },
+    }),
+  };
+};
+
+/**
+ * Moves the user's own collections' pins on `previous` to `modId`, the update that just installed
+ * over it, so the collection keeps the mod at its new version. A pin the move can't make match the
+ * update is ignored instead, as for other curators' collections.
+ */
+export function repointOwnCollectionPins(
+  api: IExtensionApi,
+  gameId: VortexGameId,
+  previous: IMod,
+  modId: string,
+): void {
+  const state = api.getState();
+  const mods = state.persistent.mods[gameId] ?? {};
+  const updated = mods[modId];
+  if (updated === undefined) {
+    return;
+  }
+  const previousLookup = modAttributesToLookupInfo(previous);
+  const updatedLookup = modAttributesToLookupInfo(updated);
+
+  batchDispatch(
+    api.store,
+    Object.values(mods)
+      .filter((mod) => mod.type === COLLECTION_TYPE && ownsCollection(state, mod))
+      .flatMap((collection) => {
+        const replacements = (collection.rules ?? [])
+          .filter(
+            (rule) =>
+              rule.ignored !== true &&
+              pinsVersion(rule) &&
+              testModReference(previousLookup, rule.reference) &&
+              !testModReference(updatedLookup, rule.reference),
+          )
+          .map((oldRule) => {
+            const reference = repointedReference(oldRule.reference, updated);
+            const newRule = testModReference(updatedLookup, reference)
+              ? { ...oldRule, reference }
+              : { ...oldRule, ignored: true };
+            return { oldRule, newRule };
+          });
+        return replacements.length === 0
+          ? []
+          : [modRulesReplaced(gameId, collection.id, replacements)];
+      }),
   );
 }

@@ -5,9 +5,9 @@ guide or from [Generic Installation Instructions].
 
 These steps cover the shared repository bootstrap flow for Windows and Linux.
 
-`pnpm` is the only tool you need to install by hand. The repository pins its own
-`pnpm` and `node.js` versions and fetches them on install, so no version manager
-is involved.
+You need `pnpm` and any `node.js` 18 or newer on your `PATH`. They only bootstrap
+the install: the repository pins its own `pnpm` and `node.js` versions and fetches
+them, so no version manager is involved.
 
 ## Setup
 
@@ -29,8 +29,8 @@ cd C:\v
 
 Use `C:\v` on Windows to avoid path length issues.
 
-2. Install [pnpm]. The installer is self-contained, so you do not need `node.js`
-   or `npm` first:
+2. Check that `node --version` works. If it doesn't, install `node.js` from your
+   platform's prerequisites page. Then install [pnpm]:
 
 Linux:
 
@@ -59,7 +59,10 @@ Invoke-WebRequest https://get.pnpm.io/install.ps1 -UseBasicParsing | Invoke-Expr
 pnpm install
 ```
 
-The version you installed in step 2 only bootstraps the process. `pnpm` reads
+If this fails with `Error during pnpmfile execution` and `program not found`,
+`node` is not on your `PATH`. Install it, reopen your terminal and try again.
+
+The versions you installed in step 2 only bootstrap the process. `pnpm` reads
 `packageManager` from `package.json`, switches itself to that exact version, then
 downloads the pinned `node.js` runtime declared in `devEngines.runtime`. Building
 the native modules is the slow part of this step.
@@ -93,13 +96,15 @@ which is not necessarily the one on your `PATH`.
 
 ## Notes
 
-- Corepack, `npm` and a global `node.js` are not required. The `node.js` version
-  is pinned by `devEngines.runtime` in `package.json`.
+- A global `node.js` is required because pnpm 12 runs `.pnpmfile.cjs` and the root
+  `preinstall` script with the `node` on your `PATH`, before the pinned runtime is
+  available. Its version doesn't have to match the pinned one, which is set by
+  `devEngines.runtime` in `package.json`.
+- Corepack and `npm` are not required.
 - `nx` is a dev dependency of the repository. Always run it as `pnpm nx <target>`;
   do not install it globally.
-- If you want `node` and `npm` on `PATH` for unrelated projects, install `node.js`
-  separately. It will not conflict, because repository scripts resolve `node` from
-  `node_modules/.bin` first.
+- Your global `node.js` will not conflict with the pinned one, because repository
+  scripts resolve `node` from `node_modules/.bin` first.
 - Yarn 1 is only used by the Flatpak packaging flow. See [Flatpak maintenance].
 
 [Generic Installation Instructions]: ./generic.md

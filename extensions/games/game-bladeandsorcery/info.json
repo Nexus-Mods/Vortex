@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Blade & Sorcery",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "0.2.18",
+  "description": "Support for Blade & Sorcery",
+  "contributes": {
+    "games": {
+      "bladeandsorcery": {
+        "name": "Blade & Sorcery",
+        "nexusGameId": 2673,
+        "gameUid": "aff6afce-01bd-564d-9630-425afe378187"
+      }
+    }
+  }
+}

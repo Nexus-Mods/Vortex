@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Daggerfall Unity",
+  "author": "Black Tree Gaming Ltd. & AncientGrief",
+  "version": "1.0.3",
+  "description": "Support for Daggerfall Unity",
+  "contributes": {
+    "games": {
+      "daggerfallunity": {
+        "name": "Daggerfall Unity",
+        "nexusGameId": 2927,
+        "gameUid": "14ef09e3-d672-50bb-89f4-427c5fbc5a39"
+      }
+    }
+  }
+}

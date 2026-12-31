@@ -1,5 +1,7 @@
 #diagnostics-files {
     height: 75vh;
+    // Lets the panel's column shrink it on a short window, keeping the buttons below in view.
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 12px;

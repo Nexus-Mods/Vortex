@@ -1,6 +1,7 @@
 import { VortexGameId } from "@vortex/shared";
 import { describe, it, expect } from "vitest";
 
+import { verify } from "@/reducers/verify";
 import type { ISettingsInterface } from "@/types/IState";
 
 import * as actions from "../actions/interface";
@@ -133,23 +134,36 @@ describe("setReduceMotion", () => {
 });
 
 describe("setLastPage", () => {
-  it("remembers Home's page and each game's apart", () => {
+  it("remembers Home's page and one page for every game", () => {
     let state = settingsReducer.reducers.SET_LAST_PAGE(
       defaults,
-      actions.setLastPage({ pageId: "Dashboard" }).payload,
+      actions.setLastPage({ pageId: "Dashboard", scope: "home" }).payload,
     );
     state = settingsReducer.reducers.SET_LAST_PAGE(
       state,
-      actions.setLastPage({ pageId: "Mods", gameId: VortexGameId("skyrim") }).payload,
+      actions.setLastPage({ pageId: "Mods", scope: "game" }).payload,
     );
     state = settingsReducer.reducers.SET_LAST_PAGE(
       state,
-      actions.setLastPage({ pageId: "health", gameId: VortexGameId("stardew") }).payload,
+      actions.setLastPage({ pageId: "health", scope: "game" }).payload,
+    );
+
+    expect(state.lastPages).toEqual({ home: "Dashboard", game: "health" });
+  });
+
+  it("keeps each game's own page for older builds once a game page is saved", () => {
+    const state = settingsReducer.reducers.SET_LAST_PAGE(
+      {
+        ...defaults,
+        lastPages: { home: "Dashboard", games: { [VortexGameId("skyrim")]: "Mods" } },
+      },
+      actions.setLastPage({ pageId: "health", scope: "game" }).payload,
     );
 
     expect(state.lastPages).toEqual({
       home: "Dashboard",
-      games: { [VortexGameId("skyrim")]: "Mods", [VortexGameId("stardew")]: "health" },
+      game: "health",
+      games: { [VortexGameId("skyrim")]: "Mods" },
     });
   });
 });
@@ -158,14 +172,45 @@ describe("setLastPage when the page is already remembered", () => {
   it("returns the same state, so nothing re-renders or is written", () => {
     const state = settingsReducer.reducers.SET_LAST_PAGE(
       defaults,
-      actions.setLastPage({ pageId: "Mods", gameId: VortexGameId("skyrim") }).payload,
+      actions.setLastPage({ pageId: "Mods", scope: "game" }).payload,
     );
 
     expect(
       settingsReducer.reducers.SET_LAST_PAGE(
         state,
-        actions.setLastPage({ pageId: "Mods", gameId: VortexGameId("skyrim") }).payload,
+        actions.setLastPage({ pageId: "Mods", scope: "game" }).payload,
       ),
     ).toBe(state);
+  });
+});
+
+describe("setSpineGameOrder", () => {
+  it("remembers the order of games in the spine", () => {
+    const order = [VortexGameId("stardewvalley"), VortexGameId("skyrim")];
+    const result = settingsReducer.reducers.SET_SPINE_GAME_ORDER(
+      defaults,
+      actions.setSpineGameOrder(order).payload,
+    );
+    expect(result.spineGameOrder).toEqual(order);
+  });
+});
+
+describe("spineGameOrder verifier", () => {
+  const check = (spineGameOrder: unknown) =>
+    verify(
+      "settings.interface",
+      settingsReducer.verifiers,
+      { ...defaults, spineGameOrder },
+      {},
+      () => undefined,
+    );
+
+  it("keeps a saved order of game ids", () => {
+    expect(check(["skyrim", "stardewvalley"]).spineGameOrder).toEqual(["skyrim", "stardewvalley"]);
+  });
+
+  it("drops a saved order that isn't a list of game ids", () => {
+    expect(check("skyrim")).not.toHaveProperty("spineGameOrder");
+    expect(check(["skyrim", 3])).not.toHaveProperty("spineGameOrder");
   });
 });

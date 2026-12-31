@@ -27,8 +27,10 @@ import {
   activeProfileId as activeProfileIdSelector,
   lastActiveProfiles as lastActiveProfilesSelector,
   mainPage as mainPageSelector,
+  nextProfileId as nextProfileIdSelector,
   profileById as profileByIdSelector,
 } from "../../../util/selectors";
+import { resolvePage } from "./resolve_page/resolvePage.util";
 import { deriveSpineSelection, type SpineSelection } from "./spine_selection/spineSelection.util";
 
 // gamebryo-plugin-management augments the settings slice with a `plugins`
@@ -42,13 +44,30 @@ interface IStateWithPlugins extends IState {
   };
 }
 
+/** How a game is opened, by a pick in the spine or an "open-game" event. */
+export interface ISelectGameOptions {
+  /** The page to open in place of the last one chosen. Not remembered; falls back to Browse. */
+  page?: string;
+}
+
+/** A game picked in the spine that isn't active yet, and the page to open once it is. */
+interface IPendingGame {
+  /** The game being switched to. */
+  gameId: VortexGameId;
+  /** The page to open, if any; Browse when the game hasn't got it. */
+  page?: string;
+  /** Whether the page was asked for, so it opens without being remembered. */
+  asked: boolean;
+}
+
 interface ISpineContext {
   selection: SpineSelection;
   visiblePages: IMainPage[];
   /** When selection is "downloads", the game to filter by (null = all) */
   downloadGameFilter: string | null;
   selectHome: () => void;
-  selectGame: (gameId: VortexGameId) => void;
+  /** Opens a game on the page last chosen in a game, switching to it first. */
+  selectGame: (gameId: VortexGameId, options?: ISelectGameOptions) => void;
   selectDownloads: (gameId?: string) => void;
   setDownloadGameFilter: (gameId: string | null) => void;
   selectGlobalPage: (pageId: string) => void;
@@ -56,10 +75,13 @@ interface ISpineContext {
 
 const SpineContext = createContext<ISpineContext | undefined>(undefined);
 
-/** The page last open in a game, or on Home when no game is given. */
+/** The page last chosen on Home, or in a game (that game's own from before, if none yet). */
 const storedPage = (state: IState, gameId?: VortexGameId): string | undefined => {
   const pages = lastPagesSelector(state);
-  return gameId === undefined ? pages?.home : pages?.games?.[gameId];
+  if (gameId === undefined) {
+    return pages?.home;
+  }
+  return pages?.game ?? pages?.games?.[gameId];
 };
 
 export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
@@ -171,20 +193,16 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
   apiRef.current = api;
   const rememberedPage = useCallback(
     (pages: IMainPage[], gameId?: VortexGameId): string | undefined => {
-      const page = storedPage(apiRef.current.getState(), gameId);
+      const pageId = storedPage(apiRef.current.getState(), gameId);
       // Skip a page that's gone or hidden.
-      return pages.some((p) => p.id === page) ? page : undefined;
+      return resolvePage({ pages, pageId });
     },
     [],
   );
 
-  // A game picked in the spine that isn't active yet, and the page it last showed,
-  // taken before the switch records the current page as its own. That page opens
-  // once the game is active, after the profile switch or the profile picker.
-  const pendingGameRef = useRef<{ gameId: VortexGameId; page?: string } | undefined>(undefined);
+  const pendingGameRef = useRef<IPendingGame | undefined>(undefined);
 
-  // A page opened because nothing remembered could be shown. Not saved, or a page that becomes
-  // visible after startup would lose its place for good.
+  // A page opened because the chosen one can't be shown. Not saved, so the choice survives.
   const fallbackPageRef = useRef<string | undefined>(undefined);
   const openPage = useCallback(
     (pageId: string, fallback: boolean) => {
@@ -217,10 +235,9 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
       return;
     }
 
-    // A game selection is always the active game.
-    const gameId = selection.type === "game" ? activeGameId : undefined;
-    if (storedPage(api.getState(), gameId) !== mainPage) {
-      dispatch(setLastPage({ pageId: mainPage, gameId }));
+    const scope = selection.type === "game" ? "game" : "home";
+    if (lastPagesSelector(api.getState())?.[scope] !== mainPage) {
+      dispatch(setLastPage({ pageId: mainPage, scope }));
     }
   }, [mainPage, selection, visiblePages, activeGameId, api, dispatch]);
 
@@ -272,13 +289,13 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
     }
 
     // Check against the new game's pages.
-    const remembered = gamePages.some((p) => p.id === pending.page) ? pending.page : undefined;
+    const remembered = resolvePage({ pages: gamePages, pageId: pending.page });
     if (remembered === undefined && defaultGamePage === undefined) {
       return;
     }
 
     pendingGameRef.current = undefined;
-    openPage(remembered ?? defaultGamePage, remembered === undefined);
+    openPage(remembered ?? defaultGamePage, remembered === undefined || pending.asked);
   }, [activeGameId, gamePages, defaultGamePage, openPage]);
 
   const selectHome = useCallback(() => {
@@ -298,15 +315,30 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
   );
 
   const selectGame = useCallback(
-    (gameId: VortexGameId) => {
+    (gameId: VortexGameId, options?: ISelectGameOptions) => {
+      const state = api.getState();
+      // A page asked for wins, and opens like a fallback so the last choice stays.
+      const asked = !!options?.page;
+      const page = options?.page ?? storedPage(state, gameId);
+
+      // Whoever added the game has already started the switch to its new profile. That
+      // profile was never active, so asking for one below would raise the profile picker.
+      const nextProfileId = nextProfileIdSelector(state);
+      const switchingToGame =
+        nextProfileId !== undefined && profileByIdSelector(state, nextProfileId)?.gameId === gameId;
+      if (switchingToGame && gameId !== activeGameId) {
+        pendingGameRef.current = { gameId, page, asked };
+        return;
+      }
+
       const profileId = lastActiveProfile[gameId];
       const profileExists =
-        profileId !== undefined && profileByIdSelector(api.getState(), profileId) !== undefined;
+        profileId !== undefined && profileByIdSelector(state, profileId) !== undefined;
 
       if (!profileExists) {
         // No usable last-active profile for this game — ask the
         // profile_management extension to show the profile picker dialog.
-        pendingGameRef.current = { gameId, page: storedPage(api.getState(), gameId) };
+        pendingGameRef.current = { gameId, page, asked };
         api?.events.emit("activate-game", gameId);
         return;
       }
@@ -316,14 +348,14 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
       }
 
       if (gameId !== activeGameId) {
-        pendingGameRef.current = { gameId, page: storedPage(api.getState(), gameId) };
+        pendingGameRef.current = { gameId, page, asked };
         return;
       }
 
       pendingGameRef.current = undefined;
-      const remembered = rememberedPage(gamePages, gameId);
+      const remembered = resolvePage({ pages: gamePages, pageId: page });
       if (remembered !== undefined || defaultGamePage !== undefined) {
-        openPage(remembered ?? defaultGamePage, remembered === undefined);
+        openPage(remembered ?? defaultGamePage, remembered === undefined || asked);
       }
     },
     [
@@ -332,12 +364,21 @@ export const SpineProvider: FC<React.PropsWithChildren<unknown>> = ({
       activeGameId,
       dispatch,
       api,
-      rememberedPage,
       gamePages,
       defaultGamePage,
       openPage,
     ],
   );
+
+  // Anything outside the spine that opens a game asks through this event and gets what a
+  // click on the game's spine button does: the Games page's tiles, and adding a game,
+  // which names the page it opens on.
+  useEffect(() => {
+    api.events.on("open-game", selectGame);
+    return () => {
+      api.events.removeListener("open-game", selectGame);
+    };
+  }, [api, selectGame]);
 
   const selectGlobalPage = useCallback(
     (pageId: string) => {

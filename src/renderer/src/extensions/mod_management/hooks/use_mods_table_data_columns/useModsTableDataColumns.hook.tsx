@@ -10,13 +10,13 @@ import { activeGameId } from "@/util/selectors";
 import { bytesToString } from "@/util/util";
 
 import { getModType } from "../../../gamemode_management/util/modTypeExtensions";
+import { TimeText } from "../../components/time_text/TimeText";
 import { ValueText } from "../../components/value_text/ValueText";
 import type { IMod } from "../../types/IMod";
+import { finishedDownloads } from "../../util/finished_downloads/finishedDownloads";
 import { displayName, type IModRow } from "../../util/mods_table_views/modsTableViews";
 import { getModSources } from "../../util/modSource";
 import type { IModsTableColumn } from "../use_mods_table_columns/useModsTableColumns.hook";
-
-const downloadFiles = (state: IState) => state.persistent.downloads.files;
 
 const gameCategories = (state: IState) => state.persistent.categories[activeGameId(state)];
 
@@ -58,7 +58,7 @@ export const useModsTableDataColumns = (memberships: {
   [modId: string]: IMod[];
 }): IModsTableColumn[] => {
   const { t } = useTranslation("mod_management");
-  const downloads = useSelector(downloadFiles);
+  const downloads = useSelector(finishedDownloads);
   const categories = useSelector(gameCategories);
 
   return useMemo(() => {
@@ -83,7 +83,7 @@ export const useModsTableDataColumns = (memberships: {
         isToggleable: true,
         sort: (a, b) => (time(a) ?? 0) - (time(b) ?? 0),
         searchText: text,
-        cell: (row) => <ValueText>{text(row)}</ValueText>,
+        cell: (row) => <TimeText missing={missing} time={time(row)} />,
       };
     };
 

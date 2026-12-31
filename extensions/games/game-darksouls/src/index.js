@@ -1,4 +1,4 @@
-const Promise = require("bluebird");
+const Bluebird = require("bluebird");
 const path = require("path");
 const thunk = require("redux-thunk");
 const { actions, fs, util } = require("@nexusmods/vortex-api");
@@ -6,10 +6,10 @@ const { actions, fs, util } = require("@nexusmods/vortex-api");
 const STEAM_DLL = "steam_api.dll";
 
 class DarkSouls {
-  constructor(context) {
+  constructor(context, declaration) {
     this.context = context;
     this.id = "darksouls";
-    this.name = "Dark Souls";
+    this.name = declaration.games.darksouls.name;
     this.mergeMods = true;
     this.logo = "gameart.jpg";
     this.details = {
@@ -30,7 +30,9 @@ class DarkSouls {
   }
 
   requiresLauncher(gamePath, store) {
-    return store === "steam" ? Promise.resolve({ launcher: "steam" }) : Promise.resolve(undefined);
+    return store === "steam"
+      ? Bluebird.resolve({ launcher: "steam" })
+      : Bluebird.resolve(undefined);
   }
 
   executable() {
@@ -42,9 +44,9 @@ class DarkSouls {
       .statAsync(path.join(discovery.path, this.queryModPath(discovery.path)))
       .catch((err) => {
         if (err.code !== "ENOENT") {
-          return Promise.reject(err);
+          return Bluebird.reject(err);
         }
-        return new Promise((resolve, reject) => {
+        return new Bluebird((resolve, reject) => {
           this.context.api.store.dispatch(
             actions.showDialog(
               "question",
@@ -70,8 +72,8 @@ class DarkSouls {
   }
 }
 
-function main(context) {
-  context.registerGame(new DarkSouls(context));
+function main(context, declaration) {
+  context.registerGame(new DarkSouls(context, declaration));
 
   return true;
 }

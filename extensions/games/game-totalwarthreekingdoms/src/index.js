@@ -106,10 +106,10 @@ function testSupportedContent(files, gameId) {
   });
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: TW3KINDOMS_ID,
-    name: "Total War: Three Kingdoms",
+    name: declaration.games[TW3KINDOMS_ID].name,
     shortName: "TW 3 Kingdoms",
     mergeMods: true,
     queryPath: findGame(),

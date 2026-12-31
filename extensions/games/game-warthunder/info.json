@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: War Thunder",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for War Thunder",
+  "contributes": {
+    "games": {
+      "warthunder": {
+        "name": "War Thunder",
+        "nexusGameId": 449,
+        "gameUid": "5c5992ac-a0f4-5b24-9505-e5a5d436da65"
+      }
+    }
+  }
+}

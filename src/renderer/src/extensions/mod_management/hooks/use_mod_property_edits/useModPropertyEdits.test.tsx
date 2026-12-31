@@ -1,7 +1,14 @@
 import { act, renderHook } from "@testing-library/react";
 import React, { type ReactNode } from "react";
 import { Provider } from "react-redux";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { emit } = vi.hoisted(() => ({ emit: vi.fn() }));
+
+vi.mock("@/contexts", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useMainContext: () => ({ api: { events: { emit } } }),
+}));
 
 vi.mock("../../util/modSource", () => ({
   getModSources: () => [
@@ -10,6 +17,7 @@ vi.mock("../../util/modSource", () => ({
   ],
 }));
 
+import type { ICategoryDictionary } from "@/extensions/category_management/types/ICategoryDictionary";
 import { MODS_TABLE_TEST_GAME, makeModsTableStore } from "@/test-utils/modsTableStore";
 
 import type { IModWithState } from "../../types/IModProps";
@@ -19,13 +27,13 @@ import { useModPropertyEdits } from "./useModPropertyEdits.hook";
 const mod = (id: string, attributes: object = {}, state = "installed") =>
   ({ id, type: "", state, attributes }) as unknown as IModWithState;
 
-const renderEdits = (mods: IModWithState[]) => {
-  const store = makeModsTableStore({
-    categories: {
-      "1": { name: "Armour", parentCategory: undefined, order: 1 },
-      "2": { name: "Audio", parentCategory: undefined, order: 2 },
-    },
-  });
+const CATEGORIES: ICategoryDictionary = {
+  "1": { name: "Armour", parentCategory: undefined, order: 1 },
+  "2": { name: "Audio", parentCategory: undefined, order: 2 },
+};
+
+const renderEdits = (mods: IModWithState[], categories = CATEGORIES) => {
+  const store = makeModsTableStore({ categories });
   const dispatch = vi.spyOn(store, "dispatch");
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
@@ -38,14 +46,51 @@ const byId = (properties: ModProperty[], id: string) =>
   properties.find((property) => property.id === id)!;
 
 describe("useModPropertyEdits", () => {
-  it("offers the game's categories, with the mod's own picked", () => {
+  beforeEach(() => {
+    emit.mockReset();
+  });
+
+  it("offers the game's categories to pick from, with the mod's own picked", () => {
     const category = byId(renderEdits([mod("a", { category: "2" })]).edits.organise, "category");
 
-    expect(category).toMatchObject({ kind: "select", value: "2", isVarious: false });
-    expect(category.kind === "select" && category.choices).toEqual([
-      { value: "1", label: "Armour" },
-      { value: "2", label: "Audio" },
-    ]);
+    expect(category).toMatchObject({
+      kind: "category",
+      value: "2",
+      valueLabel: "Audio",
+      isVarious: false,
+      hideTopLevel: false,
+    });
+    expect(category.kind === "category" && Object.keys(category.categories)).toEqual(["1", "2"]);
+  });
+
+  it("leaves the top level out of the label and the picker while it's the game's only one", () => {
+    const category = byId(
+      renderEdits([mod("a", { category: "3" })], {
+        "1": { name: "Skyrim", parentCategory: undefined, order: 1 },
+        "3": { name: "Heavy", parentCategory: "1", order: 3 },
+      }).edits.organise,
+      "category",
+    );
+
+    expect(category).toMatchObject({ valueLabel: "Heavy", hideTopLevel: true });
+  });
+
+  it("names the mod's category by its whole path once there are top levels of the user's own", () => {
+    const category = byId(
+      renderEdits([mod("a", { category: "3" })], {
+        ...CATEGORIES,
+        "3": { name: "Heavy", parentCategory: "1", order: 3 },
+      }).edits.organise,
+      "category",
+    );
+
+    expect(category).toMatchObject({ valueLabel: "Armour ➤ Heavy" });
+  });
+
+  it("names no category for a mod without one", () => {
+    const category = byId(renderEdits([mod("a")]).edits.organise, "category");
+
+    expect(category).toMatchObject({ value: "", valueLabel: undefined });
   });
 
   it("reads a category kept as a number, or as several ids, by its first", () => {
@@ -67,7 +112,7 @@ describe("useModPropertyEdits", () => {
     const category = byId(edits.organise, "category");
 
     act(() => {
-      if (category.kind === "select") {
+      if (category.kind === "category") {
         category.onChange("2");
       }
     });
@@ -79,6 +124,10 @@ describe("useModPropertyEdits", () => {
       },
       { type: "SET_DOWNLOAD_MODINFO", payload: { id: "b", key: "custom.category", value: "2" } },
     ]);
+    expect(emit).toHaveBeenCalledExactlyOnceWith("analytics-track-mixpanel-event", {
+      eventName: "app_mods_table_category_assigned",
+      properties: { via: "properties", mod_count: 2 },
+    });
   });
 
   it("manages the categories from beside the category, in the categories dialog", () => {
@@ -86,12 +135,12 @@ describe("useModPropertyEdits", () => {
     const category = byId(edits.organise, "category");
 
     act(() => {
-      if (category.kind === "select") {
+      if (category.kind === "category") {
         category.action?.onClick();
       }
     });
 
-    expect(category).toMatchObject({ action: { icon: "sell" } });
+    expect(category).toMatchObject({ action: { icon: "label" } });
     expect(dispatch.mock.calls.map(([action]) => action)).toMatchObject([
       { type: "SET_DIALOG_VISIBLE", payload: { dialogId: "categories" } },
     ]);

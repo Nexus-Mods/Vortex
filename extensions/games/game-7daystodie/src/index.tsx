@@ -272,12 +272,12 @@ function InfoPanelWrap(props: { api: types.IExtensionApi; profileId: string }) {
   return <InfoPanel t={api.translate} currentOffset={currentOffset} />;
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerReducer(["settings", "7daystodie"], reducer);
 
   context.registerGame({
     id: GAME_ID,
-    name: "7 Days to Die",
+    name: declaration.games[GAME_ID].name,
     mergeMods: (mod) => toLOPrefix(context, mod),
     queryPath: toBlue(findGame),
     supportedTools: [],

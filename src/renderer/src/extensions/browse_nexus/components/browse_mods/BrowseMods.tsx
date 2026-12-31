@@ -68,7 +68,7 @@ export const BrowseMods = ({ api, search, isShown }: IBrowseModsProps) => {
     startWith(mods[0]);
   }
 
-  const { gallery, backdrop, setBackdrop } = useModGallery(api, shownMod);
+  const { images, picked, setPicked, backdrop } = useModGallery(api, shownMod);
   const detailsRef = useRef<HTMLDivElement>(null);
   const focusDetailsRef = useRef(false);
 
@@ -87,7 +87,7 @@ export const BrowseMods = ({ api, search, isShown }: IBrowseModsProps) => {
     () => ({ filters: filtersPanelRef, viewOptions: viewOptionsPanelRef }),
     [],
   );
-  const { viewPicker, editedViewStrip } = useBrowseModsViews(search, panelRefs);
+  const { renderViewPicker, editedViewStrip } = useBrowseModsViews(search, panelRefs);
   const { trackedView, sort, filters, status } = search;
   const changeFilters = useChangeModFilters(search);
   const gameName = useSelector(currentGame)?.name;
@@ -223,12 +223,13 @@ export const BrowseMods = ({ api, search, isShown }: IBrowseModsProps) => {
       <ShownModPositionContext.Provider value={position || undefined}>
         <ModDetails
           api={api}
-          gallery={gallery}
+          images={images}
           key={shownMod.id}
           mod={shownMod}
           ref={detailsRef}
+          picked={picked}
           onFocusList={() => listRef.current?.focusOpenMod()}
-          onPick={setBackdrop}
+          onPick={setPicked}
         />
       </ShownModPositionContext.Provider>
     );
@@ -240,7 +241,7 @@ export const BrowseMods = ({ api, search, isShown }: IBrowseModsProps) => {
         feedback={{ hasGiven: feedback.hasGiven, onOpen: () => feedback.open("toolbar") }}
         panelRefs={panelRefs}
         search={search}
-        viewPicker={viewPicker}
+        renderViewPicker={renderViewPicker}
       />
 
       {editedViewStrip}

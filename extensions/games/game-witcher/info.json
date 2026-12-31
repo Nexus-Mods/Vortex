@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: The Witcher",
+  "author": "Evanito",
+  "version": "0.1.1",
+  "description": "Support for The Witcher: Enhanced Edition",
+  "contributes": {
+    "games": {
+      "witcher": {
+        "name": "The Witcher",
+        "nexusGameId": 150,
+        "gameUid": "657eb1a8-69b1-5d58-a727-79f420aa8730"
+      }
+    }
+  }
+}

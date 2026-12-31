@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: The Witcher 3",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.7.5",
+  "description": "Support for The Witcher 3",
+  "contributes": {
+    "games": {
+      "witcher3": {
+        "name": "The Witcher 3",
+        "nexusGameId": 952,
+        "gameUid": "691dc69c-aab3-54df-9d31-51e8b2c8cd5e"
+      }
+    }
+  }
+}

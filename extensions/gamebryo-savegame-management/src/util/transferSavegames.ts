@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import { saveFiles } from "./gameSupport";
 
@@ -18,7 +18,7 @@ function transferSavegames(
   sourceSavePath: string,
   destSavePath: string,
   keepSource: boolean,
-): Promise<string[]> {
+): Bluebird<string[]> {
   const failedCopies: string[] = [];
 
   const operation = keepSource ? fs.copyAsync : fs.renameAsync;
@@ -27,18 +27,18 @@ function transferSavegames(
     return prev.concat(saveFiles(gameId, name));
   }, []);
 
-  return Promise.map(savegames, (save) =>
+  return Bluebird.map(savegames, (save) =>
     operation(path.join(sourceSavePath, save), path.join(destSavePath, save)).catch((err) => {
       if (err.code === "ENOENT") {
         // if the file doesn't exist the user has just deleted it in which case: screw it or,
         // much more likely, this was the copy op for the .*se file and the user didn't use
         // a script extender.
-        return Promise.resolve();
+        return Bluebird.resolve();
       }
       failedCopies.push(save + " - " + err.message);
-      return Promise.resolve();
+      return Bluebird.resolve();
     }),
-  ).then(() => Promise.resolve(failedCopies));
+  ).then(() => Bluebird.resolve(failedCopies));
 }
 
 export default transferSavegames;

@@ -27,10 +27,10 @@ let tools = [
   },
 ];
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: GAMEID,
-    name: "Nehrim: At Fate's Edge",
+    name: declaration.games[GAMEID].name,
     shortName: "Nehrim",
     mergeMods: true,
     queryPath: findGame,

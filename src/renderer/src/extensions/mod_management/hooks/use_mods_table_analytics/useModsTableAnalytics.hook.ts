@@ -4,11 +4,16 @@ import { useMainContext } from "@/contexts";
 import type { MixpanelEvent } from "@/extensions/analytics/mixpanel/MixpanelEvents";
 import type { ITableSort, TableMenuTarget } from "@/ui/components/table/Table.types";
 
-import type {
-  IModsTableFilters,
-  ModsTableStatus,
+import {
+  NO_CATEGORY,
+  NO_COLLECTION,
+  type ModsTableStatus,
+  type ModsTableUpdateStatus,
 } from "../../util/mods_table_filters/modsTableFilters";
 import type { IModsTableView, ModsTableGrouping } from "../../util/mods_table_views/modsTableViews";
+
+/** A filter's values as its event reports them: the statuses ticked, or the update status. */
+type ModsTableFilterValues = ModsTableStatus[] | [ModsTableUpdateStatus];
 
 /**
  * The new Mods table's toolbars, as they name themselves in the shared toolbar events: its
@@ -51,12 +56,38 @@ const viewChangedEvent = (
   properties: source ? { change, source } : { change },
 });
 
+const viewUpdatedEvent = (source: ModsTableViewSource): MixpanelEvent => ({
+  eventName: "app_mods_table_view_updated",
+  properties: { source },
+});
+
+const viewChangesClearedEvent = (source: ModsTableViewSource): MixpanelEvent => ({
+  eventName: "app_mods_table_view_changes_cleared",
+  properties: { source },
+});
+
 const filterChangedEvent = (
-  filter: keyof IModsTableFilters,
-  values: ModsTableStatus[],
+  filter: "status" | "update",
+  values: ModsTableFilterValues,
 ): MixpanelEvent => ({
   eventName: "app_mods_table_filter_changed",
   properties: { filter, values },
+});
+
+const categoryFilterChangedEvent = (category: string[]): MixpanelEvent => ({
+  eventName: "app_mods_table_category_filter_changed",
+  properties: {
+    count: category.length,
+    no_category: category.includes(NO_CATEGORY),
+  },
+});
+
+const collectionFilterChangedEvent = (collection: string[]): MixpanelEvent => ({
+  eventName: "app_mods_table_collection_filter_changed",
+  properties: {
+    count: collection.length,
+    no_collection: collection.includes(NO_COLLECTION),
+  },
 });
 
 const sortChangedEvent = (sort: ITableSort): MixpanelEvent => ({
@@ -92,6 +123,17 @@ const propertiesOpenedEvent = (via: PropertiesOpenedVia): MixpanelEvent => ({
   properties: { via },
 });
 
+/**
+ * Where a category was assigned from: a row (its menus or its pinned button), the selected mods
+ * (their menu or their bar), or the Properties panel.
+ */
+export type CategoryAssignedVia = "row" | "selection" | "properties";
+
+const categoryAssignedEvent = (via: CategoryAssignedVia, modCount: number): MixpanelEvent => ({
+  eventName: "app_mods_table_category_assigned",
+  properties: { via, mod_count: modCount },
+});
+
 /** Usage tracking for the new Mods table, as callbacks for where each happens. */
 export interface IModsTableAnalytics {
   /**
@@ -102,12 +144,23 @@ export interface IModsTableAnalytics {
   onViewSelected: (view: IModsTableView) => void;
   /** The user made, renamed or deleted their own view, or reset a built-in one, from `source`. */
   onViewChanged: (change: ModsTableViewChange, source?: ModsTableViewSource) => void;
+  /** The user saved the filters a view of their own shows to it, from `source`. */
+  onViewUpdated: (source: ModsTableViewSource) => void;
+  /** The user dropped filters a view of their own shows but hasn't saved, from `source`. */
+  onViewChangesCleared: (source: ModsTableViewSource) => void;
   /** The user changed what the mods are grouped by. */
   onGroupingChanged: (grouping: ModsTableGrouping) => void;
   /** The user sorted by a column, or turned its sort around. */
   onSortChanged: (sort: ITableSort) => void;
-  /** The user changed a filter; `values` is everything ticked after the change. */
-  onFilterChanged: (filter: keyof IModsTableFilters, values: ModsTableStatus[]) => void;
+  /** The user changed a filter; `values` is everything ticked after the change, or the one picked. */
+  onFilterChanged: (filter: "status" | "update", values: ModsTableFilterValues) => void;
+  /**
+   * The user changed the categories ticked: how many, and whether No category is, as an event of
+   * its own, as it has no `values`. Which are never sent, as a user's own categories are theirs.
+   */
+  onCategoryFilterChanged: (category: string[]) => void;
+  /** The user changed the collections ticked: how many, and whether Not in a collection is. */
+  onCollectionFilterChanged: (collection: string[]) => void;
   /** The user showed or hid a column. */
   onColumnToggled: (column: string, visible: boolean) => void;
   /** The user started a search; what they searched for is never sent. */
@@ -119,6 +172,11 @@ export interface IModsTableAnalytics {
    * it wasn't open already.
    */
   onPropertiesOpened: (via: PropertiesOpenedVia) => void;
+  /**
+   * The user saved a category, "No category" among them, to `modCount` mods. Which category is
+   * never sent: a user's own categories are named by them.
+   */
+  onCategoryAssigned: (via: CategoryAssignedVia, modCount: number) => void;
 }
 
 /**
@@ -138,13 +196,18 @@ export const useModsTableAnalytics = (): IModsTableAnalytics => {
     return {
       onViewSelected: (view) => send(viewSelectedEvent(view)),
       onViewChanged: (change, source) => send(viewChangedEvent(change, source)),
+      onViewUpdated: (source) => send(viewUpdatedEvent(source)),
+      onViewChangesCleared: (source) => send(viewChangesClearedEvent(source)),
       onGroupingChanged: (grouping) => send(groupingChangedEvent(grouping)),
       onFilterChanged: (filter, values) => send(filterChangedEvent(filter, values)),
+      onCategoryFilterChanged: (category) => send(categoryFilterChangedEvent(category)),
+      onCollectionFilterChanged: (collection) => send(collectionFilterChangedEvent(collection)),
       onSortChanged: (sort) => send(sortChangedEvent(sort)),
       onColumnToggled: (column, visible) => send(columnToggledEvent(column, visible)),
       onSearchStarted: () => send(searchedEvent()),
       onMenuOpen: (target, via) => send(menuOpenedEvent(target, via)),
       onPropertiesOpened: (via) => send(propertiesOpenedEvent(via)),
+      onCategoryAssigned: (via, modCount) => send(categoryAssignedEvent(via, modCount)),
     };
   }, [api]);
 };

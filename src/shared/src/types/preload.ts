@@ -585,4 +585,7 @@ export interface FeatureFlagsApi {
 export interface TelemetryApi {
   /** Forward a completed span to main process for buffering and OTLP export */
   forwardSpan(span: SerializedSpan): void;
+
+  /** Tell main the renderer's current error context, so crash reports main raises carry it */
+  setErrorContext(context: Record<string, string>): void;
 }

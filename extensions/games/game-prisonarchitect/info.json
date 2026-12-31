@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Prison Architect",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.2",
+  "description": "Support for Prison Architect",
+  "contributes": {
+    "games": {
+      "prisonarchitect": {
+        "name": "Prison Architect",
+        "nexusGameId": 1591,
+        "gameUid": "c7764806-cf4a-53ab-ba4c-d8bff377d117"
+      }
+    }
+  }
+}

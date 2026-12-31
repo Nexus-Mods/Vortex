@@ -24,6 +24,7 @@ import {
   delayBeforeChunk,
   withHooks,
   serveDropConnection,
+  serveClosedEarly,
   serveTruncated,
   failFirst,
 } from "./test-server";
@@ -1252,6 +1253,97 @@ describe("download", () => {
       const result = await readFile(dest);
       expect(Buffer.compare(LARGE_FILE, result)).toBe(0);
     });
+
+    it("retries a chunk whose response ends short of its Content-Length", async () => {
+      const inner = serveFile({ body: LARGE_FILE, acceptRanges: true });
+
+      let getFailures = 0;
+      const handler: RequestHandler = (ctx) => {
+        if (ctx.req.method === "GET" && getFailures < 1) {
+          getFailures++;
+          return serveClosedEarly(LARGE_FILE, 64 * 1024)(ctx);
+        }
+        return inner(ctx);
+      };
+
+      using route = server.route(handler);
+      await using tmp = await makeTmpDir();
+      const dest = path.join(tmp.dir, "output");
+
+      await download(route.url, dest, {
+        resolver: urlResolver,
+        chunker: staticChunker(),
+        retry: defaultRetryStrategy(3, 50, 200),
+      });
+
+      const result = await readFile(dest);
+      expect(Buffer.compare(LARGE_FILE, result)).toBe(0);
+      expect(getFailures).toBe(1);
+    });
+
+    it.each([
+      { label: "with a progress reporter", withReporter: true },
+      { label: "without a progress reporter", withReporter: false },
+    ])(
+      "resumes a retried chunk from the bytes it already wrote, $label",
+      async ({ withReporter }) => {
+        const inner = serveFile({ body: LARGE_FILE, acceptRanges: true });
+        // well past the 1 MiB write block, so part of the chunk is on disk when the connection closes
+        const bytesBeforeClose = 3 * 1024 * 1024;
+
+        let failedRange: { start: number; end: number } | undefined;
+        const handler: RequestHandler = (ctx) => {
+          if (
+            ctx.req.method === "GET" &&
+            failedRange === undefined &&
+            ctx.range?.kind === "bounded"
+          ) {
+            failedRange = { start: ctx.range.start, end: ctx.range.end };
+            return serveClosedEarly(LARGE_FILE, bytesBeforeClose)(ctx);
+          }
+          return inner(ctx);
+        };
+
+        using route = server.route(handler);
+        await using tmp = await makeTmpDir();
+        const dest = path.join(tmp.dir, "output");
+        const progressReporter = withReporter ? new ProgressReporter() : undefined;
+
+        await download(
+          route.url,
+          dest,
+          {
+            resolver: urlResolver,
+            chunker: staticChunker(),
+            retry: defaultRetryStrategy(3, 50, 200),
+          },
+          { progressReporter },
+        );
+
+        const result = await readFile(dest);
+        expect(Buffer.compare(LARGE_FILE, result)).toBe(0);
+
+        assert(failedRange !== undefined);
+        const { start: failedStart, end: failedEnd } = failedRange;
+        const retried = route.requests.find(
+          (r) =>
+            r.method === "GET" &&
+            r.range?.kind === "bounded" &&
+            r.range.end === failedEnd &&
+            r.range.start !== failedStart,
+        );
+        assert(retried?.range?.kind === "bounded");
+        expect(retried.range.start).toBeGreaterThan(failedStart);
+        expect(retried.range.start).toBeLessThanOrEqual(failedStart + bytesBeforeClose);
+
+        if (progressReporter) {
+          // the resumed bytes are counted once, not again on top of the failed attempt's
+          const progress = progressReporter.getProgress();
+          expect(progress.bytesReceived).toBe(LARGE_FILE.length);
+          expect(progress.bytesWritten).toBe(LARGE_FILE.length);
+        }
+      },
+    );
 
     it("resets chunk progress counters on each chunked retry attempt", async () => {
       const inner = serveFile({ body: LARGE_FILE, acceptRanges: true });

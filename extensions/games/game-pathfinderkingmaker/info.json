@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Pathfinder: Kingmaker",
+  "author": "m0nster",
+  "version": "0.2.1",
+  "description": "Support for Pathfinder: Kingmaker",
+  "contributes": {
+    "games": {
+      "pathfinderkingmaker": {
+        "name": "Pathfinder: Kingmaker",
+        "nexusGameId": 2607,
+        "gameUid": "19d4fe74-1824-5ff9-b9c7-6b2c854bcff2"
+      }
+    }
+  }
+}

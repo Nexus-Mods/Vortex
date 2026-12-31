@@ -10,6 +10,7 @@ import { useExtensionObjects } from "@/ExtensionProvider";
 import { log } from "@/logging";
 import type { IActionDefinition } from "@/types/IActionDefinition";
 import type { IState } from "@/types/IState";
+import type { IIconSource } from "@/ui/components/icon/Icon";
 import { PopoverMenu } from "@/ui/components/popover/popover_menu/PopoverMenu";
 import type { IToolbarAnalytics } from "@/ui/components/toolbar/Toolbar.context";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
@@ -555,6 +556,9 @@ const useCheckVersionsAction = (t: TFunction): IPositionedAction => {
   );
 };
 
+/** Icons the new table draws in place of the classic ones, by the name an action registers. */
+const NEW_TABLE_ICONS: Partial<Record<string, IIconSource>> = { categories: "label" };
+
 /**
  * Adapts the actions extensions registered into a group for the toolbar, the way
  * IconBar rendered them: hidden when `condition` returns false, disabled when it
@@ -563,6 +567,7 @@ const useCheckVersionsAction = (t: TFunction): IPositionedAction => {
  */
 const useRegisteredActions = (group: string): IPositionedAction[] => {
   const objects = useExtensionObjects<IActionDefinition>(registerAction, undefined, group, true);
+  const newTable = useSelector((state: IState) => state.settings.mods?.betaTable === true);
 
   // Read through the store, so a notice and a brand can follow state rather than be
   // fixed at registration.
@@ -618,7 +623,8 @@ const useRegisteredActions = (group: string): IPositionedAction[] => {
         id: definition.title,
         label: !notice ? definition.title : `${definition.title} (${notice})`,
         brand: brands[index],
-        icon: getIcon(definition.icon, "extension"),
+        icon:
+          (newTable && NEW_TABLE_ICONS[definition.icon]) || getIcon(definition.icon, "extension"),
         pinned: definition.options?.pinned ?? false,
         disabled: typeof condition === "string",
         extension: definition.options?.namespace,

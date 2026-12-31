@@ -34,6 +34,15 @@ export async function navigateToGames(page: Page): Promise<void> {
 }
 
 /**
+ * Navigate to the global Dashboard page. A session starts on the Games page,
+ * not the Dashboard, so dashboard tests have to open it themselves.
+ */
+export async function navigateToDashboard(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Dashboard", exact: true }).first().click();
+  await expect(page.locator(".page-dashboard")).toBeVisible();
+}
+
+/**
  * Open a managed game's workspace via its spine button and wait for it to load.
  */
 export async function openGameWorkspace(page: Page, gameName: string): Promise<void> {

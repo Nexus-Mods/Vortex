@@ -1,6 +1,5 @@
-const Promise = require("bluebird");
 const path = require("path");
-const { fs, log, selectors, util } = require("@nexusmods/vortex-api");
+const { fs, util } = require("@nexusmods/vortex-api");
 
 const WINDOWS_EXEC = "KSP_x64.exe";
 const LINUX_EXEC = "KSP.x86_64";
@@ -22,10 +21,10 @@ function findGame() {
   return util.GameStoreHelper.findByAppId("220200", "steam").then((game) => game.gamePath);
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "kerbalspaceprogram",
-    name: "Kerbal Space Program",
+    name: declaration.games.kerbalspaceprogram.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: () => "GameData",

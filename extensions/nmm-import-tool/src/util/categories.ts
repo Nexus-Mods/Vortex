@@ -1,5 +1,5 @@
 import { fs } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 function parseCategories(data: string): { [id: string]: string } {
   const parser = new DOMParser();
@@ -20,7 +20,7 @@ function parseCategories(data: string): { [id: string]: string } {
   }, {});
 }
 
-export function getCategories(categoriesPath: string): Promise<{ [id: string]: string }> {
+export function getCategories(categoriesPath: string): Bluebird<{ [id: string]: string }> {
   return fs.readFileAsync(categoriesPath).then((data) => {
     if (data.compare(Buffer.from([0xef, 0xbb, 0xbf]), 0, 3, 0, 3) === 0) {
       data = data.slice(3);

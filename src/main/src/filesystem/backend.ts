@@ -11,15 +11,19 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
-import { join, dirname } from "node:path";
+import { join, dirname, basename } from "node:path";
 import { Readable, Writable } from "node:stream";
 
 import { parseError, VortexError } from "@vortex/shared";
 import type {
   DirectoryStatus,
+  DirectoryWatchOptions,
   FileStatus,
+  FileWatcher,
+  FileWatchOptions,
   StatResult,
   Status,
   StatusTime,
@@ -27,6 +31,11 @@ import type {
 import type { Pattern, ResolvedPath } from "@vortex/shared/filesystem";
 import type { FileSystemBackend as NodeFileSystemBackend } from "@vortex/shared/filesystem";
 import { matches } from "@vortex/shared/filesystem";
+
+import { isRemoteFilesystem, NodeWatcher, RECONCILE_MS, RECONCILE_REMOTE_MS } from "./watcher";
+
+/** `os:generic` codes for "the system cannot watch (any more) here", see `NodeFileSystemBackendImpl.watchDirectory`. */
+const WATCH_UNAVAILABLE_CODES: ReadonlySet<string> = new Set(["EMFILE", "ENOTSUP", "ENOSYS"]);
 
 /**
  * Node-backed implementation of {@link NodeFileSystemBackend}. Operates on
@@ -40,13 +49,16 @@ export class NodeFileSystemBackendImpl implements NodeFileSystemBackend {
   async copy(
     source: ResolvedPath,
     target: ResolvedPath,
-    options?: { overwrite: boolean },
+    options?: { overwrite: boolean; preserveModifiedTime?: boolean },
   ): Promise<void> {
     try {
       await cp(source, target, {
         recursive: true,
         force: options?.overwrite ?? false,
         errorOnExist: true,
+        // NOTE: `fs.cp` can't restore the mtime alone, so atime is copied too, but only the
+        // mtime is promised. Directory times need Node 24.22.0+, see docs/filesystem.md.
+        preserveTimestamps: options?.preserveModifiedTime ?? false,
       });
     } catch (err) {
       throw parseError(err, { path: source }, ({ data }) => {
@@ -112,7 +124,8 @@ export class NodeFileSystemBackendImpl implements NodeFileSystemBackend {
         // EXDEV: Invalid cross-device link (POSIX.1-2001).
         // NOTE(erri120): Can't rename between devices, need to do cp + rm here.
 
-        await this.copy(source, target, { overwrite });
+        // NOTE: `rename` keeps modification times, so the fallback has to as well.
+        await this.copy(source, target, { overwrite, preserveModifiedTime: true });
         await this.deleteRecursive(source);
         return;
       }
@@ -447,6 +460,134 @@ export class NodeFileSystemBackendImpl implements NodeFileSystemBackend {
     throw new Error(
       `Cannot create link from '${from}' to '${to}': unknown type '${exhausted as string}'`,
     );
+  }
+
+  async setModifiedTime(path: ResolvedPath, modifiedTime: Temporal.Instant): Promise<void> {
+    // NOTE: `utimes` always sets both times, so the current access time is passed back
+    // to leave it alone. Another process can touch the file between the two calls, which
+    // is acceptable: the access time isn't promised, see docs/filesystem.md.
+    const status = await this.stat(path);
+    if (!status.exists) {
+      throw new VortexError(`Failed to set modification time of '${path}': path does not exist`, {
+        kind: "fs:not-found",
+        path,
+      });
+    }
+
+    try {
+      await utimes(
+        path,
+        new Date(status.accessTime.epochMilliseconds),
+        new Date(modifiedTime.epochMilliseconds),
+      );
+    } catch (err) {
+      throw parseError(err, { path }, ({ data }) => {
+        if (data.kind === "fs:no-permissions") {
+          return `Failed to set modification time of '${path}': insufficient permissions`;
+        } else if (data.kind === "fs:not-found") {
+          return `Failed to set modification time of '${path}': path does not exist`;
+        }
+        return undefined;
+      });
+    }
+  }
+
+  async watchDirectory(
+    path: ResolvedPath,
+    options?: DirectoryWatchOptions,
+  ): Promise<FileWatcher<ResolvedPath>> {
+    await this.#requireDirectory(path);
+
+    return this.#startWatcher(path, options, { directory: path, include: options?.include });
+  }
+
+  async watchFile(
+    path: ResolvedPath,
+    options?: FileWatchOptions,
+  ): Promise<FileWatcher<ResolvedPath>> {
+    // Watching the file itself would stop at the first atomic save, which replaces it, and
+    // would need the file to exist. The directory it is in has neither problem.
+    const directory = dirname(path);
+    await this.#requireDirectory(directory);
+
+    const status = await this.stat(path);
+    if (status.exists && !status.isFile) {
+      throw new VortexError(`Cannot watch '${path}': not a file`, {
+        kind: "fs:not-a-file",
+        path,
+      });
+    }
+
+    return this.#startWatcher(path, options, { directory, file: basename(path) });
+  }
+
+  async #requireDirectory(path: ResolvedPath): Promise<void> {
+    const status = await this.stat(path);
+    if (!status.exists) {
+      throw new VortexError(`Cannot watch '${path}': directory does not exist`, {
+        kind: "fs:not-found",
+        path,
+      });
+    }
+
+    if (status.isFile) {
+      throw new VortexError(`Cannot watch '${path}': not a directory`, {
+        kind: "fs:not-a-directory",
+        path,
+      });
+    }
+  }
+
+  async #startWatcher(
+    path: ResolvedPath,
+    options: FileWatchOptions | undefined,
+    target: { directory: ResolvedPath; file?: string; include?: Pattern },
+  ): Promise<FileWatcher<ResolvedPath>> {
+    const interval = options?.reconcileInterval;
+    const reconcileMs =
+      interval === false
+        ? undefined
+        : interval !== undefined
+          ? interval.total("milliseconds")
+          : (await isRemoteFilesystem(target.directory))
+            ? RECONCILE_REMOTE_MS
+            : RECONCILE_MS;
+
+    try {
+      return new NodeWatcher({
+        ...target,
+        settleMs: options?.settleTime?.total("milliseconds"),
+        reconcileMs,
+        signal: options?.signal,
+        stat: (p) => this.stat(p),
+      });
+    } catch (err) {
+      // `fs.watch` arms the watch before returning, so these are failures to start it.
+      const parsed = parseError(err, { path }, ({ data }) => {
+        if (data.kind === "fs:no-permissions") {
+          return `Failed to watch '${path}': insufficient permissions`;
+        } else if (data.kind === "fs:not-found") {
+          return `Failed to watch '${path}': path does not exist`;
+        }
+        return undefined;
+      });
+
+      // Starting a watch writes nothing, so ENOSPC is the inotify limit, not a full disk.
+      // EMFILE, ENOTSUP and ENOSYS are out of file handles or no change notification here.
+      const cannotWatch =
+        parsed.data.kind === "fs:no-space" ||
+        (parsed.data.kind === "os:generic" &&
+          WATCH_UNAVAILABLE_CODES.has(parsed.data.originalCode));
+      if (cannotWatch) {
+        throw new VortexError(
+          `Cannot watch '${path}': the system cannot watch any more files here`,
+          { kind: "not-supported", feature: "filesystem-watching" },
+          { cause: parsed },
+        );
+      }
+
+      throw parsed;
+    }
   }
 }
 

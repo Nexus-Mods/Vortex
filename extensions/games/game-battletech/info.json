@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Battletech",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.4",
+  "description": "Support for Battletech",
+  "contributes": {
+    "games": {
+      "battletech": {
+        "name": "BattleTech",
+        "nexusGameId": 2388,
+        "gameUid": "374ee91d-85e0-58b0-98d9-694f3e54890e"
+      }
+    }
+  }
+}

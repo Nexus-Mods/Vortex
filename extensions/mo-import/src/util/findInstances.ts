@@ -1,7 +1,7 @@
 import * as path from "path";
 
 import { fs, types } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 import parseMOIni from "./parseMOIni";
 
@@ -22,7 +22,7 @@ export function convertGameId(input: string): string {
 function findInstances(
   games: { [gameId: string]: types.IDiscoveryResult },
   gameId: string,
-): Promise<string[]> {
+): Bluebird<string[]> {
   const base = instancesPath();
   return fs
     .readdirAsync(base)
@@ -32,8 +32,8 @@ function findInstances(
         .then((stat) => stat.isDirectory())
         .catch((err) =>
           ["EACCES", "EPERM"].indexOf(err.code) !== -1
-            ? Promise.resolve(false)
-            : Promise.reject(err),
+            ? Bluebird.resolve(false)
+            : Bluebird.reject(err),
         ),
     )
     .filter((dirName: string) =>
@@ -46,7 +46,7 @@ function findInstances(
       if (err.code === "ENOENT") {
         return [];
       } else {
-        return Promise.reject(err);
+        return Bluebird.reject(err);
       }
     });
 }

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Breaking Wheel",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.0",
+  "description": "Support for Breaking Wheel",
+  "contributes": {
+    "games": {
+      "breakingwheel": {
+        "name": "Breaking Wheel",
+        "nexusGameId": 1767,
+        "gameUid": "1fa08aac-1612-5c43-94e2-23c673df179a"
+      }
+    }
+  }
+}

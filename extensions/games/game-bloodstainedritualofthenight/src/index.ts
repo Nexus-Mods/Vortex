@@ -163,10 +163,10 @@ async function requiresLauncher(gamePath: string, store?: string) {
   return Promise.resolve(undefined);
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Bloodstained:\tRitual of the Night",
+    name: declaration.games[GAME_ID].name,
     mergeMods: (mod) => toLOPrefix(context, mod),
     queryPath: toBlue(findGame),
     requiresCleanup: true,

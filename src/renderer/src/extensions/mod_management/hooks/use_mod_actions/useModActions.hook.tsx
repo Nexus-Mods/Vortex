@@ -1,5 +1,5 @@
 import { getErrorMessageOrDefault } from "@vortex/shared";
-import React, { type ReactNode, useCallback, useEffect, useMemo } from "react";
+import React, { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelector, useStore } from "react-redux";
 
@@ -11,7 +11,7 @@ import type { IState } from "@/types/IState";
 import { NexusBadge } from "@/ui/components/badges/nexus_badge/NexusBadge";
 import type { IIconProp } from "@/ui/components/icon/Icon";
 import type { IToolbarAction } from "@/ui/components/toolbar/ToolbarGroup";
-import { nxmCollection, nxmCollectionOutline } from "@/ui/icon-paths";
+import { nxmCollection, nxmCollectionOutline, nxmHighlight } from "@/ui/icon-paths";
 import { activeGameId } from "@/util/selectors";
 import { getIcon } from "@/views/components/icon_map/iconMap";
 
@@ -50,6 +50,23 @@ const NO_TITLES = new Set<string>();
 
 const byPosition = (a: IActionDefinition, b: IActionDefinition) =>
   (a.position ?? 100) - (b.position ?? 100);
+
+const MAINTENANCE_SECTION = "maintenance";
+
+/** Where an action the design doesn't name goes: a section of its own, last. */
+const OTHER_SECTION = "other";
+
+/**
+ * The menus' section for managing what's known about mods (Assign category, Properties), which
+ * the Mods table adds itself rather than an extension registering them.
+ */
+export const DETAILS_SECTION = "details";
+
+/** The menus' sections that come after the details section: maintenance, then the rest. */
+export const SECTIONS_AFTER_DETAILS: ReadonlySet<string> = new Set([
+  MAINTENANCE_SECTION,
+  OTHER_SECTION,
+]);
 
 /** How the row menu shows an action, matched by its registered title. */
 interface IRowMenuItem {
@@ -136,10 +153,16 @@ const ROW_MENU: Array<{ section: string; items: IRowMenuItem[] }> = [
         label: "modsTable::actions::untrack",
         icon: { name: "pets", filled: true },
       },
+      {
+        title: "Highlight Mods",
+        label: "modsTable::actions::highlightMods",
+        icon: { path: nxmHighlight },
+      },
     ],
   },
+  // The Mods table's details section (Assign category, Properties) goes here, before maintenance.
   {
-    section: "maintenance",
+    section: MAINTENANCE_SECTION,
     items: [
       {
         title: "Refresh Content",
@@ -176,8 +199,6 @@ const SELECTION_MENU = ROW_MENU.map(({ section, items }) => ({
       ? SELECTION_MANAGE_ORDER.flatMap((title) => items.filter((item) => item.title === title))
       : items,
 }));
-
-const OTHER_SECTION = "other";
 
 /** The mod-content extension's, which also works out the mods' sizes again here. */
 const REFRESH_CONTENT = "Refresh Content";
@@ -391,6 +412,7 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
         }
 
         const menuItem = source.menu.get(definition.title);
+        const panel = definition.options?.panel;
 
         list.push({
           // The registered title, not its translation, so a pin survives a language change.
@@ -405,7 +427,9 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
           pinned: source.defaultPins.has(definition.title),
           disabled: condition !== true,
           extension: definition.options?.namespace,
-          onClick: () => definition.action?.(instanceIds),
+          ...(panel !== undefined
+            ? { panel: (controls) => panel(instanceIds, controls) }
+            : { onClick: () => definition.action?.(instanceIds) }),
         });
 
         return list;
@@ -427,22 +451,32 @@ const useModActions = (rowActions: ITableRowAction[], source: IModActionsSource)
 export const useModRowActions = (rowActions: ITableRowAction[]) => {
   const { build, pinnedCount, store } = useModActions(rowActions, ROW_SOURCE);
 
-  // keyed by mod id; a fresh one whenever what the actions are built from changes
-  const cache = useMemo(() => new Map<string, IToolbarAction[]>(), [build]);
-  useEffect(() => store.subscribe(() => cache.clear()), [cache, store]);
+  // Keyed by mod id, for the state and build they were made with: one a store listener of a
+  // row's own asks for is current, whichever listener hears of the change first.
+  const [cache] = useState(() => ({
+    builtFrom: undefined as IState | undefined,
+    builtWith: undefined as typeof build | undefined,
+    actions: new Map<string, IToolbarAction[]>(),
+  }));
 
   const actionsFor = useCallback(
     (modId: string): IToolbarAction[] => {
-      const cached = cache.get(modId);
+      const state = store.getState();
+      if (state !== cache.builtFrom || build !== cache.builtWith) {
+        cache.builtFrom = state;
+        cache.builtWith = build;
+        cache.actions.clear();
+      }
+      const cached = cache.actions.get(modId);
       if (cached !== undefined) {
         return cached;
       }
 
       const actions = build([modId]);
-      cache.set(modId, actions);
+      cache.actions.set(modId, actions);
       return actions;
     },
-    [build, cache],
+    [build, cache, store],
   );
 
   return { actionsFor, pinnedCount };
@@ -453,9 +487,34 @@ export const useModRowActions = (rowActions: ITableRowAction[]) => {
  * extension's in `mods-multirow-actions`, but Enable and Disable, which the bar's switch
  * does. Add to Collection, Reinstall, Uninstall, Check for updates and Remove are pinned until
  * the user unpins them.
+ *
+ * They're worked out again whenever the store changes, as their conditions read it, and kept
+ * as they were while every action comes out the same.
  */
 export const useModSelectionActions = (rowActions: ITableRowAction[], modIds: string[]) => {
-  const { build } = useModActions(rowActions, SELECTION_SOURCE);
+  const { build, store } = useModActions(rowActions, SELECTION_SOURCE);
 
-  return useMemo(() => build(modIds), [build, modIds]);
+  const actionsNow = useMemo(() => {
+    let builtFrom: IState | undefined;
+    let actions: IToolbarAction[] = [];
+    return () => {
+      const state = store.getState();
+      if (state !== builtFrom) {
+        builtFrom = state;
+        const next = build(modIds);
+        if (!sameActions(actions, next)) {
+          actions = next;
+        }
+      }
+      return actions;
+    };
+  }, [build, modIds, store]);
+
+  return useSyncExternalStore(store.subscribe, actionsNow);
 };
+
+const sameActions = (lhs: IToolbarAction[], rhs: IToolbarAction[]) =>
+  lhs.length === rhs.length &&
+  lhs.every(
+    (action, index) => action.id === rhs[index].id && action.disabled === rhs[index].disabled,
+  );

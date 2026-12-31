@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Oxygen Not Included",
+  "author": "newman55",
+  "version": "1.0.1",
+  "description": "Support for Oxygen Not Included",
+  "contributes": {
+    "games": {
+      "oxygennotincluded": {
+        "name": "Oxygen Not Included",
+        "nexusGameId": 2413,
+        "gameUid": "49324a63-93a0-54fe-9a69-6cfaaa2ebc3b"
+      }
+    }
+  }
+}

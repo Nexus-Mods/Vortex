@@ -126,17 +126,22 @@ export async function loginToNexus(
         const nexusLoginPage = new LoginPage(authPage);
 
         await step("Enter username", async () => {
-          await nexusLoginPage.usernameInput.fill(username);
+          await nexusLoginPage.usernameInput.fill(username, { timeout: Timeouts.NETWORK });
         });
         await step("Enter password", async () => {
-          await nexusLoginPage.passwordInput.fill(password);
+          await nexusLoginPage.passwordInput.fill(password, { timeout: Timeouts.NETWORK });
         });
         await step("Submit login form", async () => {
           await expect(nexusLoginPage.submitLoginButton).toBeEnabled();
-          await nexusLoginPage.submitLoginButton.click();
+          // Submitting navigates to the OAuth consent page; the click waits for
+          // that navigation, a server round-trip that can exceed the 5 s action
+          // default on a loaded runner.
+          await nexusLoginPage.submitLoginButton.click({ timeout: Timeouts.NETWORK });
         });
         await step("Verify OAuth permission screen", async () => {
-          await expect(nexusLoginPage.oauthPermissionTitle).toBeVisible();
+          await expect(nexusLoginPage.oauthPermissionTitle).toBeVisible({
+            timeout: Timeouts.NETWORK,
+          });
         });
       });
     }
@@ -149,9 +154,11 @@ export async function loginToNexus(
       const nexusLoginPage = new LoginPage(authPage);
 
       await expect(nexusLoginPage.authoriseButton).toBeVisible();
-      await nexusLoginPage.authoriseButton.click();
+      await nexusLoginPage.authoriseButton.click({ timeout: Timeouts.NETWORK });
 
-      await expect(nexusLoginPage.authorisationSuccessTitle).toBeVisible();
+      await expect(nexusLoginPage.authorisationSuccessTitle).toBeVisible({
+        timeout: Timeouts.NETWORK,
+      });
     });
 
     leakBrowser = options.keepBrowser === true;

@@ -17,6 +17,16 @@ export interface IActionOptions {
    * toolbar lets them choose. Ignored by one that doesn't.
    */
   pinned?: boolean;
+  /**
+   * What the action opens in place of running, given the ids it's for: `close` puts the panel
+   * away, `dismiss` the menu it was opened from as well. Only the new Mods table's row menu and
+   * selection bar (`mods-action-icons`, `mods-multirow-actions`) open it, so pair it with
+   * `isModernOnly`.
+   */
+  panel?: (
+    instanceIds: string[],
+    controls: { close: () => void; dismiss: () => void },
+  ) => React.ReactNode;
 }
 
 export type ActionFunc = (instanceId: string | string[]) => IActionDefinition[];

@@ -169,10 +169,10 @@ function getGameVersion(gamePath: string) {
   return Bluebird.resolve(exeVersion.getProductVersionLocalized(path.join(gamePath, EXECUTABLE)));
 }
 
-function main(context: types.IExtensionContext) {
+function main(context: types.IExtensionContext, declaration: types.ExtensionDeclaration) {
   context.registerGame({
     id: GAME_ID,
-    name: "Code Vein",
+    name: declaration.games[GAME_ID].name,
     mergeMods: (mod) => toLOPrefix(context, mod),
     queryPath: toBlue(findGame),
     requiresCleanup: true,

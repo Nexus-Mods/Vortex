@@ -15,7 +15,11 @@
             to bottom,
             transparent,
             #000 var(--scroll-fade-top, 0px),
-            #000 calc(100% - var(--scroll-fade-size, calc(var(--spacing) * 6))),
+            #000
+                calc(
+                    100% -
+                        var(--scroll-fade-bottom, var(--scroll-fade-size, calc(var(--spacing) * 6)))
+                ),
             transparent
         ),
         linear-gradient(#000, #000);
@@ -29,6 +33,11 @@
 /* With `scroll-fade`, fades the top edge too, for once the area has scrolled away from it. */
 @utility scroll-fade-top {
     --scroll-fade-top: var(--scroll-fade-size, calc(var(--spacing) * 6));
+}
+
+/* With `scroll-fade`, leaves the bottom edge unfaded, for once the area has scrolled to its end. */
+@utility scroll-fade-bottom-none {
+    --scroll-fade-bottom: 0px;
 }
 
 /* With `scroll-fade`, how deep its fades are, as a spacing step. */

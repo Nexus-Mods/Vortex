@@ -54,10 +54,10 @@ function isAudioModType(instructions) {
   return Promise.resolve(audioFile !== undefined);
 }
 
-function main(context) {
+function main(context, declaration) {
   context.registerGame({
     id: "warthunder",
-    name: "War Thunder",
+    name: declaration.games.warthunder.name,
     mergeMods: true,
     queryPath: findGame,
     queryModPath: modPath,

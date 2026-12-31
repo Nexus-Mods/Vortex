@@ -4,13 +4,16 @@ import { useTranslation } from "react-i18next";
 import { FilterChip } from "@/ui/components/filters/filter_chip/FilterChip";
 import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 
-import type { IAdultContentAccess, IModFilter } from "../../../util/mod_filters/modFilter.types";
+import type {
+  IAdultContentAccess,
+  IModChoiceFilter,
+} from "../../../util/mod_filters/modFilter.types";
 import type { IModFilters } from "../../../util/mod_views/modViews";
 import { ModFilterMenu } from "./ModFilterMenu";
 
 interface IModFilterChipProps extends IAdultContentAccess {
   /** The filter it's for. */
-  filter: IModFilter;
+  filter: IModChoiceFilter;
   /** Which mods the open view shows, as the user sees them. */
   filters: IModFilters;
   /** Changes the filter. */

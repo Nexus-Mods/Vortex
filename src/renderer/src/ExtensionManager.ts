@@ -40,6 +40,7 @@ import {
 import { suppressNotification } from "./actions/notificationSettings";
 import { setExtensionLoadFailures } from "./actions/session";
 import { setOptionalExtensions } from "./extensions/extension_manager/actions";
+import { toExtensionDeclaration } from "./extensions/extension_manager/extensionDeclaration";
 import { parseExtensionInfo } from "./extensions/extension_manager/extensionInfo";
 import {
   extensionStateFromScan,
@@ -1821,7 +1822,7 @@ class ExtensionManager {
             `corrupt extension, failed to initialize: ${JSON.stringify(relevantInfo)}`,
           );
         }
-        init(extProxy as IExtensionContext);
+        init(extProxy as IExtensionContext, toExtensionDeclaration(ext.info?.contributes));
         apiProxy.enableAPI();
       } catch (unknownError) {
         if (!ext.dynamic) {

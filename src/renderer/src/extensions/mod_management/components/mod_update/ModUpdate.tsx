@@ -1,4 +1,3 @@
-import { VortexGameId } from "@vortex/shared";
 import React from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,6 +12,7 @@ import { Tooltip } from "@/ui/components/tooltip/Tooltip";
 import { activeGameId } from "@/util/selectors";
 
 import type { IMod } from "../../types/IMod";
+import { modDownloadGame } from "../../util/mod_download_game/modDownloadGame";
 import { offersUpdate } from "../../util/mod_has_update/modHasUpdate";
 import type { UpdateState } from "../../util/modUpdateState";
 import updateState, { isIdValid } from "../../util/modUpdateState";
@@ -106,7 +106,7 @@ export const ModUpdate = ({ mod, details = modUpdateDetails(mod) }: IModUpdatePr
     return null;
   }
 
-  const gameId = () => VortexGameId(attributes.downloadGame ?? activeGameId(api.getState()));
+  const gameId = () => modDownloadGame(mod, activeGameId(api.getState()));
 
   return (
     <div className="flex shrink-0 items-center gap-x-1">

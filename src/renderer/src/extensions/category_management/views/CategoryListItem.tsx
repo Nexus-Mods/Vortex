@@ -163,7 +163,7 @@ export default function CategoryListItem({
                 aria-label="Expand/Collapse"
                 brand="neutral"
                 data-testid="category-expand"
-                leftIcon={expanded ? "keyboard_arrow_down" : "chevron_right"}
+                leftIcon={{ name: "chevron_right", rotation: expanded ? 90 : 0 }}
                 title="Expand/Collapse"
                 onClick={() => expand(categoryId)}
               />

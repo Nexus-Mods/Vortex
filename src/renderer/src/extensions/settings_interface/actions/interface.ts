@@ -61,9 +61,22 @@ export const setShowGameArt = safeCreateAction("SET_SHOW_GAME_ART", (enabled: bo
 export const setReduceMotion = safeCreateAction("SET_REDUCE_MOTION", (enabled: boolean) => enabled);
 
 /**
- * remember the page open in a game, or on Home when gameId is unset
+ * remember the order the user put the spine's games in
  */
-export const setLastPage = reduxAct.createAction(
-  "SET_LAST_PAGE",
-  (page: { pageId: string; gameId?: VortexGameId }) => page,
+export const setSpineGameOrder = safeCreateAction(
+  "SET_SPINE_GAME_ORDER",
+  (order: VortexGameId[]) => order,
 );
+
+/** The page to remember, and whether it was on Home or in a game. */
+export interface ILastPage {
+  /** The page chosen. */
+  pageId: string;
+  /** Whether it was chosen on Home or in a game. */
+  scope: "home" | "game";
+}
+
+/**
+ * remember the page chosen on Home, or in a game: one page for every game
+ */
+export const setLastPage = reduxAct.createAction("SET_LAST_PAGE", (page: ILastPage) => page);

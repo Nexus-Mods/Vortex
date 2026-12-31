@@ -5,7 +5,7 @@
  */
 import { createReadStream } from "node:fs";
 
-import { type VortexError } from "@vortex/shared";
+import { type VortexError, redactUrlForLog } from "@vortex/shared";
 import type { RetryStrategy } from "@vortex/shared/download";
 import type { ExtendOptions, Got, Response } from "got";
 import got from "got";
@@ -15,7 +15,7 @@ import { isCancellation } from "../transfer/cancellation";
 import { defaultRetryStrategy, withRetry } from "../transfer/retry";
 import type { TimeoutOptions } from "../transfer/timeouts";
 import { createGotTimeoutOptions } from "../transfer/timeouts";
-import { describePresignedUrl, missingSignedHeaders, redactUrl, toUploadError } from "./errors";
+import { describePresignedUrl, missingSignedHeaders, toUploadError } from "./errors";
 
 /**
  * `connect` matches the download path. `stall` is more generous because the
@@ -156,7 +156,7 @@ export async function putFile(
 
   log("debug", "upload request complete", {
     label,
-    url: redactUrl(url),
+    url: redactUrlForLog(url),
     size,
     statusCode: response.statusCode,
     elapsed: Date.now() - started,
@@ -169,7 +169,7 @@ export async function putFile(
  * A rejected upload is hard to diagnose from the status code alone, so record
  * what the signature covers alongside the headers we actually sent. Everything
  * logged here is non-secret: the signature itself stays in the query string,
- * which `redactUrl` removes.
+ * which `redactUrlForLog` redacts.
  */
 function logRejection(
   url: string,
@@ -183,7 +183,7 @@ function logRejection(
   const missing = missingSignedHeaders(url, sentHeaders);
   log("warn", "upload request rejected", {
     label,
-    url: redactUrl(url),
+    url: redactUrlForLog(url),
     size,
     code: data.kind,
     statusCode,

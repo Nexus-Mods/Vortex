@@ -1,3 +1,4 @@
+import type { VortexGameId } from "@vortex/shared";
 import type { TFunction } from "i18next";
 import * as React from "react";
 
@@ -7,12 +8,13 @@ import { getSafe } from "../../../util/storeHelper";
 import type { IDownload } from "../../download_management/types/IDownload";
 import type { IModWithState } from "../types/IModProps";
 import { confirmCollectionModUpdate } from "../util/collection_update_warning/collectionUpdateWarning";
+import { modDownloadGame } from "../util/mod_download_game/modDownloadGame";
 import type { UpdateState } from "../util/modUpdateState";
 import { isIdValid } from "../util/modUpdateState";
 
 export interface IBaseProps {
   t: TFunction;
-  gameMode: string;
+  gameMode: VortexGameId;
   mod: IModWithState;
   state: UpdateState;
   downloads: { [archiveId: string]: IDownload };
@@ -111,7 +113,7 @@ class VersionIconButton extends ComponentEx<IProps, {}> {
     }
   }
 
-  private updateMod = async (downloadGame: string, newestFileId: number) => {
+  private updateMod = async (downloadGame: VortexGameId, newestFileId: number) => {
     const { api } = this.context;
     const { gameMode, mod } = this.props;
 
@@ -131,7 +133,7 @@ class VersionIconButton extends ComponentEx<IProps, {}> {
   private trigger = () => {
     const { gameMode, mod, state } = this.props;
     const newestFileId = getSafe(mod.attributes, ["newestFileId"], undefined);
-    const downloadGame = getSafe(mod.attributes, ["downloadGame"], gameMode);
+    const downloadGame = modDownloadGame(mod, gameMode);
     const newestVersion = getSafe(mod.attributes, ["newestVersion"], undefined);
 
     if (state === "update" || state === "bug-update") {

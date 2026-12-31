@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/@nexusmods/vortex-api/schemas/info.schema.json",
+  "name": "Game: Divinity: Original Sin 2",
+  "author": "Black Tree Gaming Ltd.",
+  "version": "1.0.1",
+  "description": "Support for Divinity: Original Sin 2",
+  "contributes": {
+    "games": {
+      "divinityoriginalsin2": {
+        "name": "Divinity: Original Sin 2 Original Edition",
+        "nexusGameId": 1661,
+        "gameUid": "7a180fc4-b322-5572-a3ed-bf4ea5154c11"
+      },
+      "divinityoriginalsin2definitiveedition": {
+        "name": "Divinity: Original Sin 2 Definitive Edition",
+        "nexusGameId": 2569,
+        "gameUid": "bad7c851-9221-59b1-a203-7309d2e2ed70"
+      }
+    }
+  }
+}

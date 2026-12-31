@@ -28,6 +28,17 @@ vi.mock("@/extensions/nexus_integration/membership", () => ({
   scheduleMembershipRefresh: vi.fn(),
   HOVER_REFRESH_FLOOR: 5 * 60 * 1000,
 }));
+// Fills in `{{…}}`, which the shared stub leaves alone, so the tooltip shows the count.
+const { t, i18n } = vi.hoisted(() => ({
+  t: (key: string, options?: Record<string, string>) =>
+    key.replace(/{{(\w+)}}/g, (_, name: string) => options?.[name] ?? ""),
+  i18n: { language: "en" },
+}));
+
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useTranslation: () => Object.assign([t, undefined, true], { t, i18n, ready: true }),
+}));
 
 // --- Helpers ---
 
@@ -101,6 +112,17 @@ describe("CollectionTile", () => {
     it("renders the tile image with the collection name as alt text", () => {
       const { collection } = renderComponent();
       expect(screen.getByRole("img", { name: collection.name })).toBeInTheDocument();
+    });
+
+    it("rounds the endorsement count down, like the website", () => {
+      renderComponent({ collection: makeCollection({ endorsements: 19990 }) });
+      expect(screen.getByTestId("collection-tile-endorsements")).toHaveTextContent("19.9k");
+    });
+
+    it("shows the exact endorsement count on hover", async () => {
+      renderComponent({ collection: makeCollection({ endorsements: 19990 }) });
+      await userEvent.hover(screen.getByTestId("collection-tile-endorsements"));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("19,990");
     });
 
     it("does not show the Adult label for non-adult collections", () => {

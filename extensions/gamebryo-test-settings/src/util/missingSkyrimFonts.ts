@@ -1,13 +1,13 @@
 import * as path from "path";
 
 import { fs, types, util } from "@nexusmods/vortex-api";
-import Promise from "bluebird";
+import Bluebird from "bluebird";
 
 function missingSkyrimFonts(
   state: types.IState,
   skyrimDefaultFonts: Set<string>,
   gameId: string,
-): Promise<string[]> {
+): Bluebird<string[]> {
   const gameDiscovery: types.IDiscoveryResult = util.getSafe(
     state,
     ["settings", "gameMode", "discovered", gameId],
@@ -37,7 +37,7 @@ function missingSkyrimFonts(
 
         // test the remaining files for existence
         // TODO: I guess we should also check in bsas, right?
-        return Promise.map(removedFonts, (font: string) => {
+        return Bluebird.map(removedFonts, (font: string) => {
           const fontFile: string = path.join(modPath, font);
           return fs
             .statAsync(fontFile)
@@ -46,10 +46,10 @@ function missingSkyrimFonts(
         });
       })
       .then((missingFonts: string[]) =>
-        Promise.resolve(missingFonts.filter((font) => font !== null)),
+        Bluebird.resolve(missingFonts.filter((font) => font !== null)),
       )
       // assume any error reading/parsing the file is an error on our end not in the file
-      .catch(() => Promise.resolve<string[]>([]))
+      .catch(() => Bluebird.resolve<string[]>([]))
   );
 }
 
