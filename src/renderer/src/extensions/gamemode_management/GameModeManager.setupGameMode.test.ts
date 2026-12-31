@@ -1,11 +1,10 @@
-import { mkdtemp, rm } from "fs/promises";
-import { tmpdir } from "os";
 import * as path from "path";
 
 import { VortexGameId } from "@vortex/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { makeApiHarness, makeGame } from "../../test-utils/builders";
+import { makeApiHarness, makeGame, resetHarnessRegistries } from "../../test-utils/builders";
+import { makeTempDir } from "../../test-utils/tempDir";
 import type { IGame } from "../../types/IGame";
 import type { IState } from "../../types/IState";
 import { ProcessCanceled } from "../../util/CustomErrors";
@@ -43,20 +42,19 @@ function makeManager(game: Partial<IGame>, discoveredPath: string | undefined = 
   );
   const harness = makeApiHarness();
   harness.setState((draft: IState) => {
-    draft.settings.gameMode.discovered[GAME] = { path: discoveredPath } as never;
+    draft.settings.gameMode.discovered[GAME] = { path: discoveredPath };
   });
   const manager = new GameModeManager(harness.api, registry.extensionGames, [], () => undefined);
-  manager.attachToStore(harness.api.store as never);
+  manager.attachToStore(harness.api.store);
   return manager;
 }
 
 beforeEach(async () => {
-  gamePath = await mkdtemp(path.join(tmpdir(), "vortex-setup-"));
+  gamePath = await makeTempDir("vortex-setup-");
 });
 
-afterEach(async () => {
-  registry.extensionGames.length = 0;
-  await rm(gamePath, { recursive: true, force: true });
+afterEach(() => {
+  resetHarnessRegistries();
 });
 
 describe.each(kinds)("GameModeManager setupGameMode with a %s setup", (_kind, wrap) => {
@@ -107,6 +105,15 @@ describe("GameModeManager setupGameMode", () => {
 
   it("resolves for a game without setup", async () => {
     await expect(makeManager({}).setupGameMode(GAME)).resolves.toBeUndefined();
+  });
+
+  // not allowed by the types, but a JavaScript extension can do it
+  it("resolves when setup returns nothing", async () => {
+    const setup = vi.fn(() => undefined);
+    const manager = makeManager({ setup: setup as unknown as IGame["setup"] });
+
+    await expect(manager.setupGameMode(GAME)).resolves.toBeUndefined();
+    expect(setup).toHaveBeenCalledOnce();
   });
 
   it("cancels without calling setup when the game folder is gone", async () => {

@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from "fs/promises";
-import { tmpdir } from "os";
+import { mkdir, writeFile } from "fs/promises";
 import * as path from "path";
 
 import PromiseBB from "bluebird";
-import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+
+import { makeTempDir } from "../test-utils/tempDir";
 
 let mockData: Buffer;
 
@@ -93,11 +94,7 @@ describe("Bluebird-only calls extensions make on fs promises", () => {
   let dir: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "vortex-fs-"));
-  });
-
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
+    dir = await makeTempDir("vortex-fs-");
   });
 
   it("handles a missing file with .catch({ code: 'ENOENT' }) on statAsync", async () => {
@@ -118,7 +115,17 @@ describe("Bluebird-only calls extensions make on fs promises", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  // removeAsync ignores missing files itself, so the handler extensions add is never needed
+  it("handles a removeAsync failure with a matching .catch({ code })", async () => {
+    const result = fs
+      .removeAsync("")
+      .then(() => "removed")
+      .catch({ code: "ERR_ASSERTION" }, () => "handled");
+
+    await expect(result).resolves.toBe("handled");
+  });
+
+  // the exception: this holds for native promises too, because removeAsync ignores missing files
+  // itself and never needs the handler extensions add
   it("resolves removeAsync for a missing file without calling the ENOENT handler", async () => {
     const handler = vi.fn();
 
