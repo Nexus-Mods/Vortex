@@ -72,6 +72,22 @@ describe("Table", () => {
     expect(beta).toHaveClass("nxm-table-row", "large");
   });
 
+  it("marks an item's row muted when it asks", () => {
+    render(
+      <Table
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        isRowMuted={(row) => row.size > 1}
+        label="Files"
+        rows={ROWS}
+      />,
+    );
+
+    const [, alpha, beta] = screen.getAllByRole("row");
+    expect(alpha).not.toHaveAttribute("data-muted");
+    expect(beta).toHaveAttribute("data-muted");
+  });
+
   it("makes its tracks from the column widths, between the gutters", () => {
     renderTable();
 

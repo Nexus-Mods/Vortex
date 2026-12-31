@@ -215,6 +215,26 @@
         &[aria-selected="true"] {
             --nxm-table-row-tint: var(--color-translucent-100);
         }
+
+        /* A muted row fades, but for the sticky end cell, its actions. Its text fades to 60%, with
+           subdued text lifted to moderate, which holds AA contrast there; its pictures, greyed, fade
+           to 40% on top. */
+        &[data-muted] > .nxm-table-cell:not([data-sticky="end"]) {
+            --color-neutral-subdued: var(--color-neutral-moderate);
+            --color-translucent-subdued: var(--color-neutral-moderate);
+            opacity: 0.6;
+            color: var(--color-neutral-moderate);
+
+            .nxm-image {
+                opacity: 0.4;
+                filter: grayscale(1);
+            }
+        }
+
+        /* A selected row's lighter tint needs its muted text a little stronger to hold AA. */
+        &[data-muted][aria-selected="true"] > .nxm-table-cell:not([data-sticky="end"]) {
+            opacity: 0.7;
+        }
     }
 
     /* A group's heading and rows, as tall as all of them, so the heading sticks only while they

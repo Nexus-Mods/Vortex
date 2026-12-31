@@ -34,7 +34,7 @@ describe("ModernContentPane", () => {
   });
 
   it("lets the game art through behind a translucent page", () => {
-    expect(renderPane({ isTranslucent: true })).toHaveClass("bg-surface-translucent-low");
+    expect(renderPane({ isTranslucent: true })).toHaveClass("bg-white/3");
   });
 
   it("is opaque behind a translucent page while the game art is turned off", () => {
