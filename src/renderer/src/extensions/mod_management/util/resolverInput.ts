@@ -31,7 +31,10 @@ import { numericNexusGameId } from "../../analytics/mixpanel/numericGameId";
 import type { IDiscoveryResult } from "../../gamemode_management/types/IDiscoveryResult";
 import { getGame } from "../../gamemode_management/util/getGame";
 import { getModType } from "../../gamemode_management/util/modTypeExtensions";
-import { scanInstall } from "../../gamemode_management/util/store_install/storeInstall";
+import {
+  isInstallStore,
+  scanInstall,
+} from "../../gamemode_management/util/store_install/storeInstall";
 import { createVortexNexusV3Client } from "../../nexus_integration/nexusV3Client";
 import { resolveFileUID } from "../../nexus_integration/util/UIDs";
 import {
@@ -97,10 +100,10 @@ async function gameInstall(gameMode: string, discovery: IDiscoveryResult): Promi
   if (store === GameStore.Epic || store === GameStore.Xbox) {
     return { store };
   }
-  if (store !== GameStore.Steam && store !== GameStore.Gog) {
+  if (!isInstallStore(store)) {
     throw new Error(`${gameMode} is installed from ${store}, which has no lockfile ids`);
   }
-  const { install, failureReason } = await scanInstall(gameMode, discovery);
+  const { install, failureReason } = await scanInstall(gameMode, discovery, store);
   if (install === null) {
     throw new Error(`${gameMode}'s ${store} install is unreadable: ${failureReason}`);
   }

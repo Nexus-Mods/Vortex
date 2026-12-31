@@ -1,6 +1,11 @@
 import * as path from "node:path";
 
-import type { NexusGameDomain, NexusGameId, VortexGameId } from "@vortex/shared";
+import {
+  GameStoreId,
+  type NexusGameDomain,
+  type NexusGameId,
+  type VortexGameId,
+} from "@vortex/shared";
 import PromiseBB from "bluebird";
 
 import type { IGame } from "@/types/IGame";
@@ -12,7 +17,16 @@ import { nexusGameId } from "../../nexus_integration/util/convertGameId";
 import { getGameStore } from "../util/getGame";
 import { tierZeroGameId } from "./tierZeroGameId";
 
-const TIER_ZERO_STORES: string[] = ["steam", "gog", "epic"];
+type TierZeroStore = typeof GameStoreId.Steam | typeof GameStoreId.Gog | typeof GameStoreId.Epic;
+
+const TIER_ZERO_STORES: readonly GameStoreId[] = [
+  GameStoreId.Steam,
+  GameStoreId.Gog,
+  GameStoreId.Epic,
+];
+
+const isTierZeroStore = (store: string): store is TierZeroStore =>
+  TIER_ZERO_STORES.some((iter) => iter === store);
 
 /** game ids of games managed without a game extension. Provenance is kept here
  * and not on IGame so nothing about the synthesized object gives it away. */
@@ -42,7 +56,7 @@ export function unregisterTierZeroGame(gameId: NexusGameId): void {
   tierZeroGameIds.delete(gameId);
 }
 
-function snapshotEntries(storeId: string): IGameStoreEntry[] {
+function snapshotEntries(storeId: GameStoreId): IGameStoreEntry[] {
   try {
     return getGameStore(storeId)?.snapshot()?.entries ?? [];
   } catch {
@@ -58,7 +72,7 @@ function snapshotEntries(storeId: string): IGameStoreEntry[] {
  * that matches no entry falls back to the game's exact display name.
  */
 export function epicAppNames(entry: ITierZeroGame): string[] {
-  const epicEntries = snapshotEntries("epic");
+  const epicEntries = snapshotEntries(GameStoreId.Epic);
   return entry.storeIDs.epic.reduce<string[]>((prev, listing) => {
     const [namespace, itemId] = listing.split(":");
     const matched =
@@ -100,10 +114,12 @@ function buildQueryArgs(entry: ITierZeroGame): { [storeId: string]: IQueryArgEnt
  * through. With several listings (e.g. editions) the discovered install decides,
  * falling back to the first recorded listing.
  */
-function launchId(entry: ITierZeroGame, store: string, gamePath: string): string | undefined {
-  if (!TIER_ZERO_STORES.includes(store)) return undefined;
-
-  const ids = store === "epic" ? epicAppNames(entry) : entry.storeIDs[store as "steam" | "gog"];
+function launchId(
+  entry: ITierZeroGame,
+  store: TierZeroStore,
+  gamePath: string,
+): string | undefined {
+  const ids = store === GameStoreId.Epic ? epicAppNames(entry) : entry.storeIDs[store];
 
   if (ids.length <= 1) {
     return ids[0];
@@ -151,7 +167,7 @@ export function makeTierZeroGame(entry: ITierZeroGame): IGame {
       return buildQueryArgs(entry);
     },
     requiresLauncher: (gamePath, store) => {
-      if (store !== undefined && TIER_ZERO_STORES.includes(store)) {
+      if (store !== undefined && isTierZeroStore(store)) {
         return PromiseBB.resolve({
           launcher: store,
           addInfo: launchId(entry, store, gamePath),

@@ -1,6 +1,6 @@
 import * as path from "node:path";
 
-import { getErrorCode, unknownToError } from "@vortex/shared";
+import { GameStoreId, getErrorCode, unknownToError } from "@vortex/shared";
 import * as winapi from "winapi-bindings";
 
 import { log } from "@/logging";
@@ -9,7 +9,7 @@ import type { IGameStore, IGameStoreSnapshot } from "@/types/IGameStore";
 import { GameEntryNotFound } from "@/types/IGameStore";
 import type { IGameStoreEntry } from "@/types/IGameStoreEntry";
 
-const STORE_ID = "uplay";
+const STORE_ID = GameStoreId.Uplay;
 const STORE_NAME = "Uplay";
 const STORE_PRIORITY = 55;
 const UPLAY_EXEC = "Uplay.exe";
@@ -22,7 +22,7 @@ const REG_UPLAY_NAME_LOCATION =
  * @class UPlayLauncher
  */
 export class UPlayLauncher implements IGameStore {
-  public id: string = STORE_ID;
+  public id: GameStoreId = STORE_ID;
   public name: string = STORE_NAME;
   public priority: number = STORE_PRIORITY;
   #installDir: string | undefined;
