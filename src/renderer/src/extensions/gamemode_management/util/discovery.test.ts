@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
@@ -9,6 +9,7 @@ import type { IGame } from "@/types/IGame";
 import type { IGameStoreEntry } from "@/types/IGameStoreEntry";
 
 import * as storeLookup from "../../../util/storeLookup";
+import type { IDiscoveryResult } from "../types/IDiscoveryResult";
 import { quickDiscovery } from "./discovery";
 import { identifyStore } from "./identifyStore";
 
@@ -171,6 +172,105 @@ describe("quickDiscovery", () => {
       const { result } = discover(pathGame, { gameId: "bladeandsorcery", store: "steam" });
 
       await expect(result).resolves.toEqual(["bladeandsorcery"]);
+    });
+  });
+
+  describe("a game whose path was set manually", () => {
+    // like RimWorld, whose executable was renamed in an update
+    const renamedExeGame = {
+      id: "rimworld",
+      name: "RimWorld",
+      executable: (gamePath?: string) =>
+        gamePath !== undefined && existsSync(path.join(gamePath, "New.exe"))
+          ? "New.exe"
+          : "Old.exe",
+    } as unknown as IGame;
+
+    const updatedInstall = installDir("updated");
+    writeFileSync(path.join(updatedInstall, "New.exe"), "");
+    const oldInstall = installDir("old");
+
+    const rediscover = async (discovery: IDiscoveryResult, game = renamedExeGame) => {
+      const onDiscoveredGame = vi.fn();
+      await quickDiscovery(
+        [game],
+        { rimworld: { pathSetManually: true, ...discovery } },
+        onDiscoveredGame,
+        vi.fn(),
+      );
+      return onDiscoveredGame;
+    };
+
+    it("picks up an executable that was renamed by a game update", async () => {
+      const onDiscoveredGame = await rediscover({ path: updatedInstall, store: "steam" });
+
+      expect(onDiscoveredGame).toHaveBeenCalledWith("rimworld", {
+        path: updatedInstall,
+        pathSetManually: true,
+        store: "steam",
+        executable: "New.exe",
+      });
+    });
+
+    it("drops the stored executable when the game is back on the default one", async () => {
+      const onDiscoveredGame = await rediscover({
+        path: oldInstall,
+        store: "steam",
+        executable: "New.exe",
+      });
+
+      expect(onDiscoveredGame).toHaveBeenCalledWith(
+        "rimworld",
+        expect.objectContaining({ path: oldInstall, executable: undefined }),
+      );
+    });
+
+    it("updates the executable when no store claims the path", async () => {
+      vi.mocked(identifyStore).mockResolvedValue(undefined);
+
+      const onDiscoveredGame = await rediscover({ path: updatedInstall });
+
+      expect(onDiscoveredGame).toHaveBeenCalledWith(
+        "rimworld",
+        expect.objectContaining({ executable: "New.exe" }),
+      );
+    });
+
+    it("still fills in a missing store", async () => {
+      vi.mocked(identifyStore).mockResolvedValue("steam");
+
+      const onDiscoveredGame = await rediscover({ path: oldInstall });
+
+      expect(onDiscoveredGame).toHaveBeenCalledWith(
+        "rimworld",
+        expect.objectContaining({ store: "steam" }),
+      );
+    });
+
+    it("reports nothing when nothing changed", async () => {
+      const onDiscoveredGame = await rediscover({
+        path: updatedInstall,
+        store: "steam",
+        executable: "New.exe",
+      });
+
+      expect(onDiscoveredGame).not.toHaveBeenCalled();
+    });
+
+    it("keeps the stored executable when the extension can't determine one", async () => {
+      const throwingGame = {
+        ...renamedExeGame,
+        executable: () => {
+          throw new Error("no executable");
+        },
+      } as unknown as IGame;
+
+      const onDiscoveredGame = await rediscover(
+        { path: updatedInstall, store: "steam", executable: "New.exe" },
+        throwingGame,
+      );
+
+      expect(onDiscoveredGame).not.toHaveBeenCalled();
     });
   });
 });

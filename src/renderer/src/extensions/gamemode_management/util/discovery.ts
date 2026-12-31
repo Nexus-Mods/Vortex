@@ -98,30 +98,46 @@ export async function quickDiscoveryTools(
   await Promise.all(promises);
 }
 
+/**
+ * The executable to store for an install, undefined if it's the game's default one.
+ */
+function customExecutable(game: IGame, gamePath: string): string | undefined {
+  const exe = game.executable(gamePath);
+  return exe !== game.executable() ? exe : undefined;
+}
+
 async function updateManuallyConfigured(
   discoveredGames: { [id: string]: IDiscoveryResult },
   game: IGame,
   onDiscoveredGame: DiscoveredCB,
 ): Promise<void> {
   const discoveredGame = discoveredGames[game.id];
-  if (discoveredGame?.path === undefined || discoveredGame?.store !== undefined) return;
+  if (discoveredGame?.path === undefined) return;
+
+  let { executable, store } = discoveredGame;
 
   try {
-    const store = await identifyStore(discoveredGames[game.id]?.path, getGameStores());
-    if (!store) return;
-
-    log("debug", "updating previously discovered game", {
-      gameId: game.id,
-      store,
-    });
-
-    onDiscoveredGame(game.id, {
-      ...discoveredGames[game.id],
-      store,
-    });
+    // a game update can rename the executable without the path changing
+    executable = customExecutable(game, discoveredGame.path);
   } catch (err) {
-    log("error", "failed to identify store for game", getErrorMessageOrDefault(err));
+    log("error", "failed to determine executable for game", {
+      gameId: game.id,
+      error: getErrorMessageOrDefault(err),
+    });
   }
+
+  if (store === undefined) {
+    try {
+      store = (await identifyStore(discoveredGame.path, getGameStores())) || undefined;
+    } catch (err) {
+      log("error", "failed to identify store for game", getErrorMessageOrDefault(err));
+    }
+  }
+
+  if (executable === discoveredGame.executable && store === discoveredGame.store) return;
+
+  log("debug", "updating previously discovered game", { gameId: game.id, store, executable });
+  onDiscoveredGame(game.id, { ...discoveredGame, store, executable });
 }
 
 /**
@@ -249,10 +265,9 @@ async function handleDiscoveredGame(
   if (!resolvedPath) return undefined;
   log("info", "found game", { name: game.name, location: resolvedPath, store });
 
-  const exe = game.executable(resolvedPath);
   const discovery: IDiscoveryResult = {
     path: resolvedPath,
-    executable: exe !== game.executable() ? exe : undefined,
+    executable: customExecutable(game, resolvedPath),
     store,
   };
 
@@ -563,10 +578,9 @@ function testApplicationDirValid(
     .then(() => {
       const game = application as IGame;
       if (game.queryModPath !== undefined) {
-        const exe = game.executable(testPath);
         const disco: IDiscoveryResult = {
           path: testPath,
-          executable: exe !== game.executable() ? exe : undefined,
+          executable: customExecutable(game, testPath),
         };
         onDiscoveredGame(gameId, disco);
 
