@@ -138,7 +138,7 @@ catalog:
   dnd-core: 9.5.1
   draggabilly: 2.4.1
   drivelist: github:TanninOne/drivelist#720d1890db11482ec05fc0f6aa176cfa6e6844dd
-  electron: 45.8.2
+  electron: 45.8.3
   electron-builder: 24.13.3
   electron-context-menu: 3.6.1
   electron-extension-installer: 2.0.1
@@ -248,7 +248,7 @@ catalog:
   turbowalk: github:Nexus-Mods/node-turbowalk#c8d9be07cc658aecdca63af2508df929990cd583
   # TS 7. Packages that peer on `typescript` get TS 6 instead, through
   # .pnpmfile.cjs. See docs/typescript.md.
-  typescript: 7.1.0-beta
+  typescript: 7.1.2
   universal-analytics: 0.4.23
   uuid: 3.4.0
   vite-plugin-doctest: 2.0.0

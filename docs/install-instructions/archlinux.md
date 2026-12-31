@@ -16,7 +16,7 @@ sudo pacman -Sy
 ## Install Dependencies
 
 ```bash
-sudo pacman -S --needed base-devel git python python-setuptools dotnet-sdk-9.0
+sudo pacman -S --needed base-devel git python python-setuptools nodejs dotnet-sdk-9.0
 ```
 
 ## Verify Install
@@ -24,6 +24,7 @@ sudo pacman -S --needed base-devel git python python-setuptools dotnet-sdk-9.0
 ```bash
 python --version
 gcc --version
+node --version
 dotnet --list-sdks
 ```
 
