@@ -222,6 +222,7 @@ import testModReference, {
   downloadToModRef,
   idOnlyRef,
   isDependencyRule,
+  isLatestMemberRef,
   isRequiredRule,
   lookupToModRef,
   modMatchesInstallSpec,
@@ -4111,7 +4112,7 @@ class InstallManager {
         if (collectionMod?.rules) {
           collectionMod.rules.forEach((rule: any) => {
             const phase = rulePhase(rule);
-            if (phase === curr && rule.reference?.tag) {
+            if (phase === curr && rule.reference?.tag && !isLatestMemberRef(rule.reference)) {
               const downloadId = getReadyDownloadId(downloads, rule.reference, (id) =>
                 this.hasActiveOrPendingInstallation(sourceModId, id),
               );
@@ -6460,6 +6461,9 @@ class InstallManager {
         const downloads = state.persistent.downloads.files;
         let foundCount = 0;
         dependencies.forEach((dep: IDependency) => {
+          if (isLatestMemberRef(dep.reference)) {
+            return;
+          }
           const downloadId = getReadyDownloadId(downloads, dep.reference, (id) =>
             this.hasActiveOrPendingInstallation(sourceModId, id),
           );
@@ -6898,6 +6902,20 @@ class InstallManager {
                     freshDownloads[downloadId]?.state === "finished" &&
                     freshDownloads[downloadId]?.size > 0
                   ) {
+                    // The update lookup can pick a file that is on disk already. No download event
+                    // moves the member on then, and installs may be waiting for all downloads.
+                    const members = getCollectionActiveSession(api.getState())?.mods;
+                    if (
+                      isLatestMemberRef(dep.reference) &&
+                      members?.[dep.sessionRuleId]?.status === "downloading"
+                    ) {
+                      this.writeCollectionSession(
+                        dep.reference,
+                        { type: "status", status: "downloaded" },
+                        dep.sessionRuleId,
+                        sourceModId,
+                      );
+                    }
                     this.queueInstallation(
                       api,
                       dep,

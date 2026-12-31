@@ -137,6 +137,14 @@ export function idOnlyRef(ref: IModReference) {
   );
 }
 
+/**
+ * Whether the reference is a collection member set to "Latest". An archive found for it on disk may
+ * be an old version, only the update lookup of the install knows the newest file.
+ */
+export function isLatestMemberRef(ref: IModReference): boolean {
+  return ref.versionMatch === "*" && ref.repo !== undefined;
+}
+
 // these are only the "important" fields of the reference, not the "helper" fields
 const REFERENCE_FIELDS = [
   "fileMD5",

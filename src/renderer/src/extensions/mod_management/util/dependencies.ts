@@ -21,6 +21,7 @@ import { isFuzzyVersion } from "./isFuzzyVersion";
 import { rulePhase } from "./rulePhase";
 import testModReference, {
   downloadReferenceTags,
+  isLatestMemberRef,
   isOptionalRule,
   ruleInstallSpec,
   testRefByIdentifiers,
@@ -309,7 +310,7 @@ export function findDownloadByRef(
   if (!reference) {
     return undefined;
   }
-  if (reference["md5Hint"] !== undefined) {
+  if (reference["md5Hint"] !== undefined && !isLatestMemberRef(reference as IModReference)) {
     const result = Object.keys(downloads).find(
       (dlId) => downloads[dlId].fileMD5 === reference["md5Hint"],
     );
@@ -395,7 +396,11 @@ async function gatherDependenciesGraph(
   const downloads = state.persistent.downloads.files;
   const mods = state.persistent.mods[gameMode] ?? {};
 
-  const downloadId = findDownloadByRef(rule.reference, downloads);
+  const mod = findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule));
+  const downloadId =
+    mod === undefined && isLatestMemberRef(rule.reference)
+      ? undefined
+      : findDownloadByRef(rule.reference, downloads);
   if (!downloadId) {
     log("debug", "no download found", { ref: rule.reference.logicalFileName });
   } else {
@@ -410,7 +415,6 @@ async function gatherDependenciesGraph(
       fileSize: rule.reference.fileSize,
     });
   }
-  const mod = findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule));
 
   let urlFromHint: IBrowserResult | undefined;
 

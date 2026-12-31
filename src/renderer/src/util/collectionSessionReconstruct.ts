@@ -13,6 +13,7 @@ import { findModByRef } from "../extensions/mod_management/util/findModByRef";
 import { rulePhase } from "../extensions/mod_management/util/rulePhase";
 import {
   isDependencyRule,
+  isLatestMemberRef,
   ruleInstallSpec,
 } from "../extensions/mod_management/util/testModReference";
 import { log } from "../logging";
@@ -44,7 +45,9 @@ export function reconstructSessionMods(params: {
   return Object.fromEntries(
     rules.filter(isDependencyRule).map((rule) => {
       const mod = findModByRef(rule.reference, mods, undefined, ruleInstallSpec(rule));
-      const dlId = findDownloadByRef(rule.reference, downloads);
+      const dlId = isLatestMemberRef(rule.reference)
+        ? undefined
+        : findDownloadByRef(rule.reference, downloads);
       const status = reconstructModStatus(rule, mod, dlId != null ? downloads[dlId] : undefined);
 
       const info: ICollectionModInstallInfo = {
