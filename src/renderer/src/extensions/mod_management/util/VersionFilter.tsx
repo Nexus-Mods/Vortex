@@ -4,8 +4,10 @@ import Select from "react-select";
 
 import type { IState } from "../../../types/IState";
 import type { IFilterProps, ITableFilter } from "../../../types/ITableAttribute";
-import { activeGameId } from "../../profile_management/selectors";
+import { activeGameId, activeProfile } from "../../profile_management/selectors";
 import type { IMod } from "../types/IMod";
+import type { IModWithState } from "../types/IModProps";
+import groupMods from "./modGrouping";
 import updateState, { isIdValid } from "./modUpdateState";
 
 const PRESET_OPTIONS = [
@@ -79,10 +81,10 @@ class VersionFilter implements ITableFilter {
   public raw = true;
   public dataId = "$";
 
-  // installed versions per Nexus mod id, cached so we don't rescan the mod
-  // list for every row we're asked to match
+  // ids of installed mods that share their version group with another installed
+  // mod, cached so we don't regroup the mod list for every row
   private mCachedMods: Record<string, IMod> | undefined;
-  private mVersionCounts: Record<string, number> = {};
+  private mMultiVersion: Set<string> = new Set();
 
   public matches(filter: any, value: any, state: IState): boolean {
     if (value === undefined) {
@@ -104,7 +106,7 @@ class VersionFilter implements ITableFilter {
     if (
       filter.includes("multi-version") &&
       value.state === "installed" &&
-      (this.versionCounts(state)[value.attributes?.modId] ?? 0) > 1
+      this.multiVersionIds(state).has(value.id)
     ) {
       return true;
     }
@@ -128,28 +130,39 @@ class VersionFilter implements ITableFilter {
   }
 
   /**
-   * how many versions of each mod are installed, keyed by Nexus mod id. Rebuilt only
-   * when the mod list it was derived from actually changed, so a single filter pass
-   * walks the list once rather than once per row.
+   * ids of the installed mods whose version group, as the Mods table builds it
+   * (same Nexus mod, same file), holds more than one installed mod. Those are the
+   * rows that show the version dropdown. Other files from the same mod page, such
+   * as addons, are not versions of each other. Rebuilt only when the mod list it
+   * was derived from actually changed.
    */
-  private versionCounts(state: IState): Record<string, number> {
+  private multiVersionIds(state: IState): Set<string> {
     const mods = state.persistent.mods?.[activeGameId(state)];
 
     if (mods !== this.mCachedMods) {
       this.mCachedMods = mods;
+      const modState = activeProfile(state)?.modState ?? {};
 
-      const counts: Record<string, number> = {};
-      for (const mod of Object.values<IMod>(mods ?? {})) {
-        const modId = mod.attributes?.modId;
-        // a nullish or empty modId is "no mod id", not an id every such mod shares
-        if (mod.state === "installed" && modId) {
-          counts[modId] = (counts[modId] ?? 0) + 1;
+      const installed: IModWithState[] = Object.values<IMod>(mods ?? {})
+        .filter((mod) => mod.state === "installed")
+        .map((mod) => ({
+          ...mod,
+          enabled: modState[mod.id]?.enabled ?? false,
+          enabledTime: modState[mod.id]?.enabledTime ?? 0,
+        }));
+
+      const ids = new Set<string>();
+      for (const group of groupMods(installed, { groupBy: "file", multipleEnabled: false })) {
+        if (group.length > 1) {
+          for (const mod of group) {
+            ids.add(mod.id);
+          }
         }
       }
-      this.mVersionCounts = counts;
+      this.mMultiVersion = ids;
     }
 
-    return this.mVersionCounts;
+    return this.mMultiVersion;
   }
 }
 

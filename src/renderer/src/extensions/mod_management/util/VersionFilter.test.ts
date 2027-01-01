@@ -29,7 +29,14 @@ function seed(mods: Record<string, Record<string, IMod>>): IApiHarness {
  * string form (from meta lookups) and the nullish forms these tests cover.
  */
 function installed(id: string, modId: unknown): IMod {
-  return makeMod({ id, state: "installed", attributes: { modId } as IModAttributes });
+  // versions of one file share its logical file name, which is how the Mods table
+  // groups them; mods with no mod id get none
+  const logicalFileName = modId ? `file-${modId}` : undefined;
+  return makeMod({
+    id,
+    state: "installed",
+    attributes: { modId, logicalFileName } as IModAttributes,
+  });
 }
 
 function byId(...mods: IMod[]): Record<string, IMod> {
@@ -164,6 +171,62 @@ describe("VersionFilter", () => {
 
       expect(filter.matches(["multi-version"], one, getState())).toBe(false);
       expect(filter.matches(["multi-version"], two, getState())).toBe(false);
+    });
+
+    it("does not match separate files from the same mod page, such as addons (#25236)", () => {
+      const filter = new VersionFilter();
+      const main = makeMod({
+        id: "main",
+        state: "installed",
+        attributes: { modId: 42, logicalFileName: "Main File 1.0" } as IModAttributes,
+      });
+      const addon = makeMod({
+        id: "addon",
+        state: "installed",
+        attributes: { modId: 42, logicalFileName: "Optional Addon 1.0" } as IModAttributes,
+      });
+      const patch = makeMod({
+        id: "patch",
+        state: "installed",
+        attributes: { modId: 42, logicalFileName: "Compat Patch 1.0" } as IModAttributes,
+      });
+      const { getState } = seed({ [GAME_ID]: byId(main, addon, patch) });
+
+      expect(filter.matches(["multi-version"], main, getState())).toBe(false);
+      expect(filter.matches(["multi-version"], addon, getState())).toBe(false);
+      expect(filter.matches(["multi-version"], patch, getState())).toBe(false);
+    });
+
+    it("matches versions of one file even when an addon from the same mod page is installed", () => {
+      const filter = new VersionFilter();
+      const v1 = makeMod({
+        id: "v1",
+        state: "installed",
+        attributes: {
+          modId: 42,
+          logicalFileName: "Main File 1.0",
+          version: "1.0",
+        } as IModAttributes,
+      });
+      const v2 = makeMod({
+        id: "v2",
+        state: "installed",
+        attributes: {
+          modId: 42,
+          logicalFileName: "Main File 2.0",
+          version: "2.0",
+        } as IModAttributes,
+      });
+      const addon = makeMod({
+        id: "addon",
+        state: "installed",
+        attributes: { modId: 42, logicalFileName: "Optional Addon 1.0" } as IModAttributes,
+      });
+      const { getState } = seed({ [GAME_ID]: byId(v1, v2, addon) });
+
+      expect(filter.matches(["multi-version"], v1, getState())).toBe(true);
+      expect(filter.matches(["multi-version"], v2, getState())).toBe(true);
+      expect(filter.matches(["multi-version"], addon, getState())).toBe(false);
     });
 
     it("counts numeric and string mod ids as the same mod", () => {
