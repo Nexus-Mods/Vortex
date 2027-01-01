@@ -7,7 +7,7 @@ import FSBackend from "i18next-fs-backend";
 import { initReactI18next } from "react-i18next";
 
 import { isValidBcp47 } from "../bcp47";
-import type { IExtension } from "../types/extensions";
+import type { IExtensionState } from "../types/IState";
 import getVortexPath from "./getVortexPath";
 
 /** @public */
@@ -27,17 +27,25 @@ let actualT: TFunction = fallbackTFunc;
 let missingKeys: Record<string, Record<string, string>> = { common: {} };
 
 type BackendType = "bundled" | "custom" | "extension";
+type TranslationExtension = Pick<IExtensionState, "path" | "modId">;
+
+// i18next caches languages independently and can load the fallback alongside the current one.
+const translationModIds = new Map<string, number>();
+
+export function getTranslationModId(language: string): number | undefined {
+  return translationModIds.get(language);
+}
 
 type BackendOptions = {
   bundled: string;
   user: string;
-  translationExts: () => IExtension[];
+  translationExts: () => TranslationExtension[];
 };
 
 class MultiBackend implements BackendModule<BackendOptions> {
   #backendOptions: BackendOptions;
   #backendType: BackendType;
-  #currentBackend: FSBackend;
+  #currentBackend: { reader: FSBackend; modId?: number };
   #lastReadLanguage: string;
   #services: Services;
 
@@ -54,19 +62,30 @@ class MultiBackend implements BackendModule<BackendOptions> {
   };
 
   read: BackendModule["read"] = (language, namespace, callback) => {
-    const { backendType, extPath } = this.#getBackendType(language);
+    const { backendType, extension } = this.#getBackendType(language);
     if (
       backendType !== this.#backendType ||
       (backendType === "extension" && language !== this.#lastReadLanguage)
     ) {
-      this.#currentBackend = this.initBackend(backendType, extPath);
+      this.#currentBackend = this.initBackend(backendType, extension);
     }
 
     this.#lastReadLanguage = language;
-    this.#currentBackend.read(language, namespace, callback);
+    const { reader, modId } = this.#currentBackend;
+    if (namespace !== "common") return reader.read(language, namespace, callback);
+
+    // The Language field and the translation credit both come from the common namespace.
+    reader.read(language, namespace, (...result) => {
+      const [error] = result;
+      if (!error) {
+        if (modId === undefined) translationModIds.delete(language);
+        else translationModIds.set(language, modId);
+      }
+      callback(...result);
+    });
   };
 
-  private initBackend(type: BackendType, extPath: string) {
+  private initBackend(type: BackendType, extension?: TranslationExtension) {
     const res = new FSBackend();
 
     let basePath: string;
@@ -75,7 +94,7 @@ class MultiBackend implements BackendModule<BackendOptions> {
     } else if (type === "custom") {
       basePath = this.#backendOptions.user;
     } else {
-      basePath = extPath;
+      basePath = extension.path;
     }
 
     res.init(this.#services, {
@@ -84,12 +103,12 @@ class MultiBackend implements BackendModule<BackendOptions> {
     });
 
     this.#backendType = type;
-    return res;
+    return { reader: res, modId: extension?.modId };
   }
 
   #getBackendType(language: string): {
     backendType: BackendType;
-    extPath?: string;
+    extension?: TranslationExtension;
   } {
     try {
       // translations from the user directory (custom installs or in-development)
@@ -97,7 +116,7 @@ class MultiBackend implements BackendModule<BackendOptions> {
       return { backendType: "custom" };
     } catch {
       // extension-provided
-      const ext = this.#backendOptions.translationExts().find((iter: IExtension) => {
+      const ext = this.#backendOptions.translationExts().find((iter) => {
         try {
           fs.statSync(path.join(iter.path, language));
           return true;
@@ -107,7 +126,7 @@ class MultiBackend implements BackendModule<BackendOptions> {
       });
 
       if (ext !== undefined) {
-        return { backendType: "extension", extPath: ext.path };
+        return { backendType: "extension", extension: ext };
       }
 
       try {
@@ -141,7 +160,7 @@ class HighlightPP implements PostProcessorModule {
  */
 export async function init(
   language: string,
-  translationExts: () => IExtension[],
+  translationExts: BackendOptions["translationExts"],
 ): Promise<{ i18n: i18n; tFunc: TFunction; error?: unknown }> {
   // reset to english if the language isn't valid
   if (!isValidBcp47(language)) {
@@ -149,6 +168,7 @@ export async function init(
   }
 
   currentLanguage = language;
+  translationModIds.clear();
 
   const i18nObj = I18next;
   if (process.env.HIGHLIGHT_I18N === "true") {

@@ -1,3 +1,7 @@
+import { mkdir, mkdtempDisposable, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import * as path from "node:path";
+
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { IParameters } from "@vortex/shared/cli";
@@ -6,10 +10,17 @@ import type * as ReactReduxTypes from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setZoomFactor } from "@/actions";
+import { makeAvailableExtension, makeExtensionState } from "@/test-utils/builders";
+import { changeLanguage, init } from "@/util/i18n";
 
-import { setAlwaysCompactHeaders, setReduceMotion, setShowGameArt } from "./actions/interface";
+import {
+  setAlwaysCompactHeaders,
+  setLanguage,
+  setReduceMotion,
+  setShowGameArt,
+} from "./actions/interface";
 
-const { baseState, dispatch, state } = vi.hoisted(() => {
+const { baseState, dispatch, emitAndAwait, state } = vi.hoisted(() => {
   const baseState = () => ({
     session: { extensions: { available: [] } },
     settings: {
@@ -30,12 +41,12 @@ const { baseState, dispatch, state } = vi.hoisted(() => {
     },
   });
 
-  return { baseState, dispatch: vi.fn(), state: { current: baseState() } };
+  return { baseState, dispatch: vi.fn(), emitAndAwait: vi.fn(), state: { current: baseState() } };
 });
 
 vi.mock("@/contexts", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useMainContext: () => ({ api: { emitAndAwait: vi.fn() } }),
+  useMainContext: () => ({ api: { emitAndAwait } }),
 }));
 
 // The global stub (test-setup.ts) returns keys verbatim, so "{{percent}}%" never becomes
@@ -92,6 +103,76 @@ const toggleHandleFor = (label: string) =>
 beforeEach(() => {
   state.current = baseState();
   dispatch.mockClear();
+  emitAndAwait.mockReset();
+});
+
+describe("SettingsInterface language picker", () => {
+  const japanese = { name: "Japanese", type: "translation", language: "ja" } as const;
+  const alice = makeAvailableExtension({ ...japanese, modId: 1, author: "Alice" });
+  const bob = makeAvailableExtension({ ...japanese, modId: 2, author: "Bob" });
+
+  function renderPicker(currentLanguage: string, ext = [alice, bob]) {
+    const onReloadLanguages = vi.fn();
+    const { unmount } = render(
+      <SettingsInterfaceForm
+        changeStartup={vi.fn()}
+        currentLanguage={currentLanguage}
+        extensions={ext}
+        languages={[
+          { key: "en", displayName: "English", ext: [] },
+          { key: "ja", displayName: "Japanese", ext },
+        ]}
+        startup={startup}
+        onReloadLanguages={onReloadLanguages}
+      />,
+    );
+    return { onReloadLanguages, unmount };
+  }
+
+  it("shows the author of the loaded translation regardless of catalog order", async () => {
+    await using root = await mkdtempDisposable(path.join(tmpdir(), "vortex-language-"));
+    const installed = await Promise.all(
+      [bob, alice].map(async (ext) => {
+        const dir = path.join(root.path, ext.author);
+        await mkdir(path.join(dir, "ja"), { recursive: true });
+        await writeFile(
+          path.join(dir, "ja", "common.json"),
+          JSON.stringify({ credit: ext.author }),
+        );
+        return makeExtensionState({ ...ext, path: dir });
+      }),
+    );
+
+    const { i18n } = await init("ja", () => installed);
+    expect(i18n.t("credit")).toBe("Bob");
+    const { unmount } = renderPicker("ja", [bob, alice]);
+    expect(screen.getByRole("button", { name: /Bob/ })).toBeInTheDocument();
+    unmount();
+
+    await changeLanguage("en");
+    await changeLanguage("ja");
+    renderPicker("ja", [alice, { ...bob, name: "New catalog title" }]);
+    expect(screen.getByRole("button", { name: /Bob/ })).toBeInTheDocument();
+  });
+
+  it.each([true, false])(
+    "installs the chosen same-name extension (success: %s)",
+    async (success) => {
+      emitAndAwait.mockResolvedValue([success]);
+      const { onReloadLanguages } = renderPicker("en");
+      await userEvent.click(screen.getByRole("button", { name: "English" }));
+      await userEvent.click(screen.getByRole("option", { name: /Bob/ }));
+
+      expect(emitAndAwait).toHaveBeenCalledWith("install-extension", bob);
+      if (success) {
+        expect(onReloadLanguages).toHaveBeenCalledOnce();
+        expect(dispatch).toHaveBeenCalledWith(setLanguage("ja"));
+      } else {
+        expect(onReloadLanguages).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalled();
+      }
+    },
+  );
 });
 
 describe("SettingsInterface Accessibility section", () => {

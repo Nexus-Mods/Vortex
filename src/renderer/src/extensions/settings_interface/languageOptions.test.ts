@@ -16,7 +16,7 @@ describe("buildLanguageOptions", () => {
     const languages: ILanguage[] = [{ key: "en", displayName: "English", ext: [] }];
 
     expect(buildLanguageOptions(languages, t)).toEqual([
-      { id: "en::local", key: "en", extName: undefined, label: "English" },
+      { id: "en::local", key: "en", modId: undefined, label: "English" },
     ]);
   });
 
@@ -36,7 +36,7 @@ describe("buildLanguageOptions", () => {
     ];
 
     expect(buildLanguageOptions(languages, t)).toEqual([
-      { id: "de::de-ext", key: "de", extName: "de-ext", label: "German (Extension by Alice)" },
+      { id: "de::42", key: "de", modId: 42, label: "German (Extension by Alice)" },
     ]);
   });
 
@@ -47,7 +47,7 @@ describe("buildLanguageOptions", () => {
 
     const [option] = buildLanguageOptions(languages, t);
     expect(option.label).toBe("French");
-    expect(option.extName).toBe("fr-local");
+    expect(option.id).toBe("fr::fr-local");
   });
 
   it("emits one distinct option per extension when a language has two or more", () => {
@@ -56,15 +56,15 @@ describe("buildLanguageOptions", () => {
         key: "pl",
         displayName: "Polish",
         ext: [
-          ext({ name: "pl-a", author: "Alice", modId: 1 }),
-          ext({ name: "pl-b", author: "Bob", modId: 2 }),
+          ext({ name: "Polish", author: "Alice", modId: 1 }),
+          ext({ name: "Polish", author: "Bob", modId: 2 }),
         ],
       },
     ];
 
     expect(buildLanguageOptions(languages, t)).toEqual([
-      { id: "pl::pl-a", key: "pl", extName: "pl-a", label: "Polish (Extension by Alice)" },
-      { id: "pl::pl-b", key: "pl", extName: "pl-b", label: "Polish (Extension by Bob)" },
+      { id: "pl::1", key: "pl", modId: 1, label: "Polish (Extension by Alice)" },
+      { id: "pl::2", key: "pl", modId: 2, label: "Polish (Extension by Bob)" },
     ]);
   });
 
