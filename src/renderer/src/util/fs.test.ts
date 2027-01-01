@@ -1,5 +1,10 @@
+import { mkdir, writeFile } from "fs/promises";
+import * as path from "path";
+
 import PromiseBB from "bluebird";
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+
+import { makeTempDir } from "../test-utils/tempDir";
 
 let mockData: Buffer;
 
@@ -80,5 +85,65 @@ describe("forcePerm", () => {
     ).rejects.toThrow("canceled by user");
     expect(showMessageBox.mock.calls[0][0].buttons).toEqual(["Cancel", "Retry"]);
     vi.unstubAllGlobals();
+  });
+});
+
+// MOD-479: published extensions chain these Bluebird-only calls straight onto the promises fs
+// returns (MOD-476 lists them), so they break once fs returns native promises (APP-208)
+describe("Bluebird-only calls extensions make on fs promises", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await makeTempDir("vortex-fs-");
+  });
+
+  it("handles a missing file with .catch({ code: 'ENOENT' }) on statAsync", async () => {
+    const result = fs
+      .statAsync(path.join(dir, "missing.txt"))
+      .then(() => "found")
+      .catch({ code: "ENOENT" }, () => "missing");
+
+    await expect(result).resolves.toBe("missing");
+  });
+
+  it("passes on an error that .catch({ code }) doesn't match", async () => {
+    const handler = vi.fn();
+
+    await expect(
+      fs.statAsync(path.join(dir, "missing.txt")).catch({ code: "EPERM" }, handler),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("handles a removeAsync failure with a matching .catch({ code })", async () => {
+    const result = fs
+      .removeAsync("")
+      .then(() => "removed")
+      .catch({ code: "ERR_ASSERTION" }, () => "handled");
+
+    await expect(result).resolves.toBe("handled");
+  });
+
+  // the exception: this holds for native promises too, because removeAsync ignores missing files
+  // itself and never needs the handler extensions add
+  it("resolves removeAsync for a missing file without calling the ENOENT handler", async () => {
+    const handler = vi.fn();
+
+    await fs.removeAsync(path.join(dir, "missing.txt")).catch({ code: "ENOENT" }, handler);
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("supports .filter().map() on readdirAsync before awaiting", async () => {
+    await writeFile(path.join(dir, "a.pak"), "");
+    await writeFile(path.join(dir, "b.txt"), "");
+    await mkdir(path.join(dir, "sub"));
+
+    const result = fs
+      .readdirAsync(dir)
+      .filter((name: string) => path.extname(name) === ".pak")
+      .map((name: string) => path.join(dir, name));
+
+    await expect(result).resolves.toEqual([path.join(dir, "a.pak")]);
   });
 });
