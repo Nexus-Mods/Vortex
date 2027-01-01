@@ -16,6 +16,7 @@ import { Button } from "@/ui/components/button/Button";
 import { Picker } from "@/ui/components/picker/Picker";
 import { Typography } from "@/ui/components/typography/Typography";
 import { relaunch } from "@/util/commandLine";
+import { getTranslationModId } from "@/util/i18n";
 import { log } from "@/util/log";
 import { getPreloadApi } from "@/util/preloadAccess";
 import { useReduceMotion } from "@/util/reduceMotion";
@@ -120,10 +121,10 @@ export function SettingsInterfaceForm(props: IFormProps) {
   }, [startup]);
 
   const languageOptions: ILanguageOption[] = buildLanguageOptions(props.languages, t);
-  // Show the current language; a language may appear under more than one option (one
-  // per extension), so pick the first matching entry as the native <select> did.
+  const currentOptions = languageOptions.filter((option) => option.key === props.currentLanguage);
+  const activeModId = getTranslationModId(props.currentLanguage);
   const selectedLanguageId =
-    languageOptions.find((option) => option.key === props.currentLanguage)?.id ?? "";
+    (currentOptions.find((option) => option.modId === activeModId) ?? currentOptions[0])?.id ?? "";
 
   const selectLanguage = async (id: string) => {
     const option = languageOptions.find((iter) => iter.id === id);
@@ -131,21 +132,16 @@ export function SettingsInterfaceForm(props: IFormProps) {
       // no language selected? How did this happen?
       return;
     }
-    // extName carries what the old <option data-ext> did: when the language is provided
-    // by an extension with a modId, selecting it installs that extension on demand and
-    // reloads the language list before applying the language.
-    const ext: { modId?: number } =
-      props.extensions.find((iter) => iter.name === option.extName) || {};
-
-    const success: boolean[] =
-      ext.modId !== undefined ? await api.emitAndAwait<boolean>("install-extension", ext) : [true];
-
-    if (ext.modId !== undefined && success.indexOf(false) === -1) {
+    if (option.modId !== undefined) {
+      const ext = props.extensions.find(
+        (iter) => iter.modId === option.modId && iter.language === option.key,
+      );
+      if (ext === undefined) return;
+      const success = await api.emitAndAwait<boolean>("install-extension", ext);
+      if (success.includes(false)) return;
       props.onReloadLanguages();
     }
-    if (success.indexOf(false) === -1) {
-      dispatch(setLanguage(option.key));
-    }
+    dispatch(setLanguage(option.key));
   };
 
   const toggleProfiles = () => {
