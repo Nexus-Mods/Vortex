@@ -34,11 +34,29 @@ const archiveExtLookup = new Set<string>([
   ".dazip",
 ]);
 
+// Extensions pass registerArchiveType an extension without a leading dot (e.g. "ba2").
+const registeredArchiveExtLookup = new Set<string>();
+
+export function registerArchiveExtension(extension: string): void {
+  if (extension == null || extension.length === 0) {
+    return;
+  }
+  const normalized = extension.startsWith(".") ? extension.slice(1) : extension;
+  registeredArchiveExtLookup.add(normalized.toLowerCase());
+}
+
 export function knownArchiveExt(filePath: string): boolean {
   if (filePath == null || filePath.length === 0) {
     return false;
   }
-  return archiveExtLookup.has(path.extname(filePath).toLowerCase());
+  const extWithDot = path.extname(filePath).toLowerCase();
+  if (archiveExtLookup.has(extWithDot)) {
+    return true;
+  }
+  if (extWithDot.length === 0) {
+    return false;
+  }
+  return registeredArchiveExtLookup.has(extWithDot.slice(1));
 }
 
 /**

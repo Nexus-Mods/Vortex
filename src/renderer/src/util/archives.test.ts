@@ -3,7 +3,7 @@ import { PassThrough } from "stream";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IArchiveHandler } from "../types/IExtensionContext";
-import { Archive } from "./archives";
+import { Archive, knownArchiveExt, registerArchiveExtension } from "./archives";
 import { toBlue } from "./util";
 
 type Method = "readDir" | "extractFile" | "extractAll" | "create" | "addFile" | "write";
@@ -106,4 +106,19 @@ describe("Archive", () => {
       expect(isBluebird(result)).toBe(true);
     },
   );
+});
+
+describe("knownArchiveExt", () => {
+  it("recognizes built-in archive extensions", () => {
+    expect(knownArchiveExt("downloads/mod.zip")).toBe(true);
+  });
+
+  it("rejects unknown extensions", () => {
+    expect(knownArchiveExt("notes.txt")).toBe(false);
+  });
+
+  it("recognizes extensions registered via registerArchiveType", () => {
+    registerArchiveExtension("customfmt");
+    expect(knownArchiveExt("mods/example.customfmt")).toBe(true);
+  });
 });
