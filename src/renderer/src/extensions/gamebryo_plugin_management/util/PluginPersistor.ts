@@ -50,6 +50,42 @@ const RETRY_DELAY_MS = 100;
 /** The files Vortex writes and watches for foreign changes. */
 const PLUGIN_FILE_NAMES: ReadonlySet<string> = new Set(["loadorder.txt", "plugins.txt"]);
 
+/**
+ * Under Proton the game rewrites plugins.txt as Plugins.txt. Wine treats both
+ * as one file, so an existing spelling has to be reused on a case-sensitive disk.
+ */
+async function resolvePluginFile(
+  directory: QualifiedPath,
+  fileName: string,
+): Promise<QualifiedPath> {
+  const matches = await withFileRetry(async () => {
+    const found: { file: QualifiedPath; isSymLink: boolean }[] = [];
+    const listing = await window.api.fs.enumerateDirectory(directory, {
+      includeStatus: "symlink",
+    });
+    for await (const [file, status] of listing) {
+      if (file.basename.toLowerCase() === fileName) {
+        found.push({ file, isSymLink: status.isSymLink });
+      }
+    }
+
+    return found;
+  }).catch((err: unknown) => {
+    if (parseError(err).data.kind === "fs:not-found") {
+      return [];
+    }
+    throw err;
+  });
+  // a real file wins over a link to it, which replaceFile would turn into a second file
+  matches.sort(
+    (lhs, rhs) =>
+      Number(lhs.isSymLink) - Number(rhs.isSymLink) ||
+      (lhs.file.basename < rhs.file.basename ? -1 : 1),
+  );
+
+  return matches[0]?.file ?? directory.join(fileName);
+}
+
 /** How long writes are collected before they go to disk together, unless told otherwise. */
 const DEFAULT_SERIALIZE_DELAY_MS = 200;
 
@@ -596,10 +632,10 @@ class PluginPersistor implements IPersistor {
     sorted: string[],
   ): Promise<Temporal.Instant> {
     const fs = window.api.fs;
-    const loadOrderFile = destPath.join("loadorder.txt");
-    const pluginsFile = destPath.join("plugins.txt");
     // this createDirectory should not be necessary
     await fs.createDirectory(destPath);
+    const loadOrderFile = await resolvePluginFile(destPath, "loadorder.txt");
+    const pluginsFile = await resolvePluginFile(destPath, "plugins.txt");
     await withFileRetry(() =>
       replaceFile(
         loadOrderFile,
@@ -766,11 +802,15 @@ class PluginPersistor implements IPersistor {
 
     let offset = 0;
 
-    const pluginsFile = this.mPluginPath.join("plugins.txt");
+    const pluginDir = this.mPluginPath;
 
     const newPlugins: IPluginMap = {};
 
-    const readFile = (file: QualifiedPath) => withFileRetry(() => window.api.fs.readFile(file));
+    const readFile = async (fileName: string) => {
+      const file = await resolvePluginFile(pluginDir, fileName);
+
+      return withFileRetry(() => window.api.fs.readFile(file));
+    };
 
     let phaseOne: Promise<Uint8Array>;
     // for games with the old format we use the loadorder.txt file as reference for the
@@ -778,24 +818,21 @@ class PluginPersistor implements IPersistor {
     // for newer games, since all plugins are listed, we don't really need the loadorder.txt
     // at all
     if (this.mPluginFormat === "original") {
-      const loadOrderFile = this.mPluginPath.join("loadorder.txt");
       log("debug", "deserialize", {
         format: this.mPluginFormat,
-        pluginsFile: pluginsFile.value,
-        loadOrderFile: loadOrderFile.value,
+        pluginPath: pluginDir.value,
       });
-      phaseOne = readFile(loadOrderFile).then((data) => {
+      phaseOne = readFile("loadorder.txt").then((data) => {
         const keys: string[] = this.filterFileData(
           Buffer.from(data).toString("utf-8"),
           false,
           foreign,
         );
         offset = this.initFromKeyList(newPlugins, keys, false, offset);
-        return readFile(pluginsFile);
+        return readFile("plugins.txt");
       });
     } else {
-      // log('debug', 'deserialize', { format: this.mPluginFormat, pluginsFile });
-      phaseOne = readFile(pluginsFile);
+      phaseOne = readFile("plugins.txt");
     }
     return phaseOne
       .then((data) => {
@@ -883,7 +920,7 @@ class PluginPersistor implements IPersistor {
     if (this.mPluginFormat !== "original") {
       // the old format has read loadorder.txt already
       try {
-        const loadOrderFile = this.mPluginPath.join("loadorder.txt");
+        const loadOrderFile = await resolvePluginFile(this.mPluginPath, "loadorder.txt");
         const data = await withFileRetry(() => window.api.fs.readFile(loadOrderFile));
         const keys = this.filterFileData(Buffer.from(data).toString("utf-8"), false);
         this.initFromKeyList(newPlugins, keys, false, 0);
@@ -937,7 +974,7 @@ class PluginPersistor implements IPersistor {
       for await (const events of watcher) {
         for (const event of events) {
           // a rescan or a change of either file: look at both
-          if (event.kind === "rescan" || PLUGIN_FILE_NAMES.has(event.path.basename)) {
+          if (event.kind === "rescan" || PLUGIN_FILE_NAMES.has(event.path.basename.toLowerCase())) {
             await this.checkForExternalWrite(directory);
             break;
           }
@@ -962,7 +999,8 @@ class PluginPersistor implements IPersistor {
     }
     for (const fileName of PLUGIN_FILE_NAMES) {
       try {
-        const status = await withFileRetry(() => window.api.fs.stat(path.join(fileName)));
+        const pluginFile = await resolvePluginFile(path, fileName);
+        const status = await withFileRetry(() => window.api.fs.stat(pluginFile));
         if (
           status.exists &&
           Temporal.Instant.compare(status.modifiedTime, this.mLastWriteTime) > 0
